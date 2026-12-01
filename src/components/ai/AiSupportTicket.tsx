@@ -1,37 +1,60 @@
 "use client";
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useEffectEvent, useState } from "react";
 import { getCreatedTaskByRequest } from "@/actions/support-task";
 import { TaskCreate } from "@/components/tasks/TaskCreate";
 import type { SavedSupportDraft } from "@/lib/ai-support-task";
 import { useTaskDraft } from "@/components/tasks/TaskDraftProvider";
+import { acceptanceLabels, type TaskAcceptance } from "@/lib/support-task";
 import { Button } from "@/components/ui/button";
+
+export function SupportDraftChoices({ draft, disabled, onOpen }: {
+  draft: SavedSupportDraft;
+  disabled: boolean;
+  onOpen: (next: SavedSupportDraft) => void;
+}) {
+  const [cached, cache] = useTaskDraft<Pick<SavedSupportDraft, "values" | "requestId">>(`create:${draft.requestId}`);
+  function choose(acceptance: TaskAcceptance) {
+    const values = { ...(cached?.values ?? draft.values), acceptance };
+    cache({ requestId: draft.requestId, values });
+    onOpen({ ...draft, values });
+  }
+  return <div role="group" aria-label="Chọn cách nghiệm thu" className="mt-2 flex flex-wrap gap-2">
+    {draft.acceptanceChoices?.map(mode => (
+      <Button key={mode} type="button" variant="outline" disabled={disabled} onClick={() => choose(mode)}>
+        {acceptanceLabels[mode]}
+      </Button>
+    ))}
+  </div>;
+}
+
 export function AiSupportTicket({
   draft,
+  onOpenTask,
   onCreated,
   onBusy,
 }: {
   draft: SavedSupportDraft;
+  onOpenTask: (id: number) => void;
   onCreated: (id: number) => void;
   onBusy?: (busy: boolean) => void;
 }) {
   const [, cache] = useTaskDraft(`create:${draft.requestId}`);
+  const showSubmittedTask = useEffectEvent(onOpenTask);
   const [state, setState] = useState<{
     loading: boolean;
     error?: string;
-    task?: { id: number; tieu_de: string } | null;
   }>({ loading: true });
   useEffect(() => {
     let active = true;
     getCreatedTaskByRequest(draft.requestId)
       .then((r) => {
-        if (active && r.success && r.task) cache(undefined);
-        if (active)
-          setState(
-            r.success
-              ? { loading: false, task: r.task }
-              : { loading: false, error: r.message },
-          );
+        if (!active) return;
+        if (r.success && r.task) {
+          cache(undefined);
+          showSubmittedTask(r.task.id);
+          return;
+        }
+        setState(r.success ? { loading: false } : { loading: false, error: r.message });
       })
       .catch(() => {
         if (active)
@@ -51,27 +74,13 @@ export function AiSupportTicket({
         {state.error}
       </p>
     );
-  if (state.task)
-    return (
-      <div className="space-y-3">
-        <p>
-          Yêu cầu này đã được gửi: <strong>{state.task.tieu_de}</strong>
-        </p>
-        <Button asChild>
-          <Link href={`/tasks/${state.task.id}`}>Mở công việc</Link>
-        </Button>
-      </div>
-    );
   return (
     <TaskCreate
       embedded
       onBusy={onBusy}
       initialValues={draft.values}
       initialRequestId={draft.requestId}
-      onCreated={(id) => {
-        setState({ loading: false, task: { id, tieu_de: draft.values.title } });
-        onCreated(id);
-      }}
+      onCreated={onCreated}
     />
   );
 }

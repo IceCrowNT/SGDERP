@@ -6,6 +6,10 @@ import {
   type WorkflowAction,
 } from "@/lib/role-catalog";
 export { canWorkflow } from "@/lib/role-catalog";
+export function canDesignWorkflowTemplates(permissions: SessionUser["permissions"], actions?: WorkflowAction[]) {
+  return permissions.ACCOUNTS === "MANAGE" && permissions.ROLES === "MANAGE" && canWorkflow(actions, "MANAGE");
+}
+
 export async function workflowActor(
   tx: Prisma.TransactionClient,
   session: SessionUser,
@@ -41,23 +45,52 @@ export async function workflowActor(
     );
   return { account, actions };
 }
-export function workflowRecordScope(
-  session: SessionUser,
-): Prisma.ho_so_quy_trinhWhereInput {
+export function workflowParticipantScope(personId: number): Prisma.ho_so_quy_trinhWhereInput {
+  return {
+    OR: [
+      { nguoi_gui_id: personId },
+      {
+        danh_sach_buoc: {
+          some: { nguoi_duoc_giao_id: personId },
+        },
+      },
+      {
+        // Returning to a node can replace its current assignee. The person who acted retains read access.
+        danh_sach_lich_su: {
+          some: {
+            nhan_su_thao_tac_id: personId,
+            buoc_xu_ly_quy_trinh_id: { not: null },
+            hanh_dong: "EDGE_FOLLOWED",
+          },
+        },
+      },
+    ],
+  };
+}
+export function workflowRecordScope(session: SessionUser): Prisma.ho_so_quy_trinhWhereInput {
   return {
     company_id: session.companyId,
-    ...(canWorkflow(session.workflowActions, "MANAGE")
-      ? {}
-      : {
-          OR: [
-            { nguoi_gui_id: session.employeeId ?? -1 },
-            {
-              danh_sach_buoc: {
-                some: { nguoi_duoc_giao_id: session.employeeId ?? -1 },
-              },
-            },
-          ],
-        }),
+    ...(canWorkflow(session.workflowActions, "MANAGE") ? {} : workflowParticipantScope(session.employeeId ?? -1)),
+  };
+}
+// MANAGE includes VIEW for workflow records. APPROVE and EXECUTE remain explicit grants
+// on the same account, even when that account has more than one role.
+export function workflowAccountWhere(companyId: number, action: WorkflowAction): Prisma.tai_khoanWhereInput {
+  const grants = [action === "MANAGE" ? ["MANAGE"] : ["VIEW", "MANAGE"]];
+  if (action !== "VIEW" && action !== "MANAGE") grants.push([action]);
+  return {
+    company_id: companyId,
+    cho_phep_dang_nhap: true,
+    AND: grants.map(actions => ({
+      danh_sach_vai_tro: {
+        some: { vai_tro: {
+          company_id: companyId,
+          danh_sach_quyen: {
+            some: { quyen: { phan_he: "WORKFLOW", pham_vi: "ALL", hanh_dong: { in: actions } } },
+          },
+        } },
+      },
+    })),
   };
 }
 // Eligibility needs VIEW + the step action on one active account, never their union across accounts.
@@ -73,34 +106,18 @@ export async function assigneeIssue(
     return "Người gửi không được tự duyệt hồ sơ của mình.";
   const person = await tx.nhan_su.findFirst({
     where: { id: employeeId, company_id: companyId },
-    include: {
+    select: {
+      tinh_trang_lam_viec: true,
       danh_sach_tai_khoan: {
-        where: { cho_phep_dang_nhap: true, company_id: companyId },
-        include: {
-          danh_sach_vai_tro: {
-            include: {
-              vai_tro: {
-                include: { danh_sach_quyen: { include: { quyen: true } } },
-              },
-            },
-          },
-        },
+        where: workflowAccountWhere(companyId, kind === "APPROVAL" ? "APPROVE" : "EXECUTE"),
+        select: { id: true },
+        take: 1,
       },
     },
   });
   if (!person || person.tinh_trang_lam_viec !== "ACTIVE")
     return "Người xử lý không còn ở trạng thái đang làm việc.";
-  const enough = person.danh_sach_tai_khoan.some((a) =>
-    canWorkflow(
-      workflowActions(
-        a.danh_sach_vai_tro
-          .filter((r) => r.vai_tro.company_id === companyId)
-          .flatMap((r) => r.vai_tro.danh_sach_quyen.map((p) => p.quyen)),
-      ),
-      kind === "APPROVAL" ? "APPROVE" : "EXECUTE",
-    ),
-  );
-  return enough
+  return person.danh_sach_tai_khoan.length
     ? null
     : "Người xử lý chưa có tài khoản đang mở đủ quyền xem và xử lý bước này.";
 }

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: "Quản lý cơ cấu phòng ban và bộ phận phân cấp theo cây của Tập đoàn Sao Đỏ",
 };
 
-export default async function DepartmentsPage() {
+export default async function DepartmentsPage({ searchParams }: { searchParams: Promise<{ departmentId?: string }> }) {
   const session = await getSession();
   if (!session) {
     redirect("/login");
@@ -31,6 +31,8 @@ export default async function DepartmentsPage() {
     );
   }
 
+  const { departmentId } = await searchParams;
+  const selected = res.data.find(department => department.id === Number(departmentId));
   const headCandidates = res.canManage ? await db.nhan_su.findMany({
     where: { company_id: session.companyId },
     select: { id: true, ho_ten: true, ma_nhan_su: true, chuc_vu: true, tinh_trang_lam_viec: true, phong_ban: { select: { ten_phong_ban: true } } },
@@ -39,6 +41,8 @@ export default async function DepartmentsPage() {
   return (
     <div className="space-y-6">
       <DepartmentManager
+        key={selected?.id ?? "tree"}
+        initialSearch={selected?.ma_phong_ban}
         initialDepartments={res.data}
         companyName={res.companyName}
         canManage={res.canManage}

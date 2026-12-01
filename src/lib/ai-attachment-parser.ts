@@ -1,11 +1,11 @@
 import { AI_LIMITS } from "@/lib/ai-config";
 import { runDocumentWorker, type PdfInfo } from "./ai-document-runtime";
 import sharp from "sharp";
-import path from "node:path";
-import { Worker } from "node:worker_threads";
+import { startAiFileWorker } from "./ai-file-worker";
 import mammoth from "mammoth";
 import * as XLSX from "xlsx";
 import yauzl from "yauzl";
+import { hasExcelPrintTypes, isExcelPrintPart } from "./excel-print-settings";
 import { FileAnalyzeSchema, FileReadSchema, type AttachmentTable } from "./ai-attachments";
 
 export class AttachmentError extends Error {}
@@ -15,7 +15,10 @@ export type ParsedFile = { kind: "pdf"; note: string; pdf: PdfInfo } | { kind: "
 export function safeAttachmentName(name: string) { return name.replace(/[\\/\x00-\x1f\x7f]/g, "_").slice(-200); }
 
 // Office ZIPs are fully streamed before a parser sees them; count actual inflated bytes, not only headers.
-export async function validateOfficeZip(buffer: Buffer, kind: "docx" | "xlsx") {
+export async function validateOfficeZip(buffer: Buffer, kind: "docx" | "xlsx", allowExcelPrintSettings = false) {
+  const checkPrinting = kind === "xlsx" && allowExcelPrintSettings;
+  const printParts: string[] = [];
+  const manifest: Buffer[] = [];
   const names = new Set<string>();
   await new Promise<void>((resolve, reject) => {
     yauzl.fromBuffer(buffer, { lazyEntries: true, validateEntrySizes: true }, (error, zip) => {
@@ -24,16 +27,25 @@ export async function validateOfficeZip(buffer: Buffer, kind: "docx" | "xlsx") {
       const fail = () => { if (!ended) { ended = true; zip.close(); reject(new AttachmentError(`Tệp Office bị lỗi, có macro hoặc vượt giới hạn giải nén ${AI_LIMITS.files.zipExpandedBytes / 1024 / 1024} MiB/${AI_LIMITS.files.zipEntries.toLocaleString("vi-VN")} mục.`)); } };
       zip.on("error", fail); zip.on("end", () => { if (!ended) { ended = true; resolve(); } });
       zip.on("entry", entry => {
-        if (++entries > AI_LIMITS.files.zipEntries || entry.uncompressedSize > AI_LIMITS.files.zipExpandedBytes || /vbaProject|\.bin$|(^|\/)\.\./i.test(entry.fileName) || names.has(entry.fileName)) return fail();
+        const printPart = checkPrinting && isExcelPrintPart(entry.fileName);
+        if (++entries > AI_LIMITS.files.zipEntries || entry.uncompressedSize > AI_LIMITS.files.zipExpandedBytes ||
+          /vbaProject|(^|\/)\.\./i.test(entry.fileName) || (/\.bin$/i.test(entry.fileName) && !printPart) || names.has(entry.fileName)) return fail();
+        if (printPart) printParts.push(entry.fileName);
         names.add(entry.fileName);
         zip.openReadStream(entry, (err, stream) => {
           if (err || !stream) return fail();
-          stream.on("error", fail); stream.on("data", chunk => { total += chunk.length; if (total > AI_LIMITS.files.zipExpandedBytes) { stream.destroy(); fail(); } });
+          stream.on("error", fail); stream.on("data", chunk => {
+            total += chunk.length;
+            if (total > AI_LIMITS.files.zipExpandedBytes) { stream.destroy(); fail(); return; }
+            if (checkPrinting && entry.fileName === "[Content_Types].xml") manifest.push(chunk);
+          });
           stream.on("end", () => { if (!ended) zip.readEntry(); });
         });
       }); zip.readEntry();
     });
   });
+  if (printParts.length && !hasExcelPrintTypes(Buffer.concat(manifest).toString("utf8"), printParts))
+    throw new AttachmentError("Không xác nhận được phần thiết lập máy in của bảng tính.");
   if (!names.has(kind === "docx" ? "word/document.xml" : "xl/workbook.xml")) throw new AttachmentError("Nội dung tệp không đúng định dạng đã chọn.");
 }
 export async function parseAttachment(buffer: Buffer, filename: string): Promise<{ data: ParsedFile; preview?: Buffer }> {
@@ -65,7 +77,7 @@ export async function parseAttachment(buffer: Buffer, filename: string): Promise
     return { data: { kind: "docx", paragraphs, note: "Đọc văn bản theo đoạn; chưa đọc ảnh/biểu đồ nhúng, không giữ bố cục trang Word." } };
   }
   const sheets = await new Promise<SheetData[]>((resolve, reject) => {
-    const worker = new Worker(path.join(process.cwd(), "src/lib/ai-sheet-worker.cjs"), { workerData: { buffer, kind: ext, limits: AI_LIMITS }, resourceLimits: { maxOldGenerationSizeMb: AI_LIMITS.workers.sheetMemoryMb } });
+    const worker = startAiFileWorker("ai-sheet-worker.cjs", { workerData: { buffer, kind: ext, limits: AI_LIMITS }, resourceLimits: { maxOldGenerationSizeMb: AI_LIMITS.workers.sheetMemoryMb } });
     const timer = setTimeout(() => { void worker.terminate(); reject(new AttachmentError(`Đọc bảng tính quá ${AI_LIMITS.workers.sheetTimeoutMs / 1000} giây. Hãy chia tệp.`)); }, AI_LIMITS.workers.sheetTimeoutMs);
     worker.once("message", (result: { sheets?: SheetData[]; error?: string }) => { clearTimeout(timer); void worker.terminate(); if (result.sheets) resolve(result.sheets); else reject(new AttachmentError(result.error ?? "Không đọc được bảng tính.")); });
     worker.once("error", () => { clearTimeout(timer); reject(new AttachmentError("Không đọc được bảng tính trong giới hạn bộ nhớ. Hãy chia tệp.")); });

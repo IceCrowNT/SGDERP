@@ -1,5 +1,20 @@
 import { z } from "zod";
-import { TaskFields } from "./support-task";
+import { TaskFields, TaskListSchema, TaskMutationSchema } from "./support-task";
+
+export const TaskSearchSchema = TaskListSchema.pick({
+  search: true, tab: true, status: true, category: true, overdue: true, page: true,
+});
+const taskId = z.number().int().positive().max(2147483647);
+export const TaskReadSchema = z.object({
+  id: taskId.optional(), requestId: z.string().uuid().optional(),
+  historyPage: z.number().int().min(1).max(100000).default(1),
+}).strict().refine(v => Boolean(v.id) !== Boolean(v.requestId));
+export const TaskProposalSchema = TaskMutationSchema.pick({ action: true, reason: true }).extend({ id: taskId });
+export const AiTaskCardSchema = z.object({
+  id: taskId, title: TaskFields.shape.title, version: z.number().int().positive(), readOnly: z.boolean(),
+  requestedAction: TaskMutationSchema.shape.action.optional(), reason: z.string().max(2000).optional(),
+}).strict();
+export type AiTaskCard = z.infer<typeof AiTaskCardSchema>;
 export const SupportTargetLookupSchema = z
   .object({
     kind: z.enum(["people", "departments", "all"]).default("all"),
@@ -22,7 +37,7 @@ export const SupportTicketDraftSchema = TaskFields.extend({
   deadline: TaskFields.shape.deadline.default(null),
 }).strict();
 export const SavedSupportDraftSchema = z
-  .object({ requestId: z.string().uuid(), values: TaskFields })
+  .object({ requestId: z.string().uuid(), values: TaskFields, acceptanceChoices: z.array(TaskFields.shape.acceptance).optional() })
   .strict();
 export type SavedSupportDraft = z.infer<typeof SavedSupportDraftSchema>;
 export type AiSupportDraft = {
@@ -52,8 +67,30 @@ const tool = (
 });
 export const AI_SUPPORT_TASK_TOOLS = [
   tool(
+    "search_support_tasks",
+    "Tra công việc hỗ trợ được phép xem theo tiêu đề, trạng thái hoặc hạn. tab=actionable cho việc cần tôi xử lý, requested cho việc tôi gửi, department cho việc phòng. Trả số lượng và thẻ mở công việc. Khi nhiều việc trùng tên, để người dùng chọn.",
+    {
+      search: { type: "string", maxLength: 255 },
+      tab: { type: "string", enum: TaskSearchSchema.shape.tab.removeDefault().options },
+      category: { type: "string", enum: TaskSearchSchema.shape.category.removeDefault().options },
+      status: { type: "string", enum: TaskSearchSchema.shape.status.removeDefault().options },
+      overdue: { type: "boolean" }, page: { type: "integer", minimum: 1 },
+    }, [],
+  ),
+  tool(
+    "get_support_task",
+    "Đọc tiến độ, người phụ trách và lịch sử hiện hành của một việc. Truyền id của công việc hoặc requestId gốc từ supportTaskRequestId của bản nháp trong lịch sử để kiểm tra đã gửi hay chưa. historyPage bắt đầu từ 1, mới nhất trước.",
+    { id: { type: "integer", minimum: 1 }, requestId: { type: "string" }, historyPage: { type: "integer", minimum: 1 } }, [],
+  ),
+  tool(
+    "prepare_support_task_action",
+    "Mở thao tác trên đúng một công việc để người dùng kiểm tra và xác nhận trong chat. Chọn action từ availableActions của hồ sơ. reason chỉ điền nội dung người dùng đã cung cấp. Đích chuyển, bằng chứng và các trường khác có thể bổ sung trên thẻ. Công cụ không cập nhật trạng thái hoặc gửi thông báo.",
+    { id: { type: "integer", minimum: 1 }, action: { type: "string", enum: TaskMutationSchema.shape.action.options }, reason: { type: "string", maxLength: 2000 } },
+    ["id", "action"],
+  ),
+  tool(
     "lookup_support_targets",
-    "Tra người/phòng trong công ty theo tên, mã, chức danh, tên/mã phòng và tên viết tắt; IT/CNTT/Công nghệ thông tin tương đương khi tìm kiếm, không tự gán người phụ trách. Dùng kind=all nếu người dùng nói IT mà chưa chỉ rõ một phòng. Không thấy phòng thì công cụ gợi ý người phù hợp. search rỗng để xem danh sách, page bắt đầu 1, tối đa 20 kết quả/trang; đọc nextPage khi còn kết quả. canReceive=false kèm unavailableReason; phân biệt không tìm thấy với tìm thấy nhưng chưa đủ điều kiện nhận. Danh sách lựa chọn được hiển thị trong chat; không yêu cầu người dùng tự tìm tên trên màn hình khác. Không tự đoán ID hoặc chọn khi trùng tên. Người gửi lấy từ tài khoản hiện tại, không gửi thay.",
+    "Tra người/phòng tiếp nhận yêu cầu hỗ trợ. Phân công bước Quy trình dùng lookup_workflow_assignees. Tìm theo tên, mã, chức danh, tên/mã phòng và tên viết tắt; IT/CNTT/Công nghệ thông tin tương đương khi tìm kiếm, không tự gán người phụ trách. Dùng kind=all nếu người dùng nói IT mà chưa chỉ rõ một phòng. Không thấy phòng thì công cụ gợi ý người phù hợp. search rỗng để xem danh sách, page bắt đầu 1, tối đa 20 kết quả/trang; đọc nextPage khi còn kết quả. canReceive=false kèm unavailableReason; phân biệt không tìm thấy với tìm thấy nhưng chưa đủ điều kiện nhận. Danh sách lựa chọn được hiển thị trong chat; không yêu cầu người dùng tự tìm tên trên màn hình khác. Không tự đoán ID hoặc chọn khi trùng tên. Người gửi lấy từ tài khoản hiện tại, không gửi thay.",
     {
       kind: { type: "string", enum: ["people", "departments", "all"] },
       search: { type: "string" },

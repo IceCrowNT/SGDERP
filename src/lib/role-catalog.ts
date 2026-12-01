@@ -3,6 +3,8 @@ import type { PermissionLevel } from "@/lib/auth";
 
 // Only functions whose server guards are implemented belong in this matrix.
 export const ROLE_MODULES = [
+  { code: "DOCUMENT_COLLAB", label: "Cộng tác tài liệu phòng", description: "Kết hợp quyền Xem tài liệu để đăng và chỉnh sửa trong phòng hiện tại", levels: ["NONE", "MANAGE"] },
+  { code: "DOCUMENTS", label: "Tài liệu", description: "Tra cứu thư viện công ty, phòng hiện tại và cá nhân", levels: ["NONE", "VIEW", "MANAGE"] },
   { code: "INVENTORY", label: "Vật tư và phụ kiện", description: "Mặt hàng, tồn kho, cấp phát và thu hồi toàn công ty", levels: ["NONE", "VIEW", "MANAGE"] },
   {
     code: "ASSETS",

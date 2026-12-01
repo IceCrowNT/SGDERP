@@ -36,7 +36,7 @@ export default async function AuditLogsPage({
 
   const moduleNames: Record<string, string> = { ALL: "Tất cả", AUTH: "Đăng nhập", HR: "Nhân sự", DEPARTMENT: "Phòng ban", ROLE: "Phân quyền", LOCATIONS: "Vị trí & không gian", SYSTEM: "Hệ thống" };
   const getActionBadge = (action: string) => {
-    const labels: Record<string, string> = { LOGIN: "Đăng nhập", LOGOUT: "Đăng xuất", LOGIN_FAILED: "Đăng nhập lỗi", CREATE: "Thêm mới", UPDATE: "Cập nhật", DELETE: "Xóa", PERMISSION_CHANGE: "Đổi quyền", STATUS_CHANGE: "Đổi trạng thái", CONSOLIDATE: "Thu gọn vai trò" };
+    const labels: Record<string, string> = { LOGIN: "Đăng nhập", LOGOUT: "Đăng xuất", LOGIN_FAILED: "Đăng nhập lỗi", CREATE: "Thêm mới", UPDATE: "Cập nhật", DELETE: "Xóa", RESTORE: "Khôi phục", PERMISSION_CHANGE: "Đổi quyền", STATUS_CHANGE: "Đổi trạng thái", CONSOLIDATE: "Thu gọn vai trò" };
     return <Badge variant={action === "LOGIN_FAILED" || action === "DELETE" ? "destructive" : "secondary"}>{labels[action] ?? action}</Badge>;
   };
 

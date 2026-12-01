@@ -41,7 +41,11 @@ Dùng cùng `compose.yaml` và mã ERP. Mac chạy container Linux trong VM Lima
 6. Chuyển DB và kho tệp riêng cùng nhau, giữ cấu hình khóa/kho khóa ERP theo quy trình hiện hành. Nếu còn phiên Office đang sửa, lưu vào ERP trước khi chuyển; backup volume Office nếu cần phục hồi phiên. Không dùng `down -v` để nâng cấp.
 7. Khởi động lại ERP, kiểm tra bằng tài khoản thử: mở DOCX/XLSX, sửa/lưu bản mới, tải đúng kết quả; thử tài khoản khác không được đọc tệp; kiểm tra callback qua HTTPS trước khi cho sử dụng.
 
-Mẫu mới là cấu hình triển khai, chưa phải VPS đã chạy. Tên miền, hệ điều hành, CPU và cách chạy ERP của VPS phải được đối chiếu khi triển khai thực tế.
+### VPS ERP đang chạy
+
+ERP thử chạy Ubuntu 26.10. Trong /root/sdg-test, compose.override.yaml bổ sung service office và cấu hình Office cho app. Trình duyệt tải editor qua https://207.148.79.10:8443 bằng chứng chỉ IP được Certbot gia hạn. Nginx chuyển HTTPS/WebSocket tới Office trên mạng Docker nội bộ. ERP gọi http://office, Office đọc nguồn và gửi callback về http://erp-office:3000. Bridge riêng chỉ nối hai service; DB ERP ở mạng mặc định. Office không có route mặc định ra Internet. Cổng 8443 cần truy cập được từ máy người dùng. Khóa JWT riêng nằm trên VPS, các volume Office nằm ngoài container.
+
+Đợt thử giới hạn Office ở 1,5 CPU, 2.200 MiB RAM và tổng RAM + swap 4 GiB. Kiểm tra trạng thái bằng docker compose ps office trong /root/sdg-test. Khi cập nhật ERP, giữ file override, volume và môi trường bí mật trên VPS. Hai bản cấu hình trên Mac nằm ở outputs/vultr-test/office.override.yaml và outputs/vultr-test/nginx-office.conf.
 
 ## Vận hành và giới hạn
 

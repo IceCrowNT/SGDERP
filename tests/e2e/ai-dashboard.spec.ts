@@ -80,16 +80,16 @@ test("chat first, no sample suggestions; input and job survive tabs, workflow pa
   const box = await input(page).boundingBox(); expect(box!.y + box!.height).toBeLessThan(982);
   await chat(page).getByRole("combobox", { name: "Tác vụ AI", exact: true }).click();
   await page.getByRole("option", { name: "Tra cứu dữ liệu", exact: true }).click();
-  await page.getByRole("tab", { name: "Việc của tôi", exact: true }).click();
+  await page.getByRole("tab", { name: "Tổng quan công việc", exact: true }).click();
   await page.getByRole("link", { name: "Bản nháp của tôi 12", exact: true }).click();
-  await expect(page.getByText("10 hồ sơ / 12 hồ sơ phù hợp. Trang 1/2.")).toBeVisible();
+  await expect(page.getByText("Trang 1/2 · 12 mục")).toBeVisible();
   await page.getByRole("link", { name: "Trang sau", exact: true }).click();
-  await expect(page.getByText("2 hồ sơ / 12 hồ sơ phù hợp. Trang 2/2.")).toBeVisible();
+  await expect(page.getByText("Trang 2/2 · 12 mục")).toBeVisible();
   expect(new URL(page.url()).searchParams.get("aiChat")).toBe("new");
   await page.getByRole("tab", { name: "Trợ lý AI", exact: true }).click();
   await expect(input(page)).toHaveValue("Tìm máy in ở phòng HCNS");
   await expect(chat(page).getByRole("combobox", { name: "Tác vụ AI", exact: true })).toContainText("Tra cứu dữ liệu");
-  await page.goBack(); await expect(page.getByRole("tab", { name: "Việc của tôi", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.goBack(); await expect(page.getByRole("tab", { name: "Tổng quan công việc", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.goForward(); await expect(input(page)).toHaveValue("Tìm máy in ở phòng HCNS");
   await page.screenshot({ path: "outputs/ai-dashboard/desktop-chat.png" });
 });
@@ -97,7 +97,7 @@ test("chat first, no sample suggestions; input and job survive tabs, workflow pa
 test("pending chat survives tab switching; markup is safe; history restores and archives", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
   await send(page, 'Chậm **kiểm tra** <script>window.bad=true</script>');
-  await page.getByRole("tab", { name: "Việc của tôi", exact: true }).click();
+  await page.getByRole("tab", { name: "Tổng quan công việc", exact: true }).click();
   await page.getByRole("tab", { name: "Trợ lý AI", exact: true }).click();
   await expect(chat(page).getByRole("log")).toContainText("Phản hồi kiểm thử");
   await expect(input(page)).toHaveValue("");
@@ -131,7 +131,7 @@ test("selected work restores, expands and reopens from My work; approval writes 
   await page.screenshot({ path: "outputs/ai-dashboard/desktop-plan.png" });
   await panel(page).getByRole("button", { name: "Đóng bảng công việc", exact: true }).click();
   await expect(panel(page)).toHaveCount(0);
-  await page.getByRole("tab", { name: "Việc của tôi", exact: true }).click();
+  await page.getByRole("tab", { name: "Tổng quan công việc", exact: true }).click();
   await page.getByRole("region", { name: "Công việc AI đã lưu" }).getByRole("button", { name: /Khấu hao mặc định loại tài sản/ }).first().click();
   await expect(panel(page).getByRole("article", { name: `Công việc AI ${id}` })).toBeVisible();
   await panel(page).getByRole("button", { name: "Duyệt và thực hiện (3)", exact: true }).click();
@@ -140,7 +140,7 @@ test("selected work restores, expands and reopens from My work; approval writes 
   await expect(panel(page).getByRole("button", { name: /Duyệt và thực hiện/ })).toHaveCount(0);
   expect(await db.nhat_ky_hoat_dong.count({ where: { doi_tuong_id: `cong_viec_ai:${id}`, hanh_dong: "AI_WORK_APPROVE" } })).toBe(1);
   await chat(page).getByRole("button", { name: "Chat mới", exact: true }).click(); await expect(panel(page)).toHaveCount(0);
-  await page.getByRole("tab", { name: "Việc của tôi", exact: true }).click();
+  await page.getByRole("tab", { name: "Tổng quan công việc", exact: true }).click();
   await expect(page.getByRole("region", { name: "Công việc AI đã lưu" })).toContainText("Đã hoàn tất");
 });
 
@@ -186,7 +186,7 @@ test("draft survives tabs and panel close; existing form commits only after save
   await send(page, "Thêm vị trí thử dashboard");
   await expect(panel(page).getByRole("button", { name: "Kiểm tra và lưu", exact: true })).toBeVisible();
   expect(await db.vi_tri.count({ where: { company_id: fixture.companyId } })).toBe(before);
-  await page.getByRole("tab", { name: "Việc của tôi", exact: true }).click();
+  await page.getByRole("tab", { name: "Tổng quan công việc", exact: true }).click();
   await page.getByRole("link", { name: "Bản nháp của tôi 12", exact: true }).click();
   await page.getByRole("tab", { name: "Trợ lý AI", exact: true }).click();
   await panel(page).getByRole("button", { name: "Đóng bảng công việc", exact: true }).click();
@@ -217,7 +217,7 @@ test("transport error retains the request and retry completes without losing the
   await send(page, text);
   await expect(chat(page).getByRole("alert")).toContainText("Mất kết nối");
   await expect(input(page)).toHaveValue(text);
-  await page.getByRole("tab", { name: "Việc của tôi", exact: true }).click();
+  await page.getByRole("tab", { name: "Tổng quan công việc", exact: true }).click();
   await page.getByRole("tab", { name: "Trợ lý AI", exact: true }).click();
   await expect(input(page)).toHaveValue(text);
   await chat(page).getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();

@@ -93,7 +93,7 @@ function PermissionSummary({
       {ROLE_MODULES.map((m) =>
         levels[m.code] && levels[m.code] !== "NONE" ? (
           <Badge variant="secondary" key={m.code}>
-            {m.label}: {LEVEL_LABELS[levels[m.code]]}
+            {m.label}: {m.code === "DOCUMENT_COLLAB" ? "Chỉnh sửa" : LEVEL_LABELS[levels[m.code]]}
           </Badge>
         ) : null,
       )}
@@ -227,10 +227,10 @@ export function RoleManager({ data }: { data: Data }) {
                       className="h-10"
                       disabled={!ready}
                       onClick={() => setEditing(role)}
-                      aria-label={`${data.canManage && role.code !== "DEFAULT" ? "Sửa" : "Xem"} vai trò ${role.name}`}
+                      aria-label={`${data.canManage ? "Sửa" : "Xem"} vai trò ${role.name}`}
                     >
                       <SlidersHorizontal className="size-4" aria-hidden="true" />
-                      {data.canManage && role.code !== "DEFAULT" ? "Sửa quyền" : "Xem quyền"}
+                      {data.canManage ? "Sửa quyền" : "Xem quyền"}
                     </Button>
                     {data.canManage && !role.system && (
                       <Button
@@ -323,7 +323,7 @@ export function RoleManager({ data }: { data: Data }) {
           {editing !== undefined && (
             <RoleForm
               role={editing}
-              canManage={data.canManage && editing?.code !== "DEFAULT"}
+              canManage={data.canManage}
               done={() => {
                 setEditing(undefined);
                 router.refresh();
@@ -449,6 +449,8 @@ function RoleForm({
       taskActions: role?.taskActions ?? [],
       permissions: {
         ASSETS: role?.permissions.ASSETS ?? "NONE",
+        DOCUMENT_COLLAB: role?.permissions.DOCUMENT_COLLAB === "MANAGE" ? "MANAGE" : "NONE",
+        DOCUMENTS: role?.permissions.DOCUMENTS ?? "NONE",
         INVENTORY: role?.permissions.INVENTORY ?? "NONE",
         LOCATIONS: role?.permissions.LOCATIONS ?? "NONE",
         HR: role?.permissions.HR ?? "NONE",
@@ -563,7 +565,7 @@ function RoleForm({
                       <SelectContent>
                         {m.levels.map((level) => (
                           <SelectItem key={level} value={level}>
-                            {LEVEL_LABELS[level]}
+                            {m.code === "DOCUMENT_COLLAB" && level === "MANAGE" ? "Chỉnh sửa" : LEVEL_LABELS[level]}
                           </SelectItem>
                         ))}
                       </SelectContent>

@@ -1,0 +1,754 @@
+[
+  {
+    "format": "sdg-workflow-diagram",
+    "version": 1,
+    "code": "QT_DE_XUAT_NOI_BO",
+    "name": "Phê duyệt đề xuất nội bộ",
+    "description": "Trưởng phòng quyết định đề xuất thuộc thẩm quyền hoặc trình giám đốc. Hồ sơ giữ nội dung được duyệt và từng lần bổ sung.",
+    "diagram": {
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "START",
+          "name": "Mở đề xuất",
+          "instructions": "Nêu mục tiêu, phương án đề xuất, thời hạn mong muốn và nguồn lực cần dùng.",
+          "output": "",
+          "x": 24,
+          "y": 42,
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "draft",
+          "kind": "TASK",
+          "name": "Bổ sung đề xuất",
+          "instructions": "Đọc yêu cầu của người duyệt. Ghi phần đã sửa về mục tiêu, phương án, thời hạn hoặc nguồn lực rồi trình lại.",
+          "output": "Phương án được trình duyệt.",
+          "x": 329,
+          "y": 265,
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "review",
+          "kind": "APPROVAL",
+          "name": "Trưởng phòng xét đề xuất",
+          "instructions": "Xét lợi ích, nguồn lực và phạm vi quyết định. Duyệt trong thẩm quyền, trình giám đốc nếu vượt thẩm quyền, hoặc nêu rõ nội dung cần sửa.",
+          "output": "Quyết định của trưởng phòng.",
+          "x": 640,
+          "y": 150,
+          "assignment": "REQUESTER_DEPARTMENT_HEAD",
+          "employeeId": null
+        },
+        {
+          "id": "director",
+          "kind": "APPROVAL",
+          "name": "Giám đốc xét đề xuất",
+          "instructions": "Đọc đề xuất cùng ý kiến của trưởng phòng. Khi yêu cầu bổ sung, người lập sửa và trình lại qua trưởng phòng.",
+          "output": "Quyết định của giám đốc.",
+          "x": 985,
+          "y": 300,
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null
+        },
+        {
+          "id": "approved",
+          "kind": "END",
+          "name": "Đề xuất được duyệt",
+          "instructions": "",
+          "output": "Đề xuất được duyệt theo phương án ghi trong hồ sơ.",
+          "x": 1350,
+          "y": 52,
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "COMPLETED"
+        },
+        {
+          "id": "rejected",
+          "kind": "END",
+          "name": "Đề xuất bị từ chối",
+          "instructions": "",
+          "output": "Đề xuất bị từ chối. Hồ sơ lưu người quyết định và lý do.",
+          "x": 1025,
+          "y": 510,
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "REJECTED"
+        }
+      ],
+      "edges": [
+        {
+          "id": "open",
+          "from": "start",
+          "to": "review",
+          "label": ""
+        },
+        {
+          "id": "submit",
+          "from": "draft",
+          "to": "review",
+          "label": "Trình lại",
+          "requiredNoteLabel": "Nội dung đề xuất đã bổ sung"
+        },
+        {
+          "id": "approve_local",
+          "from": "review",
+          "to": "approved",
+          "label": "Duyệt tại phòng"
+        },
+        {
+          "id": "escalate",
+          "from": "review",
+          "to": "director",
+          "label": "Trình giám đốc",
+          "requiredNoteLabel": "Ý kiến trình giám đốc"
+        },
+        {
+          "id": "return",
+          "from": "review",
+          "to": "draft",
+          "label": "Yêu cầu bổ sung",
+          "requiredNoteLabel": "Nội dung cần bổ sung"
+        },
+        {
+          "id": "decline_local",
+          "from": "review",
+          "to": "rejected",
+          "label": "Từ chối"
+        },
+        {
+          "id": "approve_director",
+          "from": "director",
+          "to": "approved",
+          "label": "Duyệt đề xuất"
+        },
+        {
+          "id": "return_director",
+          "from": "director",
+          "to": "draft",
+          "label": "Trả bổ sung",
+          "requiredNoteLabel": "Nội dung cần bổ sung"
+        },
+        {
+          "id": "decline_director",
+          "from": "director",
+          "to": "rejected",
+          "label": "Từ chối"
+        }
+      ]
+    }
+  },
+  {
+    "format": "sdg-workflow-diagram",
+    "version": 1,
+    "code": "QT_GUI_CHUYEN_PHAT",
+    "name": "Gửi chuyển phát",
+    "description": "Người gửi ghi tên, địa chỉ, điện thoại người nhận và nội dung bưu gửi khi mở hồ sơ. Hành chính lưu mã vận đơn và xác minh kết quả phát.",
+    "diagram": {
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "START",
+          "name": "Yêu cầu gửi",
+          "instructions": "Ghi tên, số điện thoại, địa chỉ người nhận, nội dung bưu gửi và ngày cần phát.",
+          "output": "",
+          "x": 24,
+          "y": 52,
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "check",
+          "kind": "TASK",
+          "name": "Hành chính tiếp nhận",
+          "instructions": "Kiểm tra thông tin người nhận, nơi giao, loại bưu gửi và yêu cầu phát. Chỉ nhận gửi khi có đủ thông tin.",
+          "output": "Bưu gửi đủ thông tin để bàn giao.",
+          "x": 341,
+          "y": 52,
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null
+        },
+        {
+          "id": "amend",
+          "kind": "TASK",
+          "name": "Bổ sung thông tin gửi",
+          "instructions": "Đọc nội dung cần làm rõ. Ghi thông tin người nhận hoặc yêu cầu phát còn thiếu rồi gửi lại cho hành chính.",
+          "output": "Thông tin gửi đã sửa.",
+          "x": 40,
+          "y": 240,
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "dispatch",
+          "kind": "TASK",
+          "name": "Hành chính giao bưu gửi",
+          "instructions": "Bàn giao bưu gửi cho hãng chuyển phát. Nhập tên hãng và mã vận đơn từ biên nhận để người gửi tra cứu.",
+          "output": "Mã vận đơn của bưu gửi.",
+          "x": 680,
+          "y": 52,
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null
+        },
+        {
+          "id": "track",
+          "kind": "TASK",
+          "name": "Hành chính theo dõi phát",
+          "instructions": "Đối chiếu vận đơn. Khi hàng đang đi hoặc đang hẹn phát lại, giữ hồ sơ tại bước này. Chốt kết quả khi có xác nhận đã phát hoặc đã nhận lại bưu gửi.",
+          "output": "Kết quả phát hoặc hoàn trả.",
+          "x": 1040,
+          "y": 52,
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null
+        },
+        {
+          "id": "delivered",
+          "kind": "END",
+          "name": "Đã phát thành công",
+          "instructions": "",
+          "output": "Đã lưu xác nhận phát thành công kèm mã vận đơn.",
+          "x": 1430,
+          "y": 52,
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "COMPLETED"
+        },
+        {
+          "id": "returned",
+          "kind": "END",
+          "name": "Đã nhận lại bưu gửi",
+          "instructions": "",
+          "output": "Bưu gửi đã hoàn về người gửi. Hồ sơ lưu lý do và thời điểm nhận lại.",
+          "x": 1430,
+          "y": 266,
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "COMPLETED"
+        }
+      ],
+      "edges": [
+        {
+          "id": "open",
+          "from": "start",
+          "to": "check",
+          "label": ""
+        },
+        {
+          "id": "accept",
+          "from": "check",
+          "to": "dispatch",
+          "label": "Nhận gửi"
+        },
+        {
+          "id": "request_details",
+          "from": "check",
+          "to": "amend",
+          "label": "Trả bổ sung",
+          "requiredNoteLabel": "Thông tin còn thiếu"
+        },
+        {
+          "id": "resubmit",
+          "from": "amend",
+          "to": "check",
+          "label": "Gửi lại",
+          "requiredNoteLabel": "Thông tin đã bổ sung"
+        },
+        {
+          "id": "dispatch",
+          "from": "dispatch",
+          "to": "track",
+          "label": "Đã bàn giao",
+          "requiredNoteLabel": "Mã vận đơn"
+        },
+        {
+          "id": "delivered",
+          "from": "track",
+          "to": "delivered",
+          "label": "Đã phát",
+          "requiredNoteLabel": "Người nhận và thời điểm phát"
+        },
+        {
+          "id": "returned",
+          "from": "track",
+          "to": "returned",
+          "label": "Đã nhận hàng hoàn",
+          "requiredNoteLabel": "Lý do hoàn và thời điểm nhận lại"
+        }
+      ]
+    }
+  },
+  {
+    "format": "sdg-workflow-diagram",
+    "version": 1,
+    "code": "QT_YEU_CAU_MUA_SAM",
+    "name": "Duyệt yêu cầu mua sắm",
+    "description": "Người lập nêu nhu cầu, thu mua trình báo giá và trưởng phòng chọn phương án trong phạm vi được giao. Kết quả làm căn cứ lập đơn mua.",
+    "diagram": {
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "START",
+          "name": "Mở yêu cầu mua",
+          "instructions": "Ghi tên hàng, quy cách, số lượng, mục đích và ngày cần hàng. Thêm ngân sách dự kiến nếu đã biết.",
+          "output": "",
+          "x": 24,
+          "y": 52,
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "demand",
+          "kind": "TASK",
+          "name": "Bổ sung nhu cầu mua",
+          "instructions": "Đọc yêu cầu bổ sung. Ghi rõ mặt hàng, quy cách, số lượng, ngày cần hoặc mục đích đã điều chỉnh.",
+          "output": "Nhu cầu mua và ngày cần hàng.",
+          "x": 310,
+          "y": 255,
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "need_review",
+          "kind": "APPROVAL",
+          "name": "Trưởng phòng xét nhu cầu",
+          "instructions": "Xét sự cần thiết, quy cách và hạn mức được giao. Chỉ chuyển thu mua khi nhu cầu đủ căn cứ.",
+          "output": "Nhu cầu được chuyển sang lấy báo giá.",
+          "x": 640,
+          "y": 90,
+          "assignment": "REQUESTER_DEPARTMENT_HEAD",
+          "employeeId": null
+        },
+        {
+          "id": "quote",
+          "kind": "TASK",
+          "name": "Thu mua lấy báo giá",
+          "instructions": "Hỏi giá theo cùng quy cách. Ghi nhà cung cấp, mã hoặc ngày báo giá, tổng giá gồm thuế, thời hạn hiệu lực và thời gian giao.",
+          "output": "Các báo giá để trưởng phòng lựa chọn.",
+          "x": 975,
+          "y": 90,
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null
+        },
+        {
+          "id": "quote_review",
+          "kind": "APPROVAL",
+          "name": "Trưởng phòng chọn báo giá",
+          "instructions": "So sánh giá và điều kiện giao. Chọn phương án trong thẩm quyền mua sắm hoặc yêu cầu thu mua hỏi lại. Ghi rõ phương án được chọn.",
+          "output": "Quyết định lựa chọn báo giá.",
+          "x": 1335,
+          "y": 90,
+          "assignment": "REQUESTER_DEPARTMENT_HEAD",
+          "employeeId": null
+        },
+        {
+          "id": "selected",
+          "kind": "END",
+          "name": "Đã chọn báo giá",
+          "instructions": "",
+          "output": "Báo giá được duyệt làm căn cứ lập đơn mua.",
+          "x": 1730,
+          "y": 90,
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "COMPLETED"
+        },
+        {
+          "id": "rejected",
+          "kind": "END",
+          "name": "Dừng yêu cầu mua",
+          "instructions": "",
+          "output": "Yêu cầu mua dừng theo quyết định và lý do đã ghi.",
+          "x": 960,
+          "y": 360,
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "REJECTED"
+        }
+      ],
+      "edges": [
+        {
+          "id": "open",
+          "from": "start",
+          "to": "need_review",
+          "label": ""
+        },
+        {
+          "id": "submit",
+          "from": "demand",
+          "to": "need_review",
+          "label": "Trình lại",
+          "requiredNoteLabel": "Nội dung yêu cầu mua đã bổ sung"
+        },
+        {
+          "id": "approve_need",
+          "from": "need_review",
+          "to": "quote",
+          "label": "Duyệt nhu cầu"
+        },
+        {
+          "id": "return_need",
+          "from": "need_review",
+          "to": "demand",
+          "label": "Trả bổ sung",
+          "requiredNoteLabel": "Nội dung cần bổ sung"
+        },
+        {
+          "id": "decline_need",
+          "from": "need_review",
+          "to": "rejected",
+          "label": "Từ chối nhu cầu"
+        },
+        {
+          "id": "submit_quote",
+          "from": "quote",
+          "to": "quote_review",
+          "label": "Trình báo giá",
+          "requiredNoteLabel": "Nhà cung cấp, báo giá và điều kiện giao"
+        },
+        {
+          "id": "select_quote",
+          "from": "quote_review",
+          "to": "selected",
+          "label": "Chọn báo giá",
+          "requiredNoteLabel": "Nhà cung cấp và báo giá được chọn"
+        },
+        {
+          "id": "requote",
+          "from": "quote_review",
+          "to": "quote",
+          "label": "Yêu cầu hỏi lại",
+          "requiredNoteLabel": "Nội dung cần hỏi lại"
+        },
+        {
+          "id": "decline_quote",
+          "from": "quote_review",
+          "to": "rejected",
+          "label": "Dừng mua"
+        }
+      ]
+    }
+  },
+  {
+    "format": "sdg-workflow-diagram",
+    "version": 1,
+    "code": "QT_CAP_THIET_BI",
+    "name": "Cấp và bàn giao thiết bị",
+    "description": "Nhân viên đề nghị cấp thiết bị cho chính mình. Trưởng phòng duyệt nhu cầu, IT bàn giao và người nhận kiểm tra thiết bị thực tế.",
+    "diagram": {
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "START",
+          "name": "Mở đề nghị cấp",
+          "instructions": "Ghi loại thiết bị anh/chị cần nhận, mục đích sử dụng, nơi làm việc và ngày cần bàn giao.",
+          "output": "",
+          "x": 24,
+          "y": 52,
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "demand",
+          "kind": "TASK",
+          "name": "Bổ sung đề nghị cấp",
+          "instructions": "Đọc yêu cầu của trưởng phòng. Ghi loại thiết bị, mục đích, nơi sử dụng hoặc ngày cần nhận còn thiếu.",
+          "output": "Nhu cầu cấp thiết bị cá nhân.",
+          "x": 310,
+          "y": 255,
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "review",
+          "kind": "APPROVAL",
+          "name": "Trưởng phòng duyệt cấp",
+          "instructions": "Xét nhu cầu và tiêu chuẩn cấp của phòng. Chuyển IT khi đồng ý cấp.",
+          "output": "Quyết định cấp thiết bị.",
+          "x": 625,
+          "y": 92,
+          "assignment": "REQUESTER_DEPARTMENT_HEAD",
+          "employeeId": null
+        },
+        {
+          "id": "handover",
+          "kind": "TASK",
+          "name": "IT bàn giao thiết bị",
+          "instructions": "Kiểm tra thiết bị, phụ kiện và tình trạng hoạt động. Khi bàn giao, ghi mã tài sản hoặc số sê-ri. Nếu người nhận báo lỗi, xử lý hoặc đổi máy rồi ghi lại mã thiết bị được giao.",
+          "output": "Mã thiết bị bàn giao.",
+          "x": 950,
+          "y": 92,
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null
+        },
+        {
+          "id": "receipt",
+          "kind": "TASK",
+          "name": "Người nhận kiểm tra",
+          "instructions": "Đối chiếu mã tài sản, tình trạng và phụ kiện thực nhận. Xác nhận khi đạt hoặc ghi lỗi cụ thể để IT xử lý.",
+          "output": "Xác nhận tiếp nhận hoặc nội dung cần IT khắc phục.",
+          "x": 1310,
+          "y": 92,
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "accepted",
+          "kind": "END",
+          "name": "Đã nhận thiết bị",
+          "instructions": "",
+          "output": "Người nhận xác nhận đã tiếp nhận thiết bị theo mã trong lịch sử bàn giao.",
+          "x": 1695,
+          "y": 92,
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "COMPLETED"
+        },
+        {
+          "id": "rejected",
+          "kind": "END",
+          "name": "Đề nghị bị từ chối",
+          "instructions": "",
+          "output": "Hồ sơ lưu quyết định từ chối cấp và lý do.",
+          "x": 945,
+          "y": 290,
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "REJECTED"
+        }
+      ],
+      "edges": [
+        {
+          "id": "open",
+          "from": "start",
+          "to": "review",
+          "label": ""
+        },
+        {
+          "id": "submit",
+          "from": "demand",
+          "to": "review",
+          "label": "Trình lại",
+          "requiredNoteLabel": "Nội dung đề nghị cấp đã bổ sung"
+        },
+        {
+          "id": "approve",
+          "from": "review",
+          "to": "handover",
+          "label": "Duyệt cấp"
+        },
+        {
+          "id": "request_details",
+          "from": "review",
+          "to": "demand",
+          "label": "Trả bổ sung",
+          "requiredNoteLabel": "Nội dung cần bổ sung"
+        },
+        {
+          "id": "decline",
+          "from": "review",
+          "to": "rejected",
+          "label": "Từ chối"
+        },
+        {
+          "id": "handover",
+          "from": "handover",
+          "to": "receipt",
+          "label": "Bàn giao",
+          "requiredNoteLabel": "Mã thiết bị bàn giao"
+        },
+        {
+          "id": "confirm",
+          "from": "receipt",
+          "to": "accepted",
+          "label": "Xác nhận đã nhận"
+        },
+        {
+          "id": "report_issue",
+          "from": "receipt",
+          "to": "handover",
+          "label": "Báo lỗi",
+          "requiredNoteLabel": "Lỗi hoặc chênh lệch khi nhận"
+        }
+      ]
+    }
+  },
+  {
+    "format": "sdg-workflow-diagram",
+    "version": 1,
+    "code": "QT_CHUAN_BI_DON_NHAN_SU",
+    "name": "Chuẩn bị đón nhân sự mới",
+    "description": "Dùng sau khi đã thống nhất ngày nhận việc. HCNS mở hồ sơ. Hành chính, IT và phòng tiếp nhận chuẩn bị đồng thời. Khi đủ ba kết quả, HCNS gửi hướng dẫn ngày đầu cho nhân sự mới.",
+    "diagram": {
+      "orientation": "vertical",
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "START",
+          "name": "Mở hồ sơ tiếp nhận",
+          "x": 300,
+          "y": 32,
+          "instructions": "HCNS ghi họ tên, vị trí, phòng tiếp nhận, ngày giờ và địa điểm nhận việc, thiết bị và quyền truy cập đã được duyệt.",
+          "output": "",
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "confirm",
+          "kind": "TASK",
+          "name": "HCNS xác nhận lịch nhận việc",
+          "x": 300,
+          "y": 180,
+          "instructions": "Đối chiếu lịch và nhu cầu chuẩn bị với phòng tiếp nhận trước khi giao ba đầu việc.",
+          "output": "Lịch nhận việc và yêu cầu chuẩn bị đã thống nhất.",
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "split",
+          "kind": "PARALLEL_SPLIT",
+          "name": "Tách song song",
+          "x": 300,
+          "y": 328,
+          "instructions": "",
+          "output": "",
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "joinId": "join"
+        },
+        {
+          "id": "workplace",
+          "kind": "TASK",
+          "name": "Hành chính chuẩn bị chỗ ngồi",
+          "x": 32,
+          "y": 504,
+          "instructions": "Kiểm tra bàn, ghế và vị trí làm việc. Ghi rõ tòa nhà, tầng, phòng và chỗ ngồi đã sẵn sàng.",
+          "output": "Vị trí làm việc sẵn sàng.",
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null
+        },
+        {
+          "id": "it",
+          "kind": "TASK",
+          "name": "IT chuẩn bị máy và tài khoản",
+          "x": 300,
+          "y": 504,
+          "instructions": "Cấu hình thiết bị và kiểm tra quyền truy cập theo nhu cầu đã duyệt. Ghi mã thiết bị và kết quả kiểm tra. Không ghi mật khẩu vào hồ sơ.",
+          "output": "Thiết bị và quyền truy cập đã được kiểm tra.",
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null
+        },
+        {
+          "id": "team",
+          "kind": "TASK",
+          "name": "Phòng tiếp nhận bố trí người hướng dẫn",
+          "x": 568,
+          "y": 504,
+          "instructions": "Chỉ định người đón, thống nhất giờ gặp và nội dung hướng dẫn ngày đầu.",
+          "output": "Có người đón và lịch hướng dẫn.",
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null
+        },
+        {
+          "id": "join",
+          "kind": "PARALLEL_JOIN",
+          "name": "Chờ đủ ba phần chuẩn bị",
+          "x": 300,
+          "y": 680,
+          "instructions": "",
+          "output": "",
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "welcome",
+          "kind": "TASK",
+          "name": "HCNS gửi hướng dẫn nhận việc",
+          "x": 300,
+          "y": 856,
+          "instructions": "Tổng hợp kết quả ba nhánh. Gửi giờ có mặt, địa điểm và tên người đón cho nhân sự mới, rồi ghi nhận đã gửi.",
+          "output": "Nhân sự mới đã được gửi hướng dẫn ngày đầu.",
+          "assignment": "REQUESTER",
+          "employeeId": null
+        },
+        {
+          "id": "end",
+          "kind": "END",
+          "name": "Hoàn tất chuẩn bị",
+          "x": 300,
+          "y": 1004,
+          "instructions": "",
+          "output": "Đã sẵn sàng đón nhân sự mới.",
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "COMPLETED"
+        }
+      ],
+      "edges": [
+        {
+          "id": "start_confirm",
+          "from": "start",
+          "to": "confirm",
+          "label": ""
+        },
+        {
+          "id": "confirm_split",
+          "from": "confirm",
+          "to": "split",
+          "label": "Giao chuẩn bị"
+        },
+        {
+          "id": "split_workplace",
+          "from": "split",
+          "to": "workplace",
+          "label": "Chỗ ngồi"
+        },
+        {
+          "id": "split_it",
+          "from": "split",
+          "to": "it",
+          "label": "Máy và tài khoản"
+        },
+        {
+          "id": "split_team",
+          "from": "split",
+          "to": "team",
+          "label": "Người hướng dẫn"
+        },
+        {
+          "id": "workplace_join",
+          "from": "workplace",
+          "to": "join",
+          "label": "Chỗ ngồi sẵn sàng",
+          "requiredNoteLabel": "Vị trí bàn làm việc"
+        },
+        {
+          "id": "it_join",
+          "from": "it",
+          "to": "join",
+          "label": "Đã kiểm tra",
+          "requiredNoteLabel": "Mã thiết bị và kết quả kiểm tra truy cập"
+        },
+        {
+          "id": "team_join",
+          "from": "team",
+          "to": "join",
+          "label": "Đã bố trí",
+          "requiredNoteLabel": "Người đón và lịch hướng dẫn"
+        },
+        {
+          "id": "join_welcome",
+          "from": "join",
+          "to": "welcome",
+          "label": ""
+        },
+        {
+          "id": "welcome_end",
+          "from": "welcome",
+          "to": "end",
+          "label": "Đã gửi hướng dẫn",
+          "requiredNoteLabel": "Thời điểm và kênh đã gửi"
+        }
+      ]
+    }
+  }
+]

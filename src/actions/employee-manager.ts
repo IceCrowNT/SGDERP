@@ -3,11 +3,10 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getSession, hasPermission } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { currentActor } from "@/lib/rbac-server";
+import { lockHr, writeHrDirectManager } from "@/lib/hr-mutations";
 import {
   loadManagerGraph,
   createManagerResolver,
-  assertNoNewManagerCycles,
 } from "@/lib/employee-manager-resolution";
 export async function getDirectManagerOptions(id: number) {
   const s = await getSession();
@@ -86,51 +85,9 @@ export async function saveDirectManager(input: unknown) {
       fieldErrors: p.error.flatten().fieldErrors,
     };
   try {
-    await db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM chung.cong_ty WHERE id=${s.companyId} FOR UPDATE`;
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(260126,${s.companyId}::int)`;
-      await currentActor(tx, s, "HR");
-      const v = p.data,
-        person = await tx.nhan_su.findFirst({
-          where: { id: v.id, company_id: s.companyId },
-        });
-      if (!person || person.updated_at.toISOString() !== v.version)
-        throw Error("Hồ sơ đã thay đổi. Mở lại phần quản lý trực tiếp.");
-      if (person.quan_ly_truc_tiep_id === v.managerId) return;
-      const graph = await loadManagerGraph(tx, s.companyId);
-      if (v.managerId !== null) {
-        const target = graph.people.find((x) => x.id === v.managerId);
-        if (!target || target.tinh_trang_lam_viec !== "ACTIVE")
-          throw Error("Chọn quản lý đang làm việc trong công ty.");
-      }
-      assertNoNewManagerCycles(graph, {
-        ...graph,
-        people: graph.people.map((p) =>
-          p.id === person.id ? { ...p, quan_ly_truc_tiep_id: v.managerId } : p,
-        ),
-      });
-      await tx.nhan_su.update({
-        where: { id: person.id },
-        data: { quan_ly_truc_tiep_id: v.managerId },
-      });
-      await tx.nhat_ky_hoat_dong.create({
-        data: {
-          company_id: s.companyId,
-          account_id: s.userId,
-          ten_dang_nhap: s.username,
-          ho_ten: s.fullName,
-          phan_he: "HR",
-          hanh_dong: "UPDATE",
-          doi_tuong_id: String(person.id),
-          ten_doi_tuong: person.ho_ten,
-          mo_ta:
-            v.managerId === null
-              ? "Dùng quản lý theo cơ cấu phòng ban"
-              : "Chỉ định quản lý trực tiếp riêng",
-          du_lieu_cu: { quan_ly_truc_tiep_id: person.quan_ly_truc_tiep_id },
-          du_lieu_moi: { quan_ly_truc_tiep_id: v.managerId },
-        },
-      });
+    await db.$transaction(async tx => {
+      await lockHr(tx, s);
+      await writeHrDirectManager(tx, s, p.data);
     });
     revalidatePath("/employees");
     revalidatePath("/tasks", "layout");

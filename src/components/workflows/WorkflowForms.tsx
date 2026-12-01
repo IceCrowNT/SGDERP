@@ -3,30 +3,37 @@ import { useState, useTransition } from "react";
 import {
   useForm,
   useWatch,
-  useFieldArray,
   useFormContext,
   type FieldValues,
   type Path,
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import { X } from "lucide-react";
 import {
-  saveWorkflowTemplate,
   saveWorkflowDraft,
   actOnWorkflow,
 } from "@/actions/workflow";
 import {
-  WorkflowTemplateSchema,
   WorkflowDraftSchema,
   WorkflowCommandSchema,
-  type WorkflowTemplateInput,
   type WorkflowDraftInput,
   type WorkflowCommandInput,
 } from "@/lib/validations/workflow";
 import { SearchableSelect } from "@/components/ui/searchable-select";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonTone } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { diagramForLegacyTemplate } from "@/lib/workflow-diagram";
+import type { getWorkflowWorkspace } from "@/actions/workflow";
+import { templateNodeSubtitle, WorkflowRunDiagram } from "./WorkflowRunDiagram";
 import {
   Select,
   SelectContent,
@@ -40,6 +47,7 @@ import {
   FormItem,
   FormLabel,
   FormControl,
+  FormDescription,
   FormMessage,
   FormRequiredHint,
 } from "@/components/ui/form";
@@ -47,12 +55,14 @@ export type PersonOption = { id: number; name: string };
 export function TextField({
   name,
   label,
+  description,
   required = false,
   multiline = false,
   readOnly = false,
 }: {
   name: string;
   label: string;
+  description?: string;
   required?: boolean;
   multiline?: boolean;
   readOnly?: boolean;
@@ -65,6 +75,7 @@ export function TextField({
       render={({ field }) => (
         <FormItem>
           <FormLabel required={required}>{label}</FormLabel>
+          {description && <FormDescription className="whitespace-pre-line break-words">{description}</FormDescription>}
           <FormControl>
             {multiline ? (
               <Textarea
@@ -142,201 +153,15 @@ function applyErrors<T extends FieldValues>(
     if (errors?.[0]) form.setError(key as Path<T>, { message: errors[0] });
   toast.error(r.message);
 }
-export function TemplateForm({
-  initial,
-  people,
-  done,
-}: {
-  initial?: WorkflowTemplateInput;
-  people: PersonOption[];
-  done: () => void;
-}) {
-  const form = useForm<WorkflowTemplateInput>({
-    resolver: zodResolver(WorkflowTemplateSchema),
-    defaultValues: initial ?? {
-      code: "",
-      name: "",
-      description: "",
-      steps: [
-        {
-          name: "Duyệt yêu cầu",
-          instructions: "",
-          kind: "APPROVAL",
-          assignment: "REQUESTER_DEPARTMENT_HEAD",
-          employeeId: null,
-        },
-      ],
-    },
-  });
-  const watchedSteps = useWatch({ control: form.control, name: "steps" });
-  const { fields, append, remove, move } = useFieldArray({
-    control: form.control,
-    name: "steps",
-  });
-  const [pending, start] = useTransition();
-  const [error, setError] = useState("");
-  return (
-    <Form {...form}>
-      <form
-        noValidate
-        className="space-y-4"
-        onSubmit={form.handleSubmit(
-          (v) =>
-            start(async () => {
-              setError("");
-              const r = await saveWorkflowTemplate(v);
-              if (!r.success) {
-                setError(r.message);
-                applyErrors(form, r);
-                return;
-              }
-              toast.success(r.message);
-              done();
-            }),
-          () => toast.error("Kiểm tra các trường bắt buộc."),
-        )}
-      >
-        <FormRequiredHint />
-        <TextField
-          name="code"
-          label="Mã mẫu"
-          required={!initial?.id}
-          readOnly={Boolean(initial?.id)}
-        />
-        <TextField name="name" label="Tên mẫu" required />
-        <TextField name="description" label="Mô tả" multiline />
-        <div className="space-y-4">
-          {fields.map((f, i) => (
-            <section key={f.id} className="rounded-xl border p-4 space-y-3">
-              <div className="flex flex-wrap justify-between items-center gap-2">
-                <h3 className="font-semibold">Bước {i + 1}</h3>
-                <div className="flex gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-10"
-                    disabled={i === 0 || pending}
-                    onClick={() => move(i, i - 1)}
-                  >
-                    Lên
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-10"
-                    disabled={i === fields.length - 1 || pending}
-                    onClick={() => move(i, i + 1)}
-                  >
-                    Xuống
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-10"
-                    disabled={fields.length === 1 || pending}
-                    onClick={() => remove(i)}
-                  >
-                    Bỏ bước
-                  </Button>
-                </div>
-              </div>
-              <TextField
-                name={`steps.${i}.name`}
-                label={`Tên bước ${i + 1}`}
-                required
-              />
-              <div className="grid gap-3 sm:grid-cols-2">
-                <ChoiceField
-                  name={`steps.${i}.kind`}
-                  label={`Loại bước ${i + 1}`}
-                  options={[
-                    { value: "APPROVAL", label: "Duyệt" },
-                    { value: "TASK", label: "Thực hiện" },
-                  ]}
-                />
-                <ChoiceField
-                  name={`steps.${i}.assignment`}
-                  label={`Cách chọn người bước ${i + 1}`}
-                  options={[
-                    {
-                      value: "REQUESTER_DEPARTMENT_HEAD",
-                      label: "Phụ trách phòng người gửi",
-                    },
-                    { value: "SPECIFIC_EMPLOYEE", label: "Nhân sự cụ thể" },
-                  ]}
-                />
-              </div>
-              {watchedSteps[i]?.assignment === "SPECIFIC_EMPLOYEE" && (
-                <ChoiceField
-                  name={`steps.${i}.employeeId`}
-                  label={`Người xử lý bước ${i + 1}`}
-                  numeric
-                  searchable
-                  options={people.map((p) => ({
-                    value: String(p.id),
-                    label: p.name,
-                  }))}
-                />
-              )}
-              <TextField
-                name={`steps.${i}.instructions`}
-                label={`Hướng dẫn bước ${i + 1}`}
-                multiline
-              />
-            </section>
-          ))}
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-10"
-          disabled={fields.length >= 20 || pending}
-          onClick={() =>
-            append({
-              name: "",
-              instructions: "",
-              kind: "TASK",
-              assignment: "SPECIFIC_EMPLOYEE",
-              employeeId: null,
-            })
-          }
-        >
-          Thêm bước
-        </Button>
-        {form.formState.errors.steps?.root?.message && (
-          <p role="alert" className="text-destructive">
-            {form.formState.errors.steps.root.message}
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end">
-          <Button disabled={pending} type="submit">
-            {pending ? "Đang lưu…" : "Lưu mẫu nháp"}
-          </Button>
-        </div>
-      </form>
-    </Form>
-  );
-}
-export function DraftForm({
+export function DraftDialogContent({
+  title,
   initial,
   templates,
   done,
 }: {
+  title: string;
   initial?: WorkflowDraftInput;
-  templates: {
-    id: number;
-    name: string;
-    revision: number;
-    steps: { name: string; assignment: string; employeeName?: string }[];
-  }[];
+  templates: Extract<Awaited<ReturnType<typeof getWorkflowWorkspace>>, { success: true }>["templates"];
   done: (id: number) => void;
 }) {
   const form = useForm<WorkflowDraftInput>({
@@ -351,72 +176,97 @@ export function DraftForm({
   const [error, setError] = useState("");
   const templateId = useWatch({ control: form.control, name: "templateId" });
   const selected = templates.find((t) => t.id === templateId);
+  const contentInstructions = selected?.diagram?.nodes.find(node => node.kind === "START")?.instructions.trim();
   return (
-    <Form {...form}>
-      <form
-        noValidate
-        className="space-y-4"
-        onSubmit={form.handleSubmit(
-          (v) =>
-            start(async () => {
-              setError("");
-              const r = await saveWorkflowDraft(v);
-              if (!r.success) {
-                setError(r.message);
-                applyErrors(form, r);
-                return;
-              }
-              toast.success(r.message);
-              done(r.id);
-            }),
-          () => toast.error("Kiểm tra các trường bắt buộc."),
-        )}
-      >
-        <FormRequiredHint />
-        <ChoiceField
-          name="templateId"
-          label="Mẫu quy trình"
-          numeric
-          searchable
-          options={templates.map((t) => ({
-            value: String(t.id),
-            label: `${t.name} · v${t.revision}`,
-          }))}
-        />
-        {selected && (
-          <ol className="rounded-xl border bg-muted/30 p-4 space-y-2 text-sm">
-            {selected.steps.map((b, i) => (
-              <li key={i}>
-                {i + 1}. {b.name} —{" "}
-                {b.assignment === "REQUESTER_DEPARTMENT_HEAD"
-                  ? "Phụ trách phòng của bạn (xác định khi bước bắt đầu)"
-                  : b.employeeName || "Người đã chỉ định"}
-              </li>
-            ))}
-          </ol>
-        )}
-        <TextField name="title" label="Tiêu đề yêu cầu" required />
-        <TextField name="content" label="Nội dung yêu cầu" multiline required />
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <Button type="submit" disabled={pending || !templates.length}>
-          {pending ? "Đang lưu…" : "Lưu hồ sơ nháp"}
+    <DialogContent showCloseButton={false} className="h-dvh w-full max-w-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)] sm:max-w-none sm:rounded-xl sm:border">
+      <DialogHeader className="border-b px-4 py-4 pr-14 text-left sm:px-6 sm:pr-14">
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>Lưu nháp để kiểm tra nội dung trước khi gửi.</DialogDescription>
+      </DialogHeader>
+      <Form {...form}>
+        <form
+          noValidate
+          className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]"
+          onSubmit={form.handleSubmit(
+            (v) =>
+              start(async () => {
+                setError("");
+                const r = await saveWorkflowDraft(v);
+                if (!r.success) {
+                  setError(r.message);
+                  applyErrors(form, r);
+                  return;
+                }
+                toast.success(r.message);
+                done(r.id);
+              }),
+            () => toast.error("Kiểm tra các trường bắt buộc."),
+          )}
+        >
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            <div className="grid min-w-0 items-start gap-6 p-4 sm:px-6 lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
+              <div className="min-w-0 space-y-4">
+                <FormRequiredHint />
+                <ChoiceField
+                  name="templateId"
+                  label="Mẫu quy trình"
+                  numeric
+                  searchable
+                  options={templates.map((t) => ({
+                    value: String(t.id),
+                    label: `${t.name} · v${t.revision}`,
+                  }))}
+                />
+                <TextField name="title" label="Tiêu đề yêu cầu" required />
+                <TextField name="content" label="Nội dung yêu cầu" description={contentInstructions} multiline required />
+              </div>
+              {selected && (
+                <section className="min-w-0 space-y-3">
+                  <h3 className="text-sm font-semibold">Sơ đồ quy trình</h3>
+                  <WorkflowRunDiagram key={selected.id} fitToWidth diagram={selected.diagram ?? diagramForLegacyTemplate(selected.steps)}
+                    subtitle={node => templateNodeSubtitle(node, selected.steps.find(step => step.employeeId === node.employeeId)?.employeeName)} />
+                </section>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t px-4 py-3 sm:px-6">
+            {error && <p role="alert" className="min-w-0 flex-auto text-sm text-destructive">{error}</p>}
+            <Button className="min-h-10 w-full sm:w-auto" type="submit" disabled={pending || !templates.length}>
+              {pending ? "Đang lưu…" : "Lưu hồ sơ nháp"}
+            </Button>
+          </div>
+        </form>
+      </Form>
+      <DialogClose asChild>
+        <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 size-10" aria-label="Đóng">
+          <X aria-hidden="true" />
         </Button>
-      </form>
-    </Form>
+      </DialogClose>
+    </DialogContent>
   );
 }
 export function CommandForm({
   initial,
   people,
   done,
+  onCancel,
+  blocked,
+  noteLabel = "Ý kiến / lý do",
+  requiredNoteLabel,
+  reasonRequired = false,
+  submitLabel,
+  tone,
 }: {
   initial: WorkflowCommandInput;
   people: PersonOption[];
   done: () => void;
+  onCancel: () => void;
+  blocked: boolean;
+  noteLabel?: string;
+  requiredNoteLabel?: string;
+  reasonRequired?: boolean;
+  submitLabel: string;
+  tone: ButtonTone;
 }) {
   const form = useForm<WorkflowCommandInput>({
     resolver: zodResolver(WorkflowCommandSchema),
@@ -424,6 +274,7 @@ export function CommandForm({
   });
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
+  const needsReason = Boolean(requiredNoteLabel) || reasonRequired || ["REJECT", "REASSIGN", "CANCEL"].includes(initial.command);
   return (
     <Form {...form}>
       <form
@@ -432,6 +283,11 @@ export function CommandForm({
         onSubmit={form.handleSubmit(
           (v) =>
             start(async () => {
+              if (blocked || pending) return;
+              if (needsReason && !v.reason.trim()) {
+                form.setError("reason", { message: requiredNoteLabel ? `Vui lòng nhập “${requiredNoteLabel}”.` : "Nhập lý do" }, { shouldFocus: true });
+                return;
+              }
               setError("");
               const r = await actOnWorkflow(v);
               if (!r.success) {
@@ -440,12 +296,13 @@ export function CommandForm({
                 return;
               }
               toast.success(r.message);
+              window.dispatchEvent(new Event("sdg:notifications-updated"));
               done();
             }),
           () => toast.error("Kiểm tra thông tin còn thiếu."),
         )}
       >
-        <FormRequiredHint />
+        {needsReason && <FormRequiredHint />}
         {initial.command === "REASSIGN" && (
           <ChoiceField
             name="employeeId"
@@ -460,18 +317,21 @@ export function CommandForm({
         )}
         <TextField
           name="reason"
-          label="Ý kiến / lý do"
+          label={requiredNoteLabel ?? noteLabel}
           multiline
-          required={["REJECT", "REASSIGN", "CANCEL"].includes(initial.command)}
+          required={needsReason}
         />
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
-        <Button type="submit" disabled={pending}>
-          {pending ? "Đang xử lý…" : "Xác nhận"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button className="h-auto min-h-10 max-w-full whitespace-normal" type="submit" tone={tone} disabled={blocked || pending}>
+            {pending ? "Đang xử lý…" : submitLabel}
+          </Button>
+          <Button className="min-h-10" type="button" variant="outline" tone="neutral" disabled={pending} onClick={onCancel}>Quay lại</Button>
+        </div>
       </form>
     </Form>
   );

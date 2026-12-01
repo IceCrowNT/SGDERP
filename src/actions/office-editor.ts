@@ -23,10 +23,24 @@ export async function openOfficeEditor(input: unknown) {
     if (!['docx','xlsx','pdf','csv'].includes(file.loai_tep)) throw new OfficeError('Định dạng này chưa hỗ trợ trong trình soạn thảo.');
     data.editable = chat.trang_thai === 'DANG_MO' && ['docx','xlsx'].includes(file.loai_tep) && (!v.mobile || process.env.OFFICE_MOBILE_EDIT_ENABLED === 'true');
     const source = await signOfficeSession(data, 'source'), callback = await signOfficeSession(data, 'callback');
+    const isWord = file.loai_tep === 'docx';
+    const wordEditing = isWord && data.editable && !v.mobile;
+    const customization = {
+      forcesave: false, autosave: true, compactHeader: true, help: false, feedback: false,
+      compactToolbar: !wordEditing,
+      ...(isWord ? { zoom: -2 } : {}),
+      ...(wordEditing ? { hideRulers: false, unit: 'cm' } : {}),
+    };
     const config = { width: '100%', height: '100%', type: v.mobile ? 'mobile' : 'desktop', documentType: file.loai_tep === 'xlsx' || file.loai_tep === 'csv' ? 'cell' : file.loai_tep === 'pdf' ? 'pdf' : 'word',
       document: { fileType: file.loai_tep, title: file.ten_tep, key: data.id, url: `${env.appUrl}/api/office/source?ticket=${source}`, permissions: { edit: data.editable, download: true, print: true, review: data.editable, comment: data.editable } },
-      editorConfig: { mode: data.editable ? 'edit' : 'view', lang: 'vi', callbackUrl: `${env.appUrl}/api/office/callback?ticket=${callback}`, user: { id: String(actor.userId), name: actor.fullName }, customization: { forcesave: false, autosave: true, compactHeader: true, compactToolbar: true, ...(file.loai_tep === 'docx' ? { zoom: -2 } : {}), help: false, feedback: false }, coEditing: { mode: 'strict', change: false } } };
-    return { success: true as const, scriptUrl: `${env.publicUrl}/web-apps/apps/api/documents/api.js`, token: await signOfficeSession(data, 'client'), editable: data.editable, viewReason: v.mobile && !data.editable && ['docx','xlsx'].includes(file.loai_tep) ? 'Trên điện thoại hiện chỉ xem tài liệu. Mở trên máy tính để chỉnh sửa.' : '', config: { ...config, token: await signOfficePayload(config) } };
+      editorConfig: { mode: data.editable ? 'edit' : 'view', lang: 'vi', callbackUrl: `${env.appUrl}/api/office/callback?ticket=${callback}`, user: { id: String(actor.userId), name: actor.fullName }, customization, coEditing: { mode: 'strict', change: false } } };
+    let viewReason = '';
+    if (!data.editable && ['docx','xlsx'].includes(file.loai_tep)) {
+      viewReason = chat.trang_thai !== 'DANG_MO'
+        ? 'Cuộc chat đã lưu trữ. Khôi phục cuộc chat rồi mở lại tệp để chỉnh sửa.'
+        : 'Trên điện thoại hiện chỉ xem tài liệu. Mở trên máy tính để chỉnh sửa.';
+    }
+    return { success: true as const, scriptUrl: `${env.publicUrl}/web-apps/apps/api/documents/api.js`, token: await signOfficeSession(data, 'client'), editable: data.editable, viewReason, config: { ...config, token: await signOfficePayload(config) } };
   } catch (e) { return fail(e); }
 }
 export async function saveOfficeEditor(input: unknown) {

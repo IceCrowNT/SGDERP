@@ -1,26 +1,26 @@
 # Vật tư tiêu hao và phụ kiện
 
-Cập nhật: **19/11/2026**. **Đã triển khai và kiểm chứng kỹ thuật trên DB local; chưa nghiệm thu vận hành**. Ba hạng mục, ba bảng số lượng và một bảng dòng vật tư workflow, quyền INVENTORY độc lập. Theo lựa chọn của người dùng: chỉ thêm quyền vào ma trận, người dùng tự cấp; dữ liệu nhập thử chưa được nghiệm thu vận hành. Tên bảng mặt hàng đã được người dùng chốt là `mat_hang_vat_tu`. Rule: [INVENTORY-MANAGEMENT-RULES](../../.agents/rules/INVENTORY-MANAGEMENT-RULES.md).
+Cập nhật **01/12/2026**. **Bản thử đã triển khai, chờ nghiệm thu vận hành.** Phân hệ Vật tư ghi giao dịch trực tiếp theo quyền INVENTORY. Dữ liệu liên kết với hồ sơ trước khi gỡ tích hợp được giữ để đối chiếu. Người phụ trách cấp quyền qua ma trận. [Quy tắc vật tư](../../.agents/rules/INVENTORY-MANAGEMENT-RULES.md)
 
-Đọc nhanh: [A. Tổng quan](#a-tổng-quan) · [B. Thiết kế và triển khai](#b-thiết-kế-và-triển-khai) · [Checklist](#checklist-triển-khai).
+Đọc nhanh: [A. Đặc tả yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật) · [Checklist](#checklist-triển-khai).
 
-## A. Tổng quan
+## A. Đặc tả yêu cầu
 
 ### Mục tiêu và phạm vi
 
-Tổ chức khu quản lý thành ba hạng mục **Tài sản · Vật tư tiêu hao · Phụ kiện**. Tài sản có mã riêng theo từng chiếc tiếp tục dùng hai bảng hiện có; vật tư/phụ kiện quản lý theo mặt hàng và số lượng, dùng chung ba bảng số lượng; dòng sử dụng trên ticket liên kết workflow hiện có. Mục tiêu là biết còn bao nhiêu để cấp, đã cấp cho ai/phòng nào và phụ kiện nào chưa thu hồi, không phải xây hệ thống kho/kế toán đầy đủ.
+Tổ chức khu quản lý thành ba hạng mục **Tài sản · Vật tư tiêu hao · Phụ kiện**. Tài sản có mã riêng theo từng chiếc. Vật tư và phụ kiện dùng chung ba bảng quản lý mặt hàng, loại và giao dịch theo số lượng. Mục tiêu là biết còn bao nhiêu để cấp, đã cấp cho ai/phòng nào và phụ kiện nào chưa thu hồi, không phải xây hệ thống kho/kế toán đầy đủ.
 
 | Hạng mục | Đơn vị quản lý | Thao tác chính |
 | --- | --- | --- |
 | Tài sản | Từng chiếc có mã riêng | Giữ luồng tại [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md) |
-| Vật tư tiêu hao | Một mặt hàng, nhiều đơn vị đồng loại | Nhập, ghi nhận sử dụng trực tiếp hoặc khi hoàn thành ticket, kiểm đếm/điều chỉnh |
+| Vật tư tiêu hao | Một mặt hàng, nhiều đơn vị đồng loại | Nhập, ghi nhận sử dụng tại mặt hàng, kiểm đếm/điều chỉnh |
 | Phụ kiện | Một mặt hàng, nhiều đơn vị đồng loại có thể thu hồi | Nhập/cấp/chuyển theo nơi giữ, theo dõi đang cấp, thu hồi và ghi giảm khi mất/hỏng |
 
 Một sản phẩm có thể được quản lý từng chiếc hoặc theo số lượng tùy quyết định vận hành. Không tự chuyển hồ sơ tài sản hiện có sang vật tư, không đếm cùng một đồ vật ở cả hai nơi. Mực khác model/quy cách không thay thế được cho nhau là các mặt hàng riêng. Mã mặt hàng nhận diện chủng hàng, không cấp mã riêng cho từng hộp/bút/chuột.
 
 ### Luồng làm việc
 
-**Luồng hiện hành:** tiêu hao dùng tồn chung; phụ kiện giữ theo nơi giữ. Ticket dùng hồ sơ workflow, xem quyền và thời điểm ghi tiêu hao ở phần B.
+Từ 01/12, người phụ trách ghi tiêu hao tại mặt hàng trong **Tài sản & vật tư** khi có sử dụng thực tế. Hồ sơ quy trình hoàn tất độc lập với số tồn và quyền quản lý vật tư. Phụ kiện tiếp tục theo dõi theo nơi giữ.
 
 1. Vào Tài sản & vật tư → tìm mã/tên tại ô tìm kiếm chung để mở thẳng mặt hàng, hoặc chọn card Tiêu hao/Phụ kiện để duyệt danh sách. Tìm kiếm tổng quan do [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md#tìm-kiếm-tổng-quan-phân-hệ) quản lý, áp dụng quyền INVENTORY riêng.
 2. Tạo loại/mặt hàng nếu chưa có; chọn đơn vị tính và phòng quản lý khi xác định được.
@@ -32,23 +32,10 @@ Ví dụ minh họa: nhập 20 chuột → cấp anh Nam 2 → thu hồi 1: kho 
 
 ### Nhu cầu tồn chung và tiêu hao theo ticket — 17/11/2026
 
-Người dùng hiện nhập mực/cartridge theo mã vào file, cất chung không quản lý theo vị trí; khi dùng cho phòng ban thì cập nhật file, kiểm đếm và mua thêm khi gần hết. Mục tiêu được nêu: người dùng gửi yêu cầu hỗ trợ, IT bổ sung mặt hàng/số lượng/phòng phục vụ trên ticket, xác nhận hoàn thành đồng thời ghi nhận tiêu hao. Người dùng đã yêu cầu triển khai cả tồn chung và liên kết ticket trong đợt 18/11; mã và kiểm thử theo mục đợt IT bên dưới.
-
-| Nội dung | Hướng xử lý |
-| --- | --- |
-| Tồn chung | Theo mặt hàng trong công ty, không bắt tạo kho/chọn vị trí; không tạo vị trí giả để vượt ràng buộc hiện tại |
-| Nhập hàng | Chọn mặt hàng/mã, số lượng, đơn vị rõ ràng; tách ô số lượng khỏi đơn vị tính. Có mức sắp hết để nhắc bổ sung |
-| IT xử lý ticket | Dòng vật tư gồm mặt hàng, số lượng thực dùng và phòng được phục vụ; một ticket có thể nhiều dòng. Ghi nháp chưa trừ tồn |
-| Hoàn thành | Chốt dòng thực dùng, kiểm tra đủ tồn và ghi xuất dùng cùng chuyển trạng thái hoàn thành trong một transaction. Liên kết giao dịch với ticket/dòng, chống ghi trùng khi bấm lại hoặc gửi lại |
-| Lỗi/thiếu tồn | Không trừ một phần hoặc báo hoàn thành khi chưa ghi nhận được tiêu hao; giữ dữ liệu nhập để xử lý |
-| Hủy/mở lại/sửa sau hoàn thành | Không tự cộng lại vật tư đã dùng hoặc trừ lần nữa; sửa sai bằng giao dịch điều chỉnh/đảo có lý do và kiểm tra quyền. Workflow hiện chưa có mở lại hồ sơ hoàn thành |
-| Phụ kiện | Giữ phân biệt cấp có thu hồi với xuất tiêu hao; không mặc định mọi món thay trên ticket đều là phụ kiện phải thu hồi |
+Khảo sát ngày 17/11 ghi nhận nhu cầu quản lý mực theo mã, dùng tồn chung và cấp cho phòng sử dụng. Bản thử ngày 18/11 còn cho ghi vật tư trên ticket. Quyết định ngày 01/12 chuyển toàn bộ việc ghi tiêu hao sang phân hệ Vật tư.
 
 - [x] Kiểm tra dữ liệu thử: 3 mặt hàng đã nhập số `20`/`2` vào đơn vị tính; chưa có giao dịch nên chưa có tồn số lượng. Điểm vướng cần xử lý ở form, không quy cho cách dùng chung bảng.
 - [x] Theo yêu cầu xóa thử nghiệm: đã backup DB, kiểm tra danh mục backup, đối chiếu chính xác ID/tên/version và khóa trước khi xóa 3 mặt hàng `VT-000001`–`VT-000003` cùng 3 loại `MUC`, `CATRIGE`, `MOUSE_BLT`. Còn 0 mặt hàng/0 loại/0 giao dịch trong công ty 1. Giữ nhật ký cũ và thêm audit bảo trì trong cùng transaction; không xóa vị trí/tài sản, đổi quyền, reset sequence hoặc tắt trigger. Bằng chứng/backup cục bộ tại `outputs/inventory-trial-cleanup/`.
-- [x] Thay ràng buộc/hàm tồn cho tiêu hao chung, thêm dòng vật tư liên kết hồ sơ workflow và kiểm tra quyền chốt; đặc tả hiện hành ở phần B.
-- [x] Tái sử dụng [workflow hiện có](WORKFLOW-CHECKLIST.md): lưu nháp ở TASK, xuất khi hồ sơ hoàn thành; sửa sai bằng đảo có lý do. Không tạo hệ thống ticket song song hoặc tự cấp quyền.
-
 ### VPP hành chính — lưu kế hoạch, chưa triển khai (18/11/2026)
 
 Theo yêu cầu người dùng, ưu tiên vật tư tiêu hao IT trước. VPP hiện mua theo nhu cầu đã duyệt, không có tồn dự trữ: ngày 28 phòng ban đề nghị tháng sau → lãnh đạo phòng duyệt → HCNS kiểm tra định mức/tổng hợp → TGĐ duyệt → mua một lần/tháng → cấp ngày 01–05. Đột xuất cần lý do và cùng luồng duyệt. Rà định mức hàng quý; quy định nguồn không áp dụng cho bảo vệ. Các vai trò duyệt phải cấu hình, không hardcode tên cá nhân trong tài liệu nguồn.
@@ -70,7 +57,7 @@ Theo yêu cầu người dùng, ưu tiên vật tư tiêu hao IT trước. VPP h
 - [x] Kiểm tra chỉ đọc trên cổng 4000: danh sách/chi tiết tiêu hao và workflow tải được, không có lỗi JavaScript (`live-final.log`). 310 liên kết/anchor tài liệu đạt, không sửa ba rule kỹ thuật chung.
 - [x] Đã dừng server thử 4147 và xóa riêng DB thử, giữ server 4000. So với snapshot đầu lượt, fingerprint sổ khác do thêm cột nullable; kiểm tra trước–sau migration loại trừ cột mới xác nhận cả 28 bảng và số dư không đổi (`local-result.json`). Không có dữ liệu test/grant/mẫu workflow mới trong local.
 - [ ] Đối chiếu đơn vị dữ liệu người dùng vừa nhập: mặt hàng “mực 140g” đang có đơn vị `20` và đã có giao dịch. Chưa tự đổi sang lọ/hộp, chưa xóa dữ liệu mới. Cần xác nhận đơn vị và sửa có kiểm soát trước dùng thật.
-- [ ] Dùng thử vận hành: người phụ trách tự cấp quyền và cấu hình mẫu hỗ trợ IT kết thúc bằng TASK của IT; nhập/đối chiếu số lượng thực tế. Chưa tự phát hành mẫu hoặc giao người thật.
+- [ ] Khi dùng thử, người phụ trách cấp quyền INVENTORY tại /roles và đối chiếu giao dịch với số lượng thực tế.
 
 ### Rà soát logic vận hành — 18/11/2026
 
@@ -80,12 +67,8 @@ Theo yêu cầu người dùng, ưu tiên vật tư tiêu hao IT trước. VPP h
 | Ưu tiên | Phát hiện và hướng đề xuất |
 | --- | --- |
 | Đã triển khai 19/11 | Bỏ khóa đơn vị sau giao dịch để người quản lý sửa nhãn, gồm dữ liệu cũ `20`. Giữ validation đơn vị hợp lệ và audit; không tự đoán/đổi đơn vị dữ liệu người dùng. Tiến độ tại checklist sửa đơn vị bên dưới. |
-| Sửa trước dùng thật | Chống lặp theo request/dòng ticket chưa ngăn người dùng ghi tay rồi ghi lại cùng lần sử dụng trên ticket. Chọn kênh duy nhất cho việc có ticket hoặc liên kết giao dịch đã ghi; không suy trùng theo tên/ngày/số lượng. Nguồn: `recordInventoryTransaction`, `activateNext`. |
-| Hoàn thiện ticket | Chỉ xuất ở bước cuối, actor cuối cần INVENTORY MANAGE; phù hợp khi IT chốt cuối, vướng nếu người yêu cầu xác nhận cuối. Cấu hình rõ bước chốt vật tư và kiểm tra quyền sớm; không tự cấp MANAGE cho người xác nhận. Bước sau không được hủy/từ chối như chưa dùng nếu vật tư đã dùng thực tế. |
-| Hoàn thiện sửa sai | Đảo giao dịch sửa tồn nhưng dòng ticket hoàn thành vẫn hiện số gốc; giao dịch sửa lại thủ công không liên kết dòng cũ. Cần hiển thị đã điều chỉnh và số thực dùng hiệu lực, giữ gốc + liên kết chỉnh sửa, không sửa/xóa lịch sử. |
-| Hoàn thiện ticket | Bộ chọn chỉ trả tên/mã/đơn vị, chưa thấy số còn lại hoặc tổng dự kiến nhiều dòng; thiếu tồn mới báo khi đóng. Hiện tồn/dự kiến sau sử dụng và chỉ rõ dòng thiếu, vẫn kiểm tra lại lúc chốt. Chưa cần giữ chỗ tồn tự động. |
 | Chống lặp bổ sung | Tạo mặt hàng có số đầu dùng UUID; tạo để trống số đầu bỏ qua nhánh chống lặp. Nếu server đã lưu nhưng mất phản hồi, gửi lại có thể tạo hai mặt hàng. Cần chống lặp cho tạo danh mục độc lập với tồn đầu; chưa tái hiện ghi DB trong lượt rà soát. |
-| Giảm thao tác | Cho tạo nhanh loại trong form; dùng ô chọn đơn vị có gợi ý; cấp trực tiếp chọn Người/Phòng rồi chỉ hiện một picker. Thông tin mô tả có thể tự lưu, giao dịch số lượng và đóng ticket giữ xác nhận rõ ràng. |
+| Giảm thao tác | Cho tạo nhanh loại trong form; dùng ô chọn đơn vị có gợi ý; cấp trực tiếp chọn Người/Phòng rồi chỉ hiện một picker. Thông tin mô tả có thể tự lưu, giao dịch số lượng cần xác nhận rõ ràng. |
 | Theo dõi vận hành | Đưa Hết hàng/Sắp hết/Chưa ghi nhận lên lọc nhanh; kiểm đếm bằng số thực tế để hệ thống tính chênh lệch; bổ sung tổng hợp dùng theo tháng/phòng/mặt hàng (tính cả đảo). Hiện chỉ có lịch sử từng mặt hàng, chưa có báo cáo tiêu hao theo kỳ. |
 
 Điểm kỹ thuật cần kiểm tra khi sửa: UI dự kiến đảo giao dịch chuyển nơi giữ tiêu hao cũ đang trừ số lượng dù SQL tổng chung tác động 0; hiện DB không có giao dịch dạng này. Bộ lọc/trang chỉ giữ state, reload về mặc định; link chi tiết có ID nhưng hạng mục giao diện lấy từ URL, cần đối chiếu với loại thật của mặt hàng. Đây là phát hiện qua mã, chưa tái hiện trình duyệt trong lượt này.
@@ -96,14 +79,14 @@ Theo yêu cầu người dùng, ưu tiên vật tư tiêu hao IT trước. VPP h
 | --- | --- |
 | Ba hạng mục; bản quyền làm sau | Đã chốt trong hội thoại; không có bảng/tab license trong lần này |
 | Tên `mat_hang_vat_tu` | Đã chốt theo yêu cầu; thay tên đề xuất trước `mat_hang` |
-| Ba bảng số lượng dùng chung; thêm một bảng dòng ticket | Nền 17/11 và hai migration IT 18/11 đã áp dụng local |
+| Ba bảng số lượng dùng chung | Bảng dòng vật tư trên hồ sơ từ bản thử 18/11 được giữ cho dữ liệu lịch sử |
 | Tồn tính từ giao dịch; không có bảng tồn/cấp phát riêng | Đã triển khai; phụ kiện truy theo lần cấp |
 | Quyền `INVENTORY` VIEW/MANAGE toàn công ty | Đã thêm catalog, tách ASSETS; người dùng chọn tự cấp tại /roles sau |
 | Đơn vị tính | Nhãn mô tả sửa được theo quyền quản lý, cả sau giao dịch; không tự quy đổi số lượng. Số lượng giao dịch vẫn nguyên, chưa hỗ trợ số lẻ |
 | Nơi giữ | Tiêu hao tồn chung, không chọn vị trí; phụ kiện dùng vị trí vật lý hiện có |
 | Nhóm cha CNTT/Nội thất… | Ý tưởng riêng còn xem xét; không nằm trong ba bảng mới hoặc tự thay cây loại tài sản |
 
-Ngoài phạm vi: mua hàng/duyệt phiếu, kế toán giá vốn/FIFO, lô/hạn dùng, quản lý serial từng phụ kiện, tài khoản phần mềm, tự tạo vật thể 3D, import hàng loạt và chuyển đổi dữ liệu tài sản cũ. Giao dịch trực tiếp mỗi lần một mặt hàng; ticket có nhiều dòng và xuất nguyên tử khi hoàn thành.
+Ngoài phạm vi: mua hàng/duyệt phiếu, kế toán giá vốn/FIFO, lô/hạn dùng, quản lý serial từng phụ kiện, tài khoản phần mềm, tự tạo vật thể 3D, import hàng loạt và chuyển đổi dữ liệu tài sản cũ. Giao dịch trực tiếp mỗi lần một mặt hàng.
 
 ### Giao diện hiện hành
 
@@ -120,32 +103,28 @@ Hướng điều chỉnh ngày 17/11: menu chung **Tài sản & vật tư** dẫ
 
 Đã triển khai công cụ tra cứu và chuẩn bị mặt hàng/giao dịch theo INVENTORY VIEW/MANAGE. Xác nhận dùng form/action hiện có, giữ tồn/snapshot/chống lặp/audit; không thay quy tắc số lượng hoặc quyền. Kiểm chứng trên DB/app riêng với API mô phỏng; chưa nghiệm thu OpenAI thật. Tiến độ và nghiệm thu thuộc [plan AI](AI-ASSISTANT-CHECKLIST.md#công-cụ-vật-tư-theo-quyền-tài-khoản--18112026).
 
-## B. Thiết kế và triển khai
+## B. Thiết kế kỹ thuật
 
 ### Thiết kế DB cần giữ
 
 **Điều chỉnh IT 18/11:** migration `20261118090000_ton_chung_tieu_hao` giữ ba bảng/cột/FK, thay CHECK tổ hợp trường và hàm/trigger. Tiêu hao mới không nhận vị trí, chỉ dùng tồn chung theo công ty/mặt hàng; `ton_vat_tu` trả một dòng vị trí null, tính dấu từ loại giao dịch và giao dịch gốc khi đảo. Lịch sử tiêu hao cũ có vị trí giữ nguyên, tồn hiện tại bằng tổng cũ; giao dịch chuyển cũ tác động tổng 0. Phụ kiện giữ tính tồn theo nơi giữ và bắt buộc vị trí tại trigger. Sổ chỉ ghi thêm, khóa công ty → quyền → mặt hàng, chặn âm và chống lặp được giữ. Không tạo vị trí giả hoặc đổi schema Prisma chỉ để thay hàm SQL.
 
-Tạo tiêu hao nhận số lượng ban đầu tùy chọn và UUID yêu cầu: tạo mặt hàng + TON_DAU + audit trong một transaction, gửi lại cùng UUID/nội dung trả hồ sơ cũ, khác nội dung báo lỗi. Null là chưa kiểm đếm; 0 là xác nhận hết. Đơn vị chỉ gồm số bị từ chối để tránh lặp nhầm lẫn đã gặp. Giá trị tồn không sửa trực tiếp. Liên kết ticket ở migration kế tiếp bên dưới; số lượng thập phân VPP chưa triển khai.
+Tạo tiêu hao nhận số lượng ban đầu tùy chọn và UUID yêu cầu: tạo mặt hàng + TON_DAU + audit trong một transaction, gửi lại cùng UUID/nội dung trả hồ sơ cũ, khác nội dung báo lỗi. Null là chưa kiểm đếm; 0 là xác nhận hết. Đơn vị chỉ gồm số bị từ chối để tránh lặp nhầm lẫn đã gặp. Giá trị tồn không sửa trực tiếp. Liên kết ticket cũ được mô tả bên dưới. Số lượng thập phân VPP chưa triển khai.
 
 
-#### Dòng vật tư trên ticket — 18/11/2026
+#### Dữ liệu lịch sử của dòng vật tư trên ticket
 
-Migration `20261118100000_vat_tu_ticket` thêm `dong_vat_tu_quy_trinh`: `id`, `company_id`, FK hồ sơ/mặt hàng/phòng nhận, `so_luong` nguyên dương và timestamps; unique hồ sơ–mặt hàng–phòng, FK kép cùng công ty. `giao_dich_vat_tu.dong_vat_tu_id` nullable/unique và FK kép kèm mặt hàng/công ty bảo đảm mỗi dòng chỉ xuất một lần. Không thêm bảng ticket hoặc cấp quyền.
+Bản thử 18/11 dùng migration `20261118100000_vat_tu_ticket` để thêm `dong_vat_tu_quy_trinh`: `id`, `company_id`, FK hồ sơ/mặt hàng/phòng nhận, `so_luong` nguyên dương và timestamps; unique hồ sơ–mặt hàng–phòng, FK kép cùng công ty. `giao_dich_vat_tu.dong_vat_tu_id` nullable/unique và FK kép kèm mặt hàng/công ty bảo đảm mỗi dòng chỉ xuất một lần. Không thêm bảng ticket hoặc cấp quyền.
 
 ```mermaid
 erDiagram
     ho_so_quy_trinh ||--o{ dong_vat_tu_quy_trinh : "vật tư dự kiến"
     mat_hang_vat_tu ||--o{ dong_vat_tu_quy_trinh : "mặt hàng tiêu hao"
     phong_ban ||--o{ dong_vat_tu_quy_trinh : "phòng sử dụng"
-    dong_vat_tu_quy_trinh o|--o| giao_dich_vat_tu : "xuất khi hoàn thành"
+    dong_vat_tu_quy_trinh o|--o| giao_dich_vat_tu : "giao dịch đã ghi"
 ```
 
-- Lưu nháp vật tư: người đang được giao bước TASK, WORKFLOW VIEW/EXECUTE và INVENTORY MANAGE, nhân sự ACTIVE; tối đa 50 dòng. Kiểm tra phiên/quyền/version, khóa công ty → quyền → hồ sơ; dòng chưa ghi kho được thay thế trong transaction và snapshot lưu vào lịch sử workflow. Không sửa nội dung yêu cầu đã gửi.
-- Khi bước cuối hoàn thành (TASK hoặc APPROVAL), nếu có dòng vật tư thì người chốt cần thêm INVENTORY MANAGE. Gợi ý cấu hình hỗ trợ IT kết thúc bằng TASK của IT. Không tự suy quyền từ tên phòng/role, không tự cấu hình mẫu/người vận hành.
-- Cùng transaction: kết thúc bước → đánh dấu hồ sơ COMPLETED → khóa mặt hàng theo ID tăng dần → ghi CAP_PHAT cho từng dòng + audit → lịch sử hoàn thành. Trigger kiểm tra khớp dòng/phòng/số lượng/hồ sơ hoàn thành; lỗi thiếu tồn, quyền hoặc audit rollback cả trạng thái/bước/lịch sử và mọi dòng xuất.
-- Bước trung gian/hủy/từ chối không xuất; dòng nháp không giữ chỗ tồn. Version và unique chống bấm/gửi lại trừ hai lần. Hồ sơ kết thúc/dòng đã xuất bị khóa; mở lại chưa có trong workflow. Sửa sai qua đảo giao dịch tại mặt hàng có lý do, không xóa bằng chứng đã dùng; liên kết hai chiều giữa lịch sử mặt hàng và hồ sơ.
-- Người có quyền xem hồ sơ được xem các dòng vật tư của chính hồ sơ đó; danh mục chọn chỉ trả cho người được phép sửa, tồn toàn hệ thống vẫn theo INVENTORY. UI khóa nút xử lý hồ sơ khi dòng vật tư đang nhập/chưa lưu, lỗi giữ bản nháp.
+Các dòng đã xuất và giao dịch tương ứng tiếp tục được lưu để đối chiếu. Dòng dự kiến chưa xuất được giữ nguyên khi đóng hồ sơ sau thay đổi. Nếu thực tế có dùng hàng, người có quyền ghi giao dịch tại mặt hàng. Sửa sai giao dịch đã ghi bằng thao tác đảo có lý do tại phân hệ Vật tư.
 
 **Ba bảng dưới đây đã triển khai qua migration `20261117090000_vat_tu_va_phu_kien`.** Giữ nguyên `loai_tai_san`, `tai_san`. Không thêm bảng hạng mục: hai hạng mục số lượng dùng enum tại loại. Không lưu tồn độc lập, không dùng JSONB để thay FK/số lượng/giao dịch.
 
@@ -198,7 +177,7 @@ Có `id`, `company_id`, `created_at`, `updated_at`. Đổi loại chỉ trong c�
 | `loai_giao_dich` | Enum theo bảng hành vi phía dưới |
 | `so_luong` | Int > 0; riêng `TON_DAU` cho phép 0 để xác nhận đã kiểm kê không còn hàng, đảo bản mở đầu 0 giữ số 0; không dùng số âm để biểu diễn hướng |
 | `vi_tri_xuat_id`, `vi_tri_nhap_id` | Hai FK nullable; tiêu hao mới để null, phụ kiện bắt buộc theo thao tác |
-| `dong_vat_tu_id` | FK nullable/unique tới dòng workflow; giao dịch phát sinh khi hoàn thành hồ sơ |
+| `dong_vat_tu_id` | FK nullable/unique để truy xuất nguồn của các giao dịch workflow đã ghi trước đây |
 | `nhan_su_nhan_id`, `phong_ban_nhan_id` | Hai FK nullable, khi cấp chỉ chọn đúng một; không dùng cặp type/id không có FK |
 | `cap_phat_goc_id` | Self-FK nullable; bắt buộc cho thu hồi/ghi giảm phụ kiện đang cấp |
 | `dao_giao_dich_id` | Self-FK nullable; chỉ cho giao dịch đảo, unique khi khác null |
@@ -266,6 +245,8 @@ Audit dùng `nhat_ky_hoat_dong` với phân hệ INVENTORY, đối tượng rõ 
 - [x] TypeScript, lint phạm vi sửa và diff-check đạt. Trên port 4000, kiểm tra desktop/mobile: mở mặt hàng có lịch sử, nhập đơn vị mới và hủy bản nháp; không lưu thử vào DB local. Đã xóa DB tạm; bằng chứng tại `outputs/inventory-unit-edit/`. Chưa chạy lại toàn bộ E2E.
 
 ### Checklist triển khai
+
+- [x] Gỡ nhập vật tư và xuất tiêu hao tự động khỏi Quy trình. Dòng dự kiến cũ và giao dịch đã ghi được bảo toàn. Phạm vi kiểm tra hồ sơ cũ và mới nằm trong [plan Quy trình](WORKFLOW-CHECKLIST.md).
 
 - [x] Tách cột số lượng và Đơn vị trên bảng tiêu hao/phụ kiện; đơn vị cũ chỉ chứa số hiển thị “Cần xác nhận” kèm giá trị đã nhập. Panel/lịch sử không ghép số lượng với đơn vị số gây nhầm “18 20”. Chỉ đổi hiển thị, không sửa dữ liệu hay quy đổi tồn.
 - [x] Lượt làm rõ cột số lượng/đơn vị: lint phạm vi sửa, TypeScript và diff-check đạt; kiểm tra chỉ đọc trên port 4000 cho tiêu hao/phụ kiện, cột tách biệt, đơn vị cũ sai, mở chi tiết bằng bàn phím và không tràn trang ở desktop/mobile sáng/tối. Ảnh/script tại `outputs/inventory-unit-display/`; không ghi DB, chưa chạy lại toàn bộ E2E.

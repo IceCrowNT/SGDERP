@@ -127,6 +127,8 @@ test.afterAll(async () => {
       await tx.$executeRawUnsafe(
         "SET LOCAL session_replication_role = replica",
       );
+      await tx.lich_su_cong_viec.deleteMany({ where: { company_id: company } });
+      await tx.cong_viec_ho_tro.deleteMany({ where: { company_id: company } });
       await tx.lich_su_quy_trinh.deleteMany({
         where: { company_id: company },
       });
@@ -213,14 +215,17 @@ test("create employee with DEFAULT, collision-safe username and atomic account; 
   const hrPermission = await db.quyen.findFirstOrThrow({
     where: { phan_he: "HR", hanh_dong: "VIEW" },
   });
-  await expect(
-    db.vai_tro_quyen.create({
-      data: {
-        role_id: account.danh_sach_vai_tro[0].role_id,
-        permission_id: hrPermission.id,
-      },
-    }),
-  ).rejects.toThrow(/DEFAULT/);
+  const rolePage = await context.newPage();
+  await rolePage.goto("/roles");
+  await rolePage.getByRole("button", { name: "Sửa vai trò Nhân viên cơ bản", exact: true }).click();
+  const dialog = rolePage.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: /Nhân sự và phòng ban/ }).click();
+  await rolePage.getByRole("option", { name: "Xem", exact: true }).click();
+  await dialog.getByRole("button", { name: "Lưu vai trò" }).click();
+  await expect(dialog).toBeHidden();
+  const roleGrant = { role_id: account.danh_sach_vai_tro[0].role_id, permission_id: hrPermission.id };
+  expect(await db.vai_tro_quyen.count({ where: roleGrant })).toBe(1);
+  await rolePage.close();
   const args = {
     fullName: `Đinh Hoài Nam${run}`,
     departmentId: department,
@@ -245,6 +250,7 @@ test("create employee with DEFAULT, collision-safe username and atomic account; 
       where: { ten_dang_nhap: { in: [base, `${base}1`, `${base}2`] } },
     }),
   ).toBe(3);
+  await db.vai_tro_quyen.delete({ where: { role_id_permission_id: roleGrant } });
   const manual = await browser.newContext();
   try {
     const manualPage = await manual.newPage();
@@ -486,19 +492,22 @@ test("personal profile excludes HR notes; rejects ID injection; avatar upload, p
       .so_dien_thoai,
   ).toBe("0901234567");
   const png = await sharp({
-    create: { width: 24, height: 24, channels: 3, background: "#da241b" },
+    create: { width: 2400, height: 2000, channels: 3, background: "#da241b" },
   })
-    .png()
+    .png({ compressionLevel: 0 })
     .toBuffer();
+  expect(png.length).toBeGreaterThan(12 * 1024 * 1024);
   await page
-    .getByLabel("Ảnh JPEG, PNG hoặc WebP · tối đa 2 MB")
+    .getByLabel("Ảnh đại diện")
     .setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: png });
   await page.getByRole("button", { name: "Thay ảnh" }).click();
   await expect(page.getByText("Đã cập nhật ảnh đại diện.")).toBeVisible();
   const url = (
     await db.nhan_su.findUniqueOrThrow({ where: { id: personId } })
   ).duong_dan_anh_dai_dien!;
-  expect((await page.request.get(url)).status()).toBe(200);
+  const saved = await page.request.get(url);
+  expect(saved.status()).toBe(200);
+  expect(await sharp(await saved.body()).metadata()).toMatchObject({ format: "webp", width: 512, height: 512 });
   const other = await browser.newContext();
   await signAccount(
     other,
@@ -508,7 +517,7 @@ test("personal profile excludes HR notes; rejects ID injection; avatar upload, p
   );
   expect((await other.request.get(url)).status()).toBe(404);
   await other.close();
-  await page.getByLabel("Ảnh JPEG, PNG hoặc WebP · tối đa 2 MB").setInputFiles({
+  await page.getByLabel("Ảnh đại diện").setInputFiles({
     name: "bad.png",
     mimeType: "image/png",
     buffer: Buffer.from("<svg/>"),
@@ -612,14 +621,14 @@ test("dashboard counts all own records beyond 200; sibling without workflow sees
   await signAccount(context, plain);
   await page.goto("/?view=draft");
   await expect(
-    page.getByRole("navigation", { name: "Nhóm công việc quy trình" }).getByRole("link", { name: "Bản nháp của tôi 205" }),
+    page.getByRole("navigation", { name: "Góc nhìn hộp việc" }).getByRole("link", { name: "Bản nháp của tôi 205" }),
   ).toBeVisible();
   await expect(
-    page.getByText("10 hồ sơ / 205 hồ sơ phù hợp. Trang 1/21."),
+    page.getByText("Trang 1/21 · 205 mục"),
   ).toBeVisible();
   await page.getByRole("link", { name: "Trang sau", exact: true }).click();
   await expect(
-    page.getByText("10 hồ sơ / 205 hồ sơ phù hợp. Trang 2/21."),
+    page.getByText("Trang 2/21 · 205 mục"),
   ).toBeVisible();
   await expect(
     page.getByText("Yêu cầu cá nhân 204", { exact: true }),
@@ -634,7 +643,7 @@ test("dashboard counts all own records beyond 200; sibling without workflow sees
     page.getByText("Chưa có nhóm công việc phù hợp với tài khoản của bạn."),
   ).toBeVisible();
   await expect(
-    page.getByRole("navigation", { name: "Nhóm công việc quy trình" }).getByRole("link", { name: "Bản nháp của tôi 205" }),
+    page.getByRole("navigation", { name: "Góc nhìn hộp việc" }).getByRole("link", { name: "Bản nháp của tôi 205" }),
   ).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
@@ -642,4 +651,101 @@ test("dashboard counts all own records beyond 200; sibling without workflow sees
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test("personal inbox separates my turn, outgoing work and department coordination", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  const grants = await role("INBOX", [
+    ["SUPPORT_TASK", "VIEW"], ["SUPPORT_TASK", "EXECUTE"], ["SUPPORT_TASK", "ACCEPT"], ["SUPPORT_TASK", "MANAGE"],
+    ["WORKFLOW", "VIEW"], ["WORKFLOW", "APPROVE"], ["WORKFLOW", "MANAGE"],
+  ]);
+  await db.tai_khoan_vai_tro.create({ data: { account_id: plain.id, role_id: grants.id } });
+  const other = await db.nhan_su.create({ data: {
+    company_id: company, department_id: department, ho_ten: "Người duyệt thử", tinh_trang_lam_viec: "ACTIVE",
+  } });
+  await db.phong_ban.update({ where: { id: department }, data: { nguoi_phu_trach_id: personId } });
+  const tpl = await db.mau_quy_trinh.create({ data: { company_id: company, tai_khoan_tao_id: plain.id, ma: "HOPVIEC", ten: "Đi lại" } });
+  const step = await db.buoc_mau_quy_trinh.create({ data: {
+    company_id: company, mau_quy_trinh_id: tpl.id, thu_tu: 1, ten: "Duyệt chi phí taxi",
+    loai_buoc: "APPROVAL", cach_chon_nguoi: "SPECIFIC_EMPLOYEE", nguoi_chi_dinh_id: other.id,
+  } });
+  for (const [title, sender, assignee] of [
+    ["Taxi tôi gửi", personId, other.id], ["Taxi cần tôi duyệt", other.id, personId],
+  ] as const) {
+    const record = await db.ho_so_quy_trinh.create({ data: { company_id: company, mau_quy_trinh_id: tpl.id,
+      tai_khoan_tao_id: plain.id, nguoi_gui_id: sender, phong_nguoi_gui_id: department, tieu_de: title,
+      noi_dung: title, trang_thai: "IN_PROGRESS", thoi_diem_gui: new Date() } });
+    await db.buoc_xu_ly_quy_trinh.create({ data: { company_id: company, ho_so_quy_trinh_id: record.id,
+      mau_quy_trinh_id: tpl.id, buoc_mau_quy_trinh_id: step.id, trang_thai: "PENDING", nguoi_duoc_giao_id: assignee,
+      thoi_diem_bat_dau: new Date() } });
+  }
+  const since = new Date(Date.now() - 86400000);
+  const base = { company_id: company, noi_dung: "Thử hộp việc", hang_muc: "IT", tai_khoan_tao_id: plain.id,
+    nguoi_yeu_cau_id: personId, phong_ho_tro_id: department, nghiem_thu_bat_buoc: false, bat_dau_luc: since,
+    request_hash: "a".repeat(64) };
+  function event(version: number, hanh_dong: "TAO" | "NHAN" | "BAO_XONG" | "TU_CHOI_YEU_CAU", person = personId) {
+    return { company_id: company, version, operation_id: randomUUID(), request_hash: base.request_hash,
+      tai_khoan_thao_tac_id: plain.id, nhan_su_thao_tac_id: person, hanh_dong, ket_qua: {},
+      lan_bao_xong: hanh_dong === "BAO_XONG" ? 1 : null, ly_do: hanh_dong === "TU_CHOI_YEU_CAU" ? "Đã xử lý qua kênh khác" : null };
+  }
+  async function createTicket(data: import("@prisma/client").Prisma.cong_viec_ho_troUncheckedCreateInput) {
+    return db.$transaction(async tx => {
+      const t = await tx.cong_viec_ho_tro.create({ data });
+      await tx.lich_su_cong_viec.create({ data: { ...event(1, "TAO", data.nguoi_yeu_cau_id), cong_viec_id: t.id } });
+      return t;
+    });
+  }
+  const ticket = await createTicket({ ...base, request_id: randomUUID(), tieu_de: "Nghiệm thu máy in",
+    loai_dich_nhan: "CA_NHAN", nguoi_duoc_yeu_cau_id: other.id, nguoi_nghiem_thu_id: personId,
+    che_do_nghiem_thu: "NGUOI_YEU_CAU", han_hoan_thanh: new Date(Date.now() - 3600000) });
+  await db.$transaction([
+    db.cong_viec_ho_tro.update({ where: { id: ticket.id }, data: { version: 2, trang_thai: "DANG_THUC_HIEN", nguoi_thuc_hien_id: other.id, nhan_luc: since } }),
+    db.lich_su_cong_viec.create({ data: { ...event(2, "NHAN", other.id), cong_viec_id: ticket.id } }),
+  ]);
+  await db.$transaction([
+    db.cong_viec_ho_tro.update({ where: { id: ticket.id }, data: { version: 3, trang_thai: "CHO_NGHIEM_THU", so_lan_bao_xong: 1, bao_xong_luc: new Date() } }),
+    db.lich_su_cong_viec.create({ data: { ...event(3, "BAO_XONG", other.id), cong_viec_id: ticket.id } }),
+  ]);
+  await createTicket({ ...base, request_id: randomUUID(), tieu_de: "Phòng chờ phân công",
+    nguoi_yeu_cau_id: other.id, loai_dich_nhan: "PHONG_BAN", che_do_nghiem_thu: "KHONG_CAN" });
+  const rejected = await createTicket({ ...base, request_id: randomUUID(), tieu_de: "Yêu cầu bị từ chối",
+    loai_dich_nhan: "CA_NHAN", nguoi_duoc_yeu_cau_id: other.id, che_do_nghiem_thu: "KHONG_CAN" });
+  await db.$transaction([
+    db.cong_viec_ho_tro.update({ where: { id: rejected.id }, data: { version: 2, trang_thai: "TU_CHOI" } }),
+    db.lich_su_cong_viec.create({ data: { ...event(2, "TU_CHOI_YEU_CAU", other.id), cong_viec_id: rejected.id } }),
+  ]);
+
+  await signAccount(context, plain);
+  await page.goto("/");
+  await expect(page.getByRole("tab", { name: "Trợ lý AI" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Tổng quan công việc" }).click();
+  const inbox = page.getByRole("region", { name: "Hộp việc cá nhân" });
+  const rows = inbox.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Tôi cần nghiệm thu");
+  await expect(rows.first()).toContainText("Quá hạn");
+  await expect(rows.first().getByRole("link")).toHaveAttribute("href", new RegExp("^/tasks/" + ticket.id + "[?]"));
+  await expect(rows.nth(1)).toContainText("Tôi cần duyệt · Duyệt chi phí taxi");
+  await rows.first().getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp("/tasks/" + ticket.id + "[?]"), { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Nghiệm thu máy in", exact: true })).toBeVisible();
+  await page.goBack();
+  await inbox.getByRole("link", { name: /^Tôi đang theo dõi/ }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(inbox.getByRole("link", { name: /Taxi tôi gửi/ })).toContainText("Chờ Người duyệt thử · Duyệt chi phí taxi");
+  await inbox.getByRole("link", { name: /Taxi tôi gửi/ }).click();
+  await expect(page).toHaveURL(/\/workflows\/\d+$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Taxi tôi gửi", exact: true })).toBeVisible();
+  await page.goBack();
+  await inbox.getByRole("link", { name: /^Đã kết thúc/ }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Yêu cầu bị từ chối");
+  await inbox.getByRole("link", { name: /^Điều phối/ }).click();
+  await expect(inbox.getByText("Phòng chờ phân công", { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await signAccount(context, sibling);
+  await page.reload();
+  await expect(inbox.getByRole("listitem")).toHaveCount(0);
+  await expect(inbox.getByRole("link", { name: /^Điều phối/ })).toHaveCount(0);
 });

@@ -51,7 +51,7 @@ Trang `/accounts` áp dụng cùng mặc định khi tạo thêm tài khoản ch
 | Quyền nghiệp vụ, theo role trong DB | Xem/quản lý HR, tài khoản, phân quyền, nhật ký, tạo/duyệt/thực hiện/điều phối quy trình |
 | Phân công thực tế | Ai phụ trách phòng nào, ai được giao bước nào; không suy từ chức danh hoặc role |
 
-Quyền cá nhân là nền chung cho **mọi tài khoản hợp lệ**, kể cả admin hoặc tài khoản không gắn nhân sự; không kiểm tra tên role DEFAULT để mở quyền. DEFAULT không có grant HR/TASK/WORKFLOW và không chỉnh thành role quản trị; quyền bổ sung gắn bằng role khác. `/roles` hiển thị rõ các khả năng cá nhân có sẵn, tách khỏi ma trận nghiệp vụ.
+Quyền cá nhân là nền chung cho **mọi tài khoản hợp lệ**, kể cả admin hoặc tài khoản không gắn nhân sự; không kiểm tra tên role DEFAULT để mở quyền. Người có quyền quản lý vai trò cấu hình được quyền nghiệp vụ của DEFAULT. Khi lưu, mọi tài khoản gắn vai trò đó hưởng quyền theo ma trận mới. `/roles` hiển thị rõ các khả năng cá nhân có sẵn, tách khỏi ma trận nghiệp vụ.
 
 Mọi action cá nhân lấy ID tài khoản, nhân sự và công ty từ phiên đang đăng nhập; không tin ID do form gửi. Không cần HR VIEW/MANAGE để sửa chính mình. Không cộng quyền giữa hai tài khoản của cùng người. Tài khoản khóa hoặc nhân sự đã nghỉ không có quyền truy cập cá nhân.
 
@@ -69,28 +69,21 @@ Truy cập từ menu người dùng ở góc phải và nút **Hồ sơ của t�
 | Ghi chú HR, metadata nhập liệu | Không hiển thị trên profile | Không đưa nguyên bản hồ sơ HR vào dữ liệu trả về cho người dùng |
 
 - Tài khoản hệ thống không gắn nhân sự: vẫn có dashboard và đổi mật khẩu; hiển thị tên tài khoản, không tạo người giả hoặc cho tự gắn vào hồ sơ khác.
-- Ảnh JPEG/PNG/WebP, tối đa 2 MB; kiểm tra nội dung file, tên file do server sinh. Lưu ngoài Git, phục vụ qua route có kiểm tra quyền; không nhận URL ảnh tùy ý. Chỉ bỏ file cũ sau khi lưu DB thành công.
+- Người dùng chọn ảnh JPEG/PNG/WebP ở dung lượng gốc. Trình duyệt cắt vuông từ tâm, thu nhỏ về tối đa 512 × 512 và gửi bản PNG. Máy chủ kiểm tra nội dung, lưu WebP với tên tự sinh. Lưu ngoài Git, phục vụ qua route có kiểm tra quyền; không nhận URL ảnh tùy ý. Chỉ bỏ file cũ sau khi lưu DB thành công.
 - Đổi mật khẩu tăng phiên bản đăng nhập, thu hồi phiên cũ, cấp lại phiên hiện tại sau xác thực; không đổi mật khẩu tài khoản khác của cùng người. Mật khẩu tạm có thể dùng ở bước đổi bắt buộc đầu tiên.
 - Chỉ ghi audit các trường thay đổi cần thiết; không ghi mật khẩu, token hoặc nội dung ảnh. Thông báo thành công, trạng thái đang lưu và lỗi phải rõ ràng.
 
 ## 5. Dashboard là bàn làm việc của chính người dùng
 
-**Bố cục áp dụng 17/11:** Bàn làm việc tại `/`, tiêu đề gọn và liên kết profile. Tài khoản pilot có hai tab Trợ lý AI / Việc của tôi; AI mặc định, hội thoại chiếm vùng chính và bảng công việc mở theo ngữ cảnh. Việc của tôi tách danh sách Công việc AI với Quy trình. Không có AI thì mở phần workflow/cá nhân theo quyền. Chi tiết do [plan AI](plans/AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026) sở hữu.
+Trợ lý AI mở mặc định. Tab **Tổng quan công việc** đặt hộp việc cá nhân lên đầu, tiếp đến là công việc AI đã lưu. Chuyển góc nhìn giữ hội thoại và bản nhập.
 
-Các nhóm workflow là bộ lọc có số đếm, danh sách trạng thái và phân trang; bỏ banner chào/avatar/ngày, card số liệu lớn, biểu đồ yêu cầu lặp lại và ô lối tắt trùng menu. Mọi số đếm lấy từ DB. Chuyển tab/lọc không bỏ nội dung chat đang nhập hoặc yêu cầu đang xử lý; giữ query hội thoại và workflow. Chưa triển khai thông báo.
-
-| Khối | Dữ liệu và điều kiện hiển thị |
+| Góc nhìn | Nội dung |
 | --- | --- |
-| Hồ sơ của tôi | Mọi tài khoản hợp lệ; không cần HR VIEW |
-| Đang đến lượt tôi | Tổng bước PENDING đang giao cho nhân sự của tôi và tài khoản hiện tại có quyền tương ứng; tách số cần duyệt và cần thực hiện |
-| Chờ tôi duyệt | Bước đang chờ được giao cho nhân sự của tôi, tài khoản hiện tại có quyền APPROVE + VIEW |
-| Việc tôi cần thực hiện | Bước đang chờ được giao cho tôi, có EXECUTE + VIEW; chưa bao gồm phân hệ công việc độc lập chưa triển khai |
-| Yêu cầu của tôi | Hồ sơ do nhân sự của tôi gửi: nháp, đang xử lý, kết quả gần đây; đọc theo quyền workflow, tạo mới cần CREATE + VIEW |
-| Thông báo | Định hướng sau: thông báo trong ứng dụng khi bước đến lượt hoặc hồ sơ đổi trạng thái; chỉ hiển thị khi có dữ liệu thông báo thật |
-| Điều phối quy trình | Chỉ WORKFLOW MANAGE: các hồ sơ cần phân công lại/tạm dừng trong công ty. Ghi rõ đây là điều phối, không gộp vào việc cá nhân |
-| Menu hệ thống | Nhân sự/phòng ban/tài khoản/quy trình hiển thị tại menu chung theo quyền; không lặp card lối tắt |
-
-DEFAULT chưa được cấp workflow thì chỉ thấy phần cá nhân và hướng dẫn bắt đầu; không hiện những số 0 giả như đã được sử dụng quy trình. Danh sách chưa có dữ liệu có lời giải thích và thao tác phù hợp.
+| Cần tôi xử lý | Ticket đến lượt nhận, thực hiện, bổ sung, nghiệm thu và bước quy trình đang giao đúng người, đủ quyền. Ưu tiên hạn đã qua và hạn trong 72 giờ tới. |
+| Tôi đang theo dõi | Ticket hoặc hồ sơ đang mở do mình gửi, kèm người hoặc phòng đang giữ việc. Hồ sơ song song liệt kê các bước đang chờ. |
+| Đã kết thúc | Kết quả trong 30 ngày của hồ sơ mình gửi hoặc tham gia. Ticket bị từ chối có thể được quản lý phân công lại và đổi nhóm. |
+| Điều phối | Theo quyền quản lý, các ticket chờ nhận hoặc bị từ chối thuộc phòng mình phụ trách và hồ sơ quy trình có bước tạm dừng thuộc công ty. |
+| Bản nháp của tôi | Hồ sơ quy trình do mình soạn và chưa gửi. |
 
 Số đếm truy vấn riêng trên toàn bộ dữ liệu được phép xem, không đếm từ danh sách workflow đang giới hạn 200 dòng. Mỗi bộ lọc và danh sách khi bấm vào dùng cùng điều kiện lọc; danh sách phân trang 10 hồ sơ, truy vấn số đếm độc lập. Hai tài khoản của cùng nhân sự có thể xem cùng hồ sơ cá nhân nếu đủ quyền, nhưng không kế thừa quyền của nhau.
 
@@ -111,7 +104,7 @@ Việc cấp quyền chỉ diễn ra khi người quản trị lưu phân quyề
 
 - Tái sử dụng 14 bảng hiện có; không thêm bảng profile/dashboard, không gộp nhân sự với tài khoản.
 - Dữ liệu mới: role DEFAULT cho từng công ty. Đã thêm `tai_khoan.bat_buoc_doi_mat_khau Boolean @default(false)`; theo quyết định 20/11 cấp mới và reset đặt `true`; seed chỉ bật khi tạo mới admin, không sửa nhánh cập nhật. Tự đổi mật khẩu thành công đặt `false`. Không đổi schema hoặc cập nhật hàng loạt tài khoản cũ.
-- Cơ chế DEFAULT được khóa trong quản lý role và bảo đảm khi khởi tạo công ty/cấp tài khoản; không chạy lại seed để ghi đè quyền hiện có.
+- Mã DEFAULT cố định theo công ty. Seed và luồng cấp tài khoản giữ các quyền quản trị đã cấu hình cho vai trò.
 - Cấu hình nơi lưu ảnh bền vững trên server và sao lưu cùng DB; ảnh, file tạm không đưa lên Git. Mặc định `var/avatars/`, có thể đặt `AVATAR_STORAGE_DIR` đến volume bền vững; dùng sharp chuẩn hóa ảnh, xem kiến trúc.
 
 **Thứ tự:** sửa khởi tạo workflow → tài khoản mặc định/tên đăng nhập → profile → dashboard cá nhân → kiểm thử tích hợp. Tiêu chí và trạng thái tại [checklist](plans/PROFILE-DASHBOARD-CHECKLIST.md).

@@ -33,6 +33,8 @@ export const RoleSchema = z
     permissions: z
       .object({
         ASSETS: level.optional(),
+        DOCUMENT_COLLAB: z.enum(["NONE", "MANAGE"]).optional(),
+        DOCUMENTS: level.optional(),
         INVENTORY: level.optional(),
         LOCATIONS: level.optional(),
         HR: level,

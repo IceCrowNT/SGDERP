@@ -32,7 +32,7 @@ import { layoutEquipment } from "@/lib/office-3d/equipment-layout";
 import { materials } from "../hcns/RoomFurniture";
 import { ARCHITECTURAL_BOUNDS } from "@/lib/office-3d/architectural-layout";
 import { PlacedObjects } from "./PlacedObjects";
-import { isDeskSelectionPilot, type PlacementDraft } from "@/lib/office-3d/placement";
+import type { PlacementDraft } from "@/lib/office-3d/placement";
 
 function isVisibleInScene(object: Object3D) {
   for (let node: Object3D | null = object; node; node = node.parent) {
@@ -474,7 +474,7 @@ export default function BuildingCanvas(props: Props) {
     () => () => {
       if (pickTimer.current) clearTimeout(pickTimer.current);
     },
-    [],
+    [props.selectionKey, props.draft, props.building],
   );
   function pickRoom(key: string) {
     if (props.draft) return;
@@ -483,6 +483,13 @@ export default function BuildingCanvas(props: Props) {
     if (props.floor === "all")
       pickTimer.current = setTimeout(() => props.onSelect(key), 300);
     else props.onSelect(key);
+  }
+  function pickEquipment(key: string, kind: EquipmentKind, focus: boolean, assetId?: number) {
+    if (pickTimer.current) clearTimeout(pickTimer.current);
+    if (props.draft) return;
+    // Leave the mesh under the pointer until a double-click can request camera focus.
+    if (focus) props.onEquipment(key, kind, true, assetId);
+    else pickTimer.current = setTimeout(() => props.onEquipment(key, kind, false, assetId), 300);
   }
   function enterRoom(key: string) {
     if (props.draft) return;
@@ -555,7 +562,7 @@ export default function BuildingCanvas(props: Props) {
       ...p,
       priority: p.id === props.person ? 3 : p.point === hovered ? 2 : p.point === props.point ? 1 : 0,
     })) : [];
-    if (placed && !(props.detail && isDeskSelectionPilot(placed)) && !people.some(p => p.point === props.point && p.id === props.person)) {
+    if (placed && !props.detail && !people.some(p => p.point === props.point && p.id === props.person)) {
       const r=BUILDING_ROOMS.find(r=>r.key===placed.roomKey)!;
       return [{key:placed.point.key,at:[r.x+placed.x,floorElevation(r.floor)+1.3,r.z+placed.z] as [number,number,number],priority:4}, ...personAnchors];
     }
@@ -601,6 +608,7 @@ export default function BuildingCanvas(props: Props) {
   return (
     <SceneBoundary onUnavailable={props.onUnavailable} onRetry={props.onRetry}>
       <div
+        onPointerDownCapture={() => { if (pickTimer.current) clearTimeout(pickTimer.current); }}
         className={cn(
           "relative h-full w-full",
           hovered && "cursor-pointer",
@@ -654,7 +662,7 @@ export default function BuildingCanvas(props: Props) {
             onHover={setHovered}
           />
           <PlacedObjects objects={scene.objects ?? []} floor={props.floor} detail={props.detail} roomKey={props.selected}
-            selected={props.point} person={props.person} onPerson={props.onPerson} onSelect={props.onPoint} onFocusPoint={props.onFocusPoint} onEquipment={props.onEquipment} activeEquipment={props.activeEquipment} activeAsset={props.activeAsset} draft={props.draft ?? null} onPlace={props.onPlace ?? (()=>{})}/>
+            selected={props.point} person={props.person} onPerson={props.onPerson} onSelect={props.onPoint} onFocusPoint={props.onFocusPoint} onEquipment={pickEquipment} activeEquipment={props.activeEquipment} activeAsset={props.activeAsset} draft={props.draft ?? null} onPlace={props.onPlace ?? (()=>{})}/>
           </group>
           <CameraRig
             floor={props.floor}
@@ -678,7 +686,7 @@ export default function BuildingCanvas(props: Props) {
               {props.detail && people.map(p => <line key={p.key} ref={line => registerLeader(p.key, line)}
                 className="invisible" stroke="currentColor" strokeWidth="1" />)}
             </svg>
-            {scene.objects?.filter(o => o.point.key === props.point && !(props.detail && isDeskSelectionPilot(o)) && !o.point.occupants?.some(p => p.id === props.person)).map(o=><Button key={o.id} ref={el=>register(o.point.key,el)} variant="outline"
+            {!props.detail && scene.objects?.filter(o => o.point.key === props.point && !o.point.occupants?.some(p => p.id === props.person)).map(o=><Button key={o.id} ref={el=>register(o.point.key,el)} variant="outline"
               aria-label={`Xem vị trí ${o.point.name}`} onClick={()=>props.onPoint(o.point.key)}
               onDoubleClick={()=>props.onFocusPoint(o.point.key)}
               onContextMenu={()=>contextTarget({kind:"point",key:o.point.key})}

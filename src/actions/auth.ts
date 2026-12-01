@@ -1,5 +1,6 @@
 "use server";
 
+import { SESSION_RENEW_INTERVAL } from "@/lib/session-token";
 import * as bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -8,6 +9,7 @@ import {
   setSessionCookie,
   deleteSessionCookie,
   getSession,
+  getAccountBrowserSession,
 } from "@/lib/auth";
 import { LoginSchema, LoginInput } from "@/lib/validations/auth";
 import { readAccountSession } from "@/lib/account-session";
@@ -116,6 +118,15 @@ export async function loginAction(formData: FormData | LoginInput) {
       error: "Đã xảy ra lỗi trong quá trình xử lý đăng nhập.",
     };
   }
+}
+
+export async function renewBrowserSession() {
+  const session = await getAccountBrowserSession();
+  if (!session || session.renewIn === null) return null;
+  if (session.renewIn > 0) return session.renewIn;
+
+  await setSessionCookie(await createSessionToken(session.user));
+  return SESSION_RENEW_INTERVAL * 1000;
 }
 
 export async function logoutAction() {

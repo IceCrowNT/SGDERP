@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowRight, Building2, CircleHelp, ContactRound, Target, UserCheck, UserMinus, Users } from "lucide-react";
 import { getSession, hasPermission } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { getHrOverviewData } from "@/lib/hr-overview";
 import { EmptyPanel } from "@/components/ui/feature-overview";
 import { KpiDashboardPreview } from "@/components/employees/KpiDashboardPreview";
 
@@ -13,33 +13,7 @@ export default async function HrPage() {
   const session = await getSession();
   if (!session) redirect("/login");
   if (!hasPermission(session, "HR")) return <EmptyPanel title="Không thể truy cập tổng quan nhân sự" description="Bạn chưa được cấp quyền xem nhân sự." />;
-  const company_id = session.companyId;
-  const { departments, groups } = await db.$transaction(async tx => {
-    const departments = await tx.phong_ban.findMany({ where: { company_id }, select: { id: true, parent_id: true, ten_phong_ban: true }, orderBy: { ten_phong_ban: "asc" } });
-    const groups = await tx.nhan_su.groupBy({ by: ["department_id", "tinh_trang_lam_viec"], where: { company_id }, _count: { _all: true } });
-    return { departments, groups };
-  }, { isolationLevel: "RepeatableRead" });
-  const totals = { ALL: 0, ACTIVE: 0, LEFT: 0, UNKNOWN: 0 };
-  const byId = new Map(departments.map(d => [d.id, d]));
-  const branches = new Map<number, { id: number; name: string; count: number }>();
-  for (const d of departments) if (!d.parent_id || !byId.has(d.parent_id)) branches.set(d.id, { id: d.id, name: d.ten_phong_ban, count: 0 });
-  let unassigned = 0;
-  for (const group of groups) {
-    const count = group._count._all;
-    totals.ALL += count;
-    totals[group.tinh_trang_lam_viec] += count;
-    if (group.tinh_trang_lam_viec !== "ACTIVE") continue;
-    let department = group.department_id === null ? undefined : byId.get(group.department_id);
-    const seen = new Set<number>();
-    while (department?.parent_id && byId.has(department.parent_id) && !seen.has(department.id)) {
-      seen.add(department.id);
-      department = byId.get(department.parent_id);
-    }
-    const branch = department && branches.get(department.id);
-    if (branch) branch.count += count;
-    else unassigned += count;
-  }
-  const rows = [...branches.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "vi"));
+  const { totals, departmentCount, rows, unassigned } = await getHrOverviewData(session.companyId);
   const maxCount = Math.max(1, ...rows.map(r => r.count));
   const stats = [
     { key: "ALL", label: "Tổng hồ sơ", icon: Users },
@@ -57,7 +31,7 @@ export default async function HrPage() {
     </nav>
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(260px,1fr)]">
       <section aria-labelledby="hr-distribution" className="min-w-0 rounded-xl border bg-card p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="hr-distribution" className="text-lg font-semibold">Nhân sự theo phòng ban</h2><span className="text-sm text-muted-foreground">{departments.length} đơn vị</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="hr-distribution" className="text-lg font-semibold">Nhân sự theo phòng ban</h2><span className="text-sm text-muted-foreground">{departmentCount} đơn vị</span></div>
         <p className="mt-1 text-sm text-muted-foreground">Người đang làm việc · Gộp cả bộ phận trực thuộc</p>
         {rows.length ? <ul className="mt-5 space-y-2">{rows.map(row => <li key={row.id}><Link href={`/employees?departmentId=${row.id}&status=ACTIVE`} aria-label={`${row.name}: ${row.count} người đang làm việc`} className="block rounded-lg p-2 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring">
           <div className="mb-2 flex items-start justify-between gap-4"><span className="text-sm font-medium">{row.name}</span><span className="shrink-0 text-sm font-semibold tabular-nums">{row.count}</span></div>

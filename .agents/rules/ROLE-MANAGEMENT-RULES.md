@@ -8,7 +8,7 @@ Nghiệp vụ hiện hành; thiết kế DB, phạm vi còn kế hoạch và k�
 - Người chỉ quản lý tài khoản không được sửa tài khoản hoặc gán role có quyền vượt quyền của mình; kiểm tra cả quyền cũ và mới, kể cả đặt lại mật khẩu. ROLES MANAGE được quản lý ma trận và cấp quyền trong công ty.
 - Luôn giữ ít nhất một tài khoản sử dụng được có cả ACCOUNTS MANAGE và ROLES MANAGE; hai quyền có thể đến từ hai role. Chặn mọi thay đổi/nghỉ việc làm mất quản trị cuối cùng.
 - Mã role bất biến; không xóa role hệ thống hoặc đang dùng. Khi sửa chỉ đổi grant trong catalog hiện hành, giữ grant ngoài ma trận; không tự chuyển quyền cũ thành quyền mới. Không dùng seed để phục hồi quyền bị thu hồi.
-- Gán role không mở tài khoản khóa. Sửa tài khoản/mật khẩu thu hồi phiên theo phiên bản đăng nhập; đổi grant được kiểm tra lại từ DB ở request tiếp theo. Mutation có kiểm tra version `updated_at` và audit; khóa theo plan.
+- Gán role không mở tài khoản khóa. Đổi mật khẩu, người sở hữu hoặc trạng thái cho phép đăng nhập thu hồi phiên theo phiên bản đăng nhập. Sửa tên hiển thị, vai trò hoặc grant có hiệu lực theo dữ liệu hiện hành từ DB ở request tiếp theo. Mutation có kiểm tra version `updated_at` và audit; khóa theo plan.
 - Cấp quyền tập trung tại Vai trò và phân quyền (hoặc gán role có sẵn trong quản lý tài khoản theo quyền người thao tác). Trang nghiệp vụ không tự cấp hay yêu cầu người dùng xác nhận kích hoạt. Menu, trang và action dùng cùng chính sách quyền; revalidate layout sau thay đổi.
 - DEFAULT và khả năng cá nhân sẵn có theo [rule cá nhân](PROFILE-DASHBOARD-RULES.md). Tài khoản đăng nhập bằng username duy nhất, không dùng mã nhân sự làm tên đăng nhập chung cho nhiều tài khoản.
 
@@ -22,4 +22,4 @@ Nghiệp vụ hiện hành; thiết kế DB, phạm vi còn kế hoạch và k�
 ## Giao diện quản lý
 
 - Danh sách vai trò ưu tiên thẻ, nhãn quyền, số tài khoản và biểu tượng; hướng dẫn/mô tả dài chỉ mở khi cần. Không dùng thống kê mẫu.
-- Nút xóa role tùy chỉnh mở xác nhận hoặc danh sách tài khoản cần gỡ; có lối vào đổi vai trò từng tài khoản. Chặn xác nhận khi còn gán, không tự gỡ quyền. Role hệ thống ghi rõ lý do không xóa; DEFAULT xem quyền ở chế độ chỉ đọc.
+- Nút xóa role tùy chỉnh mở xác nhận hoặc danh sách tài khoản cần gỡ; có lối vào đổi vai trò từng tài khoản. Chặn xác nhận khi còn gán, không tự gỡ quyền. Role hệ thống ghi rõ lý do không xóa; người có ROLES MANAGE được chỉnh quyền của DEFAULT. Khi tạo tài khoản, kiểm tra quyền được phép cấp cả khi ERP tự chọn DEFAULT.

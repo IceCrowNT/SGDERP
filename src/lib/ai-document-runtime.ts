@@ -9,7 +9,7 @@ import "@xmldom/xmldom";
 import "@napi-rs/canvas";
 import path from "node:path";
 import os from "node:os";
-import { Worker } from "node:worker_threads";
+import { startAiFileWorker } from "./ai-file-worker";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { access, mkdtemp, mkdir, readFile, writeFile, rm, stat } from "node:fs/promises";
@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url";
 import yauzl from "yauzl";
 import { AttachmentError, validateOfficeZip } from "./ai-attachment-parser";
 export type PdfInfo = { pages: number; fields: { name: string; type: string; value?: string | boolean | string[]; options?: string[] }[] };
+type OfficePrintOptions = { allowFooterPageNumber?: boolean };
 export type DocumentWorkerResult = { bytes?: Uint8Array; extension?: string; note?: string; pdf?: PdfInfo; pdfPage?: { page: number; totalPages: number; text: string; image: Uint8Array; needsVision: boolean }; error?: string };
 export async function runDocumentWorker(name: string, input: unknown, sources: { bytes: Buffer }[] = []): Promise<DocumentWorkerResult> {
   let fontBytes: Buffer | undefined;
@@ -25,7 +26,7 @@ export async function runDocumentWorker(name: string, input: unknown, sources: {
     for(const file of candidates) {try {fontBytes=await readFile(file);break;}catch{/* try next */}}
   }
   return new Promise((resolve, reject) => {
-    const worker = new Worker(path.join(process.cwd(), "src/lib/ai-document-worker.cjs"), { workerData: { name, input, sources, fontBytes, limits: AI_LIMITS }, resourceLimits: { maxOldGenerationSizeMb: AI_LIMITS.workers.documentMemoryMb } });
+    const worker = startAiFileWorker("ai-document-worker.cjs", { workerData: { name, input, sources, fontBytes, limits: AI_LIMITS }, resourceLimits: { maxOldGenerationSizeMb: AI_LIMITS.workers.documentMemoryMb } });
     let settled = false;
     const end = (result?: DocumentWorkerResult) => { if(settled)return;settled=true;clearTimeout(timer);void worker.terminate(); if(!result||result.error)reject(new AttachmentError(result?.error??"Đọc/ghi tài liệu vượt giới hạn thời gian hoặc bộ nhớ. Hãy chia nhỏ yêu cầu."));else resolve(result); };
     const timer = setTimeout(() => end(), AI_LIMITS.workers.documentTimeoutMs);
@@ -33,7 +34,7 @@ export async function runDocumentWorker(name: string, input: unknown, sources: {
   });
 }
 // Conversion/editing must not activate links, macros, embedded objects or external data.
-export async function validateEditableOffice(bytes: Buffer, kind: "docx" | "xlsx", simpleWorkbook = false) {
+export async function validateEditableOffice(bytes: Buffer, kind: "docx" | "xlsx", simpleWorkbook = false, options: OfficePrintOptions = {}) {
   await validateOfficeZip(bytes, kind);
   await new Promise<void>((resolve, reject) => {
     yauzl.fromBuffer(bytes, { lazyEntries: true }, (error, zip) => {
@@ -46,7 +47,12 @@ export async function validateEditableOffice(bytes: Buffer, kind: "docx" | "xlsx
         if(!/\.(xml|rels)$/i.test(entry.fileName)){zip.readEntry();return;}
         zip.openReadStream(entry,(err,stream)=>{if(err||!stream)return fail();const chunks:Buffer[]=[];stream.on("error",fail);stream.on("data",chunk=>chunks.push(chunk));stream.on("end",()=>{
           const xml=Buffer.concat(chunks).toString("utf8");
-          const unsafeXml = /TargetMode\s*=\s*["']External|<!DOCTYPE|<!ENTITY|<(?:[\w.-]+:)?(?:altChunk|instrText|fldSimple)\b/i.test(xml);
+          // The workflow slip contains a plain Word page number in its footer.
+          // Ignore only this exact field during inspection; LibreOffice receives the original bytes.
+          const inspectedXml = options.allowFooterPageNumber && kind === "docx" && /^word\/footer\d+\.xml$/.test(entry.fileName)
+            ? xml.replace(/<w:fldSimple\s+w:instr=(?:"PAGE"|'PAGE')\s*\/?>/g, "")
+            : xml;
+          const unsafeXml = /TargetMode\s*=\s*["']External|<!DOCTYPE|<!ENTITY|<(?:[\w.-]+:)?(?:altChunk|instrText|fldSimple)\b/i.test(inspectedXml);
           const encodedRelationship = /\.rels$/i.test(entry.fileName) && /&#/.test(xml);
           const formulas = [...xml.matchAll(/<(?:[\w.-]+:)?f(?:\s[^>]*)?>([\s\S]*?)<\/(?:[\w.-]+:)?f>/g)];
           const unsafeFormula = formulas.some(match => /&#|\[|\]|\||WEBSERVICE\s*\(|RTD\s*\(|HYPERLINK\s*\(|DDE\s*\(/i.test(match[1]));
@@ -63,8 +69,8 @@ export async function officeExecutable() {
   for(const candidate of candidates) {try{await access(candidate);return candidate;}catch{ /* try next */ }}
   throw new AttachmentError("Máy chủ chưa có LibreOffice. Cấu hình LIBREOFFICE_PATH để xuất PDF.");
 }
-export async function convertOfficeToPdf(bytes: Buffer, kind: "docx"|"xlsx") {
-  await validateEditableOffice(bytes,kind);
+export async function convertOfficeToPdf(bytes: Buffer, kind: "docx"|"xlsx", options?: OfficePrintOptions) {
+  await validateEditableOffice(bytes, kind, false, options);
   const executable=await officeExecutable(), folder=await mkdtemp(path.join(os.tmpdir(),"sdg-ai-office-"));
   try {
     const profile=path.join(folder,"profile"),user=path.join(profile,"user"),out=path.join(folder,"out");await mkdir(user,{recursive:true});await mkdir(out);

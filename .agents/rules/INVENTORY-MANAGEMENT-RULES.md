@@ -11,7 +11,7 @@
 - Không xóa lịch sử để ngừng mặt hàng/loại hoặc bỏ liên kết nơi giữ. Ràng buộc với vị trí/phòng và luồng tất toán giữ tại plan; không ghi lại chuẩn kỹ thuật chung vào rule này.
 - Bản quyền, mua hàng/duyệt, giá vốn kế toán, lô/hạn dùng, quy đổi đơn vị, import hàng loạt và hình 3D nằm ngoài bản đầu. Công cụ AI vật tư được bổ sung theo đợt 18/11 trong plan AI. Chưa tự tạo thêm cấp nhóm CNTT/Nội thất khi chỉ triển khai ba hạng mục.
 
-- Vật tư trên ticket dùng hồ sơ workflow hiện có: người được giao TASK có WORKFLOW EXECUTE và INVENTORY MANAGE sửa dòng dự kiến; lưu nháp không trừ tồn. Hoàn thành hồ sơ có vật tư cần INVENTORY MANAGE và xuất toàn bộ cùng transaction; thiếu tồn/quyền thì không hoàn thành. Không giữ chỗ, không xuất ở bước trung gian/hủy/từ chối, chống trừ lặp. Chi tiết DB/quyền và sửa sai tại plan.
+- Người có quyền INVENTORY MANAGE ghi tiêu hao tại mặt hàng khi sử dụng thực tế. Quy trình xử lý độc lập với số tồn và quyền INVENTORY. Các dòng và giao dịch đã ghi trong bản tích hợp cũ được giữ để đối chiếu.
 - VPP hành chính theo định mức/mua theo kỳ hiện chỉ lưu kế hoạch, chưa nhập danh mục hoặc áp dụng luồng tồn IT.
 
 - Trợ lý AI dùng cùng INVENTORY VIEW/MANAGE và action vật tư: tra cứu mặt hàng/tồn/lịch sử/danh mục, lập bản nháp mặt hàng hoặc giao dịch. Người dùng kiểm tra/xác nhận trong form hiện có mới ghi; giữ snapshot tồn, chống lặp, audit và kiểm tra quyền lúc lưu. Không biến lời chat thành phiếu đã ghi. Tiến độ và kiểm chứng tại [plan AI](../../docs/plans/AI-ASSISTANT-CHECKLIST.md#công-cụ-vật-tư-theo-quyền-tài-khoản--18112026).

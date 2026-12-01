@@ -4,21 +4,7 @@ import { Loader2, Save, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { openOfficeEditor, saveOfficeEditor, officeEditorStatus } from '@/actions/office-editor';
 import type { AiAttachment } from '@/lib/ai-attachments';
-type Editor = { destroyEditor(): void };
-type EditorConfig = Record<string, unknown>;
-declare global { interface Window { DocsAPI?: { DocEditor: new (id: string, config: EditorConfig) => Editor } } }
-let scriptPromise: Promise<void> | null = null;
-function loadScript(url: string) {
-  if (window.DocsAPI) return Promise.resolve();
-  if (!scriptPromise) scriptPromise = new Promise<void>((resolve, reject) => {
-    const script = document.createElement('script'); script.src = url; script.async = true; script.referrerPolicy = 'no-referrer';
-    const timer = setTimeout(() => { script.remove(); scriptPromise = null; reject(Error()); }, 20000);
-    script.onload = () => { clearTimeout(timer); resolve(); };
-    script.onerror = () => { clearTimeout(timer); script.remove(); scriptPromise = null; reject(Error()); };
-    document.head.appendChild(script);
-  });
-  return scriptPromise;
-}
+import { loadOfficeScript, type Editor } from "@/lib/office-client";
 export function AiOfficePanel({ file, chatId, controls, onLocked, onSaved }: { controls: ReactNode; file: AiAttachment; chatId: number; onLocked: (value: boolean) => void; onSaved: (file: AiAttachment) => void }) {
   const mountId = useId().replace(/:/g, ''), editor = useRef<Editor | null>(null), revision = useRef(0), mounted = useRef(true), inFlight = useRef(false), retrySave = useRef<{ revision: number; requestId: string } | null>(null);
   const [loading, setLoading] = useState(file.kind !== 'image'), [error, setError] = useState(''), [token, setToken] = useState(''), [editable, setEditable] = useState(false), [dirty, setDirty] = useState(false), [saving, setSaving] = useState(false), [savedFile, setSavedFile] = useState<AiAttachment | null>(null), [retry, setRetry] = useState(0), [viewReason, setViewReason] = useState('');
@@ -37,7 +23,7 @@ export function AiOfficePanel({ file, chatId, controls, onLocked, onSaved }: { c
         const result = await openOfficeEditor({ fileId: file.id, chatId, mobile: window.matchMedia('(max-width: 767px)').matches });
         if (!active) return;
         if (!result.success) { setError(result.message); setLoading(false); return; }
-        await loadScript(result.scriptUrl); if (!active || !window.DocsAPI) return;
+        await loadOfficeScript(result.scriptUrl); if (!active || !window.DocsAPI) return;
         setToken(result.token); setEditable(result.editable); setViewReason(result.viewReason);
         readyTimer = setTimeout(() => { if (active) { setLoading(false); setError('Tài liệu chưa mở được. Kiểm tra kết nối dịch vụ rồi thử lại.'); } }, 45000);
         editor.current = new window.DocsAPI.DocEditor(mountId, { ...result.config, events: {

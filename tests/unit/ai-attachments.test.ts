@@ -37,3 +37,19 @@ test("image normalization strips metadata and caps dimensions", async () => {
   const parsed = await parseAttachment(image, "image.png"); assert.equal(parsed.data.kind, "image");
   const meta = await sharp(parsed.preview!).metadata(); assert.equal(meta.format, "jpeg"); assert.equal(meta.width, 2048); assert.equal(meta.exif, undefined);
 });
+
+test("document library accepts declared XLSX printer settings, including per-part declarations", async () => {
+  const part = "xl/printerSettings/printerSettings1.bin";
+  const type = "application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings";
+  const makeWorkbook = (declaration: string, path = part) => zipFixture({
+    "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">${declaration}</Types>`,
+    "xl/workbook.xml": "<workbook/>", [path]: "print preferences",
+  });
+  const common = `<Default Extension="bin" ContentType="${type}"/>`;
+  await validateOfficeZip(makeWorkbook(common), "xlsx", true);
+  await validateOfficeZip(makeWorkbook(`<Override PartName="/${part}" ContentType="${type}"/>`), "xlsx", true);
+  await assert.rejects(validateOfficeZip(makeWorkbook(common), "xlsx"));
+  await assert.rejects(validateOfficeZip(makeWorkbook(""), "xlsx", true));
+  await assert.rejects(validateOfficeZip(makeWorkbook(common + `<Override PartName="/${part}" ContentType="application/octet-stream"/>`), "xlsx", true));
+  await assert.rejects(validateOfficeZip(makeWorkbook(common, "xl/embeddings/object1.bin"), "xlsx", true));
+});

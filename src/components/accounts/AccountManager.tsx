@@ -231,7 +231,7 @@ function AccountForm({
               employeeId ?? undefined,
             )}
             . Để trống tên đăng nhập và mật khẩu để tự cấp. Không chọn vai trò
-            sẽ dùng DEFAULT (chỉ quyền cá nhân).
+            sẽ dùng vai trò mặc định của công ty.
           </p>
         )}
         <FormField

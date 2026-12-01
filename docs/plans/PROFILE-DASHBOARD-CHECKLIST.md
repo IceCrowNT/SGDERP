@@ -1,8 +1,10 @@
 # Tài khoản mặc định và không gian cá nhân
 
+- [x] Đã đối chiếu dữ liệu dùng chung và dữ liệu riêng khi một nhân sự có hai tài khoản trên Bàn làm việc. [Bảng liên kết tính năng ERP](../LIEN-KET-TINH-NANG-TAI-KHOAN-NHAN-SU-PHONG-BAN.md)
+
 - [x] Chat dashboard là khả năng nền của mọi tài khoản hợp lệ gồm DEFAULT; không cấp grant nghiệp vụ. Chi tiết và kiểm chứng tại [plan AI — 20/11](AI-ASSISTANT-CHECKLIST.md#mở-chatbot-cho-mọi-tài-khoản--20112026).
 
-Cập nhật **20/11/2026 — đã kiểm chứng chính sách mật khẩu tạm đã chốt lại; bố cục Bàn làm việc và workflow cá nhân đã kiểm chứng; thông báo cho workflow kéo thả chưa triển khai**. Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; DEFAULT không grant, cờ đổi mật khẩu/trigger đã có. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
+Cập nhật **01/12/2026** về cấp tài khoản nhân viên và quyền của vai trò mặc định. Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
 
 Rule nghiệp vụ: [PROFILE-DASHBOARD-RULES](../../.agents/rules/PROFILE-DASHBOARD-RULES.md).
 
@@ -16,17 +18,34 @@ Bố cục dashboard đã duyệt áp dụng ngày 17/11: [không gian làm vi�
 
 - [x] Bổ sung đích trở về hồ sơ tài sản sau đăng nhập/đổi mật khẩu bắt buộc theo yêu cầu QR ngày 16/11; chỉ nhận `/assets?asset=<id>` hợp lệ. Không thay quyền hoặc bỏ bước đổi mật khẩu. Kiểm chứng theo [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md#liên-kết-hồ-sơ-và-tem-qr--16112026).
 
+- [x] Hiện tại trình duyệt cắt vuông và thu nhỏ ảnh đại diện trước khi gửi. Chrome đã kiểm chứng PNG 14,4 MB thành WebP 512 × 512, đọc theo quyền và xóa ảnh. Sáu E2E không gian cá nhân đạt trên DB thử riêng.
+- [ ] **Tạm dừng triển khai nén ảnh ở backend (25/11/2026).** Người dùng chọn ảnh JPEG/PNG/WebP và gửi nguyên tệp. Máy chủ sẽ kiểm tra ảnh, xoay đúng chiều, cắt vuông và nén thành WebP tối đa 512 × 512 để lưu. Khi nghiệm thu, đối chiếu tệp máy chủ nhận với ảnh gốc và đo dung lượng tệp đã lưu.
+- [ ] Hướng mở rộng sau Profile: dùng lại bước nén phía máy chủ cho ảnh nghiệm thu công việc, giữ toàn khung và đủ độ phân giải để đọc chi tiết.
 - [x] Profile có thẻ định danh, biểu tượng phòng/chức vụ, nhãn tài khoản và nhóm thông tin; các tab, trường sửa, đổi mật khẩu và upload giữ nguyên hành vi.
 - [x] Nhóm không gian cá nhân 5/5 E2E đạt; kiểm tra Chrome desktop/mobile, không tràn ngang. TypeScript/lint đạt; giữ hành vi cập nhật liên hệ, avatar và mật khẩu.
 
 ## Phạm vi
 
-- DEFAULT: dashboard của mình, profile và đổi mật khẩu; không mặc định được xem HR hoặc dùng workflow.
+- Dashboard và profile là quyền cá nhân của mọi tài khoản. Quyền nghiệp vụ của DEFAULT do quản trị chọn tại /roles.
 - Tạo tài khoản tùy chọn khi thêm người, tự sinh `namdh`, `namdh1`…; không bắt chọn role ngay. Chọn sẵn cho người tạo đủ quyền, vẫn bỏ chọn được.
 - Profile sửa liên hệ/ảnh; dữ liệu cơ cấu, mã nhân sự và quyền chỉ xem. Dashboard lấy việc và yêu cầu thực tế của người đăng nhập.
 - Giữ 0..N tài khoản/người, dữ liệu và quyền cũ. Không tạo tài khoản hàng loạt hoặc tự cấp workflow.
 
 Đã sao lưu nhất quán DB cục bộ trước thay đổi: 73 nhân sự, 61 tài khoản; giữ dữ liệu người dùng vừa bổ sung. Migration `20261105120000_khong_gian_ca_nhan` đã thử toàn chuỗi trên DB tạm và áp dụng local; thêm cờ đổi mật khẩu/DEFAULT, không đổi tài khoản cũ. Đối chiếu sau kiểm thử: toàn bộ bản ghi cũ và grant cũ không đổi; dữ liệu kiểm thử đã dọn.
+
+## Tổng quan công việc cá nhân
+
+- [x] Hợp nhất ticket và hồ sơ quy trình trong ba góc nhìn cá nhân. Giữ riêng bản nháp và hàng đợi điều phối theo quyền. Có thể mở chi tiết từng dòng và tạo yêu cầu hỗ trợ ngay tại đây. [Thiết kế các góc nhìn](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md#5-dashboard-là-bàn-làm-việc-của-chính-người-dùng)
+- [x] Đọc bảng công việc, hồ sơ, bước xử lý, nhân sự và phòng ban hiện có. Ưu tiên các việc quá hạn hoặc đến hạn trong 72 giờ theo thứ tự hạn, sau đó theo lần cập nhật gần nhất. Mỗi trang 10 mục. Thao tác xem và lọc chỉ đọc dữ liệu.
+- [x] Kiểm thử trên Chrome với PostgreSQL riêng: cùng tài khoản có việc nghiệm thu quá hạn, hồ sơ đến lượt duyệt và hồ sơ đã gửi chờ người khác. Mở đúng chi tiết từ cả hai loại dòng. Đã kiểm tra phạm vi điều phối, tài khoản cùng nhân sự có quyền khác, phân trang 205 hồ sơ và hiển thị ở chiều rộng 390 px.
+
+## Duy trì đăng nhập trên trình duyệt
+
+- [x] Đăng nhập và tự đổi mật khẩu cấp cookie HttpOnly và JWT cùng hạn 400 ngày. Mỗi ngày khi ERP đang hiển thị, hệ thống có thể gia hạn sau khi xác minh chữ ký, trạng thái tài khoản, công ty và phiên bản đăng nhập trong DB. Tab nền tiếp tục kiểm tra khi mở lại. Phiên 7 ngày còn hiệu lực được chuyển ở lần mở ERP kế tiếp.
+- [x] Dùng lại cơ chế thu hồi theo tài khoản. Trình duyệt có thể xóa cookie sớm hơn, khi đó cần đăng nhập lại. Chrome giới hạn 400 ngày tính từ lần ghi cookie gần nhất. [Giới hạn cookie của Chrome](https://developer.chrome.com/blog/cookie-max-age-expires)
+- Đối chiếu nghiệp vụ với Microsoft Entra. Quản trị viên có thể cấu hình riêng việc duy trì đăng nhập sau khi đóng trình duyệt và tần suất yêu cầu xác thực lại. Sao Đỏ chọn duy trì mặc định cho ERP, người dùng máy chung cần đăng xuất khi bàn giao. [Microsoft Entra – quản lý thời hạn phiên](https://learn.microsoft.com/en-us/entra/identity/conditional-access/concept-session-lifetime)
+
+- [x] Kiểm thử Chrome với PostgreSQL riêng. Đăng nhập thật rồi đóng và mở lại Chrome bằng cùng hồ sơ trình duyệt vẫn vào được ERP. Cookie cũ còn hạn và cookie dài hạn đã dùng 365 ngày (mô phỏng thời điểm cấp) tự gia hạn. Phiên hết hạn, bị thu hồi và tài khoản bị khóa đều về trang đăng nhập. Kiểm thử action quản trị xác nhận sửa tên/gán role giữ phiên, còn reset mật khẩu/khóa tài khoản thu hồi phiên.
 
 ## Cấp tài khoản và xem mật khẩu — 16/11/2026
 
@@ -80,16 +99,20 @@ Dùng cột và cơ chế phiên hiện có theo [Thiết kế DB cần giữ](#
 ## Thiết kế DB cần giữ
 
 - `tai_khoan.bat_buoc_doi_mat_khau` Boolean default false; action cấp tài khoản mới (kể cả mật khẩu tự nhập) và reset đặt true; seed đặt true chỉ khi tạo mới admin. Tự đổi thành công đặt false. Không đổi cờ của tài khoản cũ hàng loạt. Migration `20261105120000_khong_gian_ca_nhan` không đổi mật khẩu, phiên hoặc grant của tài khoản cũ; chính sách 20/11 dùng cột hiện có, không cần migration.
-- DEFAULT không có grant nghiệp vụ; trigger `chan_cap_quyen_default` chặn INSERT/UPDATE grant vào nhóm này, action chặn sửa/xóa role. Quyền bổ sung cấp qua role khác; không tự gán DEFAULT hoặc quyền mới hàng loạt cho tài khoản cũ.
+- DEFAULT khởi tạo trống. Quản trị có thể lưu ma trận quyền cho vai trò này. Khi cấp tài khoản, hệ thống kiểm tra các quyền thực tế của vai trò tự chọn theo cùng điều kiện như khi chọn tay.
+- [x] Đợt cấp ngày 01/12/2026 bổ sung 58 tài khoản có mật khẩu tạm cho nhân sự đang làm việc, gán Nhân viên và Nhân viên cơ bản. Đối chiếu sau cấp có 70/70 người đang làm việc có tài khoản mở.
 - `ten_dang_nhap` unique toàn hệ thống. Cấp tên trong transaction theo thứ tự: hàng công ty → advisory phân quyền `(260126, companyId)` → advisory cấp tên toàn hệ thống `(260127, 0)`. Unique là ràng buộc cuối; không thay ID hoặc mã nhân sự để xử lý trùng tên.
 - Profile dùng trường liên hệ/ảnh/địa chỉ sẵn có của `nhan_su`; dashboard đọc dữ liệu được phép xem, không tạo bảng profile/dashboard hoặc bản sao hồ sơ người. Quan hệ người–tài khoản và nghỉ việc theo [plan HR](HR-CHECKLIST.md#thiết-kế-db-cần-giữ).
 
 ## Hướng mở rộng cùng trình tạo quy trình
 
-- [x] Bố cục dashboard được thay bằng Bàn làm việc ngày 17/11: Trợ lý AI và Việc của tôi; ưu tiên việc đến lượt trong khu workflow. Thanh yêu cầu hỗ trợ, số việc và thông báo theo quyền nằm trong Việc của tôi. Thông báo còn kế hoạch, lối tắt dùng menu chung.
+- [x] Bố cục dashboard được thay bằng Bàn làm việc ngày 17/11: Trợ lý AI và Việc của tôi; ưu tiên việc đến lượt trong khu workflow. Nút tạo yêu cầu và số việc nằm trong tab **Tổng quan công việc**. Chuông trên thanh chung nhận sự kiện theo quyền của tài khoản từ Công việc và Quy trình.
 - [x] Chốt số “đang đến lượt tôi” lấy từ bước PENDING và quyền hiện tại, không lấy từ thông báo.
-- [ ] Bổ sung trung tâm thông báo trong ứng dụng và số chưa đọc sau khi workflow kéo thả có cơ chế kích hoạt bước ổn định.
-- [ ] Kiểm thử thông báo trùng, chuyển giao, thu hồi quyền, nhiều tài khoản cùng nhân sự và liên kết mở đúng hồ sơ.
+- [x] Đã đăng ký [quy tắc thông báo theo tài khoản cho mọi phân hệ](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ) trong bảng định tuyến của dự án.
+- [x] Dùng chung chuông, số chưa đọc và thao tác đánh dấu đã đọc theo tài khoản. Danh sách gộp theo từng việc hoặc hồ sơ. Bộ lọc **Cần bạn xử lý** kiểm tra trách nhiệm hiện tại. Bấm thông báo mở thẳng hồ sơ có quyền xem. Ma trận sự kiện và người nhận ở [Công việc](TASK-MANAGEMENT-CHECKLIST.md) và [Quy trình](WORKFLOW-CHECKLIST.md).
+- [x] Bấm thẻ thông báo ở góc màn hình để mở công việc hoặc hồ sơ và đánh dấu đã đọc. Dấu × đóng thẻ và giữ trạng thái chưa đọc. Nếu nhiều tin đến cùng lúc, bấm thẻ mở danh sách để chọn. Đã thử trên Chrome bằng cách bấm nội dung hồ sơ, bấm khoảng trống trên thẻ công việc, nhấn Enter và đóng bằng dấu ×.
+- [x] Đã kiểm tra gửi lặp, chuyển giao, thu hồi quyền, nhiều tài khoản cùng nhân sự, đọc riêng từng nguồn và mở đúng hồ sơ trên chuông. Khi một tài khoản mất quyền cả phân hệ, chuông loại các mục thuộc phân hệ đó khỏi số chưa đọc. Bốn ca Chrome đạt trên bản build, gồm tự giao, hai tab, mở từ điện thoại, duyệt qua chuông và người lập nhận kết quả.
+- [x] Đã sao lưu DB local, khôi phục trên DB thử rồi áp dụng migration. Đối chiếu toàn bộ trường của 14 thông báo Công việc trước và sau cập nhật trùng khớp. Prisma schema khớp DB local.
 
 ## Điều kiện nghiệm thu
 
@@ -119,6 +142,6 @@ Bước vận hành còn lại: người quản lý rà quyền/role đang có t
 
 ### Điểm vào Công việc — 20/11/2026
 
-- [x] Dashboard có nút **Yêu cầu hỗ trợ**, thông báo chưa đọc, số việc cần nhận/đang làm/chờ nghiệm thu và liên kết tab tương ứng theo quyền SUPPORT_TASK. Giữ khu AI/workflow hiện có.
+- [x] Tab **Tổng quan công việc** có nút **Yêu cầu hỗ trợ** và số việc **Cần tôi xử lý**. Chuông công việc dùng chung nằm cạnh tài khoản đăng nhập. Từ chi tiết mở qua form hoặc thông báo, **Về Bàn làm việc** trở lại đúng tab.
 - [x] Tạo yêu cầu theo nhân sự đăng nhập; hạn mặc định trống, lỗi giữ nội dung. Backend/DB và kết quả kiểm chứng tại [plan Công việc](TASK-MANAGEMENT-CHECKLIST.md); không thêm bảng dashboard.
 - [ ] Cấp quyền pilot và dùng thử theo kế hoạch Công việc.

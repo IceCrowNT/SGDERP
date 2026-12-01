@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { signAccount } from "../helpers/account-fixture";
 const db = new PrismaClient();
 test.afterAll(async () => db.$disconnect());
-test("IT records material drafts, completes ticket and follows linked consumption", async ({ page, context }) => {
+test("workflow completion hides materials and leaves old requests out of inventory", async ({ page, context }) => {
   expect(new URL(process.env.DATABASE_URL!).pathname).toMatch(/^\/sdg_assets_test_\d+$/);
   const c = await db.cong_ty.create({ data: { ten_cong_ty: `Ticket IT ${randomUUID()}` } });
   const dept = await db.phong_ban.create({ data: { company_id: c.id, ma_phong_ban: "KD", ten_phong_ban: "Phòng Kinh doanh" } });
@@ -20,29 +20,23 @@ test("IT records material drafts, completes ticket and follows linked consumptio
   await db.mau_quy_trinh.update({ where: { id: template.id }, data: { trang_thai: "PUBLISHED" } });
   const ticket = await db.ho_so_quy_trinh.create({ data: { company_id: c.id, mau_quy_trinh_id: template.id, tieu_de: "Đổ mực phòng Kinh doanh", noi_dung: "Máy in hết mực", nguoi_gui_id: person.id, phong_nguoi_gui_id: dept.id, tai_khoan_tao_id: account.id, trang_thai: "IN_PROGRESS" } });
   await db.buoc_xu_ly_quy_trinh.create({ data: { company_id: c.id, mau_quy_trinh_id: template.id, ho_so_quy_trinh_id: ticket.id, buoc_mau_quy_trinh_id: step.id, nguoi_duoc_giao_id: person.id, trang_thai: "PENDING", thoi_diem_bat_dau: new Date() } });
-  await signAccount(context, account); await page.goto(`/workflows/${ticket.id}`);
-  const section = page.getByRole("region", { name: "Vật tư sử dụng" });
-  await section.getByRole("button", { name: "Sửa vật tư", exact: true }).click();
-  await section.getByRole("button", { name: "Thêm vật tư", exact: true }).click();
-  await page.getByRole("combobox", { name: "Vật tư dòng 1", exact: true }).click(); await page.getByRole("option", { name: /Mực 140g/ }).click();
-  await page.getByRole("combobox", { name: "Phòng sử dụng dòng 1", exact: true }).click(); await page.getByRole("option", { name: "Phòng Kinh doanh", exact: true }).click();
-  await section.getByLabel("Số lượng dòng 1").fill("2");
-  await expect(page.getByRole("button", { name: "Hoàn tất công việc", exact: true })).toBeDisabled();
-  await section.getByRole("button", { name: "Lưu vật tư", exact: true }).click();
-  await expect(section.getByRole("link", { name: "Mực 140g" })).toBeVisible();
-  expect(await db.giao_dich_vat_tu.count({ where: { mat_hang_vat_tu_id: item.id } })).toBe(1);
-  await page.reload(); await expect(section).toContainText("2 lọ");
-  await page.getByRole("button", { name: "Hoàn tất công việc", exact: true }).click();
-  await page.getByRole("dialog", { name: "Hoàn tất công việc", exact: true }).getByRole("button", { name: "Xác nhận", exact: true }).click();
-  await expect(section).toContainText("Đã ghi tiêu hao");
-  await expect(section.getByRole("button", { name: "Sửa vật tư" })).toHaveCount(0);
-  await section.getByRole("link", { name: "Mực 140g" }).click();
-  const panel = page.getByRole("dialog", { name: "Chi tiết mặt hàng", exact: true });
-  await expect(panel.locator("strong").filter({ hasText: /^18 lọ$/ })).toBeVisible();
-  await panel.getByRole("tab", { name: "Lịch sử", exact: true }).click();
-  await panel.getByRole("link", { name: `Hồ sơ ${ticket.ma}`, exact: true }).click();
+  const line = await db.dong_vat_tu_quy_trinh.create({ data: {
+    company_id: c.id, ho_so_quy_trinh_id: ticket.id, mat_hang_vat_tu_id: item.id, phong_ban_nhan_id: dept.id, so_luong: 2,
+  } });
+
+  await signAccount(context, account);
+  await page.goto(`/workflows/${ticket.id}`);
+  const complete = page.getByRole("button", { name: "Hoàn tất công việc", exact: true });
+  await expect(complete).toBeEnabled();
+  const materials = page.getByRole("region", { name: "Vật tư sử dụng" });
+  await expect(materials).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sửa vật tư" })).toHaveCount(0);
+  await complete.click();
+  await page.getByRole("region", { name: "Xác nhận thao tác", exact: true }).getByRole("button", { name: "Hoàn tất công việc", exact: true }).click();
+  await expect.poll(async () => (await db.ho_so_quy_trinh.findUniqueOrThrow({ where: { id: ticket.id } })).trang_thai).toBe("COMPLETED");
+  await page.reload();
   await expect(page.getByRole("heading", { name: ticket.tieu_de })).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ animations: "disabled", path: "outputs/it-consumables/ticket-mobile.png" });
+  await expect(materials).toHaveCount(0);
+  expect(await db.giao_dich_vat_tu.count({ where: { mat_hang_vat_tu_id: item.id } })).toBe(1);
+  expect(await db.dong_vat_tu_quy_trinh.findUniqueOrThrow({ where: { id: line.id } })).toEqual(line);
 });

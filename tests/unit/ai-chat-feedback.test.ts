@@ -26,6 +26,9 @@ test('recovery guidance distinguishes actionable failures without guessing inter
     ['Kết nối AI đang tạm dừng', /quản trị viên/, false],
     ['Lượt xử lý đã gián đoạn', /kiểm tra tệp/, false],
     ['Chưa xử lý được yêu cầu AI. Kiểm tra quyền hoặc thử lại sau.', /quản trị viên/, false],
+    ['AI trả về lệnh gọi công cụ thiếu hoặc sai thông tin.', /Gửi lại yêu cầu/, true],
+    ['Dữ liệu AI gửi tới công cụ vượt giới hạn của một lần xử lý.', /Chia nội dung/, true],
+    ['ERP gặp lỗi khi lưu tệp kết quả.', /Mở mục Tệp/, false],
   ] as const) {
     const feedback = aiChatFeedback(message, 'LOI');
     assert.match(feedback.suggestion, suggestion, message); assert.equal(feedback.canEdit, editable, message);

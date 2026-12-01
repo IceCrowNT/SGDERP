@@ -1,184 +1,110 @@
-# Quản lý tài liệu — MVP: yêu cầu và thiết kế kỹ thuật
+# Thư viện tài liệu
 
-Cập nhật: **20/11/2026** · Phiên bản **0.2 — đề xuất MVP**.
+Cập nhật **01/12/2026**. Thư viện có ba khu vực, cây thư mục và mở Word/Excel bằng Office trên máy chủ ERP. Người phụ trách tự cấp quyền và đăng các biểu mẫu chính thức đầu tiên. [Rule phân hệ](../../.agents/rules/DOCUMENT-MANAGEMENT-RULES.md) · [Đặc tả](#a-đặc-tả-yêu-cầu) · [Kỹ thuật](#b-thiết-kế-kỹ-thuật)
 
-**Trạng thái:** đã rút gọn thiết kế theo yêu cầu; chưa triển khai mã, quyền hoặc DB. File này thay thế phạm vi rộng của bản 0.1. Phần A dành cho người dùng nghiệp vụ; phần B dành cho nhóm triển khai.
+## A. Đặc tả yêu cầu
 
-[Rule phân hệ](../../.agents/rules/DOCUMENT-MANAGEMENT-RULES.md) · [A. Yêu cầu nghiệp vụ](#a-yêu-cầu-nghiệp-vụ) · [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật).
+### A.1. Kho biểu mẫu chung
 
-## A. Yêu cầu nghiệp vụ
+Từ **Tài sản & vật tư → Tài liệu → Dùng chung**, nhân viên tìm biểu mẫu theo tên rồi tải bản gốc về sử dụng. Ví dụ, người quản lý đăng “Phiếu đề nghị thanh toán”, “Đơn xin nghỉ” hoặc “Đề nghị văn phòng phẩm”. Mọi người được cấp quyền trong cùng công ty dùng chung bản đã đăng. Thư viện chấp nhận cả tài liệu hướng dẫn.
 
-### A.1. Mục tiêu và phạm vi
-
-Có một nơi **đăng tài liệu, tìm và tải về**, tự giới hạn người xem theo công ty, phòng ban hoặc tài khoản. Người dùng không phải thiết lập quyền cho từng tệp.
-
-Thêm card **Tài liệu** tại tổng quan **Tài sản & vật tư**, dẫn đến một trang gồm ba tab. Người chỉ được cấp quyền Tài liệu vẫn vào được trang tổng quan và card này.
-
-| Khu vực | Nội dung | Ai được xem? |
+| Mã | Tác vụ | Kết quả người dùng thấy |
 | --- | --- | --- |
-| **Dùng chung** | Quy định, biểu mẫu, hướng dẫn | Người trong công ty được cấp quyền dùng Tài liệu |
-| **Phòng của tôi** | Tài liệu dùng trong phòng; tab hiện tên thật, ví dụ HCNS | Thành viên hiện tại của chính phòng đó, có quyền dùng Tài liệu |
-| **Cá nhân** | Tài liệu công việc riêng của tài khoản | Chính tài khoản đó, có quyền dùng Tài liệu |
+| TL-01 | Mở thư viện | Có card và số tài liệu hiện có kể cả khi chỉ có quyền Tài liệu. Có thể vào trực tiếp `/documents`. |
+| TL-02 | Đăng một tệp | Tên lấy từ tên tệp, người đăng có thể sửa tên hiển thị. Hỗ trợ DOCX, XLSX, PDF, PNG, JPEG đến 10 MiB. |
+| TL-03 | Tìm theo tên | Danh sách mới nhất trước, phân trang theo 20 mục. Bảng có tên, người đăng, ngày đăng và nút tải. |
+| TL-04 | Mở hoặc tải biểu mẫu | Bấm tên Word/Excel để mở trong ERP. Nút tải trả bản đã lưu mới nhất với tên tệp hiện hành. |
+| TL-05 | Gỡ mẫu | Người quản lý xác nhận trước khi gỡ. Mẫu biến mất khỏi kết quả và liên kết cũ ngừng tải được. |
+| TL-06 | Xem lịch sử Word/Excel | Nút **Lịch sử** cạnh **Tải xuống** hiện các lần lưu mới nhất trước và bản tải lên ban đầu, kèm thời điểm và tên tài khoản. Chọn một bản để mở trong thẻ mới ở chế độ chỉ đọc. |
+| TL-07 | Tìm lại tài liệu đã gỡ | Trong từng khu vực, người có quyền gỡ được tìm theo tên, xem thư mục cũ, người và thời điểm gỡ. Mở bản đã lưu gần nhất, xem lịch sử Word/Excel ở chế độ chỉ đọc, hoặc khôi phục về thư mục cũ với cùng đường dẫn. |
+| TL-09 | Đổi tên | Chọn **⋯ → Đổi tên** ở dòng tài liệu. Giữ đuôi tệp, đường dẫn và lịch sử. Tên mới xuất hiện khi mở lại hoặc tải về. |
+| TL-10 | Tạo bản sao | Chọn tên, khu vực và thư mục đích. Bản sao dùng bản lưu mới nhất, có lịch sử riêng, người được xem do khu vực đích quyết định. |
 
-Đây là ba khu vực cố định, **chưa có thư mục con**. Ví dụ: người thuộc HCNS thấy tài liệu Dùng chung, HCNS và Cá nhân của mình; không thấy tài liệu phòng Kinh doanh.
+### A.2. Quyền đối với khu vực Dùng chung
 
-### A.2. Chức năng bản đầu
-
-| Mã | Chức năng | Hành vi cần có |
+| Quyền trong vai trò | Xem, tìm, tải | Đăng, gỡ |
 | --- | --- | --- |
-| TL-01 | Mở thư viện | Ba tab, mặc định Dùng chung; giữ tab khi tải lại trang |
-| TL-02 | Tải lên | Chọn một tệp, tên lấy từ tên file và được sửa trước khi gửi; nơi lưu chính là tab đang mở |
-| TL-03 | Tìm tài liệu | Tìm theo tên trong tab hiện tại, danh sách có phân trang |
-| TL-04 | Tải xuống | Bấm tên hoặc nút tải; kiểm tra quyền mỗi lần tải |
-| TL-05 | Xóa khỏi danh sách | Chỉ người có quyền, có xác nhận; giữ bản lưu để tránh mất dữ liệu do thao tác nhầm |
+| Tài liệu chung · Xem | Có | Không |
+| Tài liệu chung · Quản lý | Có | Có |
+| Chưa cấp | Không | Không |
 
-Bản đầu nhận **PDF, DOCX, XLSX, PNG, JPEG**, tối đa **10 MB/tệp**, mỗi lần một tệp. Chưa đọc nội dung trong file hoặc xem trước trên web.
+**Quyết định ngày 28/11:** người phụ trách tự cấp cả hai quyền tại **Vai trò và phân quyền**. Quyền độc lập với quyền tài sản và vật tư. Việc đăng hoặc gỡ được phản hồi ngay cho người thao tác. Thư viện phục vụ tra cứu theo nhu cầu, chưa có người nhận cần xử lý hay sự kiện phải báo qua chuông.
 
-**Để sau:** thư mục con, chia sẻ cho người/phòng khác, quyền riêng từng tài liệu, thay tệp và lịch sử phiên bản, liên kết hồ sơ tài sản, thùng rác/khôi phục trên giao diện, xem trước, soạn thảo trực tuyến, AI/OCR và quy trình duyệt. Chưa cần tự tạo mã tài liệu hay dashboard thống kê.
+Tham chiếu nghiệp vụ: SharePoint yêu cầu quyền đóng góp để tải tệp lên thư viện. Duyệt nội dung và quản lý phiên bản là các tùy chọn cấu hình. Sao Đỏ chọn một thư viện với hai mức quyền để có thể đăng và dùng mẫu ngay. Đổi lại, hai tệp trùng tên có thể cùng tồn tại, người quản lý gỡ mẫu cũ khi cần. [Microsoft Support — Upload files and folders to a library](https://support.microsoft.com/en-us/sharepoint/documents-and-library/upload-files-and-folders-to-a-library)
 
-### A.3. Quyền đơn giản
+### A.3. Phòng ban, cá nhân và thư mục
 
-Đề xuất dùng hai mức trong ma trận quyền hiện có, không thêm màn hình phân quyền riêng:
+| Khu vực | Người thấy | Tạo thư mục, đăng, chuyển và sửa Word/Excel | Gỡ tài liệu |
+| --- | --- | --- | --- |
+| Dùng chung | Tài khoản có quyền Tài liệu trong công ty | Quản lý tài liệu | Quản lý tài liệu |
+| Phòng ban | Tài khoản có quyền Tài liệu thuộc phòng hiện tại | Quyền Xem kèm Cộng tác tài liệu phòng, hoặc Quản lý tài liệu | Quản lý tài liệu trong phòng hiện tại |
+| Cá nhân | Chủ tài khoản có quyền Tài liệu | Chủ tài khoản | Chủ tài khoản |
 
-| Khả năng | Sử dụng Tài liệu | Quản lý Tài liệu |
-| --- | :---: | :---: |
-| Xem/tải Dùng chung và phòng hiện tại | Có | Có |
-| Thêm/xóa tài liệu Cá nhân của mình | Có | Có |
-| Thêm/xóa tài liệu Dùng chung | Không | Có |
-| Thêm/xóa tài liệu phòng hiện tại, kể cả tệp người khác đăng | Không | Có |
-| Xem phòng khác hoặc Cá nhân người khác | Không | Không |
+Mỗi khu vực có thư mục gốc và thư mục con nhiều cấp. Thư mục kế thừa quyền khu vực. Tên duy nhất trong cùng cấp, không phân biệt chữ hoa/thường. Chuyển tệp giữa các thư mục cùng khu vực giữ nguyên liên kết. Khi chuyển phòng, tệp phòng ở lại phòng cũ. Hồ sơ chưa gắn phòng chỉ có Dùng chung và Cá nhân. Chưa có chia sẻ đích danh hoặc quyền riêng cho từng thư mục.
 
-Quyền Quản lý bao gồm Sử dụng. Bản MVP gộp quyền đăng ở Dùng chung và phòng hiện tại; chưa cấp riêng từng khu vực. Đây là đánh đổi để giảm cấu hình, cần xác nhận trước triển khai nếu muốn người đăng tài liệu phòng không được đăng Dùng chung.
+Ba người cùng phòng có thể mở cùng file XLSX trong ERP. Office đồng bộ khi cùng sửa và gửi bản hoàn tất về ERP sau khi người sửa cuối cùng đóng tệp. Nút tải về lấy bản mà ERP đã nhận. Mẫu chung và bản báo cáo làm việc là hai tài liệu độc lập. Việc chốt kỳ thuộc [plan báo cáo tuần](WEEKLY-REPORT-CHECKLIST.md). Trợ lý có thể tạo kỳ báo cáo Excel kế tiếp theo mục bên dưới. Việc điền nội dung nghiệp vụ vào các mẫu khác còn ở giai đoạn sau. Tạo thư mục/chuyển/lưu/khôi phục tệp phản hồi trực tiếp cho người thao tác, chưa có sự kiện giao việc cần thông báo qua chuông.
 
-- Không tự cấp quyền mới cho ADMIN, DEFAULT hay trưởng phòng. Người phụ trách cấp tại **Vai trò và phân quyền**.
-- Người chưa có phòng ban vẫn dùng Dùng chung và Cá nhân; tab phòng hiện giải thích “Chưa được gán phòng ban”.
-- Khi chuyển phòng, quyền xem phòng cũ hết hiệu lực ở lần yêu cầu tiếp theo; tài liệu đã đăng vẫn ở phòng cũ. Cá nhân gắn với tài khoản, không chuyển theo phòng.
-- Khi khóa/nghỉ việc, tài khoản không truy cập được; tài liệu không tự xóa hay công khai. Quyền quản trị hệ thống không tự mở tài liệu Cá nhân trong ứng dụng.
-- Tài liệu phòng mở cho toàn bộ thành viên phòng có quyền sử dụng. Hồ sơ cần hạn chế hơn chưa đưa vào khu vực này trong MVP. Bản đã tải về máy không thể thu hồi bằng việc đổi quyền.
+### Tạo báo cáo tuần từ chat
 
-### A.4. Luồng sử dụng và giao diện
+**TL-08.** Khi người dùng yêu cầu tạo báo cáo phòng tuần sau, trợ lý tìm các tệp Excel trong phòng, xác định kỳ từ bản đã lưu và lập đề xuất. Người dùng có thể chỉ rõ tệp nguồn, ngày đầu kỳ mới hoặc tên tệp muốn dùng. Mặc định dịch kỳ thêm bảy ngày và giữ độ dài kỳ cũ. Với mẫu chưa nhận diện được, người dùng có thể chỉ rõ sheet và ô kỳ hoặc cặp ô từ ngày/đến ngày.
 
-```mermaid
-flowchart LR
-  A["Tổng quan Tài sản & vật tư"] --> B["Card Tài liệu"]
-  B --> C["Dùng chung / Phòng của tôi / Cá nhân"]
-  C --> D["Tìm tên → bấm tải xuống"]
-  C --> E["Có quyền: chọn tệp → Tải lên"]
-```
+Trong danh sách tệp, **Chọn** gửi đúng tài liệu vào hội thoại. Biểu tượng mở cạnh tên tệp Office mở trong thẻ trình duyệt mới. Nếu đang soạn tin, có tệp đính kèm hoặc đang đọc một lượt cũ, người dùng có thể đổi hay bỏ tệp đã chọn trước khi gửi.
 
-Một trang có tiêu đề, ba tab nhỏ, ô tìm và nút Tải lên theo quyền. Bảng gồm **Tên tài liệu · Người tải lên · Ngày tải · Thao tác**; điện thoại ưu tiên tên và menu thao tác. Không thêm panel chi tiết hoặc cây thư mục ở bản đầu.
-
-Form tải lên chỉ có **Tệp** và **Tên tài liệu**. Hiện rõ nơi nhận trước khi gửi; có trạng thái đang tải/thành công/lỗi, giữ nội dung khi lỗi. Tải lên và xóa là hành động xác nhận rõ ràng, không áp dụng tự lưu khi bấm ra ngoài. Chưa có form sửa metadata sau khi đăng.
-
-### A.5. Nghiệm thu và bước tiếp theo
-
-MVP đạt khi người HCNS dùng được ba khu vực đúng phạm vi; người phòng khác và tài khoản khác không mở được tài liệu bằng cách đổi URL; tải lên/tải xuống/xóa hoạt động đúng quyền và không hiện thành công khi lưu lỗi.
-
-**Trình tự đề xuất:** chốt hai mức quyền ở A.3 → triển khai một bảng và bảo vệ đọc/ghi → làm trang thư viện/card → kiểm thử và dùng thử với HCNS. Checklist thực hiện ở B.5.
-
-Trước pilot, người phụ trách chọn tài khoản được cấp quyền Quản lý và nơi lưu/sao lưu file. Không cần nhập danh mục, tạo kho hoặc cấu hình từng thư mục để bắt đầu. Phạm vi MVP đã được yêu cầu; các lựa chọn kỹ thuật/quyền ở đây là đề xuất, chưa đồng nghĩa đã duyệt viết mã.
-
-### A.6. Hướng bước 1 theo trao đổi 25/11 — đang phân tích
-
-Người phụ trách muốn bắt đầu bằng **tài liệu và biểu mẫu Dùng chung**, giữ hai mức người quản lý/người xem; Phòng của tôi và Cá nhân trong thư viện để giai đoạn sau. Thêm nhu cầu nhờ AI tìm mẫu phù hợp, điền thông tin và xuất tệp; nếu chưa có mẫu thì tạo bản mới. Đây là phạm vi đang phân tích, chưa duyệt triển khai; thiết kế B hiện vẫn là bản MVP ba khu vực trước trao đổi này, cần cập nhật trước khi viết mã.
-
-- Đề xuất một danh sách, phân biệt Tài liệu tham khảo/Biểu mẫu; tên, từ khóa như DNTT/Đề nghị thanh toán và mẫu đang dùng giúp chọn đúng nguồn. Chưa cần thư mục hoặc quy trình duyệt mới.
-- Người xem được tải/dùng mẫu để tạo bản kết quả riêng trong chat; không sửa mẫu gốc hoặc tự đăng vào thư viện. Người quản lý được đăng/ngừng dùng mẫu chung. File đã điền chứa dữ liệu cá nhân/nghiệp vụ không tự trở thành tài liệu công khai.
-- Có mẫu: dùng bản sao của mẫu đang dùng, hỏi phần bắt buộc còn thiếu, điền và xuất; giữ nguồn. Chưa có mẫu thật sự: AI tạo bản dự thảo, ghi rõ không phải mẫu công ty đã ban hành. Chỉ người quản lý chủ động đưa vào thư viện mới trở thành mẫu dùng chung; không coi thiếu quyền/lỗi đọc là không có mẫu.
-- Ưu điểm: giảm phạm vi thư viện và thao tác tải mẫu lặp lại, dùng chung biểu mẫu thống nhất, tận dụng công cụ Word/Excel/PDF hiện có. Đánh đổi: phải chuẩn bị vùng điền và kiểm chứng bố cục; cần tránh chọn nhầm mẫu, tự bịa dữ liệu hoặc công khai kết quả đã điền. Nhiều mẫu phù hợp thì làm rõ lựa chọn; không tự suy mẫu chính thức.
-- Đối chiếu mã 25/11: đã có công cụ điền placeholder DOCX, sửa ô Excel và xuất PDF; executor hiện chỉ nhận tệp thuộc tài khoản/cuộc chat. Chưa có kết nối tới thư viện mẫu chung. Cần bổ sung tra mẫu theo quyền và bản sao nguồn có truy nguyên, không nới quyền đọc mọi tệp chat. Công cụ/kiểm chứng kỹ thuật thuộc [plan AI](AI-ASSISTANT-CHECKLIST.md#tạo-sửa-và-xuất-tài-liệu--18112026).
+Bảng xem trước cho biết phiên bản nguồn, tên bản mới, thư mục lưu và giá trị ngày trước/sau. Thành viên có quyền ghi xác nhận để tạo một tài liệu độc lập. Người trong phòng mở liên kết của bản mới để cập nhật công việc bằng Excel/ONLYOFFICE. Sự kiện tạo bản sao trả kết quả trực tiếp cho người xác nhận.
 
 ## B. Thiết kế kỹ thuật
 
-### B.1. Kiến trúc và phần dùng lại
+### B.1. Điểm vào và luồng dữ liệu
 
-Dùng Next.js hiện có: trang `/documents`, Server Actions đọc/ghi trực tiếp Prisma, Route Handler tải file có xác thực. Dùng lại tài khoản, phòng ban, RBAC và bảng nhật ký; không thêm service/repository hoặc nhà cung cấp lưu trữ mới cho MVP local.
+Server Component `/documents` đọc phiên từ DB, lọc cùng công ty và chưa xóa trước khi đếm, tìm và phân trang. Hai Server Action `uploadDocument` và `removeDocument` kiểm tra quyền và khu vực hiện tại trước khi ghi trong transaction. Route `GET /media/documents/[id]` kiểm tra lại quyền VIEW, công ty và khu vực khi tải, trả attachment với cache private/no-store. Liên kết thông thường trả 404 cho tệp vắng, đã gỡ hoặc ngoài phạm vi. Chế độ Đã gỡ lọc theo quyền gỡ hiện tại ở cả trang, lịch sử, tệp nguồn Office và route đọc PDF/ảnh.
 
-Nguồn đối chiếu: [auth](../../src/lib/auth.ts), [catalog quyền](../../src/lib/role-catalog.ts), [Prisma schema](../../prisma/schema.prisma), [tổng quan tài sản](../../src/app/(dashboard)/asset-management/page.tsx), [mẫu phục vụ tệp riêng của AI](../../src/app/media/ai-attachments/[id]/route.ts). Tài liệu nghiệp vụ có nơi lưu và chính sách riêng, không dùng bảng/quyền/tệp chat AI.
-
-```mermaid
-flowchart LR
-  U["Trang /documents"] --> A["Server Actions: kiểm tra phiên + phạm vi"]
-  A --> DB["PostgreSQL: tai_lieu + nhật ký hiện có"]
-  A --> S["Thư mục file riêng trên máy chủ"]
-  U --> R["GET /media/documents/id: kiểm tra quyền"]
-  R --> DB
-  R --> S
-```
+Đổi tên cập nhật tên hiển thị với đuôi gốc và kiểm tra thời điểm cập nhật để tránh ghi đè thay đổi đồng thời. Giữ tên tệp lúc đăng trong metadata. Tạo bản sao kiểm tra quyền nguồn và đích trên máy chủ, đối chiếu dung lượng và SHA-256 của nội dung, cấp khóa tệp và hồ sơ mới. Mã yêu cầu chống tạo lặp. Nhật ký đổi tên và tạo bản sao cùng giao dịch với thay đổi. Giao diện báo kết quả trực tiếp cho người thao tác.
 
 ### B.2. Thiết kế DB cần giữ
 
-**Chỉ thêm một bảng `tai_lieu`.** Ba tab là bộ lọc dữ liệu, không cần bảng không gian, thư mục, ACL hoặc phiên bản. Một bản ghi ứng với một tệp bất biến; file lưu ngoài DB.
-
-| Trường dự kiến | Kiểu / yêu cầu |
-| --- | --- |
-| `id`, `company_id` | Int, khóa chính tự tăng; công ty bắt buộc |
-| `pham_vi` | Enum `DUNG_CHUNG`, `PHONG_BAN`, `CA_NHAN` |
-| `department_id` | Int nullable; chỉ có khi phạm vi PHONG_BAN |
-| `chu_so_huu_id` | Int nullable, FK tài khoản; chỉ có khi phạm vi CA_NHAN |
-| `nguoi_tao_id` | Int, FK tài khoản bắt buộc, bất biến |
-| `ten`, `ten_tep_goc` | Chuỗi bắt buộc, tối đa 255 ký tự; tên hiển thị đã trim, không rỗng |
-| `khoa_luu_tru` | UUID unique do server sinh; không dùng tên file làm đường dẫn |
-| `ma_yeu_cau` | UUID của lần gửi; unique theo công ty + người tạo để chống gửi lặp |
-| `loai_mime`, `kich_thuoc`, `sha256` | MIME đã kiểm chứng; số byte dương tối đa 10 MiB; checksum nội dung |
-| `deleted_at`, `nguoi_xoa_id` | Nullable; cùng rỗng hoặc cùng có giá trị; người xóa FK tài khoản |
-| `created_at`, `updated_at` | Timestamp theo chuẩn dự án |
+`chung.tai_lieu` lưu metadata tài liệu dùng chung của từng công ty. Hai FK tài khoản gồm cả `company_id`. Các khóa UUID lưu trữ và mã lần đăng phục vụ hai mục đích riêng. Bảng có tên hiển thị, tên tệp gốc, MIME xác thực, dung lượng, SHA-256, thời điểm tạo/cập nhật/gỡ. CHECK giới hạn dung lượng và yêu cầu người gỡ đi cùng thời điểm gỡ. Nhật ký chung ghi sự kiện và ID, không chứa nội dung tệp.
 
 ```mermaid
 erDiagram
-  cong_ty ||--o{ tai_lieu : "công ty bắt buộc"
-  phong_ban o|--o{ tai_lieu : "chỉ PHONG_BAN"
-  tai_khoan ||--o{ tai_lieu : "người tạo bắt buộc"
-  tai_khoan o|--o{ tai_lieu : "chủ cá nhân hoặc người xóa"
+  cong_ty ||--o{ khu_vuc_tai_lieu : "có thư viện"
+  khu_vuc_tai_lieu ||--o{ thu_muc_tai_lieu : "chứa"
+  thu_muc_tai_lieu o|--o{ thu_muc_tai_lieu : "có thư mục con"
+  khu_vuc_tai_lieu ||--o{ tai_lieu : "chứa"
+  thu_muc_tai_lieu o|--o{ tai_lieu : "lưu"
+  tai_lieu ||--o{ phien_ban_tai_lieu : "có bản lưu"
+  tai_khoan ||--o{ tai_lieu : "đăng"
+  tai_khoan o|--o{ tai_lieu : "gỡ"
 ```
 
-`tai_lieu` là bảng mới; ba bảng còn lại dùng lại. Nhật ký tham chiếu ID tài liệu trong trường đối tượng hiện có, không phải FK mới.
+- `khu_vuc_tai_lieu` phân vùng theo công ty và khóa chung/phòng/tài khoản. FK cùng công ty cùng CHECK ràng buộc chủ sở hữu. Tệp cũ nhận phạm vi chung tại gốc.
+- `thu_muc_tai_lieu` liên kết cha–con. FK ghép buộc cha và tệp nằm cùng công ty/khu vực, CHECK thứ tự ID ngăn chu trình. Unique theo cha và tên chuẩn hóa kể cả tại gốc.
+- `phien_ban_tai_lieu` giữ các lần Office hoàn tất. Khóa duy nhất trên tài liệu và phiên nguồn ngăn ghi đè/lặp. Bản gốc và từng phiên bản dùng khóa lưu trữ riêng.
+- `/documents/[id]` dùng chung cấu hình ONLYOFFICE của ERP. Tài khoản truy cập cùng phiên bản có cùng khóa cộng tác. Token thư viện độc lập với chat và tách mục đích đọc nguồn/ghi kết quả. Callback kiểm tra chữ ký, công ty, phòng, quyền sửa hiện tại và phiên nguồn ở server. Kết quả cập nhật cùng audit trong transaction. Cấu hình Office và khả năng sửa trên điện thoại theo [hướng dẫn triển khai](../../deploy/office/README.md).
 
-- CHECK phạm vi: DUNG_CHUNG không có phòng/chủ; PHONG_BAN có phòng, không chủ; CA_NHAN có chủ và chủ bằng người tạo, không phòng. Không đổi phạm vi, chủ hoặc phòng sau khi tạo trong MVP.
-- FK phòng và các tài khoản phải cùng công ty bằng FK kép tương ứng; `onDelete: Restrict`. Kiểm tra server không thay ràng buộc DB.
-- Index phục vụ danh sách theo `(company_id, pham_vi, department_id, deleted_at, created_at, id)` và `(company_id, chu_so_huu_id, deleted_at, created_at, id)`. Tìm tên dạng chứa, không phân biệt hoa/thường; tìm không dấu và tìm trong nội dung để sau.
-- Tên được trùng; phân biệt bằng người/ngày tải. Không tự ghi đè file cùng tên. Chỉ xóa mềm, chưa tự dọn file đã xóa; phục hồi thủ công phải theo yêu cầu riêng và có audit.
+### B.3. Lưu tệp và tính nhất quán
 
-### B.3. Quyền và hợp đồng đọc/ghi
+- Máy chủ xác thực nội dung theo loại tệp, dùng lại bộ kiểm tra tệp của Công việc, giới hạn dung lượng Office sau giải nén và từ chối macro. Khi đăng hoặc lưu lại XLSX, thư viện chấp nhận phần thiết lập máy in của Excel nếu đúng đường dẫn và kiểu nội dung khai báo trong gói. File riêng có khóa ngẫu nhiên ngoài `public/`, mặc định trong `var/documents/`. Tùy chọn `DOCUMENT_STORAGE_DIR` phải trỏ vào ổ lưu trữ bền vững của môi trường.
+- Khóa theo tài khoản và mã yêu cầu trong transaction, unique trên công ty + người đăng + mã yêu cầu. Gửi lặp cùng nội dung trả lại kết quả cũ. Hai lần cố ý đăng cùng tên giữ hai bản riêng. Nếu commit chưa rõ kết quả, đối chiếu khóa trước khi loại bỏ tệp tạm.
+- Gỡ mềm theo ID, công ty và phiên bản bản ghi. Khôi phục xóa dấu gỡ trên cùng bản ghi. Thư mục, khóa lưu trữ và liên kết phiên bản được giữ nguyên. Nhật ký đăng/gỡ/khôi phục cùng transaction với thay đổi. Giữ các tệp đã gỡ đến khi có chính sách dọn dữ liệu.
+- Sao lưu DB và thư mục lưu tệp cùng mốc nhất quán, ví dụ tạm dừng thao tác đăng/gỡ khi sao lưu. Lệnh `node scripts/check-document-files.cjs` chỉ đọc, liệt kê ID thiếu tệp hoặc khóa trên đĩa chưa có bản ghi. Đối soát lúc không có lượt đăng đang chạy.
 
-Thêm module `DOCUMENTS` với `VIEW` (nhãn **Sử dụng Tài liệu**) và `MANAGE` (nhãn **Quản lý Tài liệu**) vào catalog/validation/ma trận khi triển khai; không tự gán role. MANAGE gồm VIEW. Dù grant lưu phạm vi ALL theo cơ chế hiện tại, phạm vi nội dung luôn theo chính sách bên dưới, không được hiểu là mở mọi phòng/tài khoản.
+Chat lưu đề xuất và biên nhận TL-08 trong metadata của tin trợ lý. Khi duyệt, máy chủ đọc lại nguồn đã lưu, đối chiếu phiên bản và mã băm, kiểm tra quyền ghi cùng thư mục, sau đó ghi tài liệu mới, audit và biên nhận trong một giao dịch. Audit tham chiếu tài liệu và bản nguồn. Khi truy cập lại hội thoại, kiểm tra quyền và phạm vi nguồn hiện hành.
 
-| Điểm vào dự kiến | Điều kiện server |
-| --- | --- |
-| `listDocuments({scope, query, page})` | VIEW; cùng công ty, chưa xóa; DUNG_CHUNG hoặc phòng hiện tại hoặc chủ chính mình tùy tab |
-| `uploadDocument(FormData)` | VIEW cho Cá nhân; MANAGE cho Dùng chung/phòng hiện tại; tự lấy công ty, chủ và phòng từ phiên |
-| `deleteDocument({id, updatedAt})` | Cùng phạm vi đọc và còn tồn tại; chủ Cá nhân có VIEW, hoặc MANAGE đối với Dùng chung/phòng hiện tại |
-| `GET /media/documents/[id]` | VIEW và cùng bộ lọc đọc; không hợp lệ/không được xem trả kết quả không tiết lộ sự tồn tại |
+### B.4. Checklist và nghiệm thu
 
-Kiểm tra phiên, trạng thái tài khoản, quyền và phòng ban từ DB mỗi request; mutation kiểm tra lại trong transaction. Không nhận `company_id`, chủ hoặc phòng tùy ý từ client. Tài khoản không có phòng không được dùng phạm vi PHONG_BAN; chỉ phòng đang hoạt động được đăng mới.
-
-Lọc quyền ngay trong truy vấn trước phân trang, tìm và đếm. Dùng helper phạm vi nhỏ dùng chung cho các điểm vào; không tạo lớp repository. Tổng quan `/asset-management` phải cho phép người có DOCUMENTS VIEW vào, kể cả không có ASSETS/INVENTORY, nhưng chỉ hiện card có quyền. Không trả khóa lưu trữ trong dữ liệu trình duyệt.
-
-### B.4. Luồng lưu, lỗi và bảo toàn dữ liệu
-
-1. **Tải lên:** xác thực quyền → Zod kiểm tra tên, tab, mã yêu cầu và giới hạn byte thực tế → kiểm chứng loại file → lưu tệp bằng khóa ngẫu nhiên ngoài `public/` → transaction kiểm tra lại quyền/phòng, tạo `tai_lieu` và nhật ký → trả thành công và cập nhật danh sách. Không mở transaction trong lúc truyền file.
-2. **Chống gửi lặp:** cùng mã yêu cầu và cùng nội dung/tên/phạm vi trả kết quả cũ; payload khác báo xung đột. Unique DB xử lý hai request đồng thời; chỉ request thắng giữ file của mình. Tệp chưa có bản ghi khi ghi DB thất bại được dọn, không xóa file của request đã commit. Mất phản hồi sau commit không được coi là lỗi để xóa file đã lưu.
-3. **Tải xuống:** tra metadata trong phạm vi quyền → đọc file → trả attachment, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, tên tải được mã hóa an toàn. Chưa preview hoặc phát link công khai. Thiếu file báo lỗi, không tự xóa metadata.
-4. **Xóa:** khóa bản ghi, kiểm tra quyền và `updated_at`, đánh dấu xóa mềm và ghi nhật ký trong cùng transaction. Hai lần xóa không tạo hai sự kiện; bản đã đổi báo tải lại. Danh sách/tải xuống mới không được lấy tài liệu đã xóa; luồng tải đã bắt đầu có thể hoàn tất.
-5. **Nhật ký:** dùng bảng hiện có, ghi trực tiếp bằng transaction; không dùng helper ghi log nuốt lỗi. Chỉ lưu hành động, ID tài liệu và ID người thao tác; không ghi tên tệp/nội dung/đường dẫn/checksum vào nhật ký chung để tránh lộ metadata Cá nhân. MVP chưa có màn hình lịch sử tài liệu hoặc log từng lượt tải.
-
-Lưu local dự kiến `var/documents/` (ngoài Git), quyền file chỉ cho tiến trình ứng dụng; một máy chủ/persistent volume ở pilot. Chưa triển khai multi-instance hoặc object storage. PDF/ảnh kiểm tra signature và MIME; DOCX/XLSX kiểm tra container/loại OOXML, giới hạn giải nén, từ chối macro hoặc tệp giả phần mở rộng. Không thực thi hay render nội dung tải lên.
-
-Trước áp dụng migration: backup DB, thử trên DB tạm; chỉ thêm bảng/ràng buộc/quyền, không sửa dữ liệu tài sản. Sao lưu metadata và thư mục file cùng mốc, thử khôi phục trước pilot. Có lệnh đối soát file mồ côi dạng chỉ xem trước; chỉ dọn file không được DB tham chiếu, quá 24 giờ, khi không có upload đang chạy. Không chạy dọn tự động ở MVP. Hết dung lượng phải báo thất bại, không ghi metadata thành công.
-
-Khi triển khai, đọc hướng dẫn Next.js cục bộ, kiểm tra upload 10 MiB với giới hạn request hiện tại; cập nhật kiến trúc/từ điển DB theo thay đổi thực tế. Chưa sửa cấu hình hay thêm dependency trong lượt lập plan.
-
-### B.5. Checklist triển khai và kiểm chứng
-
-- [x] Rút gọn cùng một file thành đặc tả MVP và thiết kế kỹ thuật; thay sáu bảng đề xuất bằng một bảng, quyền cố định theo khu vực.
-- [x] Đồng bộ rule định tuyến, danh mục plan và các tham chiếu từ tài sản/menu.
-- [ ] Chốt quyền gộp ở A.3, tài khoản pilot và nơi sao lưu trước khi triển khai tương ứng.
-- [ ] Migration `tai_lieu`, ràng buộc, catalog quyền; thử trên DB tạm; người phụ trách tự cấp quyền.
-- [ ] Server Actions, bộ lọc phạm vi, lưu/tải file, audit nguyên tử và xử lý gửi lặp.
-- [ ] Trang `/documents`, ba tab, bảng/tìm kiếm/phân trang, tải lên/xóa và card tại tổng quan.
-- [ ] KT-01 / TL-01,03,04: hai phòng, hai tài khoản cùng phòng và công ty khác; kiểm tra danh sách/đếm/tải trực tiếp, không rò rỉ tên hay metadata qua nhật ký.
-- [ ] KT-02 / TL-02,05: VIEW và MANAGE theo ma trận, Cá nhân chỉ chính chủ; giả mạo phòng/chủ, người không phòng, tài khoản bị khóa, chuyển phòng và thu hồi quyền.
-- [ ] KT-03 / TL-02,04,05: file hợp lệ/sai loại/quá cỡ, gửi lặp đồng thời, lỗi disk/DB/audit, mất phản hồi; không file trùng hay báo thành công sai; xóa lặp và tải file đã xóa.
-- [ ] KT-04 / TL-01–05: dùng bàn phím/điện thoại/sáng tối, tên dài, trống/lỗi; người chỉ có DOCUMENTS vào được card; kiểm chứng backup/restore và đối soát file.
-
-**Kết quả hiện tại — đối chiếu 25/11/2026:** plan vẫn là đề xuất MVP, chưa triển khai. Mã nguồn chưa có trang `/documents` hoặc card Tài liệu tại tổng quan; Prisma schema chưa có `tai_lieu`, catalog chưa có quyền `DOCUMENTS`. Công cụ tài liệu/tệp AI hiện có thuộc chat, không phải thư viện này. Lần đối chiếu chỉ đọc tài liệu/mã nguồn/migration, không truy vấn DB thực tế, không chạy kiểm thử ứng dụng hoặc thay đổi quyền. Các bước triển khai và nghiệm thu bên trên vẫn chưa hoàn thành.
+- [x] TL-01–05. Trang, card, quyền trong ma trận, upload, tìm theo tên, phân trang, tải bản gốc và gỡ có xác nhận.
+- [x] Sao lưu DB phát triển, khôi phục sang DB thử riêng và chạy migration trên bản sao trước DB phát triển. Migration thêm một bảng và hai quyền, người phụ trách tự cấp tại `/roles`.
+- [x] Chrome trên DB thử. Tài khoản chỉ có quyền Tài liệu vào thư viện từ card. Người quản lý bị từ chối khi đăng DOCX sai định dạng, đăng được DOCX hợp lệ, gỡ thành công và có hai sự kiện audit. Người có VIEW tìm trên màn hình hẹp, tải đúng nội dung từng byte và không có nút đăng/gỡ. Tài khoản khác công ty và tài khoản thiếu quyền bị từ chối tải. Link cũ ngừng tải sau khi gỡ.
+- [x] Kiểm thử tích hợp trên PostgreSQL xác nhận hai lượt đăng đồng thời cùng yêu cầu chỉ tạo một bản ghi, một tệp và một nhật ký. Gỡ đồng thời chỉ ghi một lần; yêu cầu gửi lại với nội dung khác và tài khoản bị thu quyền đều bị từ chối.
+- [x] Phạm vi chung/phòng/cá nhân, thư mục nhiều cấp, mở Word/Excel bằng dịch vụ Office tự lưu trữ.
+- [x] Migration đã thử trên bản sao trước DB phát triển, tệp cũ về Dùng chung. Kiểm thử tích hợp trên DB thử xác nhận tạo thư mục hai cấp, chặn trùng tên, chuyển tệp trong khu vực, chặn quản lý khác đọc tệp cá nhân, hai tài khoản mở chung khóa Office. Callback ký hợp lệ lưu đúng byte bản mới nhất, gửi lặp chỉ tạo một phiên bản, kết quả từ phiên cũ khác nội dung bị từ chối.
+- [x] Trên bản sao DB và ONLYOFFICE local, ba phiên trình duyệt đăng nhập bằng ba tài khoản thử mở cùng một XLSX, sửa ô rồi đóng ba phiên. ERP nhận một bản chỉnh sửa, tải xuống và đọc lại đúng giá trị mới. UI tạo hai cấp thư mục phòng, chuyển tệp lên cấp cha giữ liên kết. Tài khoản ngoài phòng không tải được tệp hoặc xem nội dung trang chỉnh sửa.
+- [x] Kiểm tra bốn bảng báo cáo tuần HCNS. Hai tệp có thiết lập máy in từng bị từ chối nay qua bộ kiểm tra. Trên DB thử, đăng và tải lại báo cáo tuần 23–27/11 được đúng từng byte. Kiểm thử hồi quy bao gồm khai báo kiểu theo đuôi hoặc theo từng phần, từ chối phần nhị phân không phù hợp.
+- [x] TL-06. Kiểm thử tích hợp trên DB thử xác nhận bản tải lên và bản đã chỉnh sửa trả đúng nội dung, tài liệu cá nhân được giới hạn theo chủ sở hữu, bản ngoài tài liệu bị từ chối và phiên xem lịch sử chỉ đọc. Theo dõi thay đổi từng ô để giai đoạn sau.
+- [x] TL-07. Kiểm thử tích hợp DB thử kiểm tra lịch sử và nội dung bản gỡ, quyền đọc nguồn, phân quyền cộng tác phòng và tài liệu cá nhân. Hai lần khôi phục đồng thời tạo một nhật ký. Chrome trên DB thử đã đăng, gỡ XLSX, mở lịch sử từ Đã gỡ và khôi phục về liên kết ban đầu. Ca giao diện mô phỏng trình Office. Ca tích hợp kiểm tra byte bản gốc/bản sửa và từ chối ghi qua phiên chỉ đọc.
+- [x] TL-08. Chat tra thư viện, đọc kỳ từ XLSX, lập bảng trước/sau và tạo bản sao sau xác nhận. Đã kiểm tra trên PostgreSQL riêng với OpenAI giả lập: sử dụng bản chỉnh sửa mới nhất, gửi xác nhận đồng thời, trùng tên, nguồn đổi sau khi lập nháp, chặn tài liệu ngoài quyền và thu hồi quyền khi chuyển phòng.
+- [x] TL-08. Sáu ca xử lý Excel bao gồm đổi tháng/năm, tuần 53, ngày nhuận, ô ngày rời và tiêu đề dễ nhầm với hạn công việc. Kiểm tra bốn bản Excel thực tế trong bộ nhớ. Chrome với nhà cung cấp giả lập đã thử tìm, xem trước, tạo, mở lại, kiểm tra quyền và khôi phục bản nháp đã lưu trữ trên máy tính và khung di động.
+- [x] TL-08. Đã thử nút **Chọn** trên Chrome với hội thoại lưu theo định dạng cũ, hai Excel trùng tên ở hai thư mục, mở xem ở thẻ mới, chọn bằng bàn phím, giữ tin đang soạn và tệp đính kèm trên điện thoại. PostgreSQL riêng và OpenAI giả lập xác nhận đúng mã nguồn, từ chối lựa chọn từ hội thoại khác và chỉ tạo bản sao sau bước xác nhận.
+- [x] TL-09–10. Kiểm thử PostgreSQL riêng xác nhận đổi tên vẫn mở và tải đúng tên, giữ lịch sử, từ chối đổi bằng phiên cũ. Sao chép từ nguồn chỉ xem sang thư mục cá nhân trả đúng nội dung đã sửa gần nhất. Kiểm tra quyền ở đích, lịch sử riêng và gửi lặp đồng thời. Chrome trên DB thử đã đổi tên XLSX từ menu của dòng và sao chép từ Dùng chung sang Cá nhân.
+- [ ] Người phụ trách tự cấp quyền cộng tác, đăng báo cáo thật và nghiệm thu tại phòng ban.
+- [ ] Trước vận hành chính thức, thử khôi phục kết hợp DB và tệp thật trên ổ lưu trữ đích, thử mất kết nối khi gửi lại, đầy đĩa và tải đồng thời ở giới hạn dung lượng.

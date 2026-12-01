@@ -2,7 +2,7 @@
 
 Tiến độ triển khai xem [kế hoạch workflow](plans/WORKFLOW-CHECKLIST.md). Tài liệu này giữ thiết kế bảng/cột và quy tắc xử lý để tra cứu khi lập trình.
 
-Ngày lập: 02/11/2026. **Cập nhật 06/11/2026: đã triển khai bản thử nghiệm 5 bảng, `/workflows` và quyền riêng tại `/roles`; chưa cấu hình pilot thực tế. Đã bổ sung thiết kế cho trình tạo quy trình kéo thả, luồng sử dụng mẫu, thông báo và dashboard; chưa triển khai phần mở rộng này.** Prisma và PostgreSQL dùng chung tên tiếng Việt.
+Cập nhật **27/11/2026**. ERP lưu và chạy sơ đồ có nhánh do quản trị hệ thống vẽ. Mẫu tuần tự cũ tiếp tục chạy theo phiên bản đã phát hành. Trạng thái nghiệm thu và giới hạn chức năng ghi ở [plan Quy trình](plans/WORKFLOW-CHECKLIST.md#trình-thiết-kế-sơ-đồ-mẫu).
 
 ## 1. Mục tiêu và nền tảng tái sử dụng
 
@@ -12,7 +12,7 @@ Schema đã có 5 bảng quy trình; `phong_ban.nguoi_phu_trach_id` hỗ trợ k
 
 Đã thêm **5 bảng nghiệp vụ**, tổng **14 bảng**, giữ 9 bảng lõi và dữ liệu hiện có. Migration `20261105090000_quy_trinh_thu_nghiem` đã áp dụng sau khi thử trên DB tạm và backup local. Không cần hệ thống workflow bên ngoài, hàng đợi hay thư viện mới. Server Actions dùng Prisma transaction trực tiếp.
 
-## 2. Phạm vi bản đầu
+## 2. Phạm vi bản tuần tự cũ
 
 - Mẫu gồm danh sách bước tuần tự, mỗi bước có một người xử lý.
 - Hai loại bước: `APPROVAL` (duyệt/từ chối) và `TASK` (thực hiện, xác nhận hoàn tất).
@@ -20,21 +20,23 @@ Schema đã có 5 bảng quy trình; `phong_ban.nguoi_phu_trach_id` hỗ trợ k
 - Người dùng chọn mẫu đang phát hành, nhập tiêu đề/nội dung, lưu nháp rồi gửi. Bản đầu không có form động hoặc upload tệp; bổ sung sau khi pilot xác nhận nhu cầu.
 - Danh sách “Hồ sơ tôi gửi”, “Việc chờ tôi xử lý”, chi tiết các bước và lịch sử.
 - Duyệt → bước tiếp theo; từ chối → kết thúc hồ sơ. Nếu cần sửa để gửi lại, tạo bản nháp mới liên kết hồ sơ cũ; không tái sử dụng các kết quả duyệt trước.
-- Chưa có nhánh điều kiện, duyệt song song, biểu quyết, hạn mức tiền, ủy quyền theo thời gian, người theo dõi, gửi email, trình kéo–thả hoặc công việc độc lập ngoài quy trình.
+- Nhánh tách/hợp ALL đã triển khai local theo [plan workflow](plans/WORKFLOW-CHECKLIST.md#nhánh-song-song-và-chờ-đủ-nhánh--triển-khai-30112026). Chưa có nhánh điều kiện tự động, biểu quyết, hạn mức tiền, ủy quyền theo thời gian, người theo dõi, gửi email, trình kéo–thả hoặc công việc độc lập ngoài quy trình.
 - Không thay thế quy trình đang chạy trên 1Office. Pilot một luồng nội bộ được chọn, không tạo hai nơi phê duyệt chính thức cho cùng hồ sơ.
 
 Ví dụ minh họa (không phải quy trình đã chốt của công ty): nhân viên gửi đề nghị hỗ trợ → head phòng xác nhận → nhân sự IT được chỉ định thực hiện → hoàn tất. Mỗi bước TASK là một việc cần làm trong quy trình; chưa cần bảng Task độc lập ở bản đầu.
 
 ### 2.1. Định hướng trình thiết kế quy trình kéo thả
 
-Mẫu quy trình sẽ được thiết kế trên một vùng làm việc trực quan tương tự flowchart trong Visio. Người quản lý kéo hình từ bảng công cụ, nối các hình thành luồng, chọn từng hình để cấu hình người xử lý, trường dữ liệu và kết quả. Thiết kế này là hướng mở rộng sau bản tuần tự hiện tại; chưa đồng nghĩa đã triển khai hoặc được nghiệm thu vận hành.
+Quản trị hệ thống kéo các khối lên vùng vẽ, nối đường đi, chọn người xử lý và đầu ra của từng bước. Phiên bản hiện tại cho phép mô phỏng nhánh và lưu bản thiết kế thành tệp. Phạm vi có thể phát hành vào ERP và các phần còn chờ duyệt ghi trong [plan Quy trình](plans/WORKFLOW-CHECKLIST.md#trình-thiết-kế-sơ-đồ-mẫu).
 
 Phân biệt hai vai trò để tránh lấy sai dữ liệu:
 
-- **Người thiết kế mẫu** tạo và cấu hình sơ đồ quy trình.
+- **Quản trị hệ thống có quyền quản lý quy trình** tạo và cấu hình sơ đồ quy trình.
 - **Người tạo hồ sơ** chọn mẫu đã phát hành và bắt đầu một lần chạy. Các giá trị như họ tên, mã nhân sự, phòng ban hoặc người phụ trách phòng được lấy theo người tạo hồ sơ tại thời điểm gửi.
 
-#### Bộ 8 hình cơ bản
+#### Tám hình tham khảo trong thiết kế ban đầu
+
+Danh sách này mô tả các khả năng đã phân tích. Các loại khối có trong công cụ và phạm vi chạy được của bốn mẫu nằm ở [plan Quy trình](plans/WORKFLOW-CHECKLIST.md#a-bốn-mẫu-để-dùng-thử).
 
 | Hình | Ký hiệu | Mục đích | Nguyên tắc chính |
 | --- | --- | --- | --- |
@@ -89,26 +91,26 @@ Việc thiết kế ưu tiên máy tính để bàn. Điện thoại hỗ trợ 
 3. Hình bắt đầu không có đường vào, hình kết thúc không có đường ra.
 4. Hình điều kiện có ít nhất hai nhánh, các điều kiện không trùng và có một nhánh mặc định.
 5. Người xử lý, nguồn dữ liệu và trường tham chiếu tồn tại, cùng công ty và đáp ứng quyền cần thiết.
-6. Giai đoạn đầu không cho tạo vòng lặp hoặc chạy song song. Mỗi hồ sơ chỉ đi theo một nhánh hoạt động tại một thời điểm.
+6. Cho phép đường quay lại và nhiều kết quả trên một bước. Mọi bước có đường tới kết thúc. Mỗi lần xử lý chọn một cạnh đi ra từ bước hiện tại, một hồ sơ có tối đa một bước đang hoạt động.
 7. Mẫu đã phát hành là bất biến. Muốn sửa sơ đồ phải sao chép thành phiên bản mới, kiểm tra lại rồi phát hành.
 
-#### Tác động dữ liệu khi triển khai
+#### Lưu và chạy sơ đồ theo phiên bản
 
-Danh sách `thu_tu` hiện tại không đủ biểu diễn sơ đồ có nhánh. Khi triển khai cần thiết kế migration riêng, giữ dữ liệu và hành vi của mẫu tuần tự đang có:
-
-- Mở rộng `buoc_mau_quy_trinh` để lưu mã hình, loại hình và tọa độ trên vùng vẽ. Tọa độ chỉ phục vụ hiển thị.
-- Thêm bảng liên kết giữa hình nguồn và hình đích, kèm nhãn nhánh, thứ tự xét điều kiện và dấu hiệu nhánh mặc định.
-- Thêm bảng trường dữ liệu của mẫu để lưu mã trường, nhãn, kiểu, nguồn giá trị, bắt buộc, chỉ đọc, thứ tự và quy tắc kiểm tra.
-- Quy tắc phân quyền, người xử lý và quan hệ giữa các bản ghi vẫn dùng cột và khóa ngoại rõ ràng; không dồn toàn bộ nghiệp vụ vào một cột JSON.
-- Lịch sử phải ghi hình đã chạy, dữ liệu vào/ra và tài khoản thực hiện. Một phiên bản mẫu đã phát hành không bị thay đổi bởi lần sửa sau.
-
-Thứ tự triển khai đề xuất: dựng vùng kéo thả và 8 hình → cấu hình trường dữ liệu → kiểm tra và phát hành → chạy một nhánh tuần tự có điều kiện → đánh giá nhu cầu vòng lặp, song song và tệp đính kèm. Việc chọn thư viện giao diện chỉ thực hiện sau khi làm bản mẫu kỹ thuật và kiểm tra khả năng bảo trì.
+| Thành phần | Dữ liệu và hành vi |
+| --- | --- |
+| Mẫu nháp | Cột `quy_trinh.mau_quy_trinh.so_do` giữ `nodes`, `edges` và thuộc tính bố cục tùy chọn `orientation`. Với bố cục `vertical`, tọa độ là vị trí quản trị viên đã đặt. Mẫu cũ được xếp dọc khi xem, ID khối, ID cạnh, thứ tự bước và các cấu hình nghiệp vụ được bảo toàn. Tọa độ mới được ghi khi lưu bản nháp. |
+| Phát hành | Kiểm tra đồ thị và quyền của nhân sự chỉ định. Ghi một dòng `buoc_mau_quy_trinh` cho mỗi TASK/APPROVAL theo thứ tự ổn định của các node xử lý trong phiên bản. `thu_tu` định danh bước trong phiên bản đó. Hướng chạy lấy từ ID đường nối. Trigger bảo vệ toàn bộ phiên bản đã phát hành. |
+| Phân công | `REQUESTER` lấy `ho_so_quy_trinh.nguoi_gui_id`. Hai cách còn lại lấy nhân sự chỉ định hoặc trưởng phòng của người gửi. Khi đến lượt, kiểm tra quyền tương ứng theo hồ sơ nhân sự. |
+| Hồ sơ | Chuyển theo cạnh xuất phát từ đúng node hiện hành. Khi quay lại, tái kích hoạt bước trên cùng hồ sơ. Mỗi lần chọn nhánh và giao lại đều sinh sự kiện mới. END trả nội dung đầu ra của điểm kết thúc đã đi tới. |
+| Nội dung bắt buộc theo nhánh | Cạnh ra từ TASK/APPROVAL có thể có `requiredNoteLabel`. Mỗi lần đi theo cạnh này, người xử lý nhập giá trị vào trường hiện đúng nhãn. Server yêu cầu giá trị khác rỗng và ghi nó ở `y_kien` cùng nhãn trong `chi_tiet` của sự kiện EDGE_FOLLOWED. |
+| Mẫu tuần tự cũ | Cột sơ đồ trống giữ cơ chế duyệt/từ chối cũ. Khi mở sửa một bản nháp cũ, trình thiết kế biểu diễn đường từ chối tới điểm kết thúc riêng để quản trị thấy được hành vi trước khi lưu. |
+| Phần mở rộng | Điều kiện tự động có thể lưu và mô phỏng ở bản thiết kế. Để phát hành cần có bộ đánh giá điều kiện. |
 
 ### 2.2. Hai chức năng dành cho hai nhóm người dùng
 
 #### Quản lý quy trình — dành cho quản trị viên
 
-Người có `WORKFLOW:MANAGE` quản lý danh sách mẫu quy trình và phiên bản. Một mẫu được tạo thủ công trên vùng kéo thả, tương tự chỉnh flowchart trong Visio, gồm:
+Quản trị hệ thống có đồng thời `ACCOUNTS:MANAGE`, `ROLES:MANAGE` và `WORKFLOW:MANAGE` quản lý mẫu và phiên bản. Một mẫu được tạo thủ công trên vùng kéo thả, tương tự chỉnh flowchart trong Visio, gồm:
 
 - tên, mã, mục đích và hướng dẫn sử dụng;
 - sơ đồ các bước và đường chuyển;
@@ -205,6 +207,7 @@ Một dòng là **một phiên bản mẫu**, ví dụ `HTNB` phiên bản 1. Kh
 | ma | VarChar(50) | Mã mẫu, ổn định giữa các phiên bản |
 | ten | VarChar(255) | Tên hiển thị |
 | mo_ta | Text? | Hướng dẫn sử dụng |
+| so_do | JSONB nullable | Sơ đồ của phiên bản mẫu. NULL cho mẫu tuần tự cũ. |
 | phien_ban | Int | Từ 1, tăng khi sửa mẫu đã phát hành |
 | trang_thai | Enum | DRAFT / PUBLISHED / RETIRED |
 | tai_khoan_tao_id | Int FK tai_khoan | Người cấu hình mẫu |
@@ -223,7 +226,7 @@ Mẫu DRAFT được sửa. Khi phát hành, tên/nội dung/các bước đóng
 | ten | VarChar(255) | Ví dụ “Xác nhận đề nghị” |
 | huong_dan | Text? | Người xử lý cần làm gì |
 | loai_buoc | Enum | APPROVAL / TASK |
-| cach_chon_nguoi | Enum | SPECIFIC_EMPLOYEE / REQUESTER_DEPARTMENT_HEAD |
+| cach_chon_nguoi | Enum | SPECIFIC_EMPLOYEE / REQUESTER_DEPARTMENT_HEAD / REQUESTER |
 | nguoi_chi_dinh_id | Int? FK nhan_su | Chỉ có giá trị khi chọn người cụ thể |
 
 Unique `(mau_quy_trinh_id, thu_tu)`; check thu_tu > 0. CHECK bắt buộc nguoi_chi_dinh_id có giá trị khi SPECIFIC_EMPLOYEE và null khi chọn head. Phát hành phải có ít nhất một bước, số thứ tự liên tục, không sửa bước của mẫu đã phát hành. Người được chỉ định phải cùng công ty.
@@ -311,11 +314,11 @@ Giữ bốn bảng vai_tro/quyen/vai_tro_quyen/tai_khoan_vai_tro. Danh mục WOR
 | WORKFLOW:CREATE | Tạo/sửa nháp và gửi hồ sơ của chính mình |
 | WORKFLOW:EXECUTE | Hoàn tất bước TASK đang được giao cho mình |
 | WORKFLOW:APPROVE | Duyệt/từ chối bước APPROVAL đang được giao cho mình |
-| WORKFLOW:MANAGE | Quản lý mẫu, xem hồ sơ cùng công ty để điều phối, chuyển giao bước chưa kết thúc và hủy hồ sơ có lý do; không thay người khác duyệt |
+| WORKFLOW:MANAGE | Quản lý mẫu khi đồng thời là quản trị hệ thống, xem hồ sơ cùng công ty để điều phối, chuyển giao bước chưa kết thúc và hủy hồ sơ có lý do; không thay người khác duyệt |
 
 Phải có VIEW cùng quyền thao tác tương ứng; MANAGE bao gồm VIEW toàn công ty nhưng không bao gồm CREATE/APPROVE/EXECUTE. Server kiểm tra quyền của **tài khoản đang đăng nhập** + nhan_su ACTIVE + đúng người được giao + đúng công ty + đúng trạng thái/bước. Không cộng quyền từ tài khoản khác cùng người; không tự cấp APPROVE khi chọn head hay từ mã ADMIN/IT_ADMIN. Quản trị kỹ thuật không gắn nhan_su có thể cấu hình mẫu nếu được cấp MANAGE, nhưng không gửi/duyệt/thực hiện thay người.
 
-Hộp việc theo nguoi_duoc_giao_id; một người có nhiều tài khoản chỉ thấy/nút xử lý theo quyền từng tài khoản. Bản hiện tại chưa có trung tâm thông báo. Hướng mở rộng ưu tiên thông báo trong ứng dụng khi bước được kích hoạt; email và thông báo đẩy để sau. Người không có tài khoản không thể thực hiện trực tuyến; không tự tạo tài khoản.
+Hộp việc theo `nguoi_duoc_giao_id`. Khi một nhân sự có nhiều tài khoản, mỗi tài khoản nhận thông báo và mở bước theo quyền tương ứng. Các sự kiện của Quy trình dùng chuông chung. Phạm vi gửi, nhận và kiểm chứng nằm tại [plan Quy trình](plans/WORKFLOW-CHECKLIST.md). Email và thông báo đẩy là các kênh dự kiến.
 
 Session đã mở rộng `workflowActions`; `/roles` cho chọn từng hành động. `canWorkflow` và server guard kiểm tra quyền chuyên biệt. Không đổi nghĩa quyền HR/account hoặc cấp quyền hàng loạt. Với WORKFLOW, `pham_vi=ALL` không bỏ bộ lọc hồ sơ của VIEW; scope phòng tổng quát chưa triển khai.
 
@@ -336,7 +339,7 @@ Mọi hành động thay trạng thái khóa hàng công ty → advisory RBAC �
 
 ## 9. Giao diện đã triển khai
 
-- **Mẫu quy trình:** danh sách mẫu; form tên/mô tả, danh sách bước có nút lên/xuống; select loại bước, cách chọn người, select nhân sự khi cần. Có trạng thái nháp/phát hành/ngừng dùng và phiên bản.
+- **Mẫu quy trình** gom theo mã. Người dùng chọn bản phát hành để lập hồ sơ. Quản trị viên chọn phiên bản để xem sơ đồ, sửa nháp hoặc phát hành. [Danh mục và quyền thao tác](plans/WORKFLOW-CHECKLIST.md#danh-mục-mẫu-quy-trình)
 - **Tạo hồ sơ:** chọn mẫu, xem trước các bước/người dự kiến, nhập tiêu đề/nội dung, lưu nháp/gửi. Tên người dự kiến ở bước head có ghi chú có thể đổi trước khi bước bắt đầu.
 - **Hồ sơ của tôi / Việc cần xử lý:** tiêu đề, người gửi, bước hiện tại, trạng thái. Chưa thêm bộ lọc phức tạp.
 - **Chi tiết:** nội dung đã gửi, các bước và timeline; nút đúng loại bước và quyền. Nếu bị vướng phân công, nêu lý do và đầu mối điều phối.

@@ -49,6 +49,7 @@ export interface DepartmentItem {
 }
 
 interface DepartmentManagerProps {
+  initialSearch?: string;
   companyName: string;
   initialDepartments: DepartmentItem[];
   canManage: boolean;
@@ -56,6 +57,7 @@ interface DepartmentManagerProps {
 }
 
 export function DepartmentManager({
+  initialSearch = "",
   initialDepartments,
   companyName,
   canManage,
@@ -64,8 +66,8 @@ export function DepartmentManager({
   const router = useRouter();
   const [formOpen, setFormOpen] = useState(false);
   const [deletingDepartment, setDeletingDepartment] = useState<DepartmentItem | null>(null);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set(initialDepartments.map((department) => department.id)));
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
+  const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set(initialSearch ? [] : initialDepartments.map((department) => department.id)));
   const [editingDepartment, setEditingDepartment] = useState<DepartmentItem | null>(null);
   const [isPending, startTransition] = useTransition();
   const form = useForm<CreateDepartmentInput>({

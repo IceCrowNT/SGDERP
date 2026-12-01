@@ -83,9 +83,12 @@ test("real desk and asset meshes focus, show the right record, and Escape restor
   p=await at(pcX,pc.position[1]+.045*scale,pc.position[2]+.31*scale);
   await page.mouse.click(p.x,p.y);
   await expect(page).toHaveURL(new RegExp(`asset=${asset.id}(?:&|$)`));
+  const dialog=page.getByRole("dialog",{name:"Hồ sơ tài sản",exact:true});
+  await expect(dialog.getByRole("heading",{name:asset.ten_tai_san,exact:true})).toBeVisible();
+  await dialog.getByRole("button",{name:"Close",exact:true}).click();
   const panel=page.getByRole("region",{name:"Chi tiết vị trí",exact:true});
   await expect(panel.getByRole("heading",{name:asset.ten_tai_san,exact:true})).toBeVisible();
-  await expect(panel.getByRole("link",{name:"Mở hồ sơ tài sản",exact:true})).toHaveAttribute("href",`/assets?asset=${asset.id}`);
+  await expect(panel.getByRole("button",{name:"Mở hồ sơ tài sản",exact:true})).toBeVisible();
   await expect(panel.getByRole("button",{name:"Gán nhân sự",exact:true})).toHaveCount(0);
   await page.waitForTimeout(300);
   expect((await projection(page)).projection[0]).toBeCloseTo(pointCamera.projection[0],5);
@@ -161,7 +164,9 @@ test("Minh's four assets all render and each mesh opens its own record with the 
     await page.mouse.click(pos.x,pos.y);
     await expect(page).toHaveURL(new RegExp(`asset=${device.assetId}(?:&|$)`));
     const record=records.find(a=>a.id===device.assetId)!;
-    await expect(page.getByRole("region",{name:"Chi tiết vị trí",exact:true}).getByRole("heading",{name:record.name,exact:true})).toBeVisible();
+    const dialog=page.getByRole("dialog",{name:"Hồ sơ tài sản",exact:true});
+    await expect(dialog).toContainText(record.code);
+    await dialog.getByRole("button",{name:"Close",exact:true}).click();
     await page.keyboard.press("Escape");
     await page.waitForTimeout(400);
   }

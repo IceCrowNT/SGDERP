@@ -3,14 +3,26 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Slot } from "radix-ui"
 
+const actionTones = {
+  positive: "[--button-action:var(--action-positive)]",
+  info: "[--button-action:var(--action-info)]",
+  warning: "[--button-action:var(--action-warning)]",
+  danger: "[--button-action:var(--action-danger)]",
+  neutral: "[--button-action:var(--action-neutral)]",
+} as const
+
+export type ButtonTone = keyof typeof actionTones
+const tones = Object.keys(actionTones) as ButtonTone[]
+const actionFocus = "focus-visible:border-action focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+const actionFill = "bg-action text-on-action hover:bg-action/90"
+
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive:
-          "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
+        destructive: [actionTones.danger, actionFill, actionFocus],
         outline:
           "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
@@ -19,6 +31,7 @@ const buttonVariants = cva(
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
         link: "text-primary underline-offset-4 hover:underline",
       },
+      tone: actionTones,
       size: {
         default: "h-9 px-4 py-2 has-[>svg]:px-3",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
@@ -30,6 +43,14 @@ const buttonVariants = cva(
         "icon-lg": "size-10",
       },
     },
+    compoundVariants: [
+      { tone: tones, class: actionFocus },
+      { tone: tones, variant: "default", class: actionFill },
+      { tone: tones, variant: "outline", class: "border-action bg-transparent text-action hover:bg-action/10 hover:text-action dark:border-action dark:bg-transparent dark:hover:bg-action/10" },
+      { tone: tones, variant: "ghost", class: "text-action hover:bg-action/10 hover:text-action dark:hover:bg-action/10" },
+      { tone: tones, variant: "secondary", class: "bg-action/10 text-action hover:bg-action/15" },
+      { tone: tones, variant: "link", class: "text-action" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",
@@ -40,6 +61,7 @@ const buttonVariants = cva(
 function Button({
   className,
   variant = "default",
+  tone,
   size = "default",
   asChild = false,
   ...props
@@ -53,8 +75,9 @@ function Button({
     <Comp
       data-slot="button"
       data-variant={variant}
+      data-tone={tone ?? undefined}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, tone, size, className }))}
       {...props}
     />
   )

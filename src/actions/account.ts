@@ -76,6 +76,7 @@ export async function saveAccount(input: AccountInput) {
               id: true,
               ten_dang_nhap: true,
               employee_id: true,
+              cho_phep_dang_nhap: true,
               danh_sach_vai_tro: true,
             },
           })
@@ -99,14 +100,14 @@ export async function saveAccount(input: AccountInput) {
           throw Error("Không thể mở tài khoản của nhân sự đã nghỉ việc.");
       }
       const ids = [...new Set(v.roleIds)];
+      if (!v.id && !ids.length)
+        ids.push(await defaultRole(tx, session.companyId));
       await assertAssignableRoles(
         tx,
         session,
         ids,
         previous?.danh_sach_vai_tro.map((r) => r.role_id) ?? [],
       );
-      if (!v.id && !ids.length)
-        ids.push(await defaultRole(tx, session.companyId));
       const person = v.employeeId
         ? await tx.nhan_su.findFirstOrThrow({
             where: {
@@ -129,7 +130,12 @@ export async function saveAccount(input: AccountInput) {
       const account = previous
         ? await tx.tai_khoan.update({
             where: { id: previous.id },
-            data: { ...data, phien_ban_dang_nhap: { increment: 1 } },
+            data: {
+              ...data,
+              ...(password || previous.employee_id !== v.employeeId || previous.cho_phep_dang_nhap !== v.isActive
+                ? { phien_ban_dang_nhap: { increment: 1 } }
+                : {}),
+            },
           })
         : await tx.tai_khoan.create({
             data: {
@@ -182,8 +188,7 @@ export async function saveAccount(input: AccountInput) {
     return {
       success: true,
       credentials,
-      message:
-        "Đã lưu tài khoản. Phiên cũ của tài khoản được sửa sẽ hết hiệu lực.",
+      message: "Đã lưu tài khoản.",
     };
   } catch (error) {
     return {

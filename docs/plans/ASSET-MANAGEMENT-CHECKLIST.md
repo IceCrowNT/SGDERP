@@ -74,11 +74,11 @@ Chức năng hiện hành ở bảng yêu cầu đã có. Việc gần nhất l�
 
 | Nội dung | Quyết định còn lại |
 | --- | --- |
-| Card Tài liệu | Đã rút gọn [đặc tả và kỹ thuật MVP](DOCUMENT-MANAGEMENT-CHECKLIST.md), chưa triển khai. Thư viện ba khu vực, quyền độc lập ASSETS; liên kết hồ sơ tài sản để sau. Quyền đề xuất tại A.3 của plan Tài liệu. |
+| Card Tài liệu | Đã triển khai card vào [thư viện chung, phòng ban và cá nhân](DOCUMENT-MANAGEMENT-CHECKLIST.md) theo quyền DOCUMENTS độc lập. |
 | Tên và mã theo loại | Mã mới như `PC-001`, bộ đếm nguyên tử theo công ty/loại, không tái sử dụng; vượt 999 tiếp tục 1000. Giữ mã cũ và mã đã cấp khi đổi loại; tên mặc định từ loại, cho sửa. **Chưa chốt**; hiện tên vẫn bắt buộc, mã tự sinh `TS-...`. |
 | Chọn icon loại | Tùy chọn trong phần Hiển thị thu gọn của loại; chưa có trường lưu/bộ chọn. Hiện icon Lucide ánh xạ theo mã loại, có icon mặc định. |
 | Nhận diện máy khi gán vào bàn | Hiện ô chọn tìm theo tên máy/mã/serial và thiếu tên người sử dụng. Đề xuất cho tìm theo người, hiện tên người + vị trí hiện tại, ưu tiên máy giao cho người tại bàn khi được phép. Người thao tác chọn từng thiết bị và đối chiếu tem nếu còn trùng. |
-| Chọn và sửa từ bàn 3D | Đã [thử tại bàn bác Khoa](OFFICE-3D-CHECKLIST.md) việc bấm PC hoặc tên thiết bị tại bàn để mở hồ sơ theo quyền ngay trên bản đồ. Mở rộng sang các bàn khác chờ đánh giá. Phân biệt danh sách máy đang đặt với máy gợi ý theo người. Sửa người sử dụng thuộc tài sản, sửa hồ sơ nhân sự và quản trị tài khoản dùng quyền riêng. |
+| Chọn và sửa từ bàn 3D | Đã áp dụng tại mọi bàn và điểm đặt thiết bị trên [bản đồ 3D](OFFICE-3D-CHECKLIST.md). Bấm hình thiết bị hoặc tên trong danh sách tại vị trí để mở hồ sơ theo quyền ngay trên bản đồ. Phân biệt danh sách máy đang đặt với máy gợi ý theo người. Sửa người sử dụng thuộc tài sản, sửa hồ sơ nhân sự và quản trị tài khoản dùng quyền riêng. |
 | Phạm vi phòng | Thiết kế tại [plan phân quyền](ROLE-MANAGEMENT-CHECKLIST.md); không suy từ tên loại, người tạo, người sử dụng hoặc IT hỗ trợ. Phải bảo vệ cả đọc/đếm/lịch sử/ghi/3D tại server. |
 
 Ô chọn vị trí giữ nguyên theo yêu cầu; chưa áp dụng phương án duyệt theo tầng/phòng. Các hướng mở rộng không được coi là đã duyệt triển khai.

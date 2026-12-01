@@ -181,7 +181,7 @@ test("handoff is available above long content and the replacement receives befor
     .click();
   await page.getByRole("option", { name: "worker", exact: true }).click();
   await form.getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
-  await expect(page).toHaveURL(/\/tasks\/\d+$/, { timeout: 30000 });
+  await expect(page).toHaveURL(/\/tasks\/\d+\?returnTo=%2Ftasks$/, { timeout: 30000 });
   const url = page.url(),
     id = Number(new URL(url).pathname.split("/").at(-1));
   await signAccount(context, f.accounts.worker);
@@ -218,6 +218,12 @@ test("handoff is available above long content and the replacement receives befor
   await signAccount(context, f.accounts.worker2);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url);
+  const historyToggle = page.getByText("Lịch sử xử lý", { exact: true });
+  await historyToggle.click();
+  const latestEvent = page.getByRole("list", { name: "Dòng thời gian xử lý" }).getByRole("listitem").first();
+  await expect(latestEvent).toContainText("Bàn giao công việc cho worker2");
+  await expect(latestEvent).toContainText("Bàn giao để đồng nghiệp tiếp tục kiểm tra máy in");
+  await historyToggle.click();
   await expect(
     page.getByRole("button", { name: "Gửi nghiệm thu", exact: true }),
   ).toHaveCount(0);
@@ -280,6 +286,7 @@ async function createUiTask(
   page: import("@playwright/test").Page,
   context: import("@playwright/test").BrowserContext,
   acceptance: "KHONG_CAN" | "NGUOI_YEU_CAU" | "QUAN_LY" = "NGUOI_YEU_CAU",
+  recipient: "worker" | "worker2" = "worker",
 ) {
   await signAccount(context, f.accounts.requester);
   await page.goto("/tasks");
@@ -295,23 +302,15 @@ async function createUiTask(
   await form
     .getByRole("combobox", { name: "Người hỗ trợ *", exact: true })
     .click();
-  await page.getByRole("option", { name: "worker", exact: true }).click();
+  await page.getByRole("option", { name: recipient, exact: true }).click();
   if (acceptance !== "NGUOI_YEU_CAU") {
-    await form
-      .getByRole("combobox", { name: "Nghiệm thu", exact: true })
-      .click();
-    await page
-      .getByRole("option", {
-        name:
-          acceptance === "KHONG_CAN"
-            ? "Không cần"
-            : "Quản lý trực tiếp người yêu cầu nghiệm thu",
-        exact: true,
-      })
-      .click();
+    await form.getByRole("radio", {
+      name: acceptance === "KHONG_CAN" ? "Không yêu cầu nghiệm thu" : "Quản lý nghiệm thu",
+      exact: true,
+    }).check();
   }
   await form.getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
-  await expect(page).toHaveURL(/\/tasks\/\d+$/, { timeout: 30000 });
+  await expect(page).toHaveURL(/\/tasks\/\d+\?returnTo=%2Ftasks$/, { timeout: 30000 });
   return {
     url: page.url(),
     id: Number(new URL(page.url()).pathname.split("/").at(-1)),
@@ -511,6 +510,8 @@ test("manager supplement preserves reason after network failure and retries the 
     page.getByRole("link").filter({ hasText: task.title }),
   ).toBeVisible();
   await page.goto(task.url);
+  const progress = page.getByRole("list", { name: "Tiến trình công việc" });
+  await expect(progress.locator('[aria-current="step"]')).toContainText("Cần bổ sung");
   await expect(
     page
       .getByText("Cần ảnh trang in thử rõ chữ và xác nhận kết nối.", {
@@ -900,4 +901,106 @@ test("lost upload response survives panel reopen and reselecting the same file r
       where: { cong_viec_id: task.id, hanh_dong: "THEM_TEP" },
     }),
   ).toBe(1);
+});
+
+test("department board and workload drill into the same scoped tasks", async ({ page, context }) => {
+  const otherTask = await createUiTask(page, context, "NGUOI_YEU_CAU", "worker2");
+  await signAccount(context, f.accounts.requester);
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true }).click();
+  const form = page.getByRole("dialog");
+  const title = "Kiểm tra máy in quá hạn " + Date.now();
+  await form.getByLabel("Tiêu đề", { exact: true }).fill(title);
+  await form.getByLabel("Nội dung", { exact: true }).fill("In thử sau khi thay mực.");
+  await form.getByRole("combobox", { name: "Người hỗ trợ *", exact: true }).click();
+  await page.getByRole("option", { name: "worker", exact: true }).click();
+  await form.getByText(/Thông tin thêm ·/).click();
+  await form.getByLabel(/Bắt đầu \(trống/).fill("2025-01-01T08:00");
+  await form.getByLabel("Hạn hoàn thành", { exact: true }).fill("2025-01-02T08:00");
+  await form.getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
+  await expect(page).toHaveURL(/\/tasks\/\d+\?returnTo=/);
+
+  await signAccount(context, f.accounts.supportManager);
+  await page.goto("/tasks/department");
+  const views = page.getByRole("navigation", { name: "Cách xem việc phòng ban" });
+  await views.getByRole("link", { name: "Bảng trạng thái" }).click();
+  const receive = page.getByRole("region", { name: "Chờ nhận", exact: true });
+  const more = receive.getByRole("link", { name: /Xem đủ/ });
+  const scope = { company_id: f.companyId, phong_ho_tro_id: f.supportDept.id };
+  const waiting = await db.cong_viec_ho_tro.count({ where: { ...scope, loai_dich_nhan: "CA_NHAN", trang_thai: "CHO_NHAN" } });
+  expect(waiting).toBeGreaterThan(20);
+  await expect(more).toHaveText("Xem đủ " + waiting + " việc");
+  await expect(receive.getByRole("listitem")).toHaveCount(5);
+  await page.screenshot({ path: out + "/bang-trang-thai.png" });
+  await receive.getByRole("link", { name: new RegExp(title) }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/view=board$/);
+  await more.click();
+  await expect(page.getByRole("navigation", { name: "Phân trang công việc" })).toContainText(waiting + " công việc");
+
+  await views.getByRole("link", { name: "Theo nhân viên" }).click();
+  const chart = page.getByRole("region", { name: "Số việc theo nhân viên" });
+  const workerId = f.accounts.worker.employee_id;
+  const holding = { ...scope, OR: [
+    { trang_thai: "CHO_NHAN" as const, nguoi_duoc_yeu_cau_id: workerId },
+    { trang_thai: { in: ["DANG_THUC_HIEN", "CAN_BO_SUNG"] as ("DANG_THUC_HIEN" | "CAN_BO_SUNG")[] }, nguoi_thuc_hien_id: workerId },
+  ] };
+  const total = await db.cong_viec_ho_tro.count({ where: holding });
+  const late = await db.cong_viec_ho_tro.count({ where: { ...holding, han_hoan_thanh: { lt: new Date() } } });
+  const employee = chart.getByRole("link", { name: "worker " + total + " việc", exact: true });
+  await expect(employee).toBeVisible();
+  await page.screenshot({ path: out + "/theo-nhan-vien.png" });
+  await employee.click();
+  await expect(page.getByRole("navigation", { name: "Phân trang công việc" })).toContainText(total + " công việc");
+  await page.goBack();
+  await chart.getByRole("link", { name: "worker · " + late + " việc quá hạn" }).click();
+  await expect(page.getByRole("navigation", { name: "Phân trang công việc" })).toContainText(late + " công việc");
+  await expect(page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await views.getByRole("link", { name: "Bảng trạng thái" }).click();
+  await expect(page.getByRole("region", { name: "Bảng trạng thái", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await signAccount(context, f.accounts.worker);
+  await page.goto("/tasks/department");
+  await expect(views.getByRole("link", { name: "Theo nhân viên" })).toHaveCount(0);
+  await page.goto("/tasks/department?view=board&search=" + encodeURIComponent(otherTask.title));
+  await expect(receive.getByRole("heading")).toHaveText("Chờ nhận 0 việc");
+  await expect(receive.getByRole("link")).toHaveCount(0);
+  await page.goto("/tasks/department?view=workload");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("chưa có quyền");
+  await page.goto("/tasks/department?assignee=" + workerId);
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("chưa có quyền");
+});
+
+test("personal status chart filters the full request list and preserves the selected status", async ({ page, context }) => {
+  await signAccount(context, f.accounts.requester);
+  const scope = { company_id: f.companyId, nguoi_yeu_cau_id: f.accounts.requester.employee_id };
+  const waiting = await db.cong_viec_ho_tro.count({ where: { ...scope, trang_thai: "CHO_NHAN" } });
+  expect(waiting).toBeGreaterThan(20);
+  await page.goto("/tasks?tab=requested");
+  const chart = page.getByRole("region", { name: "Phân bố công việc" });
+  const pending = chart.getByRole("button", { name: "Chờ nhận / phân công " + waiting });
+  await expect(pending).toBeVisible();
+  await page.screenshot({ path: out + "/cong-viec-truc-quan.png" });
+  await pending.click();
+  await expect(page).toHaveURL(/status=CHO_NHAN/);
+  await expect(pending).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("navigation", { name: "Phân trang công việc" })).toContainText(waiting + " công việc");
+  await page.getByRole("button", { name: "Sau", exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(pending).toBeVisible();
+  await pending.click();
+  await expect(page).toHaveURL(/\/tasks\?tab=requested$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(chart).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(pending).toHaveAttribute("aria-pressed", "false");
+  await expect(pending).toBeEnabled();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: out + "/cong-viec-dien-thoai.png", animations: "disabled" });
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.getByRole("button", { name: "Đổi giao diện", exact: true }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

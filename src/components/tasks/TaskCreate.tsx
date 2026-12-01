@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Plus, Send } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { toast } from "sonner";
 import { createSupportTask, getTaskOptions } from "@/actions/support-task";
 import { useTaskDraft } from "./TaskDraftProvider";
-import { TaskFields, TASK_CATEGORIES, canTask } from "@/lib/support-task";
+import { TaskFields, TASK_CATEGORIES, acceptanceLabels, availableAcceptanceModes, canTask } from "@/lib/support-task";
+import { taskDetailHref } from "@/lib/task-navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -91,12 +93,14 @@ function localDate(value: string | null) {
 export function TaskCreate({
   initialValues,
   initialRequestId,
+  returnHref = "/tasks",
   embedded = false,
   onCreated,
   onBusy,
 }: {
   initialValues?: TaskValues;
   initialRequestId?: string;
+  returnHref?: string;
   embedded?: boolean;
   onCreated?: (id: number) => void;
   onBusy?: (busy: boolean) => void;
@@ -162,6 +166,13 @@ export function TaskCreate({
     department = options?.departments.find(
       (d) => d.id === (type === "CA_NHAN" ? person?.departmentId : target),
     );
+  const acceptanceModes = availableAcceptanceModes(
+    Boolean(options?.people.find(p => p.id === options.me.id)?.canAccept),
+    Boolean(options?.people.find(p => p.id === options.me.managerId)?.canAccept),
+    options?.me.managerId ?? null,
+    type === "CA_NHAN" ? target : null,
+  );
+  const validAcceptance = acceptanceModes.includes(watched.acceptance ?? defaults.acceptance);
   const managerName = (id: number | null | undefined) =>
     options?.people.find((p) => p.id === id)?.name ?? "Chưa xác định";
   useEffect(() => {
@@ -194,7 +205,7 @@ export function TaskCreate({
     };
   }, [open, embedded]);
   const selector = (
-    name: "category" | "nature" | "priority" | "targetType" | "acceptance",
+    name: "category" | "nature" | "priority" | "targetType",
     label: string,
     choices: Record<string, string>,
   ) => (
@@ -203,7 +214,7 @@ export function TaskCreate({
       name={name}
       render={({ field }) => (
         <FormItem>
-          <FormLabel required={name === "acceptance"}>{label}</FormLabel>
+          <FormLabel>{label}</FormLabel>
           <Select
             value={field.value}
             onValueChange={(v) => {
@@ -292,6 +303,7 @@ export function TaskCreate({
               }
               form.reset(v);
               cache(undefined);
+              window.dispatchEvent(new Event("sdg:notifications-updated"));
               toast.success("Đã gửi yêu cầu");
               if (onCreated) {
                 onCreated(r.id);
@@ -299,7 +311,7 @@ export function TaskCreate({
                 setOpen(false);
                 form.reset(defaults);
                 setRequestId("");
-                router.push(`/tasks/${r.id}`);
+                router.push(taskDetailHref(r.id, returnHref));
               }
             } catch {
               setError(
@@ -422,11 +434,18 @@ export function TaskCreate({
               {options.me.managerError}
             </p>
           )}
-          {selector("acceptance", "Nghiệm thu", {
-            NGUOI_YEU_CAU: "Người yêu cầu nghiệm thu",
-            QUAN_LY: "Quản lý trực tiếp người yêu cầu nghiệm thu",
-            KHONG_CAN: "Không cần",
-          })}
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Nghiệm thu</legend>
+            <div className="flex flex-wrap gap-2">
+              {acceptanceModes.map(mode => (
+                <label key={mode} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm has-checked:border-primary">
+                  <input type="radio" value={mode} {...form.register("acceptance")} />
+                  {acceptanceLabels[mode]}
+                </label>
+              ))}
+            </div>
+            {options && !validAcceptance && <p role="status" className="text-sm text-destructive">Chọn cách nghiệm thu phù hợp với người nhận.</p>}
+          </fieldset>
           {dateField("deadline", "Hạn hoàn thành")}
           <details className="rounded-lg border p-3">
             <summary className="cursor-pointer text-sm font-medium">
@@ -479,11 +498,12 @@ export function TaskCreate({
           </p>
           <Button
             type="submit"
+            tone="info"
             disabled={
-              pending || !options || !canTask(options.actions, "CREATE")
+              pending || !options || !validAcceptance || !canTask(options.actions, "CREATE")
             }
           >
-            {pending ? "Đang gửi…" : "Gửi yêu cầu"}
+            <Send aria-hidden /> {pending ? "Đang gửi…" : "Gửi yêu cầu"}
           </Button>
         </fieldset>
       </form>
@@ -494,12 +514,13 @@ export function TaskCreate({
     <>
       <Button
         className="min-h-10 min-w-10"
+        tone="info"
         onClick={() => {
           setError("");
           setOpen(true);
         }}
       >
-        Yêu cầu hỗ trợ
+        <Plus aria-hidden /> Yêu cầu hỗ trợ
       </Button>
       <Dialog
         open={open}

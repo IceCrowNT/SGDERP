@@ -235,8 +235,8 @@ export async function saveMyAvatar(form: FormData) {
       throw Error("Tài khoản hệ thống không có ảnh nhân sự.");
     if (command.data === "upload") {
       const file = form.get("file");
-      if (!(file instanceof File) || !file.size || file.size > 2 * 1024 * 1024)
-        throw Error("Chọn ảnh tối đa 2 MB.");
+      if (!(file instanceof File) || !file.size) throw Error("Hãy chọn ảnh đại diện.");
+      if (file.size > 2 * 1024 * 1024) throw Error("Ảnh gửi lên chưa được thu nhỏ. Hãy chọn lại ảnh.");
       const bytes = Buffer.from(await file.arrayBuffer());
       const source = sharp(bytes, {
         limitInputPixels: 16_000_000,

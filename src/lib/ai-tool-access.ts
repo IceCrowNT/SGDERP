@@ -1,12 +1,21 @@
 import { canTask } from "./support-task";
+import { canUseWorkflowTool } from "./ai-workflow";
+import { canUseLibraryTool } from "./ai-library";
+import { canUseHrReadTool } from "./ai-hr-read";
+import { canUseHrWriteTool } from "./ai-hr-write";
 import { hasPermission, type SessionUser } from "@/lib/auth";
 import type { AiJob } from "@/lib/validations/ai-governance";
 
 const inventoryRead = ["search_inventory", "get_inventory_item", "lookup_inventory"];
-const writes = ["prepare_support_ticket","prepare_asset", "prepare_location", "plan_category_depreciation", "prepare_inventory_item", "prepare_inventory_transaction", "prepare_inventory_receipt"];
+const writes = ["prepare_support_ticket", "prepare_support_task_action", "prepare_asset", "prepare_location", "plan_category_depreciation", "prepare_inventory_item", "prepare_inventory_transaction", "prepare_inventory_receipt"];
 /** Filter exposure and enforce again before execution; actions still own all business validation. */
 export function canUseBusinessTool(session: SessionUser, job: AiJob, name: string, input?: unknown) {
+  if (canUseLibraryTool(session, job, name)) return true;
+  if (canUseHrReadTool(session, job, name) || canUseHrWriteTool(session, job, name)) return true;
+  if (canUseWorkflowTool(session, job, name)) return true;
   if (job === "LOOKUP" && writes.includes(name)) return false;
+  if (name === "search_support_tasks" || name === "get_support_task") return canTask(session.taskActions, "VIEW");
+  if (name === "prepare_support_task_action") return canTask(session.taskActions) && Boolean(session.taskActions?.some(action => action !== "VIEW"));
   if (["lookup_support_targets", "prepare_support_ticket"].includes(name)) return canTask(session.taskActions,"CREATE");
   if (inventoryRead.includes(name)) {
     const people = name === "lookup_inventory" && input && typeof input === "object" && "kind" in input && input.kind === "people";

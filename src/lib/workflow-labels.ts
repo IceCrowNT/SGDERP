@@ -1,3 +1,11 @@
+import type { DiagramNode } from "./workflow-diagram";
+
+export const WORKFLOW_ASSIGNMENT_LABELS = {
+  REQUESTER: "Người tạo đơn",
+  REQUESTER_DEPARTMENT_HEAD: "Quản lý người tạo đơn",
+  SPECIFIC_EMPLOYEE: "Nhân sự cụ thể",
+} satisfies Record<DiagramNode["assignment"], string>;
+
 export const WORKFLOW_STATUS: Record<string, string> = {
   DRAFT: "Nháp",
   PUBLISHED: "Đang phát hành",
@@ -24,5 +32,8 @@ export const WORKFLOW_EVENTS: Record<string, string> = {
   CANCELLED: "Hủy hồ sơ",
   MATERIALS_UPDATED: "Cập nhật vật tư sử dụng",
   MATERIALS_POSTED: "Ghi nhận tiêu hao",
+  PARALLEL_STARTED: "Mở các nhánh song song",
+  PARALLEL_ARRIVED: "Nhánh đã xong, chờ các nhánh còn lại",
+  PARALLEL_JOINED: "Đủ các nhánh, chuyển bước tiếp theo",
   FINISHED: "Hoàn tất quy trình",
 };

@@ -39,7 +39,7 @@ test("preview includes real before/after, persists on reload and commits only af
   expect(await db.loai_tai_san.count({ where: { company_id: manager.company_id, khau_hao_mac_dinh_thang: 60 } })).toBe(1);
   await page.reload(); await expect(card).toContainText("Chờ bạn duyệt");
   await chat(page).getByRole("button", { name: "Chat mới", exact: true }).click(); await expect(card).not.toBeVisible();
-  await page.getByRole("tab", { name: "Việc của tôi", exact: true }).click();
+  await page.getByRole("tab", { name: "Tổng quan công việc", exact: true }).click();
   await page.getByRole("region", { name: "Công việc AI đã lưu" }).getByRole("button", { name: /Khấu hao mặc định loại tài sản/ }).first().click(); await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Duyệt và thực hiện (2)", exact: true }).click();
   await expect(card).toContainText("Đã cập nhật 2 loại; 1 loại không cần đổi.");

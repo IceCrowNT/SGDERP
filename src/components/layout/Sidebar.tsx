@@ -81,10 +81,12 @@ export const menuGroups: MenuGroup[] = [
   {
     id: "tasks",
     title: "Công việc",
+    href: "/tasks/overview",
     icon: ListTodo,
     requiredModule: "SUPPORT_TASK",
     defaultOpen: false,
     items: [
+      { label: "Tổng quan công việc", href: "/tasks/overview", icon: LayoutDashboard },
       { label: "Công việc của tôi", href: "/tasks", icon: ListTodo },
       { label: "Việc phòng ban", href: "/tasks/department", icon: FolderKanban },
     ],
@@ -142,8 +144,8 @@ export function NavigationLinks({ session, onNavigate, collapsed = false }: Navi
   const visibleGroups = getVisibleMenuGroups(session)
 
   const isMainActive = pathname === "/"
-  const canViewAssets = !session?.mustChangePassword && ["ASSETS", "INVENTORY"].some(module => ["VIEW", "MANAGE"].includes(session?.permissions[module] ?? ""));
-  const assetAreaActive = ["/asset-management", "/assets", "/inventory"].some(path => pathname === path || pathname.startsWith(path + "/"));
+  const canViewAssets = !session?.mustChangePassword && ["ASSETS", "INVENTORY", "DOCUMENTS"].some(module => ["VIEW", "MANAGE"].includes(session?.permissions[module] ?? ""));
+  const assetAreaActive = ["/asset-management", "/assets", "/inventory", "/documents"].some(path => pathname === path || pathname.startsWith(path + "/"));
 
   const itemLink = (item: SubMenuItem, active: boolean) => {
     const link = (
@@ -281,7 +283,7 @@ export function matchesRoute(pathname: string, href: string) {
 
 export function getPageContext(pathname: string) {
   if (pathname === "/" || matchesRoute(pathname, "/profile")) return "Không gian cá nhân"
-  if (["/asset-management", "/assets", "/inventory"].some(path => matchesRoute(pathname, path))) return "Tài sản & vật tư"
+  if (["/asset-management", "/assets", "/inventory", "/documents"].some(path => matchesRoute(pathname, path))) return "Tài sản & vật tư"
   return menuGroups.find(group => group.items.some(item => matchesRoute(pathname, item.href)))?.title ?? "SDG ERP"
 }
 

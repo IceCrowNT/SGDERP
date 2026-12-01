@@ -230,7 +230,8 @@ const W=require('../../src/actions/workflow.ts');
 let requester, ticketTemplate;
 async function ticketSetup(){
  const wf=await db.quyen.findMany({where:{phan_he:'WORKFLOW'}});
- await db.vai_tro_quyen.createMany({data:wf.map(p=>({role_id:role.id,permission_id:p.id})),skipDuplicates:true});
+ const designer = await db.quyen.findMany({ where: { phan_he: { in: ['ACCOUNTS', 'ROLES'] }, hanh_dong: 'MANAGE' } });
+ await db.vai_tro_quyen.createMany({data:[...wf, ...designer].map(p=>({role_id:role.id,permission_id:p.id})),skipDuplicates:true});
  await db.tai_khoan.update({where:{id:manager.id},data:{employee_id:person.id}});
  const rp=await db.nhan_su.create({data:{company_id:company.id,department_id:department.id,ho_ten:'Người yêu cầu hỗ trợ',tinh_trang_lam_viec:'ACTIVE'}});
  const rr=await db.vai_tro.create({data:{company_id:company.id,ma_vai_tro:'TICKET_REQUESTER',ten_vai_tro:'Gửi yêu cầu',danh_sach_quyen:{create:wf.filter(p=>['VIEW','CREATE'].includes(p.hanh_dong)).map(p=>({permission_id:p.id}))}}});
@@ -241,51 +242,222 @@ async function ticketSetup(){
  ok(await as(manager,()=>W.changeWorkflowTemplate({id:ticketTemplate,version:template.version,command:'PUBLISH'})));
 }
 const wd=async id=>ok(await as(manager,()=>W.getWorkflowDetail(id)));
-async function ticket(){
- const saved=ok(await as(requester,()=>W.saveWorkflowDraft({templateId:ticketTemplate,title:'Đổ mực phòng kinh doanh',content:'Kiểm tra và thay mực'})));
+async function workflowNotices(id) {
+  const rows = await db.thong_bao_cong_viec.findMany({
+    where: { company_id: company.id, ho_so_quy_trinh_id: id },
+    orderBy: [{ lich_su_quy_trinh_id: 'asc' }, { tai_khoan_nhan_id: 'asc' }],
+    select: { tai_khoan_nhan_id: true, loai: true, su_kien_quy_trinh: { select: { hanh_dong: true } } },
+  });
+  return rows.map(row => [row.tai_khoan_nhan_id, row.loai, row.su_kien_quy_trinh.hanh_dong]);
+}
+async function ticket(templateId = ticketTemplate){
+ const saved=ok(await as(requester,()=>W.saveWorkflowDraft({templateId,title:'Đổ mực phòng kinh doanh',content:'Kiểm tra và thay mực'})));
  const id=saved.id;const d=await wd(id);
  ok(await as(requester,()=>W.actOnWorkflow({id,version:d.record.version,command:'SUBMIT',reason:''})));return id;
 }
-async function lines(id,rows){return as(manager,async()=>W.saveWorkflowMaterials({id,version:(await wd(id)).record.version,lines:rows}));}
+async function legacyMaterial(id, itemId, quantity) {
+  return db.dong_vat_tu_quy_trinh.create({ data: {
+    company_id: company.id, ho_so_quy_trinh_id: id, mat_hang_vat_tu_id: itemId,
+    phong_ban_nhan_id: department.id, so_luong: quantity,
+  } });
+}
 async function finishPayload(id){const d=await wd(id);return {id,version:d.record.version,stepId:d.record.steps.find(s=>s.status==='PENDING').id,command:'COMPLETE',reason:'Đã đổ mực'};}
 
-test('ticket draft does not consume; completion atomically consumes once and links history',async()=>{
- await ticketSetup();const item=await newItem('TIEU_HAO','Mực ticket');ok(await record(item.id,'NHAP',{quantity:20}));
- const id=await ticket();ok(await lines(id,[{itemId:item.id,departmentId:department.id,quantity:2}]));assert.equal(await stock(item.id),20);
- const d=await wd(id);assert.equal(d.materials.length,1);assert(d.canEditMaterials);
- const p=await finishPayload(id);const results=await Promise.all([as(manager,()=>W.actOnWorkflow(p)),as(manager,()=>W.actOnWorkflow(p))]);assert.equal(results.filter(x=>x.success).length,1);
- assert.equal(await stock(item.id),18);assert.equal((await wd(id)).record.status,'COMPLETED');assert.equal((await wd(id)).canEditMaterials,false);
- const moves=(await detail(item.id)).history.filter(h=>h.dong_vat_tu);assert.equal(moves.length,1);assert.equal(moves[0].dong_vat_tu.ho_so.id,id);
- assert.equal((await lines(id,[])).success,false);
- await assert.rejects(()=>db.dong_vat_tu_quy_trinh.update({where:{id:d.materials[0].id},data:{so_luong:3}}),/chỉ sửa vật tư/);
- assert.equal((await as(foreign,()=>W.getWorkflowDetail(id))).success,false);
-});
-test('ticket insufficient second line rolls back first issue, final step and history; permission is rechecked',async()=>{
- const a=await newItem('TIEU_HAO','Mực đủ'),b=await newItem('TIEU_HAO','Cartridge thiếu');ok(await record(a.id,'NHAP',{quantity:20}));ok(await record(b.id,'NHAP',{quantity:1}));
- const id=await ticket();const rows=[{itemId:a.id,departmentId:department.id,quantity:2},{itemId:b.id,departmentId:department.id,quantity:2}];
- assert.equal((await as(requester,async()=>W.saveWorkflowMaterials({id,version:(await wd(id)).record.version,lines:rows}))).success,false);
- ok(await lines(id,rows));const p=await finishPayload(id);const before=(await wd(id)).record.history.length;
- const failed=await as(manager,()=>W.actOnWorkflow(p));assert.equal(failed.success,false);assert.match(failed.message,/vượt tồn/);
- assert.equal(await stock(a.id),20);assert.equal(await stock(b.id),1);assert.equal((await wd(id)).record.status,'IN_PROGRESS');assert.equal((await wd(id)).record.history.length,before);
- ok(await record(b.id,'NHAP',{quantity:1}));
- await db.vai_tro_quyen.delete({where:{role_id_permission_id:{role_id:role.id,permission_id:grant.id}}});
- try{assert.equal((await as(manager,()=>W.actOnWorkflow(p))).success,false);assert.equal(await db.giao_dich_vat_tu.count({where:{dong_vat_tu:{ho_so_quy_trinh_id:id}}}),0);}finally{await db.vai_tro_quyen.create({data:{role_id:role.id,permission_id:grant.id}});}
- ok(await as(manager,()=>W.actOnWorkflow(p)));assert.equal(await stock(a.id),18);assert.equal(await stock(b.id),0);
-});
-test('cancelled tickets retain planned material lines without posting or allowing edits',async()=>{
- const item=await newItem('TIEU_HAO','Mực hủy');ok(await record(item.id,'NHAP',{quantity:5}));const id=await ticket();ok(await lines(id,[{itemId:item.id,departmentId:department.id,quantity:2}]));
- ok(await as(manager,async()=>W.actOnWorkflow({id,version:(await wd(id)).record.version,command:'CANCEL',reason:'Không thực hiện'})));
- assert.equal(await stock(item.id),5);assert.equal((await wd(id)).materials.length,1);assert.equal((await lines(id,[])).success,false);
+test('completion ignores old material requests, stock levels and inventory grants; historical rows survive retries', async () => {
+  await ticketSetup();
+  const item = await newItem('TIEU_HAO', 'Mực dự kiến');
+  ok(await record(item.id, 'NHAP', { quantity: 1 }));
+  const id = await ticket();
+  const line = await legacyMaterial(id, item.id, 2);
+  const event = await db.lich_su_quy_trinh.create({ data: {
+    company_id: company.id, ho_so_quy_trinh_id: id, tai_khoan_thao_tac_id: manager.id,
+    nhan_su_thao_tac_id: person.id, ten_nguoi_thao_tac_luc_do: person.ho_ten,
+    hanh_dong: 'MATERIALS_UPDATED', y_kien: 'Dòng dự kiến đã lưu trước đây',
+  } });
+  const grantKey = { role_id: role.id, permission_id: grant.id };
+  await db.vai_tro_quyen.delete({ where: { role_id_permission_id: grantKey } });
+  try {
+    const command = await finishPayload(id);
+    const results = await Promise.all([as(manager, () => W.actOnWorkflow(command)), as(manager, () => W.actOnWorkflow(command))]);
+    assert.equal(results.filter(result => result.success).length, 1);
+  } finally {
+    await db.vai_tro_quyen.create({ data: grantKey });
+  }
+  const info = await wd(id);
+  assert.equal(info.record.status, 'COMPLETED');
+  assert.equal(info.record.history.filter(row => row.action === 'FINISHED').length, 1);
+  assert(!info.record.history.some(row => row.action === 'MATERIALS_POSTED'));
+  assert.deepEqual(await db.lich_su_quy_trinh.findUniqueOrThrow({ where: { id: event.id } }), event);
+  assert.deepEqual(await db.dong_vat_tu_quy_trinh.findUniqueOrThrow({ where: { id: line.id } }), line);
+  assert.equal(await stock(item.id), 1);
+  assert.equal(await db.giao_dich_vat_tu.count({ where: { dong_vat_tu_id: line.id } }), 0);
+  assert.deepEqual(await workflowNotices(id), [
+    [manager.id, 'BUOC_QUY_TRINH', 'STEP_ASSIGNED'],
+    [requester.id, 'KET_QUA_QUY_TRINH', 'FINISHED'],
+  ]);
+  assert.equal((await as(foreign, () => W.getWorkflowDetail(id))).success, false);
 });
 
-test('intermediate task completion leaves planned stock untouched until the final step',async()=>{
- const t=ok(await as(manager,()=>W.saveWorkflowTemplate({code:'SUPPORT_MULTI',name:'Hỗ trợ nhiều bước',description:'',steps:[1,2].map(n=>({name:`IT bước ${n}`,instructions:'',kind:'TASK',assignment:'SPECIFIC_EMPLOYEE',employeeId:person.id}))})));
- const info=ok(await as(manager,W.getWorkflowWorkspace)).templates.find(x=>x.id===t.id);
- ok(await as(manager,()=>W.changeWorkflowTemplate({id:t.id,version:info.version,command:'PUBLISH'})));
- const previous=ticketTemplate;ticketTemplate=t.id;const id=await ticket();ticketTemplate=previous;
- const item=await newItem('TIEU_HAO','Mực nhiều bước');ok(await record(item.id,'NHAP',{quantity:20}));ok(await lines(id,[{itemId:item.id,departmentId:department.id,quantity:2}]));
- ok(await as(manager,async()=>W.actOnWorkflow(await finishPayload(id))));assert.equal(await stock(item.id),20);assert.equal((await wd(id)).record.status,'IN_PROGRESS');
- ok(await as(manager,async()=>W.actOnWorkflow(await finishPayload(id))));assert.equal(await stock(item.id),18);assert.equal((await wd(id)).record.status,'COMPLETED');
+test('inventory history still resolves an issue posted by an already completed legacy workflow', async () => {
+  const item = await newItem('TIEU_HAO', 'Mực đã xuất');
+  ok(await record(item.id, 'NHAP', { quantity: 5 }));
+  const id = await ticket();
+  const line = await legacyMaterial(id, item.id, 2);
+  const command = await finishPayload(id);
+  ok(await as(manager, () => W.actOnWorkflow(command)));
+  // Recreate the historical issue as it existed before unlinking the workflow module.
+  const issue = await db.giao_dich_vat_tu.create({ data: {
+    company_id: company.id, account_id: manager.id, request_id: randomUUID(),
+    mat_hang_vat_tu_id: item.id, dong_vat_tu_id: line.id, so_luong: 2,
+    phong_ban_nhan_id: department.id, loai_giao_dich: 'CAP_PHAT',
+  } });
+  assert.equal((await as(manager, () => W.actOnWorkflow(command))).success, false);
+  assert.equal(await stock(item.id), 3);
+  const history = (await detail(item.id)).history;
+  assert.equal(history.find(row => row.id === issue.id).dong_vat_tu.ho_so.id, id);
+  assert.equal(await db.giao_dich_vat_tu.count({ where: { dong_vat_tu_id: line.id } }), 1);
+});
+
+test('cancelled tickets retain legacy material rows and send only cancellation notices',async()=>{
+ const item=await newItem('TIEU_HAO','Mực hủy');ok(await record(item.id,'NHAP',{quantity:5}));const id=await ticket();
+ const line=await legacyMaterial(id,item.id,2);
+ ok(await as(manager,async()=>W.actOnWorkflow({id,version:(await wd(id)).record.version,command:'CANCEL',reason:'Không thực hiện'})));
+ assert.deepEqual(await workflowNotices(id), [
+   [manager.id, 'BUOC_QUY_TRINH', 'STEP_ASSIGNED'],
+   [manager.id, 'KET_QUA_QUY_TRINH', 'CANCELLED'],
+   [requester.id, 'KET_QUA_QUY_TRINH', 'CANCELLED'],
+ ]);
+ assert.equal(await stock(item.id),5);
+ assert.deepEqual(await db.dong_vat_tu_quy_trinh.findUniqueOrThrow({where:{id:line.id}}),line);
+});
+
+test('graph end status and required note determine outcome independently of the branch label', async () => {
+  const { diagramFromSteps, createDiagramNode } = require('../../src/lib/workflow-diagram');
+  const diagram = diagramFromSteps([{
+    name: 'Xác nhận cấp mực', instructions: '', kind: 'TASK', assignment: 'SPECIFIC_EMPLOYEE', employeeId: person.id,
+  }]);
+  const task = diagram.nodes.find(node => node.kind === 'TASK');
+  const completed = diagram.nodes.find(node => node.kind === 'END');
+  const rejected = { ...createDiagramNode('END', 60, 100), name: 'Trả hồ sơ', output: 'Phiếu từ chối', endStatus: 'REJECTED' };
+  diagram.nodes.push(rejected);
+  const acceptedEdge = diagram.edges.find(edge => edge.to === completed.id);
+  acceptedEdge.label = 'Phương án A';
+  acceptedEdge.requiredNoteLabel = 'Mã phiếu bàn giao';
+  diagram.edges.push({ id: 'branch-b', from: task.id, to: rejected.id, label: 'Phương án B' });
+  const draft = ok(await as(manager, () => W.saveWorkflowTemplate({ code: 'VAT_TU_SO_DO', name: 'Cấp mực', description: '', diagram })));
+  const template = ok(await as(manager, W.getWorkflowWorkspace)).templates.find(template => template.id === draft.id);
+  ok(await as(manager, () => W.changeWorkflowTemplate({ id: draft.id, version: template.version, command: 'PUBLISH' })));
+  for (const edgeId of ['branch-b', acceptedEdge.id]) {
+    const id = await ticket(draft.id);
+    const before = (await wd(id)).record;
+    const command = { id, stepId: before.steps[0].id, version: before.version, command: 'FOLLOW_EDGE', edgeId };
+    if (edgeId === 'branch-b') {
+      const denied = await as(manager, () => W.actOnWorkflow({ ...command, reason: '' }));
+      assert.equal(denied.success, false);
+      assert.match(denied.message, /lý do/);
+      assert.equal((await wd(id)).record.history.length, before.history.length);
+    } else {
+      const missing = await as(manager, () => W.actOnWorkflow({ ...command, reason: '   ' }));
+      assert.equal(missing.success, false);
+      assert.match(missing.fieldErrors.reason[0], /Mã phiếu bàn giao/);
+      const unchanged = (await wd(id)).record;
+      assert.equal(unchanged.version, before.version);
+      assert.equal(unchanged.history.length, before.history.length);
+      assert.equal(unchanged.steps[0].status, 'PENDING');
+    }
+    const reason = edgeId === acceptedEdge.id ? 'BG-0016' : 'Kiểm tra thực tế';
+    const outcomes = await Promise.all([1, 2].map(() => as(manager, () => W.actOnWorkflow({ ...command, reason }))));
+    assert.equal(outcomes.filter(outcome => outcome.success).length, 1);
+    const after = (await wd(id)).record;
+    const wasRejected = edgeId === 'branch-b';
+    const finalEvent = after.history.at(-1);
+    const transition = after.history.find(event => event.action === 'EDGE_FOLLOWED' && event.details.edgeId === edgeId);
+    assert.equal(transition.details.requiredNoteLabel, wasRejected ? undefined : 'Mã phiếu bàn giao');
+    assert.equal(transition.reason, reason);
+    assert.equal(after.status, wasRejected ? 'REJECTED' : 'COMPLETED');
+    assert.equal(finalEvent.action, wasRejected ? 'REJECTED' : 'FINISHED');
+    assert.equal(finalEvent.details.nodeId, wasRejected ? rejected.id : completed.id);
+    assert.deepEqual(await workflowNotices(id), [
+      [manager.id, 'BUOC_QUY_TRINH', 'STEP_ASSIGNED'],
+      [requester.id, 'KET_QUA_QUY_TRINH', finalEvent.action],
+    ]);
+    if (wasRejected) assert.equal(finalEvent.details.output, 'Phiếu từ chối');
+  }
+});
+
+test('workflow bell routes blocked and reassigned steps, keeps outcomes and checks current access', async () => {
+  const bell = require('../../src/actions/support-task');
+  const { diagramFromSteps } = require('../../src/lib/workflow-diagram');
+  const grants = await db.quyen.findMany({ where: { phan_he: 'WORKFLOW', pham_vi: 'ALL' } });
+  const grantId = action => grants.find(grant => grant.hanh_dong === action).id;
+  const feed = (account, actionable = false) =>
+    as(account, () => bell.getTaskNotifications(1, account.id, actionable)).then(ok);
+
+  async function accountWithGrant(action, employeeId) {
+    const role = await db.vai_tro.create({ data: {
+      company_id: company.id, ma_vai_tro: 'BELL_' + action, ten_vai_tro: action,
+      danh_sach_quyen: { create: { permission_id: grantId(action) } },
+    } });
+    const account = await db.tai_khoan.create({ data: {
+      company_id: company.id, employee_id: employeeId, ten_dang_nhap: 'notice-' + randomUUID(),
+      ten_hien_thi: action, mat_khau_bam: 'disabled', danh_sach_vai_tro: { create: { role_id: role.id } },
+    } });
+    return { account, role };
+  }
+  const coordinator = await accountWithGrant('MANAGE', null);
+  await accountWithGrant('APPROVE', person.id);
+  const diagram = diagramFromSteps([{
+    name: 'Duyệt đề xuất', instructions: '', kind: 'APPROVAL', assignment: 'SPECIFIC_EMPLOYEE', employeeId: person.id,
+  }]);
+  const saved = ok(await as(manager, () => W.saveWorkflowTemplate({ code: 'BELL_APPROVAL', name: 'Duyệt đề xuất', description: '', diagram })));
+  const template = ok(await as(manager, W.getWorkflowWorkspace)).templates.find(template => template.id === saved.id);
+  ok(await as(manager, () => W.changeWorkflowTemplate({ id: saved.id, version: template.version, command: 'PUBLISH' })));
+  const approval = { role_id: role.id, permission_id: grantId('APPROVE') };
+  await db.vai_tro_quyen.delete({ where: { role_id_permission_id: approval } });
+  let id;
+  try {
+    id = await ticket(saved.id);
+    assert.deepEqual(await workflowNotices(id), [
+      [manager.id, 'QUY_TRINH_TAM_DUNG', 'BLOCKED'],
+      [coordinator.account.id, 'QUY_TRINH_TAM_DUNG', 'BLOCKED'],
+    ]);
+    const [row] = (await feed(coordinator.account, true)).rows;
+    assert.equal(row.source, 'workflow');
+    assert.equal(row.targetId, id);
+    assert.equal(row.actionLabel, 'Chờ bạn điều phối');
+    const pulse = ok(await as(coordinator.account, () => bell.getTaskNotificationPulse(0, coordinator.account.id)));
+    assert.equal(pulse.latest.targetId, id);
+    ok(await as(coordinator.account, () => bell.readTaskNotification(row.id, coordinator.account.id, 'task')));
+    assert.equal((await feed(coordinator.account)).unread, 0);
+  } finally {
+    await db.vai_tro_quyen.create({ data: approval });
+  }
+
+  const blocked = (await wd(id)).record;
+  const step = blocked.steps.find(step => step.status === 'BLOCKED');
+  ok(await as(coordinator.account, () => W.actOnWorkflow({
+    id, stepId: step.id, version: blocked.version, command: 'REASSIGN', employeeId: person.id, reason: 'Chuyển lại sau khi cấp quyền',
+  })));
+  assert.deepEqual((await workflowNotices(id)).slice(2), [[manager.id, 'BUOC_QUY_TRINH', 'REASSIGNED']]);
+  assert.equal((await feed(coordinator.account, true)).rows.length, 0);
+  assert.equal((await feed(manager, true)).rows.find(row => row.targetId === id).actionLabel, 'Chờ bạn duyệt');
+
+  await db.vai_tro_quyen.update({
+    where: { role_id_permission_id: { role_id: coordinator.role.id, permission_id: grantId('MANAGE') } },
+    data: { permission_id: grantId('VIEW') },
+  });
+  const hidden = (await feed(coordinator.account)).rows.find(row => row.targetId === id);
+  assert.equal(hidden?.title ?? null, null);
+  assert.equal(hidden?.summary ?? null, null);
+  assert.equal((await as(coordinator.account, () => W.getWorkflowDetail(id))).success, false);
+  const current = (await wd(id)).record;
+  const end = diagram.nodes.find(node => node.kind === 'END');
+  const edge = diagram.edges.find(edge => edge.to === end.id);
+  ok(await as(manager, () => W.actOnWorkflow({ id, stepId: step.id, version: current.version, command: 'FOLLOW_EDGE', edgeId: edge.id, reason: 'Đã kiểm tra' })));
+  assert.equal((await feed(manager, true)).rows.some(row => row.targetId === id), false);
+  const result = (await feed(requester)).rows.find(row => row.source === 'workflow' && row.targetId === id);
+  assert.equal(result.loai, 'KET_QUA_QUY_TRINH');
+  assert.equal(result.actionLabel, null);
 });
 
 test('legacy located consumables retain rows and total after pooled function upgrade',async()=>{

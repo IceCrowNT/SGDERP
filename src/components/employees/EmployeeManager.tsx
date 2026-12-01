@@ -114,6 +114,7 @@ export function EmployeeManager({
   roles,
   accounts,
   initialDepartmentId,
+  initialEmployeeId,
   initialStatus = "ALL",
   initialSearch = "",
   workLocations,
@@ -122,6 +123,7 @@ export function EmployeeManager({
   departments: Department[];
   canManage: boolean;
   initialDepartmentId?: number;
+  initialEmployeeId?: number;
   initialStatus?: "ALL" | "ACTIVE" | "LEFT" | "UNKNOWN";
   initialSearch?: string;
   workLocations: { id: number; label: string; }[];
@@ -138,7 +140,7 @@ export function EmployeeManager({
   const [view, setView] = useState<"directory" | "table">("directory");
   const [showPeople, setShowPeople] = useState(false);
   const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(initialEmployeeId ?? null);
   const detailTrigger = useRef<HTMLElement | null>(null);
   const [editing, setEditing] = useState<Employee | null | undefined>();
   const selected = initialEmployees.find((e) => e.id === selectedId);
@@ -1116,9 +1118,8 @@ export function EmployeeForm({
                         . Nếu trùng sẽ tự thêm số khi lưu.
                       </p>
                       <p className="text-sm">
-                        Quyền cơ bản: <strong>DEFAULT</strong> · Dashboard, hồ
-                        sơ cá nhân và đổi mật khẩu. Mật khẩu tạm được cấp sau
-                        khi lưu.
+                        Nếu để trống vai trò, tài khoản sẽ nhận vai trò mặc định của công ty.
+                        Mật khẩu tạm được cấp sau khi lưu.
                       </p>
                       <details>
                         <summary className="cursor-pointer py-2 text-sm">

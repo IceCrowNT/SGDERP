@@ -2,16 +2,18 @@
 import { useCallback, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Search, SlidersHorizontal, X } from "lucide-react";
+import { AlarmClock, ArrowRight, CalendarDays, Search, SlidersHorizontal, UsersRound, X } from "lucide-react";
 import type { getSupportTasks } from "@/actions/support-task";
 import { taskListHref, type TaskFilters } from "@/lib/task-navigation";
-import { TASK_STATUS, TASK_CATEGORIES, canTask } from "@/lib/support-task";
+import { DEPARTMENT_LANES, TASK_STATUS, TASK_CATEGORIES, canTask } from "@/lib/support-task";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { TaskCreate, Choice } from "./TaskCreate";
-import { TaskNotifications } from "./TaskNotifications";
+import { DepartmentKanban, DepartmentViewNav, DepartmentWorkload } from "./DepartmentTaskViews";
+import { TaskStatusBadge, TaskStatusOverview } from "./TaskStatusOverview";
+import { taskProgressOwner } from "./TaskProgress";
 import { TaskDetail } from "./TaskDetail";
 type Data = Extract<
   Awaited<ReturnType<typeof getSupportTasks>>,
@@ -25,6 +27,37 @@ export const taskDate = (d: Date | string | null) =>
         timeZone: "Asia/Ho_Chi_Minh",
       }).format(new Date(d))
     : "—";
+
+function TaskListRow({ task, href, asOf }: { task: Data["rows"][number]; href: string; asOf: Date }) {
+  const owner = taskProgressOwner(task, null);
+  const name = owner ? owner.name : task.nguoi_thuc_hien?.ho_ten;
+  const queued = task.loai_dich_nhan === "PHONG_BAN" && task.trang_thai === "CHO_NHAN";
+  const deadline = task.han_hoan_thanh;
+  const late = deadline && deadline < asOf && ["CHO_NHAN", "DANG_THUC_HIEN", "CAN_BO_SUNG"].includes(task.trang_thai);
+  const DateIcon = late ? AlarmClock : CalendarDays;
+  return <li>
+    <Link href={href} scroll={false}
+      className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring md:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr]">
+      <div className="col-span-2 min-w-0 md:col-span-1">
+        <p className="break-words font-medium">{task.tieu_de}
+          {task.muc_do === "KHAN" && <span className="ml-2 rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive">Khẩn</span>}
+        </p>
+        <p className="break-words text-xs text-muted-foreground">{task.nguoi_yeu_cau.ho_ten}{!queued && ` · ${task.phong_ho_tro.ten_phong_ban}`}</p>
+      </div>
+      <span className="flex min-w-0 items-center gap-2 text-sm">
+        {name && <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">
+          {queued ? <UsersRound className="size-3.5" /> : name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase()}
+        </span>}
+        <span className="min-w-0 break-words"><span className="sr-only">{owner?.role ?? "Người đã thực hiện"} · </span>{name ?? (owner ? "Chưa xác định" : "—")}</span>
+      </span>
+      <TaskStatusBadge status={task.trang_thai} queued={queued} />
+      {deadline ? <span className={`col-span-2 flex items-center gap-1.5 text-xs md:col-span-1 ${late ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
+        <DateIcon aria-hidden="true" className="size-4 shrink-0" />
+        <span>{late && "Quá hạn · "}<time dateTime={deadline.toISOString()}>{taskDate(deadline)}</time></span>
+      </span> : <span className="hidden text-muted-foreground md:block"><span aria-hidden="true">—</span><span className="sr-only">Không đặt hạn</span></span>}
+    </Link>
+  </li>;
+}
 
 export function TaskListError({
   message,
@@ -107,7 +140,17 @@ export function TaskBoard({
   const legacyGroup =
     tab in legacyGroups ? legacyGroups[tab as keyof typeof legacyGroups] : null;
   const activeTab = legacyGroup ? "all" : tab;
+  const assigneeName = data.rows[0]?.nguoi_thuc_hien?.ho_ten ?? data.rows[0]?.nguoi_duoc_yeu_cau?.ho_ten;
   const activeFilters: { label: string; clear: Partial<TaskFilters> }[] = [
+    ...(initialFilters.managed
+      ? [{ label: "Phòng tôi phụ trách", clear: { managed: false } }]
+      : []),
+    ...(initialFilters.lane
+      ? [{ label: DEPARTMENT_LANES[initialFilters.lane], clear: { lane: undefined } }]
+      : []),
+    ...(initialFilters.assignee
+      ? [{ label: assigneeName ? `Nhân viên · ${assigneeName}` : "Nhân viên đã chọn", clear: { assignee: undefined } }]
+      : []),
     ...(legacyGroup
       ? [{ label: legacyGroup, clear: { tab: "all" as const } }]
       : []),
@@ -144,12 +187,10 @@ export function TaskBoard({
         <h1 className="text-xl font-semibold">
           {department ? "Việc phòng ban" : "Công việc của tôi"}
         </h1>
-        <div className="flex items-center gap-2">
-          <TaskNotifications />
-          {canTask(data.actions, "CREATE") && <TaskCreate />}
-        </div>
+        {canTask(data.actions, "CREATE") && <TaskCreate returnHref={listHref} />}
       </header>
       <div className="flex flex-wrap items-center justify-between gap-2">
+        {department && <DepartmentViewNav filters={initialFilters} canSeeWorkload={data.canSeeWorkload} />}
         {!department && (
           <nav className="flex flex-wrap gap-1" aria-label="Nhóm công việc">
             {Object.entries(tabs).map(([key, label]) => (
@@ -178,12 +219,6 @@ export function TaskBoard({
           </Link>
         </Button>
       </div>
-      {department && (
-        <p className="text-sm text-muted-foreground">
-          Yêu cầu gửi cả phòng chờ quản lý giao cho nhân viên. Người được giao
-          xác nhận nhận việc.
-        </p>
-      )}
       <form
         className="space-y-3"
         onSubmit={(e) => {
@@ -285,6 +320,9 @@ export function TaskBoard({
                 ...initialFilters,
                 tab: legacyGroup ? "all" : tab,
                 search: "",
+                lane: undefined,
+                assignee: undefined,
+                managed: false,
                 category: "ALL",
                 status: "ALL",
                 overdue: false,
@@ -301,64 +339,32 @@ export function TaskBoard({
           Đang tải danh sách…
         </p>
       )}
-      {
+      {department && initialFilters.view === "board" && <DepartmentKanban columns={data.board} filters={initialFilters} />}
+      {department && initialFilters.view === "workload" && <DepartmentWorkload people={data.workload} filters={initialFilters} />}
+      {initialFilters.view === "list" && <>
+        <TaskStatusOverview counts={data.statusCounts} selected={initialFilters.status} disabled={pending}
+          onSelect={next => navigate({ ...initialFilters, status: next, page: 1 })} />
         <div className="overflow-hidden rounded-xl border bg-card">
           <div className="hidden grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] gap-3 bg-muted px-4 py-3 text-sm font-medium md:grid">
             <span>Công việc</span>
-            <span>Người thực hiện</span>
+            <span>Phụ trách</span>
             <span>Trạng thái</span>
             <span>Hạn hoàn thành</span>
           </div>
           {data.rows.length === 0 ? (
             <p className="p-6 text-sm text-muted-foreground">
-              {initialFilters.search ||
-              initialFilters.category !== "ALL" ||
-              initialFilters.status !== "ALL" ||
-              initialFilters.overdue
+              {activeFilters.length > 0
                 ? "Không có công việc khớp bộ lọc. Hãy đổi hoặc bỏ bộ lọc."
                 : "Chưa có công việc trong nhóm này."}
             </p>
           ) : (
             <ul className="divide-y">
               {data.rows.map((t) => (
-                <li key={t.id}>
-                  <Link
-                    href={taskListHref(path, initialFilters, t.id)}
-                    scroll={false}
-                    className="grid gap-2 p-4 transition-all duration-200 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] md:items-center"
-                  >
-                    <div className="min-w-0">
-                      <p className="break-words font-medium">
-                        {t.tieu_de}
-                        {t.muc_do === "KHAN" && (
-                          <span className="ml-2 rounded-md bg-destructive/10 px-2 py-1 text-xs text-destructive">
-                            Khẩn
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {t.nguoi_yeu_cau.ho_ten} ·{" "}
-                        {t.phong_ho_tro.ten_phong_ban}
-                      </p>
-                    </div>
-                    <span className="text-sm">
-                      {t.nguoi_thuc_hien?.ho_ten ??
-                        t.nguoi_duoc_yeu_cau?.ho_ten ??
-                        "Chờ quản lý giao"}
-                    </span>
-                    <span className="text-sm">{TASK_STATUS[t.trang_thai]}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {t.han_hoan_thanh
-                        ? taskDate(t.han_hoan_thanh)
-                        : "Không đặt hạn"}
-                    </span>
-                  </Link>
-                </li>
+                <TaskListRow key={t.id} task={t} href={taskListHref(path, initialFilters, t.id)} asOf={data.asOf} />
               ))}
             </ul>
           )}
         </div>
-      }
       <nav
         aria-label="Phân trang công việc"
         className="flex items-center justify-between gap-2 text-sm"
@@ -389,6 +395,7 @@ export function TaskBoard({
           </div>
         )}
       </nav>
+      </>}
       <Sheet
         open={Number.isSafeInteger(selected) && selected > 0}
         onOpenChange={(open) => {

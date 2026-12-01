@@ -128,11 +128,10 @@ export async function saveRole(input: unknown) {
       fieldErrors: parsed.error.flatten().fieldErrors,
     };
   const v = parsed.data;
-  if (v.code === "DEFAULT")
+  if (!v.id && v.code === "DEFAULT")
     return {
       success: false,
-      message:
-        "DEFAULT cố định quyền cá nhân. Hãy tạo vai trò khác để cấp quyền nghiệp vụ.",
+      message: "Mã DEFAULT dành cho vai trò mặc định của công ty.",
     };
   try {
     await db.$transaction(async (tx) => {
@@ -153,6 +152,8 @@ export async function saveRole(input: unknown) {
         (p) =>
           isEditableGrant(p) &&
           (p.phan_he !== "ASSETS" || v.permissions.ASSETS !== undefined) &&
+          (p.phan_he !== "DOCUMENT_COLLAB" || v.permissions.DOCUMENT_COLLAB !== undefined) &&
+          (p.phan_he !== "DOCUMENTS" || v.permissions.DOCUMENTS !== undefined) &&
           (p.phan_he !== "INVENTORY" || v.permissions.INVENTORY !== undefined) &&
           (p.phan_he !== "SUPPORT_TASK" || v.taskActions !== undefined) &&
           (p.phan_he !== "WORKFLOW" || v.workflowActions !== undefined) &&

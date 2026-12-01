@@ -9,6 +9,12 @@ export function aiChatFeedback(message: string, status?: string): AiChatFeedback
       "Kết nối giữa hệ thống và dịch vụ AI bị gián đoạn; chưa xác định được nguyên nhân cụ thể.", "Chờ một lúc rồi thử lại. Nếu lỗi lặp lại, liên hệ quản trị viên kiểm tra kết nối dịch vụ. Lượt bị ngắt có thể đã phát sinh phí.", true)
     ?? match(/Mất kết nối\. Nội dung đã nhập/,
       "Trình duyệt chưa nhận được kết quả từ hệ thống.", "Giữ nguyên nội dung và bấm Gửi để kiểm tra yêu cầu cũ trước khi gọi AI. Chưa thể kết luận yêu cầu đã xử lý hay chưa.")
+    ?? match(/lệnh gọi công cụ thiếu hoặc sai thông tin|chưa đọc được lệnh gọi công cụ/i,
+      message, "Gửi lại yêu cầu trong cuộc chat này. Nếu lỗi lặp lại, nhờ quản trị viên kiểm tra lượt gọi công cụ.", true)
+    ?? match(/Dữ liệu AI gửi tới công cụ vượt giới hạn/i,
+      message, "Chia nội dung thành từng phần rồi gửi lại.", true)
+    ?? match(/ERP gặp lỗi khi lưu tệp kết quả|ERP gặp lỗi khi xử lý tài liệu/i,
+      message, "Mở mục Tệp để kiểm tra kết quả. Nếu thiếu tài liệu, nhờ quản trị viên kiểm tra lượt tạo tệp trước khi gửi lại.")
     ?? match(/giới hạn độ dài|quá dài để lưu/i,
       "Câu trả lời chưa hoàn tất trong giới hạn độ dài của một lượt.", "Yêu cầu AI viết từng phần, ví dụ: lập dàn ý trước, sau đó viết từng mục.", true)
     ?? match(/Chưa thu gọn được bối cảnh/i, message, "Thử gửi lại. Lịch sử gốc vẫn được giữ; có thể mở chat mới với yêu cầu đang làm nếu lỗi tiếp diễn.", true)

@@ -1,5 +1,9 @@
 # Từ điển dữ liệu — PostgreSQL và Prisma Studio
 
+## Thư viện tài liệu
+
+`chung.tai_lieu` lưu metadata. `chung.khu_vuc_tai_lieu` xác định phạm vi, `chung.thu_muc_tai_lieu` lưu cây thư mục, `chung.phien_ban_tai_lieu` lưu các bản chỉnh sửa Office. `nguoi_tao_id` và `nguoi_xoa_id` liên kết tài khoản cùng công ty. `khoa_luu_tru` định danh tệp riêng, `ma_yeu_cau` chống gửi lặp, `deleted_at` đánh dấu gỡ. [Thiết kế và ràng buộc](plans/DOCUMENT-MANAGEMENT-CHECKLIST.md#b2-thiết-kế-db-cần-giữ).
+
 ## Nhóm bảng theo namespace — 25/11/2026
 
 Đã chuyển 34 bảng vào 9 schema PostgreSQL; giữ nguyên tên model/bảng/cột, dữ liệu và FK. Danh sách nhóm, cách truy vấn và kiểm chứng tại [plan namespace](plans/DATABASE-NAMESPACE-CHECKLIST.md). Các số lượng trong mục lịch sử bên dưới thuộc thời điểm cũ.
@@ -53,7 +57,7 @@ Migration `20261116220000_hoi_thoai_va_ca_nhan_hoa_ai` thêm hai bảng hội th
 | Loại vật tư/phụ kiện | `loai_vat_tu` | — |
 | Mặt hàng theo số lượng | `mat_hang_vat_tu` | — |
 | Sổ nhập/cấp/thu hồi/đảo vật tư | `giao_dich_vat_tu` | — |
-| Dòng vật tư trên hồ sơ workflow | `dong_vat_tu_quy_trinh` | — |
+| Dòng vật tư lịch sử của hồ sơ trước khi tách Quy trình và Vật tư | `dong_vat_tu_quy_trinh` | — |
 | Hồ sơ nhân sự | `nhan_su` | Employee |
 | Tài khoản đăng nhập | `tai_khoan` | User |
 | Vai trò | `vai_tro` | Role |
@@ -67,7 +71,7 @@ Migration `20261116220000_hoi_thoai_va_ca_nhan_hoa_ai` thêm hai bảng hội th
 | Công việc/ticket hỗ trợ | `cong_viec_ho_tro` | [Thiết kế Công việc](plans/TASK-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ) |
 | Sự kiện/lịch sử công việc chỉ ghi thêm | `lich_su_cong_viec` | — |
 | Tệp mô tả/bằng chứng công việc | `tep_cong_viec` | Byte lưu private ngoài DB |
-| Thông báo công việc theo tài khoản | `thong_bao_cong_viec` | — |
+| Thông báo Công việc và Quy trình theo tài khoản | `thong_bao_cong_viec` | Mỗi dòng tham chiếu một sự kiện của việc hoặc hồ sơ cùng công ty. |
 | Công việc AI chờ duyệt và kết quả | `cong_viec_ai` | — |
 | Hội thoại riêng theo tài khoản | `hoi_thoai_ai` | — |
 | Tin nhắn, bối cảnh tham chiếu và trạng thái lượt | `tin_nhan_ai` | — |
@@ -75,7 +79,9 @@ Migration `20261116220000_hoi_thoai_va_ca_nhan_hoa_ai` thêm hai bảng hội th
 | Mẫu và phiên bản quy trình | `mau_quy_trinh` | — |
 | Bước trong mẫu | `buoc_mau_quy_trinh` | — |
 | Hồ sơ/yêu cầu chạy quy trình | `ho_so_quy_trinh` | — |
-| Bước xử lý của từng hồ sơ | `buoc_xu_ly_quy_trinh` | — |
+| Bước xử lý của từng hồ sơ | `buoc_xu_ly_quy_trinh` | FK nullable `nhanh_song_song_id`; bước tuần tự để NULL |
+| Lượt tách/hợp nhánh song song | `luot_song_song` | Cặp node trong sơ đồ bất biến, FK hồ sơ/công ty |
+| Nhánh bắt buộc của một lượt | `nhanh_song_song` | Unique lượt/đường ra, thời điểm đến hợp; [thiết kế](plans/WORKFLOW-CHECKLIST.md#thiết-kế-db-cần-giữ) |
 | Lịch sử xử lý | `lich_su_quy_trinh` | — |
 
 Danh mục bảng nghiệp vụ ở trên không gồm bảng hệ thống `_prisma_migrations`. Nhân sự là người thật; tài khoản dùng để đăng nhập. Một người có 0..N tài khoản; vai trò gắn từng tài khoản. Chức vụ text không cấp quyền và không xác định người phụ trách phòng. Cột `phong_ban.nguoi_phu_trach_id` và `nhan_su.quan_ly_truc_tiep_id` là hai quan hệ riêng; workflow đã có bản thử nghiệm theo [plan workflow](plans/WORKFLOW-CHECKLIST.md).

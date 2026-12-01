@@ -62,7 +62,7 @@ import { SceneLayerControls } from "./SceneLayerControls";
 import { SpaceDirectory } from "./SpaceDirectory";
 import { filterScene, personDestination, assetDestination, DEFAULT_SCENE_LAYERS, type SceneLayers, type AssetSceneCategory } from "@/lib/office-3d/scene-filter";
 import { PlacementEditor } from "./PlacementEditor";
-import { isDeskSelectionPilot, type PlacementDraft } from "@/lib/office-3d/placement";
+import type { PlacementDraft } from "@/lib/office-3d/placement";
 import { assetsForEquipment, equipmentForAssets, type EquipmentKind } from "@/lib/office-3d/hcns-layout";
 const ObjectEditDialog = dynamic(() => import("./ObjectEditDialog").then(m => m.ObjectEditDialog));
 const DEFAULT_CAMERA: BuildingCamera = {
@@ -372,7 +372,7 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
     setSelectedPerson(null);setPanelOpen(true);
     navigate({floor:r.floor,room:r.key,detail:canEnterRoom(building,r.key),point:key,
       equipment:kind,...(matches.length===1 ? {asset:matches[0].id} : {})});
-    if (openRecord && detail && isDeskSelectionPilot(object) && matches.length === 1) {
+    if (openRecord && matches.length === 1) {
       setEditingObject({ kind: "asset", ids: [matches[0].id], detail: true });
     }
     if(focus) focusPoint(key,kind,matches.length===1 ? matches[0].id : undefined);
@@ -380,7 +380,7 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
   function chooseAsset(id:number) {
     if(!currentPoint?.assets?.some(a=>a.id===id) || !building.canViewAssets) return;
     navigate({...navigation,asset:id});
-    if (detail && isDeskSelectionPilot(selectedObject)) setEditingObject({ kind: "asset", ids: [id], detail: true });
+    setEditingObject({ kind: "asset", ids: [id], detail: true });
   }
   function beginPlacement(edit=false) {
     if(!room?.locationId || room.state!=="active" || !isManageableSpace(shape) || !building.canManage || modelUnavailable || pending) return;
@@ -650,7 +650,6 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
               selected={navigation.point}
               onSelect={key=>key===navigation.point && (navigation.asset || navigation.equipment) ? backOne() : choosePoint(key)}
               equipmentKind={navigation.equipment}
-              selectionPilot={detail && isDeskSelectionPilot(selectedObject)}
               onAsset={chooseAsset}
               personId={personId}
               assetId={selectedAsset?.point === navigation.point ? selectedAsset.id : null}

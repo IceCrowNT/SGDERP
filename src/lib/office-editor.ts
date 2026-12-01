@@ -11,12 +11,12 @@ export function officeEnvironment() {
   const origin = (value: string) => { const u = new URL(value); if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.pathname !== '/' || u.search || u.hash) throw new OfficeError("Địa chỉ dịch vụ Office chưa hợp lệ."); return u.origin; };
   return { publicUrl: origin(publicUrl), internalUrl: origin(internalUrl), appUrl: origin(appUrl), secret: new TextEncoder().encode(secret) };
 }
-function capabilityKey() { const key = process.env.SESSION_SECRET; if (!key || key.length < 32) throw new OfficeError("Chưa cấu hình khóa phiên."); return createHash('sha256').update(`office-capability-v1:${key}`).digest(); }
+export function officeCapabilityKey() { const key = process.env.SESSION_SECRET; if (!key || key.length < 32) throw new OfficeError("Chưa cấu hình khóa phiên."); return createHash('sha256').update(`office-capability-v1:${key}`).digest(); }
 export async function signOfficeSession(data: OfficeSessionData, purpose: 'client' | 'source' | 'callback') {
-  return new SignJWT(OfficeSession.parse(data)).setProtectedHeader({ alg: 'HS256' }).setIssuer('sdg-office').setAudience(purpose).setIssuedAt().setExpirationTime('8h').sign(capabilityKey());
+  return new SignJWT(OfficeSession.parse(data)).setProtectedHeader({ alg: 'HS256' }).setIssuer('sdg-office').setAudience(purpose).setIssuedAt().setExpirationTime('8h').sign(officeCapabilityKey());
 }
 export async function readOfficeSession(token: string, purpose: 'client' | 'source' | 'callback') {
-  const { payload } = await jwtVerify(token, capabilityKey(), { algorithms: ['HS256'], issuer: 'sdg-office', audience: purpose });
+  const { payload } = await jwtVerify(token, officeCapabilityKey(), { algorithms: ['HS256'], issuer: 'sdg-office', audience: purpose });
   return OfficeSession.parse(payload);
 }
 export async function signOfficePayload(payload: Record<string, unknown>) { return new SignJWT(payload).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('8h').sign(officeEnvironment().secret); }

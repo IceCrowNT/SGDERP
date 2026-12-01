@@ -2,6 +2,8 @@
 
 Cập nhật: **11/11/2026**. **Đã lập plan theo yêu cầu; chưa triển khai giao diện, schema, migration hoặc cấp quyền.** Việc duyệt lập plan không đồng nghĩa duyệt triển khai. Rule nghiệp vụ tại [WEEKLY-REPORT-RULES](../../.agents/rules/WEEKLY-REPORT-RULES.md).
 
+**Cập nhật 01/12/2026.** Đã có [công cụ tạo bản Excel tuần kế tiếp trong thư viện](DOCUMENT-MANAGEMENT-CHECKLIST.md#tạo-báo-cáo-tuần-từ-chat). Kế hoạch bảng báo cáo JSONB và quy trình rà soát, chốt kỳ dưới đây vẫn đang ở bước thiết kế.
+
 **Ưu tiên cập nhật 20/11/2026:** người dùng yêu cầu làm công việc trước, báo cáo chưa cần. Ticket hỗ trợ và Việc của tôi được đặc tả riêng tại [plan công việc](TASK-MANAGEMENT-CHECKLIST.md); chưa triển khai báo cáo hoặc dùng JSON báo cáo làm dữ liệu ticket.
 
 Đọc nhanh: [A. Tổng quan để duyệt](#a-tổng-quan-để-duyệt) · [Điểm cần xác nhận](#điểm-cần-xác-nhận) · [B. Chi tiết triển khai](#b-chi-tiết-triển-khai) · [DB](#thiết-kế-db-cần-giữ) · [Checklist](#checklist-triển-khai).

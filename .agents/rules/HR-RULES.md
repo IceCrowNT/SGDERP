@@ -4,6 +4,8 @@ Nghiệp vụ hiện hành của HR; tiến độ và thiết kế DB tại [Pla
 
 ## Hồ sơ và cơ cấu
 
+- Trong chat, quyền xem/sửa hồ sơ và cơ cấu lấy từ cùng phân hệ HR. AI tra đúng người theo hồ sơ, dùng công cụ Quy trình để kiểm tra người đủ điều kiện nhận bước. Thông tin liên hệ cá nhân lấy trực tiếp từ ERP khi người dùng mở chi tiết. Người dùng duyệt từng thay đổi HR trước khi ghi; cấp kèm tài khoản cần thêm quyền quản lý tài khoản. [Phạm vi và kiểm chứng](../../docs/plans/AI-ASSISTANT-CHECKLIST.md#nhân-sự-trong-chat).
+
 - Người thật và tài khoản đăng nhập quản lý riêng; số nhân sự không tính theo số tài khoản. Chức vụ là text, không tự xác định head hoặc cấp quyền.
 - Trong cơ cấu phòng ban, cây, sơ đồ và ô chọn người phụ trách lấy cùng chức vụ từ hồ sơ nhân sự, có nhãn “Chức vụ”; thiếu thì hiện “Chưa có chức vụ”. Ô chọn tách dòng “Phòng công tác” và mã nhân sự để phân biệt người, giữ cùng thông tin sau chọn, tìm được theo tên/mã/chức vụ/phòng không dấu. Phòng công tác không thay thế chức vụ; phân công phụ trách không sửa hai trường này.
 - HR VIEW chỉ xem; HR MANAGE tạo/sửa hồ sơ và CRUD phòng ban. Dữ liệu hoạt động độc lập tại ERP sau khởi tạo; nguồn HR/1Office chỉ truy nguyên, không khóa trường hoặc bắt đối soát khi sửa.

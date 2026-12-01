@@ -171,8 +171,13 @@ test("task feedback: actionable scope, independent supplement reason, safe error
       ),
     );
   };
-  const receive = await create("feedback-receive");
-  const doing = await create("feedback-doing");
+  const day = 24 * 60 * 60 * 1000;
+  const before = {
+    startAt: new Date(Date.now() - 2 * day).toISOString(),
+    deadline: new Date(Date.now() - day).toISOString(),
+  };
+  const receive = await create("feedback-receive", { deadline: new Date(Date.now() + day).toISOString() });
+  const doing = await create("feedback-doing", before);
   await mutate("worker", doing.id, "NHAN");
   const supplement = await create("feedback-supplement");
   await mutate("worker", supplement.id, "NHAN");
@@ -182,7 +187,7 @@ test("task feedback: actionable scope, independent supplement reason, safe error
   });
   const accept = await create(
     "feedback-accept",
-    { targetId: people.worker2.id },
+    { targetId: people.worker2.id, ...before },
     "worker",
   );
   await mutate("worker2", accept.id, "NHAN");
@@ -206,6 +211,42 @@ test("task feedback: actionable scope, independent supplement reason, safe error
     targetId: people.worker2.id,
   });
 
+  await t.test("overview counts open their exact lists, prioritizes actual deadlines, and limits coordination to managed departments", async () => {
+    const overview = ok(await as(accounts.worker, A.getTaskOverview));
+    assert.equal(overview.department, null);
+    assert.deepEqual(overview.counts, { receive: 1, review: 1, overdue: 1 });
+    for (const [key, filter] of [
+      ["receive", { tab: "actionable", status: "CHO_NHAN" }],
+      ["review", { tab: "actionable", status: "CHO_NGHIEM_THU" }],
+      ["overdue", { tab: "doing", overdue: true }],
+    ]) assert.equal(overview.counts[key], ok(await as(accounts.worker, () => A.getSupportTasks(filter))).total);
+    assert.deepEqual(overview.attention.slice(0, 2).map(r => r.id), [doing.id, receive.id]);
+    assert.equal(overview.attention.find(r => r.id === accept.id).late, false);
+    assert(overview.attention.every(r => r.owner === people.worker.ho_ten));
+    assert(!overview.attention.some(r => r.id === waiting.id || r.id === pool.id));
+    blocked(await as(accounts.worker, () => A.getSupportTasks({ tab: "department", managed: true })), "FORBIDDEN");
+    blocked(await as(accounts.noRights, A.getTaskOverview), "FORBIDDEN");
+    blocked(await as(null, A.getTaskOverview), "UNAUTHENTICATED");
+
+    // A coordinator can also be a member of another department with its own waiting queue.
+    await create("feedback-other-department-queue", { targetType: "PHONG_BAN", targetId: requestDept.id });
+    await db.nhan_su.update({ where: { id: people.supportManager.id }, data: { department_id: requestDept.id } });
+    try {
+      const manager = ok(await as(accounts.supportManager, A.getTaskOverview));
+      const queue = managed => as(accounts.supportManager, () => A.getSupportTasks({ tab: "department", lane: "queue", managed }));
+      assert.equal(manager.department.unassigned, 1);
+      assert.equal(ok(await queue(true)).total, manager.department.unassigned);
+      assert.equal(ok(await queue(false)).total, 2);
+      assert.deepEqual(manager.department.workload, [{ id: people.worker.id, name: people.worker.ho_ten, total: 2, late: 1 }]);
+      const work = overdue => as(accounts.supportManager, () =>
+        A.getSupportTasks({ tab: "department", lane: "work", assignee: people.worker.id, overdue }));
+      assert.equal(ok(await work(false)).total, manager.department.workload[0].total);
+      assert.equal(ok(await work(true)).total, manager.department.workload[0].late);
+    } finally {
+      await db.nhan_su.update({ where: { id: people.supportManager.id }, data: { department_id: supportDept.id } });
+    }
+  });
+
   await t.test(
     "actionable is exactly own receive/doing/supplement/acceptance; legacy tabs and filters remain",
     async () => {
@@ -219,6 +260,7 @@ test("task feedback: actionable scope, independent supplement reason, safe error
         new Set([receive.id, doing.id, supplement.id, accept.id]),
       );
       assert.equal(list.total, 4);
+      assert.equal(ok(await as(accounts.worker, A.getSupportTaskCounts)).actionable, list.total);
       for (const id of [
         waiting.id,
         closed.id,
@@ -289,6 +331,7 @@ test("task feedback: actionable scope, independent supplement reason, safe error
           ),
         );
         assert.equal(viewOnly.total, 0);
+        assert.equal(ok(await as(accounts.worker, A.getSupportTaskCounts)).actionable, viewOnly.total);
         assert.equal(viewOnly.rows.length, 0);
         assert(
           (await as(accounts.worker, () => A.getSupportTasks({ tab: "all" })))
@@ -309,6 +352,7 @@ test("task feedback: actionable scope, independent supplement reason, safe error
           reviewer.rows.map((x) => x.id),
           [accept.id],
         );
+        assert.equal(ok(await as(accounts.worker, A.getSupportTaskCounts)).actionable, reviewer.total);
         assert.equal(reviewer.total, 1);
         await db.vai_tro_quyen.delete({
           where: {
@@ -335,6 +379,7 @@ test("task feedback: actionable scope, independent supplement reason, safe error
           new Set([receive.id, doing.id, supplement.id]),
         );
         assert.equal(worker.total, 3);
+        assert.equal(ok(await as(accounts.worker, A.getSupportTaskCounts)).actionable, worker.total);
       } finally {
         await db.tai_khoan_vai_tro.deleteMany({
           where: { account_id: accounts.worker.id },

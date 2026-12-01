@@ -27,7 +27,7 @@ test('compact layout grows composer, keeps file and tab context on desktop and m
  await chat(page).getByRole('button',{name:'Tệp trong cuộc chat (1)',exact:true}).click();await expect(chat(page).getByRole('region',{name:'Tệp trong cuộc chat',exact:true}).getByRole('link')).toBeVisible();
  await chat(page).getByRole('button',{name:'Tệp trong cuộc chat (1)',exact:true}).click();await expect(input(page)).toHaveValue('Nội dung đang soạn');expect(await chat(page).getByRole('log').evaluate(el=>el.scrollTop)).toBe(scrollBefore);
  const small=(await input(page).boundingBox())!.height;await input(page).fill(Array.from({length:16},(_,i)=>`Dòng ${i}`).join('\n'));expect((await input(page).boundingBox())!.height).toBeGreaterThan(small);
- await page.getByRole('tab',{name:'Việc của tôi',exact:true}).click();await page.getByRole('tab',{name:'Trợ lý AI',exact:true}).click();expect(await input(page).inputValue()).toContain('Dòng 15');
+ await page.getByRole('tab',{name:'Tổng quan công việc',exact:true}).click();await page.getByRole('tab',{name:'Trợ lý AI',exact:true}).click();expect(await input(page).inputValue()).toContain('Dòng 15');
  await input(page).fill('Tiếp tục soạn tài liệu');await page.screenshot({path:'outputs/ai-workspace-compact/desktop.png'});
  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>document.documentElement.classList.add('dark'));
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

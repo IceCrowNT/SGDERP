@@ -237,14 +237,14 @@ export function EquipmentModel({ kind }: { kind: EquipmentKind }) {
 }
 
 export type EquipmentInteraction = {
-  selectionPilot?: boolean;
+  roomDetail?: boolean;
   activeEquipment?: EquipmentKind;
   activeAsset?: number;
   assets?: LocationAsset[];
   layoutAssets?: LocationAsset[];
   onEquipment?: (kind: EquipmentKind, focus: boolean, assetId?: number) => void;
 };
-export function EquipmentDisplay({ equipment, assets, layoutAssets, width, depth, height = 0, desk = false, selectionPilot, activeEquipment, activeAsset, onEquipment }: {
+export function EquipmentDisplay({ equipment, assets, layoutAssets, width, depth, height = 0, desk = false, roomDetail, activeEquipment, activeAsset, onEquipment }: {
   equipment: EquipmentKind[]; width: number; depth: number; height?: number; desk?: boolean;
 } & EquipmentInteraction) {
   const [hovered, setHovered] = useState<string | null>(null);
@@ -257,14 +257,20 @@ export function EquipmentDisplay({ equipment, assets, layoutAssets, width, depth
       onClick={onEquipment ? e => {e.stopPropagation(); if(e.button === 0 && e.delta < 5) onEquipment(kind, false, assetId);} : undefined}
       onDoubleClick={onEquipment ? e => {e.stopPropagation(); if(e.button === 0 && e.delta < 5) onEquipment(kind, true, assetId);} : undefined}
       position={position} scale={scale}>
-      {selectionPilot && kind === "pc" && assetId !== undefined && onEquipment && (
+      {roomDetail && kind === "pc" && assetId !== undefined && onEquipment && (
         <mesh position={part === "pc-tower" ? [0, .25, 0] : [0, .35, -.04]}>
           <boxGeometry args={part === "pc-tower" ? [.28, .54, .44] : [.8, .7, .18]} />
           <meshBasicMaterial visible={false} />
         </mesh>
       )}
-      {part === "pc-tower" ? <Block at={[0,.25,0]} size={[.22,.5,.4]} color={selectionPilot && hovered === key ? materials.accent : materials.device}/>
-        : selectionPilot && kind === "pc" ? <Monitor highlighted={hovered === key} /> : <EquipmentModel kind={kind} />}
+      {roomDetail && kind !== "pc" && assetId !== undefined && onEquipment && (
+        <mesh position={[(footprint.x-position[0])/scale, .07, (footprint.z-position[2])/scale]}>
+          <boxGeometry args={[footprint.width/scale + .03, .14, footprint.depth/scale + .03]} />
+          <meshBasicMaterial visible={false} />
+        </mesh>
+      )}
+      {part === "pc-tower" ? <Block at={[0,.25,0]} size={[.22,.5,.4]} color={roomDetail && hovered === key ? materials.accent : materials.device}/>
+        : roomDetail && kind === "pc" ? <Monitor highlighted={hovered === key} /> : <EquipmentModel kind={kind} />}
       {((activeAsset ? activeAsset === assetId : activeEquipment === kind) || hovered === key) && onEquipment && <mesh rotation={[-Math.PI/2,0,0]} position={[(footprint.x-position[0])/scale,.008,(footprint.z-position[2])/scale]} raycast={() => {}}>
         <planeGeometry args={[footprint.width/scale,footprint.depth/scale]}/><meshBasicMaterial color={materials.accent} transparent opacity={.2} depthWrite={false}/>
       </mesh>}
@@ -278,7 +284,7 @@ export function Desk({
   depth,
   equipment,
   selected,
-  selectionPilot,
+  roomDetail,
   activeEquipment,
   activeAsset,
   assets,
@@ -301,7 +307,7 @@ export function Desk({
         castShadow
         receiveShadow
       >
-        {selectionPilot && selected && <Edges color={materials.accent} threshold={30} raycast={() => {}} />}
+        {roomDetail && selected && <Edges color={materials.accent} threshold={30} raycast={() => {}} />}
         <meshStandardMaterial
           color={selected ? materials.selected : materials.wood}
           roughness={0.72}
@@ -350,7 +356,7 @@ export function Desk({
         <Block at={[width*.34,.846,0]} size={[width*.26,.002,depth-.08]} color={materials.woodEdge}/>
         <Block at={[0,.847,depth*.15]} size={[width*.43,.003,depth*.48]} color={materials.metal}/>
       </group>}
-      <EquipmentDisplay selectionPilot={selectionPilot} equipment={equipment} assets={assets} layoutAssets={layoutAssets} width={width} depth={depth} height={.85} desk
+      <EquipmentDisplay roomDetail={roomDetail} equipment={equipment} assets={assets} layoutAssets={layoutAssets} width={width} depth={depth} height={.85} desk
         activeEquipment={activeEquipment} activeAsset={activeAsset} onEquipment={onEquipment} />
 
     </group>

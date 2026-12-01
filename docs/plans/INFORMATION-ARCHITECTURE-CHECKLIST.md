@@ -42,8 +42,8 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 | Quy trình | Điểm vào trực tiếp, bỏ nhóm trùng tên | Giữ nguyên route và quyền workflow |
 | Nhân sự và 3D | Nhân sự chứa hồ sơ/cơ cấu; Bản đồ 3D là điểm vào cấp cao nhất, ngay sau Bàn làm việc | Bỏ nhóm Không gian làm việc; giữ LOCATIONS độc lập HR |
 | Quản trị hệ thống | `/system` tổng quan theo quyền; tài khoản, vai trò, vị trí, audit và cài đặt. Bấm tên nhóm vào tổng quan, hover mở tác vụ; [plan sở hữu](SYSTEM-SETTINGS-CHECKLIST.md#dashboard-quản-trị--19112026) | Vị trí là danh mục nền; chỉ cần LOCATIONS, không yêu cầu quyền admin |
-| Dashboard / Bàn làm việc | Đã bỏ banner/card/biểu đồ/lối tắt lặp, đổi điểm vào thành Bàn làm việc | AI làm vùng chính, bảng công việc theo ngữ cảnh; workflow giữ trong Việc của tôi. [Bố cục và lộ trình](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026) đã kiểm chứng đợt 1 |
-| Công việc | Các mục mang nhãn Sắp có | Đối chiếu route/chức năng thực tế trước khi thay điều hướng |
+| Dashboard / Bàn làm việc | Đã bỏ banner/card/biểu đồ/lối tắt lặp, đổi điểm vào thành Bàn làm việc | AI làm vùng chính, bảng công việc theo ngữ cảnh; workflow nằm trong tab Tổng quan công việc. [Bố cục và lộ trình](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026) đã kiểm chứng đợt 1 |
+| Công việc | Bấm tên phân hệ mở tổng quan. Menu con dẫn thẳng tới việc cá nhân và việc phòng ban. | [Quyền và cách đọc số liệu](TASK-MANAGEMENT-CHECKLIST.md#a3-giao-diện-và-form) |
 
 Đợt 18/11 áp dụng đánh giá khung chung đã được người phụ trách duyệt. Chưa phải kiểm toán UX toàn ứng dụng hoặc nghiệm thu bố cục riêng từng phân hệ.
 
@@ -71,12 +71,12 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 | Nhân sự | Tổng quan `/hr` → hồ sơ `/employees`, cơ cấu `/departments` | HR VIEW/MANAGE |
 | Bản đồ 3D | Trực tiếp `/office-3d`, ngay sau Bàn làm việc | LOCATIONS VIEW/MANAGE |
 | Quy trình | Trực tiếp `/workflows` | WORKFLOW VIEW/MANAGE theo session hiện có |
-| Công việc | `/tasks`, `/tasks/department` (Sắp có) | TASK VIEW/MANAGE theo session hiện có |
+| Công việc | Tổng quan `/tasks/overview`, cá nhân `/tasks`, phòng ban `/tasks/department` | SUPPORT_TASK VIEW. Khu điều phối có thêm điều kiện MANAGE và phòng được phụ trách. |
 | Quản trị hệ thống | `/accounts`, `/roles`, `/locations`, `/audit-logs`, `/settings` | LOCATIONS VIEW/MANAGE cho vị trí; ACCOUNTS MANAGE; ROLES/AUDIT theo quyền đọc; cài đặt theo quyền quản trị AI hiện có |
 
 - [x] Sidebar dùng chữ rõ ở trạng thái thường, nhóm chữ thường dễ đọc, nhãn xuống dòng nếu dài; liên kết/nút nhóm tối thiểu 40px, khoảng cách giữa các mục 4px, bỏ padding cộng thêm trước nhóm, có focus, `aria-current` và `aria-expanded`. ID nhóm riêng cho sidebar/menu mobile; nhóm rỗng ẩn theo quyền. Hover nhóm dùng cùng cặp nền `muted`/chữ `foreground` ở sáng và tối; ghi đè cả màu chữ của Button ghost, tránh chữ trắng trên nền sáng.
 - [x] Nhóm menu nhiều mục có icon riêng. Desktop có nút thu gọn/mở rộng trên header: sidebar 256px → 88px, giữ icon kèm tên ngắn; nhóm nhiều tác vụ mở flyout bằng hover/click/bàn phím, Escape đóng. Dùng lại lọc quyền và trạng thái trang hiện tại. Giữ trạng thái thu gọn khi điều hướng nội bộ trong layout; reload trở về thu gọn. Mobile tiếp tục dùng Sheet với nhãn đầy đủ. Không chạy hiệu ứng thay đổi chiều rộng liên tục để tránh resize Canvas 3D nhiều lần.
-- [x] Tài khoản chỉ đặt ở header; bỏ thẻ tài khoản và phiên bản ở chân menu. Header dùng chung giữ nút menu/logo, màn hình đủ rộng hiện tên khu vực; breadcrumb chi tiết giữ tại vùng nghiệp vụ, không thêm hàng breadcrumb trùng. Đổi theme theo theme đã giải quyết của trình duyệt.
+- [x] Tài khoản chỉ đặt ở header; bỏ thẻ tài khoản và phiên bản ở chân menu. Header dùng chung giữ nút menu/logo, màn hình đủ rộng hiện tên khu vực; breadcrumb chi tiết giữ tại vùng nghiệp vụ, không thêm hàng breadcrumb trùng. Đổi theme theo theme đã giải quyết của trình duyệt. Chuông [thông báo công việc](TASK-MANAGEMENT-CHECKLIST.md) nằm cạnh menu tài khoản trên cả máy tính và điện thoại.
 - [x] `AppContent` điều chỉnh chiều rộng: hồ sơ/cài đặt tối đa 1024px, trang chọn hạng mục tối đa 1280px, danh sách và vùng làm việc dùng chiều rộng khả dụng. Padding desktop 24px; mobile 16px. Không đổi bố cục chi tiết, form hoặc dữ liệu của phân hệ.
 - [x] Có liên kết bàn phím bỏ qua menu tới nội dung; menu mobile dùng Sheet, nút đóng 40px, tự đóng sau điều hướng. Sidebar desktop theo chiều cao viewport động.
 - [ ] Chuẩn hóa tiêu đề/hành động bên trong các màn hình nghiệp vụ khi rà từng mẫu trang; không coi đổi khung chung là đã chuẩn hóa toàn bộ nội dung riêng.
@@ -140,7 +140,7 @@ flowchart TD
 
 Từ 19/11, trang `/asset-management` được bổ sung tổng quan phân bố/nhóm cần rà soát/hồ sơ vừa cập nhật, giữ ba lối vào hạng mục. Thiết kế số liệu và kiểm chứng tại [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md#tổng-quan-khi-mở-phân-hệ--19112026).
 
-**MVP đề xuất 20/11, chưa triển khai:** thêm card Tài liệu dẫn tới ba tab Dùng chung/phòng/cá nhân và bảng tài liệu, quyền độc lập ASSETS/INVENTORY. Phạm vi, bố cục và quyết định chờ chốt do [plan Tài liệu](DOCUMENT-MANAGEMENT-CHECKLIST.md) sở hữu; ba card hiện tại vẫn là trạng thái đã triển khai.
+**Triển khai 30/11:** card Tài liệu mở ba khu vực Dùng chung, Phòng ban và Cá nhân theo quyền hiện tại, có thư mục cha–con. [Plan Tài liệu](DOCUMENT-MANAGEMENT-CHECKLIST.md)
 
 Plan này sở hữu sơ đồ điều hướng liên phân hệ. [Plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md) và [plan vật tư](INVENTORY-MANAGEMENT-CHECKLIST.md) sở hữu hành vi nghiệp vụ, phần sửa component và kết quả kiểm thử tương ứng; dẫn liên kết thay vì sao chép thiết kế.
 

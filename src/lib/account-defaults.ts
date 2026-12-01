@@ -21,10 +21,8 @@ export async function defaultRole(
       la_vai_tro_he_thong: true,
       mo_ta: "Dashboard cá nhân, hồ sơ của tôi và đổi mật khẩu.",
     },
-    include: { _count: { select: { danh_sach_quyen: true } } },
+    select: { id: true },
   });
-  if (role._count.danh_sach_quyen)
-    throw Error("DEFAULT có quyền không hợp lệ. Liên hệ quản trị.");
   return role.id;
 }
 // Global lock: username is unique across all companies. All application account creation

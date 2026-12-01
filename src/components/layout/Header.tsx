@@ -4,10 +4,14 @@ import { useTheme } from "next-themes";
 import { Moon, Sun, LogOut, Menu, X } from "lucide-react";
 import { useSyncExternalStore, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { logoutAction } from "@/actions/auth";
 import type { SessionUser } from "@/lib/auth";
+import { canTask } from "@/lib/support-task";
+import { canWorkflow } from "@/lib/role-catalog";
+import { taskNotificationReturnHref } from "@/lib/task-navigation";
+import { AccountNotifications } from "@/components/tasks/TaskNotifications";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -30,6 +34,11 @@ import {
 import { NavigationLinks, getPageContext } from "./Sidebar";
 
 const subscribe = () => () => {};
+
+function HeaderNotifications({ accountId, pathname }: { accountId: number; pathname: string }) {
+  const params = useSearchParams();
+  return <AccountNotifications accountId={accountId} returnHref={taskNotificationReturnHref(pathname, params)} />;
+}
 
 export function Header({ session, collapsed, onToggleSidebar }: {
   session?: SessionUser | null;
@@ -56,9 +65,9 @@ export function Header({ session, collapsed, onToggleSidebar }: {
     : "AD";
 
   return (
-    <header className="h-16 border-b border-border/50 bg-background/80 backdrop-blur-xl flex items-center justify-between gap-3 px-3 sm:px-6 sticky top-0 z-40 shadow-xs">
+    <header className="h-16 border-b border-border/50 bg-background/80 backdrop-blur-xl flex items-center justify-between gap-3 px-3 max-[379px]:gap-1 max-[379px]:px-1 sm:px-6 sticky top-0 z-40 shadow-xs">
       {/* Global navigation and brand remain visible in both sidebar states. */}
-      <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+      <div className="flex min-w-0 items-center gap-2 max-[379px]:gap-0.5 sm:gap-4">
         <Button variant="ghost" size="icon" onClick={onToggleSidebar}
           aria-label={collapsed ? "Mở rộng menu" : "Thu gọn menu"}
           aria-expanded={!collapsed} aria-controls="desktop-navigation"
@@ -108,9 +117,9 @@ export function Header({ session, collapsed, onToggleSidebar }: {
         </Sheet>
 
         <Link href="/" aria-label="Sao Đỏ Group — Bàn làm việc"
-          className="flex min-h-10 shrink-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          className="flex min-h-10 shrink-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-[379px]:gap-0.5">
           <Image src="/logo.png" alt="" width={124} height={75} priority
-            className="h-7 w-auto object-contain sm:h-8" />
+            className="h-7 w-auto object-contain max-[379px]:h-6 sm:h-8" />
           <span className="flex flex-col">
             <span className="font-bold text-xs tracking-tight text-primary sm:text-sm">SAO ĐỎ GROUP</span>
             <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">ERP System</span>
@@ -120,7 +129,7 @@ export function Header({ session, collapsed, onToggleSidebar }: {
       </div>
 
       {/* Right side: Actions & User Dropdown */}
-      <div className="flex items-center gap-1.5 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
         {/* Theme Toggle */}
         {mounted && (
           <Button
@@ -138,6 +147,15 @@ export function Header({ session, collapsed, onToggleSidebar }: {
           </Button>
         )}
 
+        {session && !session.mustChangePassword && (
+          (session.isActiveEmployee && canTask(session.taskActions)) || canWorkflow(session.workflowActions)
+        ) && (
+          <HeaderNotifications
+            key={`${session.userId}:${session.sessionVersion ?? 0}`}
+            accountId={session.userId}
+            pathname={pathname}
+          />
+        )}
         {/* User Profile Dropdown Menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

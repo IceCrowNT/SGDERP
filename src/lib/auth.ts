@@ -1,4 +1,4 @@
-import { verifySessionToken } from "@/lib/session-token";
+import { sessionRenewalDelay, SESSION_MAX_AGE, verifySessionToken } from "@/lib/session-token";
 export { createSessionToken, verifySessionToken } from "@/lib/session-token";
 import { cookies } from "next/headers";
 
@@ -11,6 +11,7 @@ export interface SessionUser {
   mustChangePassword?: boolean;
   userId: number;
   employeeId?: number | null;
+  isActiveEmployee?: boolean;
   sessionVersion?: number;
   username: string;
   fullName: string;
@@ -25,29 +26,26 @@ export interface SessionUser {
 }
 
 const COOKIE_NAME = "sdg_session";
-/**
- * Lấy Session người dùng hiện tại từ Cookie (dùng trong Server Components / Server Actions)
- */
+/** Read the signed cookie and resolve its current account and rights from the database. */
+export async function getAccountBrowserSession() {
+  const token = (await cookies()).get(COOKIE_NAME)?.value;
+  if (!token) return null;
+  const claims = await verifySessionToken(token);
+  if (!claims) return null;
+  const { readAccountSession } = await import("@/lib/account-session");
+  const user = await readAccountSession(claims.userId);
+  if (!user || user.companyId !== claims.companyId || user.sessionVersion !== (claims.sessionVersion ?? 0))
+    return null;
+  return { user, renewIn: sessionRenewalDelay(claims) };
+}
+
 export async function getSession(options?: {
   allowPasswordChange?: boolean;
 }): Promise<SessionUser | null> {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(COOKIE_NAME)?.value;
-    if (!token) return null;
-    const tokenUser = await verifySessionToken(token);
-    if (!tokenUser || !Number.isInteger(tokenUser.userId)) return null;
-    const { readAccountSession } = await import("@/lib/account-session");
-    const current = await readAccountSession(tokenUser.userId);
-    if (
-      !current ||
-      current.companyId !== tokenUser.companyId ||
-      current.sessionVersion !== (tokenUser.sessionVersion ?? 0)
-    )
-      return null;
-    if (current.mustChangePassword && !options?.allowPasswordChange)
-      return null;
-    return current;
+    const session = await getAccountBrowserSession();
+    if (!session || (session.user.mustChangePassword && !options?.allowPasswordChange)) return null;
+    return session.user;
   } catch {
     return null;
   }
@@ -63,7 +61,7 @@ export async function setSessionCookie(token: string) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 24 * 7, // 7 ngày
+    maxAge: SESSION_MAX_AGE,
   });
 }
 

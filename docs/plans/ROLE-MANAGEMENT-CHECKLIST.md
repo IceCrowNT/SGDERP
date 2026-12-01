@@ -1,6 +1,6 @@
 # Kế hoạch quản lý vai trò và phân quyền
 
-Cập nhật: **17/11/2026**. **Bản đầu đã triển khai; đã kiểm chứng kỹ thuật trước đây, chưa nghiệm thu vận hành trên nhóm người dùng thực tế.**
+Cập nhật: **01/12/2026**. **Bản đầu đã triển khai; đã kiểm chứng kỹ thuật trước đây, chưa nghiệm thu vận hành trên nhóm người dùng thực tế.**
 
 Rule nghiệp vụ: [ROLE-MANAGEMENT-RULES](../../.agents/rules/ROLE-MANAGEMENT-RULES.md).
 
@@ -132,7 +132,7 @@ Không có đề xuất thay schema hoặc thay chính sách quyền trong lần
 | **09/11/2026** | Hoàn thiện giao diện quản lý | Đồng bộ giao diện vai trò, tài khoản, nhật ký trên desktop/mobile; nhóm phân quyền 9/9 E2E và nhóm nhân sự/tài khoản 14/14 đạt |
 | **12/11/2026** | Mở rộng quyền Tài sản và trải nghiệm chọn dữ liệu | Đưa `ASSETS` vào ma trận; ô tìm/chọn nhân sự hỗ trợ không dấu và lưu đúng ID |
 | **16/11/2026** | Mở rộng quyền quản trị AI | Quyền `AI MANAGE_CONNECTIONS` quản lý kết nối và model độc lập với các quyền nghiệp vụ |
-| **17/11/2026** | Mở rộng quyền Vật tư và chuẩn hóa tài liệu | Đưa `INVENTORY` vào ma trận, không tự cấp grant; chuẩn hóa plan theo bố cục để duyệt và triển khai |
+| **01/12/2026** | Mở rộng quyền Vật tư và chuẩn hóa tài liệu | Đưa `INVENTORY` vào ma trận, không tự cấp grant; chuẩn hóa plan theo bố cục để duyệt và triển khai |
 
 #### Lịch dự kiến để nghiệm thu vận hành
 
@@ -176,7 +176,7 @@ Chỉ nghiệm thu khi người có quyền và người không có quyền đ�
 | Vai trò khởi tạo | Loại | Mục đích |
 | --- | --- | --- |
 | `ADMIN` | Vai trò hệ thống | Quản trị các chức năng đã được cấp trong bản cài mới |
-| `DEFAULT` | Vai trò hệ thống | Nền tối thiểu cho tài khoản hợp lệ; không có quyền nghiệp vụ |
+| `DEFAULT` | Vai trò hệ thống | Vai trò duy nhất tự gán khi bỏ trống lựa chọn. Khởi tạo với ma trận trống, quản trị được chỉnh quyền |
 | `HR_MANAGER` | Vai trò tùy chỉnh | Quản lý hành chính nhân sự; không phải chức vụ hoặc người duyệt mặc định |
 
 - Vận hành được tạo thêm vai trò tùy chỉnh theo nhu cầu; không sinh sẵn vai trò cho mọi chức danh hoặc phòng ban.
@@ -227,19 +227,19 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 - Mutation khóa theo thứ tự công ty → advisory `(260126, companyId)`, đọc lại quyền, phiên và `updated_at`, sau đó thay đổi dữ liệu và ghi audit trong cùng transaction.
 - Migration `20261104110000_quan_ly_vai_tro` chuyển đặc quyền cũ thành grant tường minh; runtime không dùng tên `ADMIN` để suy quyền.
 - Không sửa `pham_vi` của quyền toàn cục để giả lập quyền theo phòng. Khi một phân hệ thực sự cần phạm vi phòng, phải thiết kế cách cấp quyền và bộ lọc server tại plan của phân hệ đó.
-- DEFAULT và trigger bảo vệ tài khoản tối thiểu được quản lý tại [plan cá nhân](PROFILE-DASHBOARD-CHECKLIST.md#thiết-kế-db-cần-giữ).
+- Luồng tự cấp DEFAULT và kiểm tra quyền của người cấp được quản lý tại [plan cá nhân](PROFILE-DASHBOARD-CHECKLIST.md#thiết-kế-db-cần-giữ).
 
 ### Đồng thời, audit và bảo toàn dữ liệu
 
 - Giao diện gửi `updated_at`; server từ chối ghi đè khi bản ghi đã thay đổi và yêu cầu tải lại dữ liệu mới.
 - Kiểm tra quyền, ràng buộc quản trị cuối cùng, thay đổi role/grant và ghi `nhat_ky_hoat_dong` phải nằm trong cùng transaction.
-- Thay đổi grant không cần buộc đăng xuất; request tiếp theo đọc lại quyền từ DB. Thay đổi mật khẩu hoặc trạng thái tài khoản tăng phiên bản đăng nhập để thu hồi phiên.
+- Thay đổi grant không cần buộc đăng xuất; request tiếp theo đọc lại quyền từ DB. Thay đổi mật khẩu, người sở hữu hoặc trạng thái tài khoản tăng phiên bản đăng nhập để thu hồi phiên. Sửa tên hiển thị hoặc gán lại vai trò giữ phiên hiện hành.
 - Không reset DB, chạy lại seed hoặc xóa grant để “đồng bộ” ma trận. Migration chỉ bổ sung catalog và ràng buộc; cấp quyền vận hành là thao tác riêng có audit.
 - Backup RBAC trước lần dọn vai trò đã lưu cục bộ tại `outputs/role-cleanup/`; lịch sử lâu dài nằm trong Git và migration.
 
 ### Giao diện và khả năng sử dụng
 
-- Danh sách vai trò dùng thẻ, nhãn quyền và số tài khoản thực tế; DEFAULT xem ở chế độ chỉ đọc.
+- Danh sách vai trò dùng thẻ, nhãn quyền và số tài khoản thực tế; người quản lý sửa được ma trận quyền DEFAULT tại đây.
 - Xóa vai trò tùy chỉnh hiển thị các tài khoản đang sử dụng và có lối sang đổi vai trò; chỉ cho xác nhận khi đã hết gán.
 - Ô chọn nhân sự khi tạo hoặc sửa tài khoản hỗ trợ tìm không dấu, lưu đúng ID và không nhận chữ nhập tự do.
 - Desktop và mobile không được tràn ngang; thông tin kỹ thuật như ID, version và metadata không cần thiết không hiển thị cho người dùng.
@@ -256,6 +256,7 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 - [x] Thêm các hành động Workflow; giới hạn người gửi, người được giao và người điều phối theo nghiệp vụ Workflow.
 - [x] Thêm quyền LOCATIONS, ASSETS, AI `MANAGE_CONNECTIONS` và INVENTORY vào catalog, validation và ma trận; không tự cấp quyền vận hành.
 - [x] Chặn sửa vượt quyền, gán khác công ty, mất quản trị cuối cùng và ghi đè phiên bản cũ; mutation và audit cùng transaction.
+- [x] Mở chỉnh quyền DEFAULT qua giao diện, Server Action và PostgreSQL. Giữ mã hệ thống, chặn xóa và ghi lịch sử sửa quyền. Đã kiểm thử trên Chrome việc sửa vai trò, cấp tài khoản có tên trùng và đăng nhập lần đầu. Kiểm thử tích hợp xác nhận quyền của người cấp được kiểm tra cả khi bỏ trống vai trò.
 - [x] Thu gọn bộ khởi tạo còn `ADMIN`, `DEFAULT`, `HR_MANAGER`; seed không phục hồi vai trò hoặc grant đã bị xóa.
 - [x] Kiểm thử phân quyền trước đây đã bao phủ cấp/thu hồi, truy cập trực tiếp, vòng đời tài khoản, Workflow, đồng thời, rollback audit và bảo vệ quản trị cuối cùng.
 - [x] Giao diện vai trò, tài khoản và nhật ký đã được kiểm tra trên desktop/mobile; nhóm phân quyền 9/9 E2E và nhóm nhân sự/tài khoản 14/14 đạt tại lần kiểm tra 09/11.
@@ -299,3 +300,7 @@ Catalog/ma trận/guard bổ sung AI MANAGE_LIMITS và VIEW_USAGE; kết nối v
 - [ ] Chọn/gán quyền tài khoản pilot; migration không tự cấp DEFAULT/admin hoặc chuyển TASK cũ.
 
 - [x] Thử Công việc trên local 20/11 theo yêu cầu: hai phòng/năm nhân sự-tài khoản/bốn role có nhãn TEST, tạo/gán qua action có audit; tài khoản thử đã khóa sau kiểm chứng. Dữ liệu thật của `namdh` giữ nguyên. Phạm vi và kết quả tại [plan Công việc B.8](TASK-MANAGEMENT-CHECKLIST.md#b8-thử-luồng-trên-web-local-bằng-tài-khoản-riêng--20112026).
+
+### Quyền cộng tác tài liệu phòng
+
+- [x] Ma trận có quyền **Cộng tác tài liệu phòng · Chỉnh sửa**, dùng cùng quyền Xem tài liệu. Không tự cấp quyền cho vai trò có sẵn. [Phạm vi thư viện](DOCUMENT-MANAGEMENT-CHECKLIST.md#a3-phòng-ban-cá-nhân-và-thư-mục).

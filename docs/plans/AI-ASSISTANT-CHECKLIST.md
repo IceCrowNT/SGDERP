@@ -1,8 +1,26 @@
 # Trợ lý AI trên dashboard và cá nhân hóa
 
-Cập nhật: **25/11/2026**. Trạng thái: **đã có bản thử, quản lý nhiều key/model, bảng duyệt công việc, lịch sử/bối cảnh chat, cá nhân hóa profile, định tuyến model theo tác vụ, hạn mức/usage nội bộ và tệp ảnh/Word/Excel trong chat; chưa nghiệm thu API thật; thiết kế đầy đủ bên dưới chưa triển khai**. Phạm vi bản thử và kết quả tại [Bản thử cho tài khoản quản trị](#bản-thử-cho-tài-khoản-quản-trị--16112026) và [bảng công việc chờ duyệt](#bảng-công-việc-ai-và-duyệt-thực-hiện--16112026).
+Cập nhật: **01/12/2026**. Trạng thái: **đã có bản thử, quản lý nhiều key/model, bảng duyệt công việc, lịch sử/bối cảnh chat, cá nhân hóa profile, định tuyến model theo tác vụ, hạn mức/usage nội bộ và tệp ảnh/Word/Excel trong chat; chưa nghiệm thu API thật; thiết kế đầy đủ bên dưới chưa triển khai**. Phạm vi bản thử và kết quả tại [Bản thử cho tài khoản quản trị](#bản-thử-cho-tài-khoản-quản-trị--16112026) và [bảng công việc chờ duyệt](#bảng-công-việc-ai-và-duyệt-thực-hiện--16112026).
 
 Rule phân hệ: [AI-ASSISTANT-RULES](../../.agents/rules/AI-ASSISTANT-RULES.md). Plan này sở hữu thiết kế AI; [plan cá nhân](PROFILE-DASHBOARD-CHECKLIST.md), [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md) và [plan phân quyền](ROLE-MANAGEMENT-CHECKLIST.md) tiếp tục sở hữu nghiệp vụ nền.
+
+## Thư viện tài liệu trong chat
+
+- [x] Đăng ký công cụ tìm tài liệu, kiểm tra kỳ báo cáo Excel và đề xuất tạo bản cho tuần tiếp theo trong thư mục nguồn. Người dùng chọn tệp ngay tại kết quả trong chat, kể cả khi mở lại hội thoại cũ. Tra cứu theo quyền thư viện. Tạo tài liệu qua xác nhận của chủ hội thoại và ghi kết quả để mở lại. [Phạm vi và nghiệm thu TL-08](DOCUMENT-MANAGEMENT-CHECKLIST.md#tạo-báo-cáo-tuần-từ-chat)
+
+## Nhân sự trong chat
+
+- [x] Bản xem trước cấp tài khoản kiểm tra quyền của người cấp trên cả vai trò mặc định khi bỏ trống lựa chọn. [Quy tắc vai trò mặc định](PROFILE-DASHBOARD-CHECKLIST.md#thiết-kế-db-cần-giữ)
+
+**A. Đặc tả yêu cầu.** Người dùng tra hồ sơ, cơ cấu, người quản lý, vị trí và thống kê trong hội thoại. Câu hỏi về người nhận bước cần phân biệt hồ sơ lao động, liên kết tài khoản và điều kiện của loại bước. HR VIEW đọc dữ liệu của công ty. HR MANAGE lập đề xuất thay đổi và kiểm tra trước khi xác nhận. Cấp kèm tài khoản yêu cầu thêm ACCOUNTS MANAGE và quyền đối với vai trò được chọn.
+
+**B. Thiết kế kỹ thuật.** Dùng bảng HR và lịch sử hội thoại hiện có. Lưu tham chiếu nguồn, đề xuất và biên nhận trong metadata của tin trợ lý. Kiểm tra lại quyền khi tải lịch sử, gọi công cụ và xác nhận. Một lần xác nhận ghi thay đổi, audit và biên nhận trong cùng giao dịch. Các giá trị chi tiết chỉ cần hiển thị trong ERP không gửi vào bối cảnh model.
+
+- [x] Tra danh bạ, hồ sơ và quản lý trực tiếp, cơ cấu và người phụ trách, số lượng theo tình trạng/nhánh, danh mục vị trí và vai trò được phép cấp. Chẩn đoán điều kiện nhận bước khi tài khoản có thêm quyền điều phối Quy trình.
+- Bản nháp và kết quả xác nhận thuộc người đang thao tác, hiển thị ở chính cuộc chat. Khi tra điều kiện nhận bước, chỉ việc giao bước thật qua phân hệ Quy trình mới phát thông báo cho người nhận.
+- [x] Xem trước và xác nhận tạo/sửa hồ sơ, đổi tình trạng làm việc, gán/chuyển/bỏ vị trí, chỉ định/bỏ ngoại lệ quản lý trực tiếp, tạo/sửa/xóa phòng theo điều kiện của ERP, cấp kèm tài khoản. Mật khẩu tạm chỉ bàn giao trực tiếp cho người xác nhận.
+- [x] Kiểm chứng bằng PostgreSQL riêng và nhà cung cấp AI giả lập. Cả 7 ca Nhân sự và 7 ca Quy trình đều đạt, gồm tách công ty, thu hồi quyền, phòng có người, hồ sơ thay đổi trong khi chờ duyệt và hai lần xác nhận cùng một đề xuất. Trên Chrome máy tính và khung di động đã kiểm tra mở hồ sơ riêng, xem bảng đề xuất, xác nhận rồi tải lại kết quả. Luồng cấp tài khoản đã kiểm tra cả việc bàn giao mật khẩu tạm một lần và mở lại hội thoại sau đó.
+- [ ] Nghiệm thu với người dùng và model thật trên dữ liệu thử được phép sử dụng.
 
 ## Mở chatbot cho mọi tài khoản — 20/11/2026
 
@@ -21,6 +39,7 @@ Rule phân hệ: [AI-ASSISTANT-RULES](../../.agents/rules/AI-ASSISTANT-RULES.md)
 
 - [x] Thay `canUseAiPilot` bằng `canUseAiChat`; mở dashboard, chat/history, tệp và mức dùng riêng theo phiên hợp lệ. Prompt hỗ trợ trò chuyện thông thường và tài liệu riêng.
 - [x] Tách `currentAccountActor` kiểm tra tài khoản/phiên hiện hành khỏi `currentActor` kiểm tra grant nghiệp vụ. Transaction chat/tệp/usage dùng kiểm tra tài khoản; transaction nghiệp vụ giữ quyền phân hệ.
+- Nhóm công cụ Quy trình trên dashboard cho phép tra mẫu/hồ sơ, lập đề xuất và mở lại kết quả xác nhận từ chat. Luồng sử dụng, quyền, thiết kế dữ liệu và kiểm chứng tại [plan Quy trình](WORKFLOW-CHECKLIST.md#quy-trình-trong-chat).
 - [x] Lọc công cụ trước khi gửi model và kiểm tra trước thực thi. Nguồn lịch sử tài sản/vị trí/vật tư, bảng công việc và tệp sinh từ nguồn ERP kiểm tra lại quyền; danh sách công việc lọc theo quyền loại công việc.
 - **Thiết kế DB cần giữ:** không thêm bảng/cột/migration, không cấp grant vào DEFAULT, không đổi ngân sách. Tái sử dụng hội thoại/tin nhắn/tệp theo `company_id` + `account_id`, lease/chống lặp và usage hiện có. Không mở chia sẻ tệp.
 - Biến `AI_PILOT_ACCOUNT_ID` không còn kiểm soát chat. Chỉ giữ cho việc xác định công ty khi nhập cấu hình môi trường cũ ở `ai-connection.ts`; không mở key môi trường ra các công ty khác. Các mô tả bind pilot 16–17/11 phía dưới là phạm vi lịch sử, được thay thế bởi chính sách truy cập này.
@@ -414,7 +433,7 @@ Trang có lớp chữ tối đa 30.000 ký tự; chuyển tự động tối đa
 
 #### Mở tài liệu cạnh chat — 23/11/2026
 
-**Đã chọn phương án 2; đã chạy Document Server thật và kiểm chứng local Word/Excel/lưu/xuất PDF. Chưa triển khai hoặc nghiệm thu VPS.** Đặc tả UX: nhấp tên tệp mở cùng vùng bên phải của bản nháp/đề xuất, tải xuống là thao tác riêng; desktop có phóng rộng, mobile chuyển Trao đổi/Tài liệu. DOCX/XLSX chỉnh bằng ONLYOFFICE, PDF/CSV xem, ảnh xem riêng. Giữ bản nháp ERP phía sau và nội dung tài liệu khi đổi kích thước/tab. Bản Community thử nghiệm: điện thoại chỉ xem, edition hỗ trợ mobile mới bật chỉnh trên điện thoại.
+**Đã chọn phương án 2; đã chạy Document Server thật và kiểm chứng local Word/Excel/lưu/xuất PDF. Đã triển khai VPS thử và kiểm chứng lưu DOCX/XLSX trên môi trường ERP kiểm thử riêng cùng máy.** Đặc tả UX: nhấp tên tệp mở cùng vùng bên phải của bản nháp/đề xuất, tải xuống là thao tác riêng; desktop có phóng rộng, mobile chuyển Trao đổi/Tài liệu. DOCX/XLSX chỉnh bằng ONLYOFFICE, PDF/CSV xem, ảnh xem riêng. Giữ bản nháp ERP phía sau và nội dung tài liệu khi đổi kích thước/tab. Bản Community thử nghiệm: điện thoại chỉ xem, edition hỗ trợ mobile mới bật chỉnh trên điện thoại.
 
 | Tiêu chí nghiệm thu | Hành vi cần đạt |
 | --- | --- |
@@ -438,7 +457,8 @@ Trang có lớp chữ tối đa 30.000 ký tự; chuyển tự động tối đa
 - [x] Mac Intel/macOS 13.7.8: Lima 2.3.0, Docker CLI 29.10.0, Compose 5.8.0 cài trong thư mục người dùng; VM Linux `sdg-office` 4 CPU/6 GiB/50 GiB sparse, không mount home. Context Docker riêng, không đổi context mặc định; đã thử reboot VM, Docker tự chạy lại và script chạy lặp giữ cấu hình. ONLYOFFICE 10.0.0.1 đã tải/chạy, healthcheck true; `.env.office`/`.env.local` mode 600, khóa riêng ngoài Git. Script local nhận Lima hoặc Docker Desktop, chờ job font/cache kết thúc và healthcheck true tối đa 10 phút trước báo sẵn sàng; VPS có env mẫu/hướng dẫn HTTPS, mạng và chuyển dữ liệu.
 - [x] Kiểm chứng với **ONLYOFFICE thật** và DB/tài khoản thử tách biệt: mở DOCX trong panel, đổi “20 lọ” thành “10 lọ — kiểm thử Office thật”, callback lưu/parse bản mới và giữ nguồn; Excel đổi B2 thành 10, công thức C1 `=B2*5` lưu cache 50, mở lại bản đã lưu sau reload. Xuất PDF từ editor, tải byte thực và đọc/render kiểm tra 1 trang chứa 10/50. Ảnh và tệp chứng cứ `outputs/office-20261123/real-*` (không Git). Không gọi OpenAI, không sửa tài liệu người dùng.
 - [x] Ghi nhận lần boot đầu: healthcheck true trước khi tạo xong font/theme/JS cache; dịch vụ tự restart sau chuẩn bị, làm mất kết nối phiên thử. Sau hoàn tất đã mở lại bản lưu và xuất PDF. README yêu cầu chờ bước chuẩn bị mỗi lần container khởi động; không lấy healthcheck đơn lẻ làm bằng chứng editor đã sẵn sàng. Sau reboot/resize đã kiểm tra script chờ đúng hết job, báo sẵn sàng và healthcheck true; cấu hình ERP đủ biến, hai file env mode 600. Syntax script, Compose config, diff-check và 399 liên kết tài liệu đạt.
-- [ ] Kiểm thử thêm file phức tạp/font công ty, giới hạn tải/đồng thời, mất mạng khi đang sửa và phục hồi phiên trên Document Server thật; chọn edition trước vận hành công ty. VPS chưa triển khai vì chưa có môi trường/địa chỉ máy chủ.
+- [x] VPS 25/11: đã bật ONLYOFFICE Docs Community 10.0.0.1 cho ERP. Chrome mở/sửa/lưu DOCX và XLSX qua HTTPS và WebSocket trên bản ERP cùng image, có DB, tài khoản và tệp mẫu riêng. Callback lưu đúng đoạn chữ mới và giá trị Excel 456, đã đọc lại các bản lưu và nguồn. Đã dọn môi trường QA. ERP chính kết nối được Office; chưa thử tải đồng thời hoặc xuất PDF trên VPS. [Cấu hình vận hành](../../deploy/office/README.md#vps-erp-đang-chạy).
+- [ ] Kiểm thử thêm file phức tạp/font công ty, giới hạn tải/đồng thời, mất mạng khi đang sửa và phục hồi phiên trên Document Server thật; chọn edition trước vận hành công ty.
 
 - [x] 23/11: bỏ hai thẻ “Thông tin cuộc chat” và “Mức sử dụng AI của tôi” khỏi lịch sử dùng chung desktop/mobile; gỡ component thống kê và state làm mới khỏi chat. Giữ danh sách/thao tác hội thoại, dữ liệu usage và kiểm tra hạn mức phía server; không đổi DB. TypeScript, ESLint component và diff-check đạt; không chạy lại E2E cho thay đổi gỡ khối hiển thị này.
 
@@ -454,7 +474,7 @@ Trang có lớp chữ tối đa 30.000 ký tự; chuyển tự động tối đa
 | Hội thoại | Tệp mở từ thanh tiêu đề, văn bản có chiều rộng dễ đọc, bảng giữ vùng rộng; mở/đóng tệp không mất nội dung nhập/vị trí đọc |
 | Đổi tên | Dùng cột `hoi_thoai_ai.tieu_de` hiện có; schema chung, kiểm tra chủ/công ty/nguồn, chống ghi đè tên đã đổi, audit cùng transaction; không gọi model hoặc migration |
 
-- [x] Quản lý không gian 25/11. Chat và tài liệu dùng chiều cao còn lại dưới header, cuộn riêng. Khi xem lịch sử cũ, giữ vị trí qua phân trang và có nút về tin mới nhất. Thanh hỗ trợ nằm ở Việc của tôi. Tên tệp và các nút thao tác cùng hàng. Phóng to/thu nhỏ giữ phiên soạn thảo. ONLYOFFICE mở thanh công cụ gọn và DOCX mặc định vừa chiều ngang.
+- [x] Quản lý không gian 25/11. Chat và tài liệu dùng chiều cao còn lại dưới header, cuộn riêng. Khi xem lịch sử cũ, giữ vị trí qua phân trang và có nút về tin mới nhất. Thanh hỗ trợ nằm ở tab hiện mang tên **Tổng quan công việc**. Tên tệp và các nút thao tác cùng hàng. Phóng to/thu nhỏ giữ phiên soạn thảo. DOCX mặc định vừa chiều ngang. Khi sửa Word trên máy tính, ONLYOFFICE mở thanh công cụ đầy đủ và thước theo cm để chỉnh đoạn và lề trang. Phiên chỉ xem và các định dạng khác dùng thanh gọn. Đã thử trên Chrome với ONLYOFFICE thật: nhập lề trên 3 cm trong Bố cục → Lề → Tùy chỉnh lề và chọn căn đều ở Trang chủ. Bốn ca tích hợp Office đạt trên DB thử riêng.
 - [x] Kiểm chứng trên Chrome với DB thử và Office mô phỏng. 4 ca tài liệu/hội thoại đạt, gồm kéo vạch chia, phóng to khi có sửa đổi, lưu, xem trên mobile và giữ vị trí đọc qua 85 tin nhắn. 3 ca công việc hỗ trợ đạt. TypeScript, ESLint và diff-check đạt. Đo tại cửa sổ 1600 × 800, khung tài liệu cao 621 px.
 - [x] Gom tiêu đề/tab, composer, nhóm ngày lịch sử, menu riêng từng chat, nút mở tệp và văn bản tối đa 72ch; thêm đổi tên với kiểm tra nguồn/tên cũ, giữ thứ tự hoạt động.
 - [x] Theo xác nhận 19/11: Enter gửi qua submit hiện có, Shift+Enter xuống dòng; bỏ qua IME đang ghép chữ/keyCode 229 và không gửi lặp khi giữ Enter. Chỉ đổi ô nhập chat, không đổi textarea nghiệp vụ hoặc dữ liệu. TypeScript, lint component và diff-check đạt; chưa kiểm chứng bàn phím/IME trên thiết bị thật, không gọi API trong lượt này.
@@ -490,7 +510,7 @@ Tên điểm vào đề xuất là **Bàn làm việc**, giữ URL `/`. Trong tr
 - **Chat chưa có công việc:** tiêu đề gọn, Hội thoại/Chat mới, vùng trao đổi và ô nhập thấy ngay trong màn hình desktop thông thường. Không hiện câu gợi ý mẫu/hướng dẫn dài; gửi bằng hành động rõ, không tự gọi dịch vụ trả phí. Giữ bộ chọn tác vụ hiện tại ở dạng gọn gần ô nhập; không tự đổi model/job bằng suy đoán.
 - **Chat có kế hoạch:** desktop mặc định dành 35% cho chat, phần còn lại cho tài liệu hoặc bản nháp. Kéo vạch chia hoặc dùng phím mũi tên để điều chỉnh. Có thể mở rộng vùng chi tiết ra toàn màn hình. Nếu không đủ chiều rộng đọc, chuyển sang chế độ một vùng. Không giữ menu hệ thống, danh sách chat, chat và panel thành bốn cột thường trực. Lịch sử hiện thành cột thu gọn trên desktop, tự ẩn khi mở bảng; mobile dùng Sheet. Tiêu đề từ câu hỏi đầu tiên chỉ trả sau kiểm tra quyền/nguồn.
 - **Panel công việc:** tiêu đề nghiệp vụ, phạm vi, trạng thái và bảng trước–sau/nguồn. Nút Duyệt và thực hiện, Điều chỉnh, Hủy đặt sát bảng; lỗi xung đột có Làm mới. Sau commit hiển thị kết quả, không suy đã lưu từ lời AI. Cập nhật mặc định loại phải nói rõ không hồi tố tài sản hiện có. Không hiện ID/phiên bản nội bộ như thông tin chính. Bản nháp tài sản/vị trí vẫn dùng form lưu hiện có; không biến thành hành động tự ghi.
-- **Việc của tôi:** danh sách gọn các việc cần xử lý, có nhãn phân biệt Công việc AI và Quy trình; mở công việc AI quay lại đúng bảng, workflow tới hồ sơ `/workflows/[id]`. Các nhóm điều phối công ty chỉ hiện cho MANAGE, giữ nhãn điều phối riêng. Bộ lọc dựa dữ liệu thật; không tạo số đếm giả. Việc AI vẫn tồn tại khi chat mới; gắn từ `tin_nhan_ai`/work ID hiện có khi xác định được, không tự gán công việc tài khoản vào chat khác.
+- **Tổng quan công việc** (tên hiển thị từ 26/11) tập hợp các việc cần xử lý, có nhãn phân biệt Công việc AI và Quy trình; mở công việc AI quay lại đúng bảng, workflow tới hồ sơ `/workflows/[id]`. Các nhóm điều phối công ty chỉ hiện cho MANAGE, giữ nhãn điều phối riêng. Bộ lọc dựa dữ liệu thật; không tạo số đếm giả. Việc AI vẫn tồn tại khi chat mới; gắn từ `tin_nhan_ai`/work ID hiện có khi xác định được, không tự gán công việc tài khoản vào chat khác.
 - **Mobile:** menu thu gọn; hội thoại bằng Sheet; khi có bảng dùng chuyển Trao đổi/Bảng công việc thay cho hai cột nhỏ hoặc xếp bảng dài trên ô nhập. Thao tác duyệt phải tiếp cận được; vùng cuộn riêng cho bảng rộng. Không để bàn phím che ô nhập/nút gửi.
 - **Trạng thái và ngữ cảnh:** loading/lỗi ngay tại vùng, không dựng phần trăm hoàn thành. Giữ bản nhập, hội thoại, trang/cuộn khi chuyển tab hoặc mở bảng; bảo toàn `aiChat`, query workflow `view/page`, reload và Back/Forward. Chuyển tab không được âm thầm unmount làm mất yêu cầu đang chạy/bản nháp. Xung đột quyền/nguồn tiếp tục chặn dữ liệu như hiện hành. Nội dung định dạng phải hiển thị rõ, không thực thi HTML/script do model trả về.
 
@@ -757,7 +777,7 @@ Phương án bản đầu: quyền `AI USE` cùng các quyền quản trị đ�
 | Gửi câu hỏi, đọc/lưu trữ/mở lại chat | `AI USE` và chủ sở hữu cùng công ty |
 | Tra cứu hồ sơ, loại, lịch sử tài sản | Thêm ASSETS VIEW/MANAGE theo chính sách tài sản hiện có |
 | Mở viewer hoặc tra cứu cây vị trí riêng | Thêm LOCATIONS VIEW/MANAGE theo chính sách vị trí/3D |
-| Dữ liệu nhân sự | Chưa có công cụ HR ở bản đầu; không mở quyền HR từ thông tin người dùng thiết bị |
+| Dữ liệu nhân sự | Theo quyền HR cùng công ty, kiểm tra quyền riêng khi cấp tài khoản hoặc tra điều kiện nhận bước. Xem [Nhân sự trong chat](#nhân-sự-trong-chat) |
 | Quản lý role/account | Không tự cấp quyền đọc chat của người khác |
 | Mức dùng của mình | `AI USE`, chỉ metadata của đúng tài khoản; không lộ secret |
 | Thống kê/quản lý hạn mức và kết nối | Quyền quản trị riêng theo thiết kế liên kết; không bao gồm đọc chat của user |
@@ -912,9 +932,10 @@ Pilot ghi thời gian tìm máy in bằng cách hiện tại và bằng chat, đ
 
 ### Ticket hỗ trợ qua AI — 23/11/2026
 
-Đã bổ sung tra người/phòng, soạn nháp và form gửi ticket ngay cạnh chat. Nghiệp vụ, DB metadata/chống gửi lặp, quyền và kết quả kiểm chứng do [plan Công việc B.9](TASK-MANAGEMENT-CHECKLIST.md#b9-ticket-hỗ-trợ-qua-ai-và-tinh-gọn-thao-tác--23112026) sở hữu. Công cụ chỉ hiện với VIEW + CREATE; LOOKUP chỉ tra cứu. Không tự cấp quyền hoặc tự gửi khi model gọi tool.
+Đã bổ sung tra người/phòng, soạn nháp và form gửi ticket ngay cạnh chat. Nghiệp vụ, DB metadata/chống gửi lặp, quyền và kết quả kiểm chứng do [plan Công việc B.9](TASK-MANAGEMENT-CHECKLIST.md#b9-ticket-hỗ-trợ-qua-ai-và-tinh-gọn-thao-tác--23112026) sở hữu. Tìm đích và lập yêu cầu mới cần VIEW + CREATE. Tra công việc đã có cần VIEW trong phạm vi hồ sơ. LOOKUP chỉ tra cứu. Không tự cấp quyền hoặc tự gửi khi model gọi tool.
 
-- [x] `lookup_support_targets`, `prepare_support_ticket`; lưu nháp theo chat, mở lại bằng form chung, kiểm tra quyền/nguồn và trạng thái đã gửi.
+- [x] `lookup_support_targets`, `prepare_support_ticket`; lưu nháp theo chat, mở lại bằng form chung, kiểm tra quyền/nguồn và trạng thái đã gửi. Khi cần chọn cách nghiệm thu, bấm phương án ngay trên hội thoại để điền đúng nháp theo [A.5 plan Công việc](TASK-MANAGEMENT-CHECKLIST.md#a5-quyết-định-áp-dụng-và-phần-còn-cần-cấu-hình).
+- [x] Tra danh sách, tiến độ, lịch sử và chuẩn bị thao tác tiếp theo trên việc đang mở. Chuông hoặc thẻ trong chat mở chi tiết Công việc ngay bên cạnh. Mỗi thay đổi do đúng người xác nhận trên hồ sơ. Kết quả kiểm tra luồng phối hợp ghi tại B.6 plan Công việc.
 - [x] Kiểm thử tích hợp DB/auth thật, giả lập phản hồi provider đạt; gồm tìm đích, phân trang, gửi đồng thời, phục hồi, đích sai/thiếu quản lý, mất quyền và LOOKUP. Kết quả hiện hành tại B.9 plan Công việc.
 - [x] Trình duyệt, TypeScript/lint/build đạt; đồng bộ rule/kiến trúc/plan và HTML Công việc. Kết quả/giới hạn chi tiết tại B.9 được liên kết ở trên.
 - [x] Ngày 25/11 kiểm chứng một yêu cầu tiếng Việt qua model thật: tra nhân sự giả lập → lập nháp, không tự tạo ticket/thông báo. Nháp đang sửa giữ qua đóng panel/chuyển trang trong bộ nhớ phiên; reload chỉ khôi phục nháp gốc. Phạm vi, token, cleanup và giới hạn tại [B.10 plan Công việc](TASK-MANAGEMENT-CHECKLIST.md#b10-hoàn-thiện-luồng-sử-dụng-và-vận-hành--25112026).
@@ -942,6 +963,10 @@ Người dùng yêu cầu nêu lý do và hướng xử lý tại lượt chat b
 - [x] `ai-chat-feedback.ts` tập trung lý do/cách xử lý cho timeout, mạng, độ dài/ngữ cảnh, số lượt/tệp/bước, hạn mức tài khoản/kết nối, cấu hình, phiên/quyền/nguồn, yêu cầu trùng/đang chạy và lỗi chưa rõ. `AiChatFailure` hiển thị nhãn hệ thống + lý do + cách xử lý trong log chat.
 - [x] Lỗi đã lưu chỉ hiện tại tin nhắn, bỏ lặp dưới composer; lỗi gửi trước khi có lượt DB và mất kết nối trình duyệt hiện tạm trong chat, giữ nội dung nhập và mã yêu cầu khi kết quả chưa rõ. Lỗi mở/lưu trữ hội thoại giữ tại thao tác tương ứng. Chỉnh lại yêu cầu chỉ điền ô nhập, không tự gọi API; lỗi cần quản trị không gợi ý gửi lặp.
 - [x] Giữ giới hạn ERP 10 lượt/5 phút; trần 100 lượt/24 giờ đã bỏ ngày 25/11, lỗi cũ có hướng dẫn tiếp tục; tách HTTP 401/403/404/5xx, 429 chỉ phân biệt tốc độ/ngân sách khi mã lỗi xác nhận. Không trả nội dung lỗi thô của nhà cung cấp. Lỗi nội bộ không tự quy thành thiếu quyền; phản hồi không hợp lệ không khẳng định chưa có tệp nào được tạo.
+- [x] Khi kết thúc lượt, `AI_DONE` ghi trạng thái. Nếu lượt lỗi, nhật ký ghi bước, mã kỹ thuật đã chọn lọc và tên công cụ đã xác minh nếu có. Thẻ lỗi phân biệt lệnh công cụ sai cấu trúc, tham số quá dài, xử lý tài liệu và lưu tệp. Công cụ tài liệu dùng giới hạn JSON riêng trong `AI_LIMITS.documents.inputChars`.
+- [x] Kiểm thử bằng phản hồi model mô phỏng và PostgreSQL riêng. Lệnh thiếu mã gọi và thư mục lưu bị lỗi đều cho thông báo theo bước. Có thể tạo và tải Word trong cùng cuộc chat sau khi khắc phục. Đã đọc lại nội dung Word có tham số vượt 24.000 ký tự. Đã kiểm tra trên dashboard với hai tệp Excel và một yêu cầu tiếng Việt khoảng 3.000 ký tự.
+- [x] 27/11/2026: tái hiện lỗi `__dirname is not defined` khi Server Action khởi chạy worker tạo Word qua Turbopack. Đã chuyển hai worker tài liệu và bảng tính sang bộ nạp gốc của Node. Kiểm tra lại từ Chrome qua Server Action trên máy chủ phát triển: tạo và đọc lại DOCX, đọc CSV thành công.
+
 Các nhóm nguyên nhân trong luồng hiện hành (không có nghĩa tất cả đã xảy ra ở chat “gpt”):
 
 | Nhóm | Lý do / cách xử lý cho người dùng |

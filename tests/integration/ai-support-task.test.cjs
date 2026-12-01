@@ -36,6 +36,7 @@ const {
 } = require("../../src/actions/ai-support-task.ts");
 const {
   createSupportTask,
+  mutateSupportTask,
   getCreatedTaskByRequest,
 } = require("../../src/actions/support-task.ts");
 const { storeAiSecret } = require("../../src/lib/ai-secret-store.ts");
@@ -411,7 +412,8 @@ test("LOOKUP and revoked rights reject forged tools, persisted draft and confirm
       false,
     );
     transport = async (body) => {
-      assert(!body.tools.some((t) => t.name.includes("support_")));
+      assert(!body.tools.some((t) => t.name === "prepare_support_ticket" || t.name === "lookup_support_targets"));
+      assert(body.tools.some((t) => t.name === "search_support_tasks"));
       return reply("prepare_support_ticket", args());
     };
     assert.equal(
@@ -430,4 +432,60 @@ test("LOOKUP and revoked rights reject forged tools, persisted draft and confirm
     await db.vai_tro_quyen.create({ data: grant });
   }
   ok(await as(f.accounts.requester, () => getAiChat({ id: savedChat })));
+});
+
+test("chat looks up submitted work, opens a scoped proposal and rechecks access on reload and follow-up", async () => {
+  const title = "Kiểm tra máy in " + randomUUID();
+  const requestId = randomUUID();
+  const { id } = ok(await as(f.accounts.requester, () => createSupportTask({
+    ...args({title}), requestId, category: "IT", priority: "BINH_THUONG", nature: "HO_TRO",
+    startAt: null, deadline: null,
+  })));
+  const rows = await run("search_support_tasks", { search: title }, f.accounts.worker);
+  assert.deepEqual(rows.trace.supportTasks.map(card => card.id), [id]);
+  assert.equal(rows.output.total, 1);
+  assert.equal((await run("search_support_tasks", { search: title }, f.accounts.outsider)).output.total, 0);
+  assert((await run("get_support_task", { id }, f.accounts.outsider)).output.error);
+  assert((await run("get_support_task", { id }, f.accounts.noRights)).output.error);
+  assert.equal((await run("get_support_task", { requestId })).output.id, id);
+  assert.equal((await run("get_support_task", { requestId }, f.accounts.worker)).output.submitted, false);
+  const lookup = await as(f.accounts.worker, () => execute("get_support_task", { id }, randomUUID(), "LOOKUP"));
+  assert.equal(lookup.trace.supportTasks[0].readOnly, true);
+  assert.deepEqual(lookup.output.availableActions, []);
+  assert((await as(f.accounts.worker, () => execute("prepare_support_task_action", { id, action: "NHAN" }, randomUUID(), "LOOKUP"))).output.error);
+  assert((await run("prepare_support_task_action", { id, action: "NHAN" }, f.accounts.requester)).output.error);
+  let calls = 0;
+  transport = async body => {
+    assert(body.tools.some(t => t.name === "prepare_support_task_action"));
+    if (calls++ === 0) {
+      assert(body.input.some(entry => entry.content?.includes("ID " + id)));
+      return reply("get_support_task", { id });
+    }
+    const task = JSON.parse(body.input.find(entry => entry.type === "function_call_output").output);
+    assert(task.availableActions.includes("NHAN"));
+    assert.equal(task.history[0].event, "Tạo yêu cầu");
+    assert.equal(task.title, title);
+    for (const field of ["files", "du_lieu_truoc", "du_lieu_sau", "request_hash", "request_id"]) assert(!JSON.stringify(task).includes(field));
+    return reply("prepare_support_task_action", { id, action: "NHAN" });
+  };
+  const turnId = randomUUID();
+  const opened = ok(await as(f.accounts.worker, () => askAi({ requestId: turnId, message: "Nhận việc này", focusedSupportTaskId: id })));
+  const chat = ok(await as(f.accounts.worker, () => getAiChat({ id: opened.conversationId })));
+  const cards = chat.messages.at(-1).supportTasks;
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].id, id);
+  assert.equal(cards[0].requestedAction, "NHAN");
+  assert.equal(cards[0].version, 1);
+  assert.equal((await db.cong_viec_ho_tro.findUniqueOrThrow({ where: { id } })).trang_thai, "CHO_NHAN");
+  assert.equal(await db.lich_su_cong_viec.count({ where: { cong_viec_id: id } }), 1);
+  assert.equal((await as(f.accounts.worker, () => askAi({ requestId: turnId, message: "Nhận việc này" }))).success, false);
+  assert.equal((await as(f.accounts.outsider, () => askAi({ requestId: randomUUID(), message: "Nhận việc này", focusedSupportTaskId: id }))).success, false);
+  // A reassignment can remove row-level visibility even if the SUPPORT_TASK role is unchanged.
+  ok(await as(f.accounts.supportManager, () => mutateSupportTask({
+    id, version: 1, operationId: randomUUID(), action: "CHUYEN_DICH", targetType: "CA_NHAN",
+    targetId: f.people.worker2.id, reason: "Giao cho người tiếp nhận mới", evidenceIds: [],
+  })));
+  assert.equal((await as(f.accounts.worker, () => getAiChat({ id: opened.conversationId }))).success, false);
+  assert.equal((await as(f.accounts.worker, () => askAi({ requestId: randomUUID(), conversationId: opened.conversationId, message: "Tiến độ?" }))).success, false);
+  assert.equal(calls, 2);
 });

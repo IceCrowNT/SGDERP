@@ -2,12 +2,14 @@
 
 **Chat là khả năng nền của mọi tài khoản đăng nhập hợp lệ, gồm DEFAULT không có grant nghiệp vụ.** Không bind account hoặc yêu cầu AI USE/quyền quản trị để trò chuyện thông thường và làm việc với tệp riêng bằng công cụ hiện có. Công cụ đọc/sửa ERP vẫn theo quyền tài khoản; quản trị kết nối, hạn mức và usage có quyền độc lập. Kết nối công ty, hạn mức và kiểm tra phiên vẫn áp dụng. Phạm vi/kiểm chứng tại [Plan trợ lý AI](../../docs/plans/AI-ASSISTANT-CHECKLIST.md#mở-chatbot-cho-mọi-tài-khoản--20112026); chưa nghiệm thu API thật. Không đưa nghiệp vụ AI vào ba rule kỹ thuật chung.
 
+Khi người dùng muốn tạo mẫu hoặc lập hồ sơ theo mẫu, dùng [công cụ Quy trình và quy tắc xác nhận](WORKFLOW-RULES.md#làm-việc-với-quy-trình-trong-chat). Công cụ tra cứu và đề xuất được chọn theo quyền của tài khoản và tác vụ hiện tại.
+
 ## Không gian làm việc
 
 - Ô chat dùng Enter để gửi, Shift+Enter để xuống dòng; không gửi khi IME đang ghép chữ hoặc phím Enter đang lặp do giữ phím. Dùng chung luồng kiểm tra và trạng thái chặn gửi với nút Gửi.
 - Lịch sử xếp theo thời điểm hoạt động gần nhất, ID giảm dần khi trùng thời gian; gửi tiếp trong chat cũ đưa chat đó lên đầu, mở xem không cập nhật thời điểm. Phân trang dùng cặp thời điểm/ID và ghép danh sách không trùng.
 - Đầu trang desktop gom tiêu đề/tab; composer gồm ô nhập tự tăng chiều cao và một thanh đính kèm/tác vụ/gửi, giới hạn tệp mở khi cần. Tệp của chat mở từ tiêu đề; văn bản giới hạn chiều rộng đọc, bảng vẫn dùng vùng rộng. Lịch sử nhóm theo ngày; đổi tên/lưu trữ ở menu đúng cuộc chat, không đặt nhiều nút trước danh sách.
-- Dashboard ưu tiên hội thoại; lịch sử hiện thành cột thu gọn bên cạnh trên desktop, dùng Sheet trên mobile, danh sách công việc đã lưu nằm trong Việc của tôi. Chỉ mở bảng/bản nháp đang chọn bên cạnh chat; màn hình nhỏ chuyển Trao đổi/Bảng công việc. Đóng bảng không hủy công việc, Chat mới không xóa công việc đã lưu.
+- Dashboard ưu tiên hội thoại; lịch sử hiện thành cột thu gọn bên cạnh trên desktop, dùng Sheet trên mobile, danh sách công việc đã lưu nằm trong Tổng quan công việc. Chỉ mở bảng/bản nháp đang chọn bên cạnh chat; màn hình nhỏ chuyển Trao đổi/Bảng công việc. Đóng bảng không hủy công việc, Chat mới không xóa công việc đã lưu.
 - Công việc gắn với tài khoản; mở từ liên kết tin nhắn hoặc danh sách, không coi mọi công việc đã lưu thuộc cuộc chat hiện tại. Bảng trước–sau, phạm vi, trạng thái và kết quả lấy từ server; không hiện ID/phiên bản kỹ thuật hoặc tiến độ giả. Duyệt/hủy/điều chỉnh giữ hợp đồng hiện hành.
 - Chuyển tab giữ hội thoại, nội dung nhập, bản nháp và yêu cầu đang chạy. Không hiển thị câu gợi ý mẫu hoặc hướng dẫn dài trong khung chat. Cột lịch sử chỉ chứa danh sách và thao tác hội thoại, không có thẻ thông tin cuộc chat hoặc mức sử dụng cá nhân. Không tự gửi hoặc gọi API trả phí. Định dạng cơ bản dùng React escape, không chèn HTML từ model. Lỗi hạn mức vẫn trả ở lượt gửi; quản trị tại `/settings/ai`.
 - Chi tiết bố cục, phạm vi và kiểm chứng tại [plan workspace AI](../../docs/plans/AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026). Không thêm công cụ nghiệp vụ hoặc quyền khi dọn giao diện.
@@ -27,7 +29,7 @@
 
 ## Tra cứu và kết quả
 
-- Công cụ đã tích hợp gồm tài sản/vị trí và vật tư; danh sách công cụ được lọc theo quyền tài khoản, kiểm tra lại trước thực thi. Quyền dùng chatbot không tự cấp quyền nghiệp vụ. LOOKUP chỉ đọc; GENERAL/DRAFT lập bản nháp trong phạm vi quyền. Quyền và truy vấn do ERP kiểm soát; không cho model chạy SQL tùy ý hoặc tự quyết định quyền.
+- Công cụ nghiệp vụ gồm tài sản, vị trí, vật tư, công việc, quy trình, [nhân sự](HR-RULES.md) và [thư viện tài liệu](DOCUMENT-MANAGEMENT-RULES.md#tạo-báo-cáo-tuần-từ-chat). Danh sách công cụ được lọc theo quyền tài khoản, kiểm tra lại trước thực thi. LOOKUP chỉ đọc. GENERAL/DRAFT cho lập bản nháp trong phạm vi quyền. ERP kiểm soát quyền và truy vấn.
 - Tài sản/vị trí trong DB hiện hành là nguồn nghiệp vụ; chat là lịch sử trao đổi. Hỏi dữ liệu hiện tại phải tra lại, kể cả đã biết ID từ lượt trước.
 - “Ở phòng HCNS” ưu tiên vị trí vật lý khi xác định được; không suy vị trí từ phòng quản lý/người sử dụng. Thiếu hoặc trùng danh mục thì làm rõ theo [rule tài sản](ASSET-MANAGEMENT-RULES.md) và [rule vị trí](LOCATION-MANAGEMENT-RULES.md).
 - Phản hồi có nguồn/thẻ/liên kết hợp lệ. Một kết quả mở chi tiết, nhiều kết quả cho chọn; không có hồ sơ, thiếu quyền, thiếu trường và lỗi truy vấn phải phân biệt.
@@ -89,4 +91,4 @@ Quyền MANAGE_CONNECTIONS quản lý kết nối/model/tác vụ và ngân sác
 
 ## Công việc và ticket hỗ trợ
 
-Có `lookup_support_targets` và `prepare_support_ticket` theo VIEW + CREATE của SUPPORT_TASK; LOOKUP không lập nháp. Người dùng xác nhận bằng form Công việc trong chat mới tạo thật, cùng action/quyền/lịch sử/chống gửi lặp. Nghiệp vụ theo [rule Công việc](TASK-MANAGEMENT-RULES.md#ticket-qua-trợ-lý-ai), thiết kế/phục hồi và kiểm chứng theo [plan](../../docs/plans/TASK-MANAGEMENT-CHECKLIST.md#b9-ticket-hỗ-trợ-qua-ai-và-tinh-gọn-thao-tác--23112026). Không có công cụ AI nhận/giao/hoàn thành/nghiệm thu hoặc chuyển tệp chat thành bằng chứng.
+Tra người tiếp nhận và lập nháp mới cần VIEW + CREATE của SUPPORT_TASK. Tra công việc đang có theo VIEW và phạm vi của tài khoản. Khi người dùng nói “việc này”, dùng hồ sơ đang mở đã kiểm tra quyền. Tác vụ LOOKUP chỉ đọc. Người dùng xác nhận bằng form Công việc trong chat mới tạo thật, cùng action/quyền/lịch sử/chống gửi lặp. Nghiệp vụ theo [rule Công việc](TASK-MANAGEMENT-RULES.md#ticket-qua-trợ-lý-ai), thiết kế/phục hồi và kiểm chứng theo [plan](../../docs/plans/TASK-MANAGEMENT-CHECKLIST.md#b9-ticket-hỗ-trợ-qua-ai-và-tinh-gọn-thao-tác--23112026). AI có thể chuẩn bị một thao tác theo trạng thái hiện hành. Người dùng xác nhận nhận việc, bàn giao, báo xong hoặc nghiệm thu trên khung chi tiết. Bằng chứng được chọn và gửi qua chức năng tệp của Công việc.

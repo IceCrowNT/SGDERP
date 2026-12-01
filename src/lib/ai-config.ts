@@ -7,6 +7,10 @@
  * Ký tự ở JS được đếm bằng string.length; byte UTF-8 và token là đơn vị khác.
  */
 export const AI_LIMITS = {
+  hr: {
+    // Số dòng mỗi trang khi trợ lý tra nhân sự, phòng ban và danh mục liên quan.
+    directoryPageRows: 20,
+  },
   request: {
     // Thời gian một lần gọi OpenAI (ms); mỗi lượt có thể gọi nhiều lần.
     responseTimeoutMs: 180_000,
@@ -22,7 +26,7 @@ export const AI_LIMITS = {
     maxSteps: 25,
     // Byte UTF-8 của ngữ cảnh; không cộng chuỗi base64 ảnh vào phép kiểm tra này.
     contextBytes: 256_000,
-    // Ký tự JSON tham số một tool call.
+    // Ký tự JSON tham số một lần gọi công cụ. Các công cụ tài liệu dùng documents.inputChars.
     toolArgumentsChars: 24_000,
     // Cửa sổ trượt theo tài khoản, không đặt lại vào đầu ngày.
     // Khóa đồng thời kiểm tra riêng, không phụ thuộc cửa sổ chống gửi dồn.

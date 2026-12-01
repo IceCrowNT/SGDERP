@@ -1,4 +1,5 @@
 "use client";
+import { prepareImageUpload } from "@/lib/prepare-image-upload";
 import { AiPreferences } from "@/components/profile/AiPreferences";
 import { useState, useTransition } from "react";
 import { UserRound, Building2, BriefcaseBusiness, BadgeCheck, ContactRound, LockKeyhole } from "lucide-react";
@@ -93,14 +94,38 @@ export function ProfileManager({ data, returnTo }: { data: Profile; returnTo?: s
         {p && !data.mustChangePassword && (
           <form
             className="w-full space-y-2 sm:w-auto"
-            action={(f) =>
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const payload = new FormData(form, (event.nativeEvent as SubmitEvent).submitter);
               start(async () => {
-                handleResult(await saveMyAvatar(f));
-              })
-            }
+                if (payload.get("command") === "remove") {
+                  payload.delete("file");
+                } else {
+                  const file = payload.get("file");
+                  if (!(file instanceof File) || !file.size) {
+                    toast.error("Hãy chọn ảnh đại diện.");
+                    return;
+                  }
+                  try {
+                    payload.set("file", await prepareImageUpload(file, 512, "square"), "avatar.png");
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : "Không thể thu nhỏ ảnh.");
+                    return;
+                  }
+                }
+                try {
+                  const result = await saveMyAvatar(payload);
+                  handleResult(result);
+                  if (result.success) form.reset();
+                } catch {
+                  toast.error("Gửi ảnh thất bại. Vui lòng thử lại.");
+                }
+              });
+            }}
           >
             <label htmlFor="avatar-file" className="text-sm">
-              Ảnh JPEG, PNG hoặc WebP · tối đa 2 MB
+              Ảnh đại diện
             </label>
             <Input
               id="avatar-file"
@@ -108,7 +133,9 @@ export function ProfileManager({ data, returnTo }: { data: Profile; returnTo?: s
               type="file"
               accept="image/jpeg,image/png,image/webp"
               disabled={pending}
+              aria-describedby="avatar-hint"
             />
+            <p id="avatar-hint" className="text-xs text-muted-foreground">Ảnh JPEG, PNG hoặc WebP sẽ được tự động thu nhỏ.</p>
             <div className="flex gap-2">
               <Button
                 name="command"

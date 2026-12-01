@@ -1,8 +1,10 @@
 # Kế hoạch nhân sự, phòng ban và tài khoản
 
-Cập nhật: **25/11/2026**. Nền chức năng đã triển khai, đang ở mức thử nghiệm. Đã đối chiếu `/employees`, `/departments`, actions HR và DB: hồ sơ/cơ cấu, người phụ trách và FK vị trí đều có; số liệu hiện tại tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Các con số backup/reset trong biên bản bên dưới là lịch sử, không phải trạng thái vận hành cố định.
+Cập nhật: **01/12/2026**. Nền chức năng đã triển khai, đang ở mức thử nghiệm. Đã đối chiếu `/employees`, `/departments`, actions HR và DB: hồ sơ/cơ cấu, người phụ trách và FK vị trí đều có; số liệu hiện tại tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Các con số backup/reset trong biên bản bên dưới là lịch sử, không phải trạng thái vận hành cố định.
 
 Rule nghiệp vụ: [HR-RULES](../../.agents/rules/HR-RULES.md).
+
+- [x] Tích hợp danh bạ, hồ sơ và cơ cấu với trợ lý. Dùng chung xử lý ghi với các form HR, gồm nghỉ việc, vị trí, quản lý trực tiếp và cấp tài khoản có điều kiện. Phạm vi công cụ, lịch sử và kiểm chứng tại [Nhân sự trong chat](AI-ASSISTANT-CHECKLIST.md#nhân-sự-trong-chat).
 
 ## Tổng quan phân hệ Nhân sự — 18/11/2026
 

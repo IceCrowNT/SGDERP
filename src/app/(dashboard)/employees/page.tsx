@@ -20,6 +20,7 @@ interface PageProps {
   searchParams?: Promise<{
     status?: string;
     departmentId?: string;
+    employeeId?: string;
     roleId?: string;
     search?: string;
   }>;
@@ -32,6 +33,7 @@ export default async function EmployeesPage({ searchParams }: PageProps) {
   }
 
   const resolvedParams = searchParams ? await searchParams : undefined;
+  const employeeId = Number(resolvedParams?.employeeId) || undefined;
   const deptFilterId = resolvedParams?.departmentId
     ? parseInt(resolvedParams.departmentId, 10)
     : undefined;
@@ -93,8 +95,9 @@ export default async function EmployeesPage({ searchParams }: PageProps) {
   return (
     <div className="space-y-6">
       <EmployeeManager
-        key={`${deptFilterId ?? "all"}:${resolvedParams?.search ?? ""}:${initialStatus}`}
+        key={`${deptFilterId ?? "all"}:${resolvedParams?.search ?? ""}:${initialStatus}:${employeeId ?? ""}`}
         initialEmployees={res.data || []}
+        initialEmployeeId={employeeId}
         initialStatus={initialStatus}
         initialDepartmentId={deptFilterId}
         initialSearch={resolvedParams?.search ?? ""}

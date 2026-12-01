@@ -4,17 +4,19 @@ Nghiệp vụ hiện hành; tiến độ và thiết kế DB tại [Plan cá nh�
 
 ## Tài khoản và mật khẩu
 
-- Dashboard/profile là khả năng nền của mọi tài khoản hợp lệ, không cần HR hoặc tên role đặc biệt. DEFAULT không có grant nghiệp vụ, không cho sửa/xóa hoặc cấp grant vào nhóm; muốn thêm quyền phải dùng role khác.
+- Dashboard/profile là khả năng nền của mọi tài khoản hợp lệ, không cần HR hoặc tên role đặc biệt. Khi khởi tạo, DEFAULT có ma trận quyền nghiệp vụ trống. Người có ROLES MANAGE được chỉnh ma trận tại /roles. Mã DEFAULT được giữ cố định và vai trò hệ thống được bảo vệ khỏi việc xóa.
 - Tạo tài khoản không chọn role dùng DEFAULT. Username/mật khẩu có thể tự sinh, không bắt nhập ở form cơ bản; mục nâng cao tùy chọn. Tên theo tên cuối + chữ đầu họ/đệm, bỏ dấu/viết thường, trùng thêm số; chi tiết và ví dụ tại thiết kế. Không tự tạo hàng loạt hoặc đổi tài khoản hiện có.
 - Cấp kèm hồ sơ theo quyền ở [rule HR](HR-RULES.md); lưu người/tài khoản/role/audit nguyên tử. Sau lưu giữ màn hình bàn giao mật khẩu một lần tới khi người cấp đóng, không lưu credential vào localStorage/log/audit. Ô mật khẩu cấp tài khoản tại Nhân sự và Tài khoản có nút con mắt hiện/ẩn; mặc định ẩn, không đổi giá trị hoặc gửi form khi bấm.
 - Tài khoản cấp mới tại Nhân sự/Tài khoản phải đổi mật khẩu khởi tạo ở lần đăng nhập đầu, dù mật khẩu do admin nhập hay tự sinh; admin reset cũng cấp mật khẩu tạm và bật lại yêu cầu đổi. Seed chỉ bật cờ khi tạo mới tài khoản quản trị, không đổi tài khoản đã có. Không ép đổi lại sau mỗi lần đăng nhập hoặc khi chỉ sửa tên/quyền; giữ cờ hiện tại của tài khoản cũ. `getSession()` mặc định chặn nghiệp vụ khi cờ còn bật; chỉ profile/đổi mật khẩu/logout và layout dùng `allowPasswordChange`. Actor trong transaction cũng kiểm tra, không chỉ dựa vào JWT/middleware. Đổi thành công mới vào hệ thống.
 - Admin reset phải thu hồi phiên cũ. Tự đổi mật khẩu phải xác minh mật khẩu hiện tại, nhập lại khớp và đủ độ dài; cho phép mật khẩu mới trùng mật khẩu hiện tại, kể cả mật khẩu tạm; chỉ sau khi lưu thành công mới tăng phiên bản phiên, tắt cờ bắt buộc và cấp cookie mới cho phiên hiện tại. Phiên cũ hết hiệu lực; mật khẩu và phiên của tài khoản khác cùng người giữ nguyên.
 
+- ERP duy trì đăng nhập qua các lần đóng và mở trình duyệt. Khi người dùng mở ERP hoặc giữ ERP ở tab đang hiển thị, hệ thống tự gia hạn phiên còn hợp lệ. Đăng xuất xóa phiên tại trình duyệt đó. Khóa tài khoản, nghỉ việc, đổi chủ tài khoản hoặc đổi/đặt lại mật khẩu làm phiên cũ mất hiệu lực. Sửa tên hiển thị hoặc cập nhật vai trò áp dụng ở lần kiểm tra quyền tiếp theo.
+
 ## Profile và ảnh đại diện
 
 - Action lấy người/tài khoản/công ty từ phiên, không nhận ID chủ hồ sơ từ client. Đối với hồ sơ nhân sự, chỉ tự sửa liên hệ (điện thoại/email/địa chỉ) và ảnh; không sửa dữ liệu HR khác, cơ cấu, trạng thái hay quyền. Cài đặt AI của tài khoản được quản lý riêng bên dưới. Không trả ghi chú HR hoặc metadata nhập liệu.
 - Tài khoản hệ thống không gắn nhân sự vẫn đổi mật khẩu được; không tạo người giả hoặc cho tự gắn tài khoản sang người khác. Tài khoản khóa/người LEFT bị chặn theo rule HR.
-- Avatar upload qua Server Action: sharp giải mã JPEG/PNG/WebP (tối đa 2 MB, 16 triệu pixel), chuẩn hóa WebP, bỏ metadata, tên file server sinh, lưu ngoài public/Git. Không nhận URL tùy ý. Chỉ bỏ ảnh cũ sau commit, dọn ảnh mới khi rollback.
+- Người dùng chọn ảnh JPEG/PNG/WebP. Trình duyệt cắt vuông từ tâm và thu nhỏ về tối đa 512 × 512 trước khi gửi. Server Action giới hạn bản gửi ở 2 MiB và 16 triệu pixel, kiểm tra lại bằng sharp, lưu WebP riêng tư với tên do máy chủ sinh và bỏ metadata. Không nhận URL tùy ý. Chỉ bỏ ảnh cũ sau commit, dọn ảnh mới khi rollback.
 - GET `/media/avatar/[file]` chỉ đọc ảnh: phiên hợp lệ và chủ ảnh hoặc HR VIEW cùng công ty; khi buộc đổi mật khẩu chỉ đọc ảnh của mình, không cache công khai. Mutation vẫn dùng Server Action.
 
 - Profile có hộp “Cài đặt trợ lý AI”: tài khoản tự sửa bối cảnh/cách trả lời (tối đa 2.000 ký tự), xóa về mặc định, lưu có phiên bản và audit không chứa nội dung. Áp dụng từ lượt chat kế tiếp; không cấp quyền AI, không tự lưu thông tin rút ra từ chat. Thiết kế và kiểm thử do [plan AI](../../docs/plans/AI-ASSISTANT-CHECKLIST.md#lịch-sử-bối-cảnh-chat-và-cá-nhân-hóa--triển-khai-16112026) sở hữu.
@@ -22,8 +24,15 @@ Nghiệp vụ hiện hành; tiến độ và thiết kế DB tại [Plan cá nh�
 ## Dashboard và điều hướng cá nhân
 
 - Dashboard là bàn làm việc của người đăng nhập, không mặc định dùng thống kê HR toàn công ty. Số đếm và danh sách cùng phạm vi quyền, đếm trên toàn bộ tập phù hợp, độc lập giới hạn 200 dòng của workspace; danh sách cá nhân phân trang 10 hồ sơ.
-- Hiển thị việc chờ duyệt/thực hiện theo quyền và người được giao, yêu cầu của mình (nháp/đang xử lý/kết quả 30 ngày). Hồ sơ tạm dừng toàn công ty chỉ dành cho MANAGE và ghi rõ là điều phối, không gộp vào việc cá nhân.
-- Điểm vào `/` mang tên Bàn làm việc. Mọi tài khoản hợp lệ, gồm DEFAULT, dùng tab Trợ lý AI mặc định; tab Việc của tôi chứa Công việc AI, Quy trình và khu yêu cầu hỗ trợ. Số việc, thông báo và thao tác hỗ trợ tại tab này hiển thị theo SUPPORT_TASK, chi tiết theo [plan Công việc](../../docs/plans/TASK-MANAGEMENT-CHECKLIST.md). Chat/tệp riêng là khả năng nền; công cụ ERP và workflow theo quyền tài khoản, không tự cấp grant nghiệp vụ.
-- Giữ tiêu đề gọn; không lặp banner chào/avatar/ngày, card số liệu, biểu đồ nhóm workflow hoặc lối tắt đã có ở menu. Workflow dùng bộ lọc kèm số đếm và danh sách trạng thái; không cộng nhóm chồng lấn. Điều phối công ty có nhãn riêng. Bố cục AI và tiêu chí tại [plan AI](../../docs/plans/AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026).
+- Tổng quan công việc mở ở **Cần tôi xử lý**. Gộp ticket và hồ sơ quy trình theo lượt xử lý thực tế của nhân sự và quyền tài khoản. **Tôi đang theo dõi** hiện người/phòng và bước đang giữ yêu cầu mình gửi. **Đã kết thúc** hiện kết quả liên quan trong 30 ngày. Mỗi hồ sơ có một dòng trong mỗi góc nhìn, kể cả khi có nhiều bước song song.
+- Giữ nháp quy trình riêng. **Điều phối** chỉ mở theo quyền quản lý và phạm vi của phân hệ. Mỗi dòng mở hồ sơ gốc. Quy tắc ưu tiên hạn và dữ liệu nguồn tại [thiết kế bàn làm việc](../../docs/THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md#5-dashboard-là-bàn-làm-việc-của-chính-người-dùng).
+- Trợ lý AI mở mặc định tại Bàn làm việc. Tổng quan giữ nút yêu cầu hỗ trợ theo quyền tạo ticket và công việc AI đã lưu. Chuông chung mở theo quyền xem Công việc hoặc Quy trình.
 - Đổi tab/bộ lọc/phân trang không unmount hội thoại, mất bản nhập hoặc bản nháp. Giữ tham số hội thoại, bộ lọc và trang trên URL; đọc dữ liệu workflow ở server theo quyền hiện hành. Không hiện tìm kiếm/chuông thông báo chưa có chức năng.
-- Thông báo và ưu tiên việc đến lượt của workflow mở rộng là định hướng, chỉ hiển thị khi có dữ liệu thật; việc đến lượt phải dựa trên trạng thái bước và quyền server, không lấy số thông báo làm quyền thao tác.
+- Bộ lọc **Cần bạn xử lý** trong chuông kiểm tra trạng thái việc, bước đang hoạt động và quyền hiện tại. Mỗi nhóm mở đúng công việc hoặc hồ sơ quy trình.
+
+## Thông báo theo tài khoản cho mọi phân hệ
+
+- Khi thiết kế hoặc sửa tính năng, xác định sự kiện nào khiến người dùng cần hành động hoặc cần biết kết quả. Với mỗi sự kiện đó, ghi rõ trong plan phân hệ ai nhận và mở hồ sơ nào, rồi gửi thông báo vào chuông chung cạnh tài khoản. Thông báo lưu thành công trên form chỉ phản hồi cho người vừa bấm.
+- Máy chủ xác định người nhận theo quan hệ với hồ sơ và quyền trong công ty. Ví dụ, giao việc báo người được giao, đến bước duyệt báo người có trách nhiệm duyệt, trả kết quả báo người yêu cầu. Tự giao đích danh vẫn báo cho chính tài khoản được giao. Khi nhiều vai trò cùng trỏ đến một tài khoản, tài khoản đó nhận một lần cho sự kiện.
+- Chỉ phát thông báo khi sự kiện nghiệp vụ đã được ghi nhận. Gửi lại cùng yêu cầu không tạo thêm thông báo. Cùng một sự kiện đi từ form hay từ chat dùng chung quy tắc nhận.
+- Nội dung cho biết việc gì vừa xảy ra hoặc đang chờ người nhận làm gì. Trạng thái đã đọc thuộc từng tài khoản. Khi hiển thị nội dung hoặc mở liên kết, kiểm tra quyền hiện tại đối với hồ sơ nguồn.

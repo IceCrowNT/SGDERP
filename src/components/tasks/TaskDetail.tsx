@@ -1,10 +1,13 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { MoreHorizontal } from "lucide-react";
+import {
+  ArrowLeft, CheckCheck, CircleX, ClipboardCheck, FilePenLine, Inbox, MoreHorizontal,
+  Paperclip, RotateCcw, Send, UserRoundCog, UserRoundPlus, X, type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   getSupportTask,
@@ -15,10 +18,13 @@ import {
 import {
   TASK_STATUS,
   TASK_EVENTS,
+  taskActionAvailability,
   TaskMutationSchema,
 } from "@/lib/support-task";
+import type { AiTaskCard } from "@/lib/ai-support-task";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { taskDetailHref, taskReturnLabel } from "@/lib/task-navigation";
+import { Button, type ButtonTone } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -39,6 +45,9 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -50,6 +59,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Choice } from "./TaskCreate";
+import { TaskProgress } from "./TaskProgress";
 import { TaskEditForm, type TaskEditValues } from "./TaskEditForm";
 import { useTaskDraft } from "./TaskDraftProvider";
 
@@ -119,6 +129,12 @@ const date = (d: Date | string | null) =>
         timeZone: "Asia/Ho_Chi_Minh",
       }).format(new Date(d))
     : "—";
+const historyIcons = {
+  TAO: Send, SUA: FilePenLine, NHAN: Inbox, CHUYEN_DICH: UserRoundPlus,
+  DOI_NGUOI_NGHIEM_THU: UserRoundCog, DOI_QUAN_LY: UserRoundCog,
+  THEM_TEP: Paperclip, BAO_XONG: ClipboardCheck, NGHIEM_THU: CheckCheck,
+  YEU_CAU_BO_SUNG: RotateCcw, TU_CHOI_CA_NHAN: X, TU_CHOI_YEU_CAU: X, HUY: X,
+};
 const reasonLabels: Record<string, string> = {
   TU_CHOI_YEU_CAU: "Lý do từ chối",
   TU_CHOI_CA_NHAN: "Lý do không thể nhận việc",
@@ -129,16 +145,27 @@ const reasonLabels: Record<string, string> = {
   DOI_QUAN_LY: "Lý do bàn giao quản lý",
   HUY: "Lý do hủy việc",
 };
-const submitLabels: Record<string, string> = {
-  TU_CHOI_YEU_CAU: "Từ chối yêu cầu",
-  TU_CHOI_CA_NHAN: "Xác nhận không thể nhận",
-  YEU_CAU_BO_SUNG: "Gửi yêu cầu bổ sung",
-  CHUYEN_DICH: "Giao việc",
-  BAN_GIAO: "Bàn giao công việc",
-  DOI_NGUOI_NGHIEM_THU: "Lưu người nghiệm thu",
-  DOI_QUAN_LY: "Lưu quản lý thay thế",
-  HUY: "Xác nhận hủy",
+type TaskButton = {
+  label: string;
+  tone: ButtonTone;
+  icon: LucideIcon;
 };
+const formActions: Record<string, TaskButton> = {
+  TU_CHOI_YEU_CAU: { label: "Từ chối yêu cầu", tone: "danger", icon: X },
+  TU_CHOI_CA_NHAN: { label: "Xác nhận không thể nhận", tone: "danger", icon: X },
+  YEU_CAU_BO_SUNG: { label: "Gửi yêu cầu bổ sung", tone: "warning", icon: RotateCcw },
+  CHUYEN_DICH: { label: "Giao việc", tone: "info", icon: UserRoundPlus },
+  BAN_GIAO: { label: "Bàn giao công việc", tone: "info", icon: UserRoundPlus },
+  DOI_NGUOI_NGHIEM_THU: { label: "Lưu người nghiệm thu", tone: "info", icon: UserRoundCog },
+  DOI_QUAN_LY: { label: "Lưu quản lý thay thế", tone: "info", icon: UserRoundCog },
+  HUY: { label: "Xác nhận hủy", tone: "danger", icon: CircleX },
+};
+const viewOnlyButtons: Data["buttons"] = {
+  receive: false, personalDecline: false, work: false, accept: false,
+  edit: false, manage: false, assign: false, handoff: false,
+};
+const infoMenuFocus = "[--button-action:var(--action-info)] focus:bg-action/10 focus:text-action";
+const dangerMenuFocus = "[--button-action:var(--action-danger)] focus:bg-action/10 focus:text-action";
 const changeLabels: Record<string, string> = {
   tieu_de: "Tiêu đề",
   noi_dung: "Nội dung",
@@ -182,15 +209,27 @@ export function TaskDetail({
   returnHref = "/tasks",
   standalone = false,
   embedded = false,
+  inChat = false,
+  readOnly = false,
+  proposal,
   onLeaveGuard,
 }: {
   id: number;
   returnHref?: string;
   standalone?: boolean;
   embedded?: boolean;
+  inChat?: boolean;
+  readOnly?: boolean;
+  proposal?: AiTaskCard;
   onLeaveGuard?: (guard: () => boolean) => void;
 }) {
-  const [cached, cache] = useTaskDraft<DetailDraft>(`detail:${id}`);
+  const [cached, cache] = useTaskDraft<DetailDraft>(`${readOnly ? "view" : "detail"}:${id}`);
+  const initialProposal = useRef(readOnly ? undefined : proposal);
+  const restoredDraft = useRef(Boolean(cached));
+  const [reviewingProposal, setReviewingProposal] = useState(Boolean(proposal?.requestedAction && !readOnly));
+  const [staleProposal, setStaleProposal] = useState(false);
+  const [cancelReason, setCancelReason] = useState<string | null>(null);
+  const primaryButtonRef = useRef<HTMLButtonElement>(null);
   const [data, setData] = useState<Data | null>(null),
     [options, setOptions] = useState<Options | null>(null),
     [loadError, setLoadError] = useState<Failure | null>(null),
@@ -338,6 +377,23 @@ export function TaskDetail({
           setData(r);
           setLoadError(null);
           setNeedsRefresh(false);
+          const suggested = initialProposal.current;
+          initialProposal.current = undefined;
+          if (suggested?.requestedAction) {
+            const action = suggested.requestedAction;
+            if (suggested.version !== r.task.version || !taskActionAvailability(r.buttons)[action]) {
+              setStaleProposal(true);
+            } else if (restoredDraft.current) {
+              // Leave the participant's unsubmitted form available when a chat card is reopened.
+              setReviewingProposal(false);
+            } else if (action === "SUA") {
+              setEditVersion(r.task.version);
+              setEdit(true);
+            } else if (action in formActions) {
+              setActionForm(action);
+              setReason(suggested.reason ?? "");
+            }
+          }
         } else {
           setLoadError(r);
           if (r.code === "FORBIDDEN" || r.code === "UNAUTHENTICATED")
@@ -360,6 +416,43 @@ export function TaskDetail({
       active = false;
     };
   }, [id, historyPage]);
+  const mayRefreshTicket = useEffectEvent(() =>
+    !pending && !dirty && !edit && !actionForm && !reviewingProposal
+    && !actionError && !loadError && !needsRefresh,
+  );
+  // Another participant can move the ticket while its panel stays open.
+  useEffect(() => {
+    if (!inChat) return;
+    let active = true, refreshing = false;
+    async function sync() {
+      if (document.hidden || refreshing || !mayRefreshTicket()) return;
+      refreshing = true;
+      try {
+        const result = await getSupportTask(id, historyPage);
+        if (!active || !mayRefreshTicket()) return;
+        if (result.success) {
+          setData(previous => !previous || previous.task.version <= result.task.version ? result : previous);
+        } else {
+          setLoadError(result);
+          if (result.code === "FORBIDDEN" || result.code === "UNAUTHENTICATED") setData(null);
+        }
+      } catch {
+        // A background failure should leave the current form intact; the next sync retries.
+      } finally { refreshing = false; }
+    }
+    const timer = window.setInterval(sync, 30000);
+    const reopen = (event: Event) => { if ((event as CustomEvent<number>).detail === id) void sync(); };
+    window.addEventListener("sdg:open-task-notification", reopen);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("sdg:open-task-notification", reopen);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [inChat, id, historyPage]);
   useEffect(() => {
     if (actionError && actionError.code !== "VALIDATION")
       actionFailure.current?.focus({ preventScroll: true });
@@ -414,6 +507,7 @@ export function TaskDetail({
     });
   }
   function clearDraft() {
+    setReviewingProposal(false);
     draftSnapshot.current = null;
     setActionInstance((value) => value + 1);
     setOperation(null);
@@ -424,6 +518,7 @@ export function TaskDetail({
     setEdit(false);
     setEditDirty(false);
     setActionForm(null);
+    setCancelReason(null);
     setAssignee("");
     setReviewer("");
     setManager("");
@@ -484,7 +579,8 @@ export function TaskDetail({
               : "Đã hoàn thành công việc",
           NGHIEM_THU: "Đã nghiệm thu và hoàn thành công việc",
           YEU_CAU_BO_SUNG: "Đã yêu cầu bổ sung",
-          CHUYEN_DICH: "Đã giao việc cho nhân viên",
+          CHUYEN_DICH: data?.task.trang_thai === "CHO_NHAN" && data.task.nguoi_duoc_yeu_cau_id
+            ? "Đã đổi người nhận" : "Đã giao việc cho nhân viên",
           BAN_GIAO: "Đã bàn giao, chờ người mới nhận việc",
           TU_CHOI_CA_NHAN:
             "Đã ghi nhận không thể hỗ trợ; yêu cầu vẫn chờ phòng phân công",
@@ -494,6 +590,7 @@ export function TaskDetail({
           DOI_NGUOI_NGHIEM_THU: "Đã đổi người nghiệm thu",
           DOI_QUAN_LY: "Đã bàn giao quản lý",
         };
+        window.dispatchEvent(new Event("sdg:notifications-updated"));
         toast.success(messages[body.action] ?? "Đã lưu thay đổi");
         await reload();
       } catch {
@@ -657,12 +754,24 @@ export function TaskDetail({
           Nội dung và xử lý công việc
         </SheetDescription>
       </>
+    ) : inChat ? (
+      <h3 className="min-w-0 break-words text-lg font-semibold">{text}</h3>
     ) : (
       <h1 className="min-w-0 break-words text-xl font-semibold">{text}</h1>
     );
+  const backLink = standalone && (
+    <Link
+      href={returnHref}
+      className="inline-flex min-h-10 items-center gap-2 rounded-md text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <ArrowLeft aria-hidden="true" className="size-4" />
+      {taskReturnLabel(returnHref)}
+    </Link>
+  );
   if (!data)
     return (
       <div className="space-y-3 pr-12 [&_[data-slot=button]]:min-h-10 [&_[data-slot=button]]:min-w-10">
+        {backLink}
         {title(loadError ? "Chưa tải được công việc" : "Đang tải công việc")}
         {loadError ? (
           <FailureNotice failure={loadError} />
@@ -681,12 +790,16 @@ export function TaskDetail({
       </div>
     );
   const t = data.task,
-    b = data.buttons,
+    b = readOnly || staleProposal ? viewOnlyButtons : data.buttons,
     people = options?.people ?? [];
+  const queue = t.trang_thai === "CHO_NHAN" && t.loai_dich_nhan === "PHONG_BAN"
+    ? options?.departments.find((department) => department.id === t.phong_ho_tro_id)
+    : undefined;
   const participantNames = new Map(
     people.map((person) => [person.id, person.name]),
   );
   for (const person of [
+    ...data.historyRecipients,
     t.nguoi_yeu_cau,
     t.nguoi_duoc_yeu_cau,
     t.nguoi_thuc_hien,
@@ -695,19 +808,17 @@ export function TaskDetail({
     t.quan_ly_ben_ho_tro,
   ])
     if (person) participantNames.set(person.id, person.ho_ten);
+  const waitingForRecipient = t.trang_thai === "CHO_NHAN" && t.nguoi_duoc_yeu_cau_id !== null;
+  const assignmentLabel = waitingForRecipient ? "Đổi người nhận"
+    : t.trang_thai === "TU_CHOI" ? "Phân công lại" : "Giao việc";
   const effectiveAction = edit
     ? null
-    : (actionForm ?? (b.assign && !b.receive ? "CHUYEN_DICH" : null));
-  const allowed: Record<string, boolean> = {
-    CHUYEN_DICH: b.assign,
-    BAN_GIAO: b.handoff,
-    TU_CHOI_YEU_CAU: b.receive || b.assign,
-    TU_CHOI_CA_NHAN: b.personalDecline,
-    YEU_CAU_BO_SUNG: b.accept,
-    DOI_NGUOI_NGHIEM_THU: b.manage,
-    DOI_QUAN_LY: b.manage,
-    HUY: b.manage,
-  };
+    : (actionForm ?? (b.assign && !waitingForRecipient ? "CHUYEN_DICH" : null));
+  const allowed: Record<string, boolean> = taskActionAvailability(b);
+  const formButton = effectiveAction ? formActions[effectiveAction] : undefined;
+  const formTitle = effectiveAction === "CHUYEN_DICH" ? assignmentLabel : formButton?.label ?? "";
+  const changingRecipient = effectiveAction === "CHUYEN_DICH" && waitingForRecipient;
+  const reasonLabel = changingRecipient ? "Lý do đổi người nhận" : reasonLabels[effectiveAction ?? ""];
   const actionAllowed = effectiveAction ? allowed[effectiveAction] : true;
   const completion = b.work && !edit && !effectiveAction;
   const editId = `task-edit-${id}`,
@@ -731,11 +842,10 @@ export function TaskDetail({
   }
   function submitAction(values: ActionValues) {
     if (!effectiveAction || !actionAllowed) return;
-    if (
-      effectiveAction === "HUY" &&
-      !window.confirm("Hủy công việc này? Lịch sử và tệp sẽ được giữ.")
-    )
+    if (effectiveAction === "HUY") {
+      setCancelReason(values.reason);
       return;
+    }
     const extra =
       effectiveAction === "CHUYEN_DICH"
         ? { targetType: "CA_NHAN", targetId: values.assignee }
@@ -753,6 +863,7 @@ export function TaskDetail({
       p.departmentId === t.phong_ho_tro_id &&
       p.canReceive &&
       p.id !== t.nguoi_nghiem_thu_id &&
+      (!changingRecipient || p.id !== t.nguoi_duoc_yeu_cau_id) &&
       (effectiveAction !== "BAN_GIAO" || p.id !== t.nguoi_thuc_hien_id),
   );
   function value(key: string, v: unknown) {
@@ -771,23 +882,19 @@ export function TaskDetail({
   }
   const descriptionLong =
     t.noi_dung.length > 500 || t.noi_dung.split("\n").length > 6;
-  const primaryLabel = edit
-    ? b.edit
-      ? "Lưu thay đổi"
-      : null
-    : effectiveAction
-      ? actionAllowed
-        ? submitLabels[effectiveAction]
-        : null
-      : b.receive
-        ? "Nhận việc"
-        : b.work
-          ? t.che_do_nghiem_thu !== "KHONG_CAN" || acceptance !== "KHONG_CAN"
-            ? "Gửi nghiệm thu"
-            : "Báo xong"
-          : b.accept
-            ? "Nghiệm thu và đóng"
-            : null;
+  function getPrimaryButton(): TaskButton | undefined {
+    if (edit) return b.edit ? { label: "Lưu thay đổi", tone: "info", icon: FilePenLine } : undefined;
+    if (effectiveAction) return actionAllowed && formButton ? { ...formButton, label: formTitle } : undefined;
+    if (b.receive) return { label: "Nhận việc", tone: "info", icon: Inbox };
+    if (b.work) {
+      const requiresReview = t.che_do_nghiem_thu !== "KHONG_CAN" || acceptance !== "KHONG_CAN";
+      return requiresReview
+        ? { label: "Gửi nghiệm thu", tone: "info", icon: Send }
+        : { label: "Báo xong", tone: "positive", icon: ClipboardCheck };
+    }
+    if (b.accept) return { label: "Nghiệm thu và đóng", tone: "positive", icon: CheckCheck };
+  }
+  const primaryButton = getPrimaryButton();
   const conflict = actionError?.code === "CONFLICT";
   const operationRetry = Boolean(
     operation && actionError?.recovery === "retry",
@@ -810,8 +917,7 @@ export function TaskDetail({
   const reviewers = people.filter(
     (p) =>
       p.canAccept &&
-      p.id !== t.nguoi_thuc_hien_id &&
-      p.id !== t.nguoi_duoc_yeu_cau_id &&
+      (p.id === t.nguoi_yeu_cau_id || (p.id !== t.nguoi_thuc_hien_id && p.id !== t.nguoi_duoc_yeu_cau_id)) &&
       [
         t.nguoi_yeu_cau_id,
         people.find((x) => x.id === t.nguoi_yeu_cau_id)?.managerId,
@@ -825,14 +931,7 @@ export function TaskDetail({
       )}
     >
       <header className="shrink-0 space-y-3 border-b pb-3">
-        {standalone && (
-          <Link
-            href={returnHref}
-            className="inline-flex min-h-10 items-center text-sm text-primary hover:underline"
-          >
-            ← Quay lại danh sách
-          </Link>
-        )}
+        {backLink}
         <div
           className={cn(
             "flex items-start justify-between gap-2",
@@ -859,7 +958,7 @@ export function TaskDetail({
               {!standalone && (
                 <DropdownMenuItem asChild>
                   <Link
-                    href={`/tasks/${id}?returnTo=${encodeURIComponent(returnHref)}`}
+                    href={taskDetailHref(id, returnHref)}
                   >
                     Mở trang chi tiết
                   </Link>
@@ -890,99 +989,85 @@ export function TaskDetail({
                   Sửa nội dung và thời gian
                 </DropdownMenuItem>
               )}
-              {b.assign && b.receive && (
+              {b.assign && waitingForRecipient && (
                 <DropdownMenuItem
+                  className={infoMenuFocus}
                   disabled={blocked}
                   onSelect={() => openAction("CHUYEN_DICH")}
                 >
-                  Giao việc
+                  <UserRoundPlus aria-hidden className="text-(color:--action-info)" /> Đổi người nhận
                 </DropdownMenuItem>
               )}
               {b.handoff && (
                 <DropdownMenuItem
+                  className={infoMenuFocus}
                   disabled={blocked}
                   onSelect={() => openAction("BAN_GIAO")}
                 >
-                  Bàn giao người thực hiện
+                  <UserRoundPlus aria-hidden className="text-(color:--action-info)" /> Bàn giao người thực hiện
                 </DropdownMenuItem>
               )}
               {b.personalDecline && (
                 <DropdownMenuItem
+                  className={dangerMenuFocus}
                   disabled={blocked}
                   onSelect={() => openAction("TU_CHOI_CA_NHAN")}
                 >
-                  Không thể nhận việc
+                  <X aria-hidden className="text-(color:--action-danger)" /> Không thể nhận việc
                 </DropdownMenuItem>
               )}
               {b.manage && (
                 <>
                   {b.assign && (
                     <DropdownMenuItem
+                      className={dangerMenuFocus}
                       disabled={blocked}
                       onSelect={() => openAction("TU_CHOI_YEU_CAU")}
                     >
-                      Phòng từ chối yêu cầu
+                      <X aria-hidden className="text-(color:--action-danger)" /> Phòng từ chối yêu cầu
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem
+                    className={infoMenuFocus}
                     disabled={blocked}
                     onSelect={() => openAction("DOI_NGUOI_NGHIEM_THU")}
                   >
-                    Đổi người nghiệm thu
+                    <UserRoundCog aria-hidden className="text-(color:--action-info)" /> Đổi người nghiệm thu
                   </DropdownMenuItem>
                   <DropdownMenuItem
+                    className={infoMenuFocus}
                     disabled={blocked}
                     onSelect={() => openAction("DOI_QUAN_LY")}
                   >
-                    Bàn giao quản lý
+                    <UserRoundCog aria-hidden className="text-(color:--action-info)" /> Bàn giao quản lý
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    variant="destructive"
+                    className={cn(dangerMenuFocus, "text-action")}
                     disabled={blocked}
                     onSelect={() => openAction("HUY")}
                   >
-                    Hủy công việc
+                    <CircleX aria-hidden className="text-(color:--action-danger)" /> Hủy công việc
                   </DropdownMenuItem>
                 </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <p className="text-sm">
-          <span className="font-medium">{TASK_STATUS[t.trang_thai]}</span> ·{" "}
-          {t.phong_ho_tro.ten_phong_ban}
-          {t.muc_do === "KHAN" && (
-            <span className="ml-2 rounded bg-destructive/10 px-2 py-1 font-medium text-destructive">
-              Khẩn
-            </span>
-          )}
-        </p>
-        <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="inline text-muted-foreground">Người yêu cầu: </dt>
-            <dd className="inline break-words">{t.nguoi_yeu_cau.ho_ten}</dd>
-          </div>
-          <div>
-            <dt className="inline text-muted-foreground">Người xử lý: </dt>
-            <dd className="inline break-words">
-              {t.nguoi_thuc_hien?.ho_ten ??
-                t.nguoi_duoc_yeu_cau?.ho_ten ??
-                "Chờ quản lý giao"}
-            </dd>
-          </div>
-          <div className="sm:col-span-2">
-            <dt className="inline text-muted-foreground">Hạn hoàn thành: </dt>
-            <dd className="inline">
-              {t.han_hoan_thanh ? date(t.han_hoan_thanh) : "Không đặt hạn"}
-            </dd>
-          </div>
-        </dl>
+        <TaskProgress
+          task={t}
+          assignedByDepartment={data.assignedByDepartment}
+          departmentHead={queue?.canReceive && queue.managerId ? participantNames.get(queue.managerId) ?? null : null}
+        />
       </header>
       <div
         ref={scroller}
         className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain py-4 pr-1"
       >
+        {staleProposal && <div role="status" className="space-y-2 rounded-md border p-3 text-sm">
+          <p>Công việc đã thay đổi từ lúc AI đề xuất. Hãy kiểm tra tiến trình mới nhất.</p>
+          <Button variant="outline" onClick={() => { setStaleProposal(false); setReviewingProposal(false); }}>Xem thao tác hiện tại</Button>
+        </div>}
         {loadError && (
           <FailureNotice failure={loadError}>
             <Button variant="outline" onClick={refresh} disabled={pending}>
@@ -1002,7 +1087,7 @@ export function TaskDetail({
             className="space-y-1 rounded-md border p-3"
             aria-label="Yêu cầu bổ sung"
           >
-            <h2 className="text-sm font-semibold">Cần bổ sung</h2>
+            <h2 className="text-sm font-semibold">Nội dung cần bổ sung</h2>
             <p className="whitespace-pre-wrap break-words text-sm">
               {data.latestSupplement.ly_do}
             </p>
@@ -1012,6 +1097,24 @@ export function TaskDetail({
             </p>
           </section>
         )}
+        <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
+          {t.muc_do === "KHAN" && (
+            <div className="rounded bg-destructive/10 px-2 font-medium text-destructive">
+              <dt className="sr-only">Mức độ</dt>
+              <dd>Khẩn</dd>
+            </div>
+          )}
+          <div>
+            <dt className="inline text-muted-foreground">Người yêu cầu: </dt>
+            <dd className="inline break-words">{t.nguoi_yeu_cau.ho_ten}</dd>
+          </div>
+          {t.han_hoan_thanh && (
+            <div>
+              <dt className="inline text-muted-foreground">Hạn hoàn thành: </dt>
+              <dd className="inline">{date(t.han_hoan_thanh)}</dd>
+            </div>
+          )}
+        </dl>
         {edit ? (
           <TaskEditForm
             formId={editId}
@@ -1093,6 +1196,8 @@ export function TaskDetail({
               key={`${effectiveAction}:${actionInstance}`}
               id={actionId}
               action={effectiveAction}
+              title={formTitle}
+              reasonLabel={reasonLabel}
               initial={{
                 reason,
                 assignee: assignee ? Number(assignee) : null,
@@ -1304,7 +1409,7 @@ export function TaskDetail({
               )}
             </fieldset>
           )}
-          {!completion && t.nguoi_nghiem_thu && (
+          {!completion && t.trang_thai !== "CHO_NGHIEM_THU" && t.nguoi_nghiem_thu && (
             <p className="text-sm">
               Người nghiệm thu: <strong>{t.nguoi_nghiem_thu.ho_ten}</strong>
             </p>
@@ -1316,6 +1421,10 @@ export function TaskDetail({
           </summary>
           <dl className="grid gap-3 px-3 pb-3 text-sm sm:grid-cols-2">
             {[
+              ["Phòng hỗ trợ", t.phong_ho_tro.ten_phong_ban],
+              ["Người xử lý", t.nguoi_thuc_hien?.ho_ten ?? t.nguoi_duoc_yeu_cau?.ho_ten ?? "Chưa có người nhận"],
+              ...(t.nguoi_nghiem_thu ? [["Người nghiệm thu", t.nguoi_nghiem_thu.ho_ten]] : []),
+              ...(!t.han_hoan_thanh ? [["Hạn hoàn thành", "Không đặt hạn"]] : []),
               ["Bắt đầu", date(t.bat_dau_luc)],
               ["Nhận việc", date(t.nhan_luc)],
               ["Báo xong", date(t.bao_xong_luc)],
@@ -1357,26 +1466,40 @@ export function TaskDetail({
             Lịch sử xử lý
           </summary>
           <div className="space-y-3 px-3 pb-3">
-            <ol className="space-y-3">
+            <ol aria-label="Dòng thời gian xử lý" className="space-y-0">
               {data.history.map((event) => {
                 const before = (event.du_lieu_truoc ?? {}) as Record<
                     string,
                     unknown
                   >,
                   after = (event.du_lieu_sau ?? {}) as Record<string, unknown>;
+                const Icon = historyIcons[event.hanh_dong];
+                const recipient = event.hanh_dong === "CHUYEN_DICH" && typeof after.nguoi_duoc_yeu_cau_id === "number"
+                  ? participantNames.get(after.nguoi_duoc_yeu_cau_id)
+                  : undefined;
+                let eventLabel = TASK_EVENTS[event.hanh_dong];
+                if (after.ban_giao === true) {
+                  eventLabel = recipient ? `Bàn giao công việc cho ${recipient}` : "Bàn giao công việc";
+                } else if (recipient) {
+                  if (before.trang_thai === "TU_CHOI") eventLabel = `Phân công lại cho ${recipient}`;
+                  else if (before.nguoi_duoc_yeu_cau_id) eventLabel = `Đổi người nhận sang ${recipient}`;
+                  else eventLabel = `Giao việc cho ${recipient}`;
+                }
                 return (
                   <li
                     key={event.id}
-                    className="space-y-1 border-l-2 pl-3 text-sm"
+                    className="relative min-w-0 space-y-1 pb-4 pl-10 text-sm before:absolute before:bottom-0 before:left-[13px] before:top-7 before:border-l-2 before:border-border last:pb-0 last:before:hidden"
                   >
+                    <span aria-hidden="true" className="absolute left-0 top-0 grid size-7 place-items-center rounded-full border bg-muted text-foreground">
+                      <Icon className="size-3.5" />
+                    </span>
                     <p className="font-medium">
-                      {after.ban_giao === true
-                        ? "Bàn giao công việc"
-                        : TASK_EVENTS[event.hanh_dong]}
+                      {eventLabel}
                       {event.lan_bao_xong ? ` · Lần ${event.lan_bao_xong}` : ""}
                     </p>
                     <p className="text-muted-foreground">
-                      {event.nhan_su_thao_tac.ho_ten} · {date(event.created_at)}
+                      {event.nhan_su_thao_tac.ho_ten} ·{" "}
+                      <time dateTime={new Date(event.created_at).toISOString()}>{date(event.created_at)}</time>
                     </p>
                     {event.ly_do && (
                       <p className="whitespace-pre-wrap break-words">
@@ -1442,7 +1565,7 @@ export function TaskDetail({
           </div>
         </details>
       </div>
-      <footer
+      {!readOnly && !staleProposal && <footer
         className="shrink-0 space-y-3 border-t bg-background pt-3"
         aria-label="Thao tác công việc"
       >
@@ -1512,18 +1635,13 @@ export function TaskDetail({
               ? activity || "Đang xử lý…"
               : dirty
                 ? "Chưa gửi"
-                : !primaryLabel
-                  ? t.trang_thai === "CHO_NGHIEM_THU"
-                    ? `Chờ ${t.nguoi_nghiem_thu?.ho_ten ?? "người được chỉ định"} nghiệm thu`
-                    : t.trang_thai === "CHO_NHAN"
-                      ? "Chờ nhận hoặc phân công"
-                      : ""
-                  : ""}
+                : ""}
           </span>
           <div className="ml-auto flex flex-wrap gap-2">
             {(edit || actionForm) && (
               <Button
                 variant="ghost"
+                tone="neutral"
                 disabled={pending || operationRetry || Boolean(pendingUpload)}
                 onClick={discard}
               >
@@ -1533,23 +1651,26 @@ export function TaskDetail({
             {!edit && !effectiveAction && b.receive && (
               <Button
                 variant="outline"
+                tone="danger"
                 disabled={blocked}
                 onClick={() => openAction("TU_CHOI_YEU_CAU")}
               >
-                Từ chối yêu cầu
+                <X aria-hidden /> Từ chối yêu cầu
               </Button>
             )}
             {!edit && !effectiveAction && b.accept && (
               <Button
                 variant="outline"
+                tone="warning"
                 disabled={blocked}
                 onClick={() => openAction("YEU_CAU_BO_SUNG")}
               >
-                Yêu cầu bổ sung
+                <RotateCcw aria-hidden /> Yêu cầu bổ sung
               </Button>
             )}
             {operationRetry ? (
               <Button
+                tone="info"
                 disabled={pending || needsRefresh}
                 onClick={() => {
                   if (operation) sendOperation(operation);
@@ -1558,13 +1679,13 @@ export function TaskDetail({
                 Kiểm tra lần gửi
               </Button>
             ) : (
-              primaryLabel && (
+              primaryButton && (
                 <Button
+                  ref={primaryButtonRef}
                   type={edit || effectiveAction ? "submit" : "button"}
                   form={edit ? editId : effectiveAction ? actionId : undefined}
-                  variant={
-                    effectiveAction === "HUY" ? "destructive" : "default"
-                  }
+                  tone={primaryButton.tone}
+                  variant={effectiveAction === "HUY" ? "outline" : "default"}
                   disabled={blocked || conflict || (edit && !b.edit)}
                   onClick={() => {
                     if (edit || effectiveAction) return;
@@ -1579,13 +1700,37 @@ export function TaskDetail({
                     else if (b.accept) act("NGHIEM_THU");
                   }}
                 >
-                  {pending ? activity || "Đang xử lý…" : primaryLabel}
+                  <primaryButton.icon aria-hidden />
+                  {pending ? activity || "Đang xử lý…" : primaryButton.label}
                 </Button>
               )
             )}
           </div>
         </div>
-      </footer>
+      </footer>}
+      <Dialog open={cancelReason !== null && effectiveAction === "HUY" && actionAllowed} onOpenChange={open => {
+        if (!open) setCancelReason(null);
+      }}>
+        <DialogContent showCloseButton={false} onCloseAutoFocus={event => {
+          event.preventDefault();
+          primaryButtonRef.current?.focus();
+        }}>
+          <DialogHeader>
+            <DialogTitle>Hủy công việc này?</DialogTitle>
+            <DialogDescription>Lịch sử và tệp của công việc sẽ được giữ.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild><Button type="button" variant="outline" tone="neutral">Quay lại</Button></DialogClose>
+            <Button type="button" tone="danger" disabled={blocked} onClick={() => {
+              if (cancelReason === null) return;
+              act("HUY", { reason: cancelReason });
+              setCancelReason(null);
+            }}>
+              <CircleX aria-hidden /> Hủy công việc
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1607,6 +1752,8 @@ type ActionPerson = {
 function TaskActionForm({
   id,
   action,
+  title,
+  reasonLabel,
   initial,
   disabled,
   assignments,
@@ -1617,6 +1764,8 @@ function TaskActionForm({
 }: {
   id: string;
   action: string;
+  title: string;
+  reasonLabel: string;
   initial: ActionValues;
   disabled: boolean;
   assignments: ActionPerson[];
@@ -1631,7 +1780,7 @@ function TaskActionForm({
     if (!value.reason.trim())
       issue(
         "reason",
-        `Nhập ${(reasonLabels[action] ?? "lý do").toLowerCase()}.`,
+        `Nhập ${(reasonLabel ?? "lý do").toLowerCase()}.`,
       );
     if (
       (action === "CHUYEN_DICH" || action === "BAN_GIAO") &&
@@ -1693,7 +1842,7 @@ function TaskActionForm({
         onSubmit={form.handleSubmit(onSubmit)}
         className="space-y-3 rounded-lg border p-3"
       >
-        <h2 className="font-medium">{submitLabels[action]}</h2>
+        <h2 className="font-medium">{title}</h2>
         <FormRequiredHint />
         <fieldset disabled={disabled} className="space-y-3">
           {action === "TU_CHOI_CA_NHAN" && (
@@ -1758,7 +1907,7 @@ function TaskActionForm({
             name="reason"
             render={({ field }) => (
               <FormItem>
-                <FormLabel required>{reasonLabels[action]}</FormLabel>
+                <FormLabel required>{reasonLabel}</FormLabel>
                 <FormControl>
                   <Textarea {...field} maxLength={2000} className="text-base" />
                 </FormControl>

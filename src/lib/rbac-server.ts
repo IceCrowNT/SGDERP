@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
-import { permissionLevels } from "@/lib/role-catalog";
+import { permissionLevels, type PermissionGrant } from "@/lib/role-catalog";
 
 // Shared integrity helpers, all mutations remain direct Prisma transactions in actions.
 export async function currentAccountActor(
@@ -32,7 +32,8 @@ export async function currentAccountActor(
     account.phien_ban_dang_nhap !== session.sessionVersion
   )
     throw Error("Quyền truy cập đã thay đổi. Vui lòng tải lại trang.");
-  return { permissions, grants };
+  return { permissions, grants, employeeId: account.nhan_su?.id ?? null, departmentId: account.nhan_su?.department_id ?? null,
+    isActiveEmployee: account.nhan_su?.tinh_trang_lam_viec === "ACTIVE" };
 }
 export async function currentActor(
   tx: Prisma.TransactionClient,
@@ -80,6 +81,17 @@ export async function ensureAdministrator(
       "Phải giữ ít nhất một tài khoản quản trị hoạt động có quyền quản lý tài khoản và vai trò. Hãy bàn giao quyền quản trị trước.",
     );
 }
+export function canAssignRoleGrants(
+  actor: Pick<Awaited<ReturnType<typeof currentAccountActor>>, "permissions" | "grants">,
+  grants: { quyen: PermissionGrant }[],
+) {
+  if (actor.permissions.ROLES === "MANAGE") return true;
+  return grants.every(({ quyen: permission }) => actor.grants.some(grant =>
+    grant.phan_he === permission.phan_he && grant.pham_vi === permission.pham_vi &&
+    (grant.hanh_dong === permission.hanh_dong || (grant.hanh_dong === "MANAGE" && permission.hanh_dong === "VIEW")),
+  ));
+}
+
 export async function assertAssignableRoles(
   tx: Prisma.TransactionClient,
   session: SessionUser,
@@ -96,19 +108,7 @@ export async function assertAssignableRoles(
     include: { danh_sach_quyen: { include: { quyen: true } } },
   });
   if (roles.length !== requested.length) throw Error("Vai trò không hợp lệ.");
-  if (actor.permissions.ROLES === "MANAGE") return;
-  const canGrant = roles.every((r) =>
-    r.danh_sach_quyen.every(({ quyen: p }) =>
-      actor.grants.some(
-        (g) =>
-          g.phan_he === p.phan_he &&
-          g.pham_vi === p.pham_vi &&
-          (g.hanh_dong === p.hanh_dong ||
-            (g.hanh_dong === "MANAGE" && p.hanh_dong === "VIEW")),
-      ),
-    ),
-  );
-  if (!canGrant)
+  if (!roles.every(r => canAssignRoleGrants(actor, r.danh_sach_quyen)))
     throw Error(
       "Không được cấp hoặc sửa tài khoản có quyền vượt quyền của bạn. Liên hệ người quản lý phân quyền.",
     );

@@ -214,6 +214,11 @@ test("task hardening: minimal roles, inherited managers, handoff, notifications 
       ok(await setManager("worker", people.requestManager.id));
       const exception = await row(ok(await create()).id);
       assert.equal(exception.quan_ly_ben_ho_tro_id, people.requestManager.id);
+      const refusal = ok(await mutate("worker", exception.id, "TU_CHOI_YEU_CAU", { reason: "Cần phân công lại" }));
+      const coordinatorNotice = await db.thong_bao_cong_viec.count({
+        where: { cong_viec_id: exception.id, version_su_kien: refusal.version, tai_khoan_nhan_id: accounts.supportManager.id },
+      });
+      assert.equal(coordinatorNotice, 1, "the department head can reassign a refused request despite the worker's separate line manager");
       ok(await setManager("worker", null));
       assert.equal(
         (await row(task.id)).quan_ly_ben_ho_tro_id,
@@ -534,7 +539,7 @@ test("task hardening: minimal roles, inherited managers, handoff, notifications 
     },
   );
   await t.test(
-    "reviewer replacement stays on requester side and self notifications are excluded",
+    "assignment, reviewer and manager changes notify the affected accounts",
     async () => {
       const task = ok(await create());
       const notices = await db.thong_bao_cong_viec.findMany({
@@ -550,6 +555,23 @@ test("task hardening: minimal roles, inherited managers, handoff, notifications 
       assert(
         notices.some((n) => n.tai_khoan_nhan_id === accounts.supportManager.id),
       );
+      for (const targetId of [people.worker.id, people.requestManager.id]) {
+        bad(await mutate("supportManager", task.id, "CHUYEN_DICH", {
+          targetType: "CA_NHAN", targetId, reason: "Đổi người nhận đang chờ",
+        }));
+      }
+      const reassigned = ok(await mutate("supportManager", task.id, "CHUYEN_DICH", {
+        targetType: "CA_NHAN", targetId: people.worker2.id, reason: "Đổi người phụ trách",
+      }));
+      const eventNotices = version => db.thong_bao_cong_viec.findMany({
+        where: { cong_viec_id: task.id, version_su_kien: version },
+      });
+      const assignment = await eventNotices(reassigned.version);
+      assert(assignment.some(n => n.tai_khoan_nhan_id === accounts.worker2.id && n.loai === "YEU_CAU_MOI"));
+      assert(assignment.some(n => n.tai_khoan_nhan_id === accounts.worker.id && n.loai === "CAP_NHAT"));
+      bad(await as(accounts.worker, () => A.getSupportTask(task.id)));
+      ok(await mutate("worker2", task.id, "NHAN"));
+      ok(await mutate("worker2", task.id, "BAO_XONG"));
       bad(
         await mutate("supportManager", task.id, "DOI_NGUOI_NGHIEM_THU", {
           personId: people.outsider.id,
@@ -574,6 +596,8 @@ test("task hardening: minimal roles, inherited managers, handoff, notifications 
       const change = await db.lich_su_cong_viec.findFirstOrThrow({
         where: { cong_viec_id: task.id, hanh_dong: "DOI_NGUOI_NGHIEM_THU" },
       });
+      const review = await eventNotices(change.version);
+      assert.deepEqual(review.filter(n => n.loai === "CAN_NGHIEM_THU").map(n => n.tai_khoan_nhan_id), [accounts.requestManager.id]);
       assert.equal(
         await db.thong_bao_cong_viec.count({
           where: {
@@ -584,6 +608,15 @@ test("task hardening: minimal roles, inherited managers, handoff, notifications 
         }),
         0,
       );
+      ok(await mutate("supportManager", task.id, "DOI_QUAN_LY", {
+        managerSide: "REQUESTER", personId: people.outsider.id, reason: "Điều phối tạm thời",
+      }));
+      const restored = ok(await mutate("supportManager", task.id, "DOI_QUAN_LY", {
+        managerSide: "REQUESTER", personId: people.requestManager.id, reason: "Kết thúc điều phối",
+      }));
+      const transferred = await eventNotices(restored.version);
+      assert(transferred.some(n => n.tai_khoan_nhan_id === accounts.outsider.id && n.loai === "CAP_NHAT"));
+      bad(await as(accounts.outsider, () => A.getSupportTask(task.id)));
     },
   );
   await t.test(

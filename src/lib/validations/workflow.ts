@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { diagramSchema, workflowAssignmentSchema } from "../workflow-diagram";
 const id = z
   .number({
     required_error: "Chọn dữ liệu bắt buộc",
@@ -16,7 +17,7 @@ export const WorkflowStepSchema = z
     name: title,
     instructions: z.string().trim().max(2000),
     kind: z.enum(["APPROVAL", "TASK"]),
-    assignment: z.enum(["SPECIFIC_EMPLOYEE", "REQUESTER_DEPARTMENT_HEAD"]),
+    assignment: workflowAssignmentSchema,
     employeeId: id.nullable(),
   })
   .strict()
@@ -43,6 +44,7 @@ export const WorkflowTemplateSchema = z
   })
   .strict();
 export type WorkflowTemplateInput = z.infer<typeof WorkflowTemplateSchema>;
+export const WorkflowDiagramTemplateSchema = WorkflowTemplateSchema.omit({ steps: true }).extend({ diagram: diagramSchema });
 export const WorkflowTemplateCommandSchema = z
   .object({
     id,
@@ -70,11 +72,14 @@ export const WorkflowCommandSchema = z
     id,
     version: z.string(),
     stepId: id.optional(),
+    stepVersion: z.string().datetime().optional(),
+    edgeId: z.string().min(1).max(100).optional(),
     command: z.enum([
       "SUBMIT",
       "APPROVE",
       "REJECT",
       "COMPLETE",
+      "FOLLOW_EDGE",
       "REASSIGN",
       "CANCEL",
     ]),
@@ -83,6 +88,8 @@ export const WorkflowCommandSchema = z
   })
   .strict()
   .superRefine((v, ctx) => {
+    if ((v.command === "FOLLOW_EDGE") !== (v.edgeId !== undefined))
+      ctx.addIssue({ code: "custom", path: ["edgeId"], message: "Chọn đường đi của bước hiện tại." });
     if (["REJECT", "REASSIGN", "CANCEL"].includes(v.command) && !v.reason)
       ctx.addIssue({ code: "custom", path: ["reason"], message: "Nhập lý do" });
     if (v.command === "REASSIGN" && !v.employeeId)
@@ -92,7 +99,7 @@ export const WorkflowCommandSchema = z
         message: "Chọn người nhận",
       });
     if (
-      ["APPROVE", "REJECT", "COMPLETE", "REASSIGN"].includes(v.command) &&
+      ["APPROVE", "REJECT", "COMPLETE", "REASSIGN", "FOLLOW_EDGE"].includes(v.command) &&
       !v.stepId
     )
       ctx.addIssue({
@@ -102,15 +109,3 @@ export const WorkflowCommandSchema = z
       });
   });
 export type WorkflowCommandInput = z.infer<typeof WorkflowCommandSchema>;
-
-export const WorkflowMaterialsSchema = z.object({
-  id: id.max(2147483647), version: z.string().datetime(),
-  lines: z.array(z.object({
-    itemId: id.max(2147483647), departmentId: id.max(2147483647),
-    quantity: z.number().int().positive().max(2147483647),
-  }).strict()).max(50),
-}).strict().superRefine((v,c) => {
-  const keys = v.lines.map(l => `${l.itemId}:${l.departmentId}`);
-  if (new Set(keys).size !== keys.length) c.addIssue({ code: "custom", path: ["lines"], message: "Gộp số lượng cùng mặt hàng và phòng thành một dòng." });
-});
-export type WorkflowMaterialsInput = z.infer<typeof WorkflowMaterialsSchema>;

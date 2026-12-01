@@ -169,6 +169,49 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
       }),
     );
   };
+  await t.test("self-assigned draft can be sent, completed and separately accepted by the requester", async () => {
+    const { executeAiSupportTaskTool } = require("../../src/actions/ai-support-task.ts");
+    const values = { ...fields, targetId: people.requester.id };
+    const draftId = randomUUID();
+    const prepared = await as(accounts.requester, () =>
+      executeAiSupportTaskTool("prepare_support_ticket", values, draftId));
+    assert.equal(prepared.draft.requestId, draftId);
+    assert.equal(prepared.draft.acceptanceChoices, undefined);
+    const pulse = cursor => as(accounts.requester, () => A.getTaskNotificationPulse(cursor, accounts.requester.id));
+    const before = ok(await pulse(null));
+    const payload = { ...prepared.draft.values, requestId: draftId };
+    const { id } = await create(payload);
+    assert.equal((await create(payload)).id, id);
+    const arrival = ok(await pulse(before.cursor));
+    assert.equal(arrival.newCount, 1);
+    assert.equal(arrival.latest.cong_viec_id, id);
+    assert.equal(arrival.unread, before.unread + 1);
+    ok(await mutation("requester", id, "NHAN"));
+    ok(await mutation("requester", id, "BAO_XONG"));
+    const waiting = await db.cong_viec_ho_tro.findUniqueOrThrow({ where: { id } });
+    assert.equal(waiting.trang_thai, "CHO_NGHIEM_THU");
+    const review = ok(await pulse(arrival.cursor));
+    assert.equal(review.newCount, 1);
+    assert.equal(review.latest.actionLabel, "Chờ bạn nghiệm thu");
+    ok(await mutation("requester", id, "YEU_CAU_BO_SUNG", { reason: "Thêm bằng chứng" }));
+    const supplement = ok(await pulse(review.cursor));
+    assert.equal(supplement.newCount, 1);
+    assert.equal(supplement.latest.actionLabel, "Chờ bạn bổ sung");
+    ok(await mutation("requester", id, "BAO_XONG"));
+    const nextReview = ok(await pulse(supplement.cursor));
+    assert.equal(nextReview.newCount, 1);
+    bad(await mutation("worker", id, "NGHIEM_THU"));
+    ok(await mutation("requester", id, "NGHIEM_THU"));
+    const closed = await db.cong_viec_ho_tro.findUniqueOrThrow({ where: { id } });
+    assert.equal(closed.trang_thai, "HOAN_THANH");
+    assert(closed.nghiem_thu_luc >= closed.bao_xong_luc);
+    assert.equal(ok(await pulse(nextReview.cursor)).newCount, 0);
+    assert.deepEqual((await db.lich_su_cong_viec.findMany({ where: { cong_viec_id: id }, orderBy: { id: "asc" } })).map(row => row.hanh_dong), ["TAO", "NHAN", "BAO_XONG", "YEU_CAU_BO_SUNG", "BAO_XONG", "NGHIEM_THU"]);
+    const invalid = { ...fields, targetId: people.requestManager.id, acceptance: "QUAN_LY" };
+    const choice = await as(accounts.requester, () => executeAiSupportTaskTool("prepare_support_ticket", invalid, randomUUID()));
+    assert.deepEqual(choice.draft.acceptanceChoices, ["NGUOI_YEU_CAU", "KHONG_CAN"]);
+    bad(await as(accounts.requester, () => A.createSupportTask({ ...invalid, requestId: randomUUID() })));
+  });
   let task, firstFile;
   await t.test(
     "strict validation, identity, missing manager and retry",
@@ -338,6 +381,11 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
       });
       assert.equal(row.bao_xong_luc, null);
       assert.equal(row.so_lan_bao_xong, 1);
+      const supplementNotices = await db.thong_bao_cong_viec.findMany({
+        where: { cong_viec_id: row.id, version_su_kien: row.version },
+      });
+      assert.deepEqual(supplementNotices.filter(n => n.loai === "CAN_BO_SUNG").map(n => n.tai_khoan_nhan_id), [accounts.worker.id]);
+      assert(supplementNotices.some(n => n.tai_khoan_nhan_id === accounts.requestManager.id && n.loai === "CAP_NHAT"));
       bad(
         await mutation("worker", task.id, "BAO_XONG", {
           evidenceIds: [firstFile.fileId],
@@ -383,6 +431,9 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
   await t.test(
     "department notifications, no self-claim, manager assignment race and lost scope",
     async () => {
+      const baselines = {};
+      for (const name of ["worker", "worker2"])
+        baselines[name] = ok(await as(accounts[name], () => A.getTaskNotificationPulse()));
       const r = await create({
         targetType: "PHONG_BAN",
         targetId: supportDept.id,
@@ -441,6 +492,12 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
         await as(accounts[loser], () => A.getTaskNotifications()),
       );
       assert.equal(feed.rows.find((n) => n.cong_viec_id === r.id).title, null);
+      const pulse = ok(await as(accounts[loser], () =>
+        A.getTaskNotificationPulse(baselines[loser].cursor, accounts[loser].id),
+      ));
+      assert.equal(pulse.latest, null);
+      assert.equal(pulse.newCount, 0);
+      assert.equal(pulse.unread, feed.unread);
       ok(await mutation(winner, r.id, "NHAN"));
     },
   );
@@ -593,6 +650,86 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
     },
   );
   await t.test(
+    "notification pulse is silent on entry, groups fresh unread notices, and advances once",
+    async () => {
+      const worker = accounts.worker;
+      const poll = (cursor = null) => as(worker, () => A.getTaskNotificationPulse(cursor, worker.id));
+      const initial = ok(await poll());
+      assert.equal(initial.latest, null);
+      assert.equal(initial.newCount, 0);
+      const first = await create({ title: "First alert" });
+      const second = await create({ title: "Second alert" });
+      const update = ok(await poll(initial.cursor));
+      assert.equal(update.newCount, 2);
+      assert.equal(update.unread, initial.unread + 2);
+      assert.deepEqual(update.latest, {
+        id: update.cursor, source: "task", targetId: second.id, cong_viec_id: second.id,
+        title: "Second alert", actionLabel: "Chờ bạn nhận việc", summary: "Tạo yêu cầu",
+      });
+      const again = ok(await poll(update.cursor));
+      assert.equal(again.latest, null);
+      assert.equal(again.newCount, 0);
+      bad(await poll(-1));
+      bad(await as(null, () => A.getTaskNotificationPulse(0)));
+      bad(await as(worker, () => A.getTaskNotificationPulse(0, accounts.worker2.id)));
+      bad(await as(worker, () => A.getTaskNotifications(1, accounts.worker2.id)));
+      bad(await as(worker, () => A.readTaskNotification(update.latest.id, accounts.worker2.id)));
+      ok(await as(worker, () => A.readTaskNotification(update.latest.id, worker.id)));
+      const unreadSinceStart = ok(await poll(initial.cursor));
+      assert.equal(unreadSinceStart.newCount, 1);
+      assert.equal(unreadSinceStart.latest.cong_viec_id, first.id);
+      const afterRead = ok(await poll(update.cursor));
+      assert.equal(afterRead.cursor, update.cursor);
+      assert.equal(afterRead.unread, initial.unread + 1);
+      assert.equal(afterRead.latest, null);
+    },
+  );
+  await t.test("the inbox groups a ticket before paging, filters by current responsibility, and marks only visible-era events read", async () => {
+    const worker = accounts.worker;
+    const feed = (actionable = false, page = 1, throughId) =>
+      as(worker, () => A.getTaskNotifications(page, worker.id, actionable, throughId)).then(ok);
+    const task = await create({ title: "Ticket with two updates" });
+    const first = (await feed()).rows.find(row => row.cong_viec_id === task.id);
+    ok(await mutation("requester", task.id, "SUA", { title: "Updated ticket title" }));
+    const inbox = await feed();
+    const rows = inbox.rows.filter(row => row.cong_viec_id === task.id);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].title, "Updated ticket title");
+    assert.equal(rows[0].unreadCount, 2);
+    assert.equal(rows[0].actionLabel, "Chờ bạn nhận việc");
+
+    ok(await as(worker, () => A.readTaskNotification(first.id, worker.id, "task")));
+    assert.equal((await feed(true)).rows.find(row => row.cong_viec_id === task.id).unreadCount, 1);
+    ok(await mutation("worker", task.id, "NHAN"));
+    assert.equal((await feed(true)).rows.find(row => row.cong_viec_id === task.id).actionLabel, "Bạn đang thực hiện");
+    ok(await mutation("worker", task.id, "BAO_XONG"));
+    assert(!(await feed(true)).rows.some(row => row.cong_viec_id === task.id));
+    assert.equal((await feed()).rows.find(row => row.cong_viec_id === task.id).actionLabel, null);
+
+    const beforeNew = await feed();
+    const later = await create({ title: "New since opening inbox" });
+    ok(await as(worker, () => A.readTaskNotification(beforeNew.throughId, worker.id, "inbox")));
+    const latest = await feed();
+    assert.equal(latest.unread, 1);
+    assert.equal(latest.rows.find(row => row.cong_viec_id === later.id).unreadCount, 1);
+    assert(!(await feed(false, 1, beforeNew.throughId)).rows.some(row => row.cong_viec_id === later.id));
+  });
+  await t.test("a later update cannot move a ticket across pages of the same inbox snapshot", async () => {
+    const owner = accounts.worker2;
+    const feed = (page, cursor) => as(owner, () => A.getTaskNotifications(page, owner.id, false, cursor)).then(ok);
+    const oldest = await create({ targetId: people.worker2.id });
+    for (let i = 0; i < 20; i++) await create({ targetId: people.worker2.id });
+    const first = await feed(1);
+    assert.equal(first.rows.length, 20);
+    assert(!first.rows.some(row => row.cong_viec_id === oldest.id));
+    ok(await mutation("requester", oldest.id, "SUA", { title: "Latest event while paging" }));
+    const second = await feed(2, first.throughId);
+    assert.equal(second.rows[0].cong_viec_id, oldest.id);
+    const ids = [...first.rows, ...second.rows].map(row => row.cong_viec_id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.equal((await feed(1)).rows[0].cong_viec_id, oldest.id);
+  });
+  await t.test(
     "notification read scoped to account, permission revocation effective",
     async () => {
       const n = await db.thong_bao_cong_viec.findFirstOrThrow({
@@ -616,6 +753,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
         where: { account_id: accounts.worker.id },
       });
       bad(await as(accounts.worker, () => A.getSupportTask(task.id)));
+      bad(await as(accounts.worker, () => A.getTaskNotificationPulse(0)));
       assert.equal(
         (
           await as(accounts.worker, () =>
@@ -631,6 +769,51 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
       });
     },
   );
+  await t.test("the shared bell reads each workflow separately and checks module rights before marking the inbox", async () => {
+    const recipient = accounts.worker2;
+    const poll = () => as(recipient, () => A.getTaskNotificationPulse(null, recipient.id)).then(ok);
+    const feed = () => as(recipient, () => A.getTaskNotifications(1, recipient.id)).then(ok);
+    const view = await db.quyen.findFirstOrThrow({
+      where: { phan_he: "WORKFLOW", hanh_dong: "VIEW", pham_vi: "ALL" },
+    });
+    const role = await db.vai_tro.create({ data: {
+      company_id: companyId, ma_vai_tro: "TEST_BELL_WF", ten_vai_tro: "Workflow inbox",
+      danh_sach_quyen: { create: { permission_id: view.id } },
+    } });
+    await db.tai_khoan_vai_tro.create({ data: { account_id: recipient.id, role_id: role.id } });
+    const template = await db.mau_quy_trinh.create({ data: {
+      company_id: companyId, ma: "TEST_BELL", ten: "Workflow inbox", tai_khoan_tao_id: recipient.id,
+    } });
+    const task = await create({ title: "Task in shared inbox", targetId: people.worker2.id });
+    const recordIds = [];
+    for (const title of ["Workflow A", "Workflow B"]) {
+      const record = await db.ho_so_quy_trinh.create({ data: {
+        company_id: companyId, mau_quy_trinh_id: template.id, tieu_de: title, noi_dung: title,
+        nguoi_gui_id: people.worker2.id, phong_nguoi_gui_id: supportDept.id, tai_khoan_tao_id: recipient.id,
+        trang_thai: "COMPLETED",
+      } });
+      const event = await db.lich_su_quy_trinh.create({ data: {
+        company_id: companyId, ho_so_quy_trinh_id: record.id,
+        ten_nguoi_thao_tac_luc_do: "ERP", hanh_dong: "FINISHED",
+      } });
+      await db.thong_bao_cong_viec.create({ data: {
+        company_id: companyId, ho_so_quy_trinh_id: record.id, lich_su_quy_trinh_id: event.id,
+        tai_khoan_nhan_id: recipient.id, loai: "KET_QUA_QUY_TRINH",
+      } });
+      recordIds.push(record.id);
+    }
+    const inbox = await feed();
+    assert.deepEqual(inbox.rows.slice(0, 3).map(row => [row.source, row.targetId]), [
+      ["workflow", recordIds[1]], ["workflow", recordIds[0]], ["task", task.id],
+    ]);
+    ok(await as(recipient, () => A.readTaskNotification(inbox.rows[0].id, recipient.id, "task")));
+    assert.deepEqual((await feed()).rows.slice(0, 3).map(row => row.unreadCount), [0, 1, 1]);
+    await db.tai_khoan_vai_tro.deleteMany({ where: { account_id: recipient.id, role_id: role.id } });
+    assert(!(await feed()).rows.some(row => row.source === "workflow"));
+    assert.equal((await poll()).unread, inbox.unread - 2);
+    ok(await as(recipient, () => A.readTaskNotification(inbox.rows[1].id, recipient.id, "inbox")));
+    assert.equal((await poll()).unread, inbox.unread - 2);
+  });
   // Test-only identities for browser verification; never grant roles to operating accounts.
   fs.writeFileSync(
     process.env.TASK_TEST_FIXTURES || "outputs/task-implementation-20261120/browser-fixtures.json",

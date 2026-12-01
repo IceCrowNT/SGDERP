@@ -2,6 +2,11 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme inline {
+  --color-action: var(--button-action);
+  --color-on-action: var(--action-foreground);
+}
+
 @theme {
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
@@ -61,6 +66,12 @@
     --input: 214.3 31.8% 91.4%;
     --ring: 3 78% 48%; /* Red ring for focus */
     --radius: 0.5rem;
+    --action-positive: #166534;
+    --action-info: #1d4ed8;
+    --action-warning: #92400e;
+    --action-danger: #b42318;
+    --action-neutral: #475569;
+    --action-foreground: #ffffff;
   }
 
   .dark {
@@ -87,6 +98,12 @@
     --border: 217.2 32.6% 17.5%;
     --input: 217.2 32.6% 17.5%;
     --ring: 3 78% 48%;
+    --action-positive: #86efac;
+    --action-info: #93c5fd;
+    --action-warning: #fcd34d;
+    --action-danger: #fda4af;
+    --action-neutral: #cbd5e1;
+    --action-foreground: #101827;
   }
 }
 

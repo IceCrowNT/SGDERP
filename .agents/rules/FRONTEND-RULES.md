@@ -9,13 +9,29 @@ Chuẩn kỹ thuật và trình bày dùng chung cho toàn dự án. Không lưu
 - Thành phần cơ bản (Button, Input, Select, Dialog, Checkbox, Tabs…) dùng từ `@/components/ui/`; không tạo bản thô `<input>/<select>/<button>` trong màn hình nghiệp vụ. Nội dung, bảng và sơ đồ dùng cấu trúc HTML/SVG có ngữ nghĩa phù hợp.
 - Card/panel/dialog dùng viền mềm và bo góc nhất quán; header/navbar có thể dùng nền mờ theo theme. Tương tác có focus rõ và chuyển trạng thái mượt (`transition-all duration-200`); không để hiệu ứng cản thao tác.
 
+Trong nhóm thao tác nghiệp vụ, chọn màu theo kết quả của hành động. Xanh lá biểu thị chấp thuận hoặc hoàn tất, xanh dương biểu thị chuyển tiếp hoặc bàn giao, hổ phách biểu thị yêu cầu sửa hoặc bổ sung, đỏ biểu thị từ chối hoặc chấm dứt, trung tính dùng cho thao tác phụ và thoát. Mỗi nhóm có tối đa một nút nhấn mạnh. Hành động chấm dứt dùng mức nhấn nhẹ ở màn hình xử lý và nền đỏ tại bước xác nhận cuối. Nút có nhãn mô tả kết quả. Màu lấy từ theme dùng chung và phải bảo đảm độ tương phản ở cả chế độ sáng và tối.
+
 ## 2. Trình bày trực quan
 
-- Áp dụng toàn dự án: ưu tiên thông tin dễ quét mắt, giảm đoạn chữ dài bằng hình thức phù hợp với nội dung; không bắt mọi màn hình phải có biểu đồ.
-- Bảng dùng so sánh/tra cứu nhiều bản ghi; sơ đồ/cây dùng cho cấu trúc, quan hệ và luồng; biểu đồ dùng cho số liệu; biểu tượng, hình minh họa dùng hỗ trợ nhận biết chức năng hoặc trạng thái trống. Nội dung ngắn, rõ thì giữ dạng chữ.
+Chọn cách xem chính theo câu hỏi người dùng cần trả lời. Giữ nhãn ngắn nếu người dùng chỉ cần đọc một giá trị.
+
+| Người dùng cần biết gì? | Cách hiển thị ưu tiên |
+| --- | --- |
+| Hồ sơ đang ở đâu, đến lượt ai? | Dải bước cho luồng thẳng. Làm nổi bước hiện tại, người phụ trách và hành động người xem có thể làm. |
+| Ai bàn giao cho ai, điều kiện nào đổi hướng? | Sơ đồ luồng có nhãn trên nhánh rẽ. Ưu tiên chia làn theo vai trò khi có nhiều lần bàn giao. |
+| Việc tập trung ở khâu nào? | Bảng nhóm hoặc cột theo trạng thái, có số lượng và các việc tương ứng. |
+| Các hồ sơ khác nhau ở đâu, duyệt sẽ đổi gì? | Bảng đối chiếu cùng thuộc tính. Với một thay đổi dùng Trước → Sau, với nhiều thay đổi dùng bảng theo trường. |
+| Nhóm nào nhiều hơn, số liệu thay đổi ra sao? | Biểu đồ thanh để so nhóm, biểu đồ đường để xem xu hướng theo thời gian. |
+| Đối tượng thuộc nhánh nào? | Cây hoặc đường dẫn thể hiện quan hệ cha–con. |
+| Ai đã làm gì, khi nào? | Dòng thời gian hoặc bảng lịch sử theo sự kiện đã ghi nhận. |
+
+Sơ đồ trong plan mô tả các đường có thể đi và ghi trạng thái duyệt thiết kế. Trên hồ sơ thật, dùng định nghĩa nghiệp vụ và phiên bản áp dụng cho hồ sơ đó khi có phiên bản. Đánh dấu bước đã qua theo sự kiện hoặc mốc nghiệp vụ đã ghi. Khi luồng rẽ hoặc lặp, chỉ hiện phần trăm nếu nghiệp vụ có cách tính được xác định.
+
+Đặt nút xử lý ngay trong vùng làm việc hiện tại để người dùng có thể thao tác khi sơ đồ đang thu gọn. Bấm một bước để xem chi tiết giữ nguyên trạng thái hồ sơ. Trên điện thoại hoặc khi dùng bàn phím, người dùng vẫn đọc được tên bước, người đến lượt và điều kiện chuyển qua nhãn hoặc danh sách bước.
+
 - Chỉ dùng dữ liệu thật trong phạm vi người dùng được phép xem. Biểu đồ phải có nhãn, đơn vị, khoảng thời gian và thang đo phù hợp; không tạo số mẫu, tiến độ giả hoặc cộng nhóm chồng lấn. Phân biệt số 0, chưa có dữ liệu và không có quyền.
 - Màu phải đi kèm chữ/biểu tượng, không là cách duy nhất biểu đạt trạng thái. Nút chỉ có icon cần tên truy cập; hình trang trí dùng `aria-hidden`, hình mang thông tin có mô tả. Bảng/sơ đồ phải đọc được bằng bàn phím và ở kích thước nhỏ.
-- Hình ảnh phải giúp hiểu nội dung, không thêm trang trí làm loãng thông tin. Không hiện lối tắt, bộ lọc hoặc chỉ báo giả chưa có chức năng. Khi có tương tác biểu đồ/lọc, số đếm và danh sách chi tiết phải thống nhất.
+- Hình ảnh phải giúp hiểu nội dung, không thêm trang trí làm loãng thông tin. Không hiện lối tắt, bộ lọc hoặc chỉ báo giả chưa có chức năng. Khi bấm vào số đếm hoặc thanh biểu đồ, danh sách mở ra phải chứa đúng các bản ghi tạo nên con số ấy, cùng quyền, bộ lọc và kỳ dữ liệu. Tính tổng trên toàn bộ kết quả, kể cả khi danh sách phân trang.
 - Màn hình chính ưu tiên nội dung cần để quyết định và thao tác; hướng dẫn dài, mô tả phụ đưa vào phần mở rộng hoặc chi tiết. Không xếp nhiều khối giải thích trước danh sách làm việc.
 - Chỉ hiển thị thông tin có ý nghĩa với người dùng. Mặc định ẩn ID nội bộ/khóa ngoại, phiên bản dữ liệu, tên bảng/trường, metadata đồng bộ và mô tả cơ chế dành cho hệ thống hoặc lập trình viên. Không đưa thông tin kỹ thuật lên bảng, thẻ, form, hướng dẫn hoặc thông báo chỉ vì DB có trường đó.
 - Hiển thị tên dễ hiểu và đường dẫn/ngữ cảnh khi cần phân biệt đối tượng; form cho chọn tên, hệ thống lưu ID phía sau. Mã nghiệp vụ chỉ hiện khi phục vụ tra cứu, phân biệt, đối chiếu hoặc công việc thực tế; nếu chưa có giá trị sử dụng thì ẩn khỏi màn hình chính. Chi tiết kỹ thuật chỉ đặt ở màn hình hỗ trợ chuyên biệt khi có nhu cầu rõ ràng. Việc ẩn thông tin trên giao diện không thay đổi ID, liên kết hoặc dữ liệu lưu trong DB.
@@ -55,6 +71,7 @@ Chuẩn kỹ thuật và trình bày dùng chung cho toàn dự án. Không lưu
 - [HR/phòng ban](HR-RULES.md): trường hồ sơ, nguồn dữ liệu, người phụ trách và nghiệp vụ nghỉ việc.
 - [Phân quyền](ROLE-MANAGEMENT-RULES.md): ma trận quyền, gán role và phạm vi quản trị.
 - [Tài khoản/Profile/Dashboard](PROFILE-DASHBOARD-RULES.md): mặc định cấp tài khoản, bàn giao, profile và bàn làm việc cá nhân.
+- [Công việc](TASK-MANAGEMENT-RULES.md) hướng dẫn dải tiến trình ticket, bảng trạng thái phòng và lịch sử xử lý.
 - [Workflow](WORKFLOW-RULES.md): mẫu quy trình, người được giao và quyền duyệt/thực hiện.
 
 ## 8. Nguyên tắc UX ưu tiên
@@ -75,6 +92,6 @@ Chuẩn kỹ thuật và trình bày dùng chung cho toàn dự án. Không lưu
 
 8. **Dễ sửa sai.** Lỗi phải chỉ rõ vấn đề và cách xử lý. Xác nhận khi hành động khó đảo ngược hoặc có ảnh hưởng đáng kể; tránh hỏi lại thao tác thông thường. Khi hỗ trợ hoàn tác, phải khôi phục đúng dữ liệu và lịch sử, không chỉ đổi hình hiển thị.
 
-9. **Kiểm chứng bằng tác vụ thực tế.** Đánh giá luồng hoàn thành công việc, không chỉ ảnh giao diện. Khi tối ưu, ghi nhận bước dư thừa, thời gian chờ, điểm gây nhầm và khả năng phục hồi lỗi trước–sau; kết hợp kiểm thử kỹ thuật với phản hồi dùng thử. Tiêu chí cụ thể nằm trong plan tính năng.
+9. **Kiểm chứng bằng tác vụ thực tế.** Đánh giá luồng hoàn thành công việc, không chỉ ảnh giao diện. Khi tối ưu, ghi nhận bước dư thừa, thời gian chờ, điểm gây nhầm và khả năng phục hồi lỗi trước–sau; kết hợp kiểm thử kỹ thuật với phản hồi dùng thử. Khi nghiệm thu màn hình xử lý, cho người dùng mở một hồ sơ và chỉ ra bước hiện tại, người đang đến lượt và hành động họ có thể làm ngay trên màn hình chính. Thử thêm một nhánh trả lại hoặc bị chặn nếu luồng có nhánh đó. Ghi kết quả vào plan tính năng.
 
 10. **Kiểm soát mật độ thông tin và tránh lặp.** Mỗi vùng hiển thị phải phục vụ một nhu cầu nhận biết hoặc thao tác cụ thể. Không lặp cùng thông tin trong một hàng, thẻ hoặc màn hình nếu không giúp phân biệt đối tượng hay ra quyết định. Nội dung dài và lịch sử trình bày tóm tắt, mở rộng khi cần; cảnh báo ảnh hưởng đến thao tác vẫn phải dễ thấy. Không giảm cỡ chữ hoặc thay toàn bộ nhãn bằng biểu tượng chỉ để nhét thêm nội dung.

@@ -118,6 +118,102 @@ test('DEFAULT uploads and analyzes a spreadsheet; generated Word/Excel download 
   assert(await db.tep_dinh_kem_ai.findUnique({ where: { id: uploaded.id } }));
 });
 
+test('malformed tool calls and failed Word saves record actionable, private errors and the chat can continue', async () => {
+  const requestMarker = 'PRIVATE-REQUEST-' + randomUUID();
+  const fileMarker = 'PRIVATE-DOCUMENT-' + randomUUID();
+  const word = { filename: fileMarker + '.docx', title: 'Văn bản kiểm thử', paragraphs: [fileMarker], tables: [] };
+  const malformedId = randomUUID(), storageId = randomUUID();
+
+  transport = async () => json({
+    status: 'completed',
+    output: [{ type: 'function_call', name: 'create_word_file', arguments: JSON.stringify(word) }],
+    usage: { input_tokens: 15, output_tokens: 10 },
+  });
+  const malformed = await ask({ requestId: malformedId, message: requestMarker });
+  assert.equal(malformed.success, false);
+  assert.match(malformed.message, /công cụ/i);
+  const conversationId = malformed.conversationId;
+  assert.ok(conversationId);
+
+  const storageDirectory = process.env.AI_ATTACHMENT_STORAGE_DIR;
+  const blockedPath = path.join(storageDirectory, 'storage-blocked-' + randomUUID());
+  await fs.writeFile(blockedPath, '', { flag: 'wx' });
+  let storageFailure;
+  try {
+    process.env.AI_ATTACHMENT_STORAGE_DIR = blockedPath;
+    let calls = 0;
+    transport = async () => calls++ === 0 ? toolReply('create_word_file', word) : answer();
+    storageFailure = await ask({ requestId: storageId, conversationId, message: requestMarker });
+  } finally {
+    process.env.AI_ATTACHMENT_STORAGE_DIR = storageDirectory;
+    await fs.unlink(blockedPath);
+  }
+  assert.equal(storageFailure.success, false);
+  assert.match(storageFailure.message, /lưu tệp/i);
+
+  const failedChat = ok(await as(manager, () => getAiChat({ id: conversationId })));
+  assert.equal(failedChat.attachments.length, 0);
+  for (const [id, failure, stage, code] of [
+    [malformedId, malformed, 'tool_call', 'INVALID_TOOL_CALL'],
+    [storageId, storageFailure, 'save_document', 'ENOTDIR'],
+  ]) {
+    const saved = failedChat.messages.find(message => message.requestId === id && message.role === 'assistant');
+    assert.equal(saved?.status, 'LOI');
+    assert.equal(saved.content, failure.message);
+    const audit = await db.nhat_ky_hoat_dong.findFirstOrThrow({ where: {
+      company_id: manager.company_id, account_id: manager.id, hanh_dong: 'AI_DONE', doi_tuong_id: 'ai:' + id,
+    } });
+    const diagnostic = audit.du_lieu_moi;
+    assert.equal(diagnostic.status, 'error');
+    assert.equal(diagnostic.stage, stage);
+    assert.equal(diagnostic.code, code);
+    if (diagnostic.tool !== undefined) assert.equal(diagnostic.tool, 'create_word_file');
+    for (const secret of [requestMarker, fileMarker, blockedPath]) {
+      assert.equal(JSON.stringify(diagnostic).includes(secret), false);
+      assert.equal(failure.message.includes(secret), false);
+    }
+  }
+
+  let calls = 0;
+  transport = async () => calls++ === 0 ? toolReply('create_word_file', word) : answer();
+  const retry = ok(await ask({ conversationId, message: 'Tạo lại văn bản' }));
+  assert.equal(retry.conversationId, conversationId);
+  const recovered = ok(await as(manager, () => getAiChat({ id: conversationId })));
+  assert.equal(recovered.attachments.length, 1);
+  assert.equal(recovered.attachments[0].name, word.filename);
+  assert.equal((await downloadAs(manager, recovered.attachments[0].id)).status, 200);
+});
+
+test('a completed Word tool call above the general argument limit keeps all Vietnamese paragraphs', async () => {
+  const { AI_LIMITS } = require('../../src/lib/ai-config.ts');
+  const { parseAttachment } = require('../../src/lib/ai-attachment-parser.ts');
+  const sample = 'Đây là văn bản tiếng Việt dùng trong kiểm thử lưu tài liệu. ';
+  const paragraphs = Array.from({ length: 4 }, (_, index) =>
+    ('Phần ' + (index + 1) + '. ' + sample.repeat(120)).slice(0, 6200).trimEnd());
+  const word = { filename: 'van-ban-dai.docx', title: 'Văn bản gồm bốn phần', paragraphs, tables: [] };
+  const argumentChars = JSON.stringify(word).length;
+  assert(argumentChars > AI_LIMITS.request.toolArgumentsChars);
+  assert(argumentChars <= AI_LIMITS.documents.inputChars);
+
+  let calls = 0;
+  transport = async (_, options) => {
+    if (++calls === 1) return toolReply('create_word_file', word);
+    const body = JSON.parse(options.body);
+    const output = body.input.find(item => item.type === 'function_call_output');
+    assert.equal(JSON.parse(output.output).saved, true);
+    return answer();
+  };
+  const result = ok(await ask({ message: 'Tạo văn bản gồm bốn phần' }));
+  assert.equal(calls, 2);
+  assert.equal(result.text, 'Đã trả lời bằng dữ liệu kiểm thử.');
+  const chat = ok(await as(manager, () => getAiChat({ id: result.conversationId })));
+  assert.equal(chat.attachments.length, 1);
+  const response = await downloadAs(manager, chat.attachments[0].id);
+  assert.equal(response.status, 200);
+  const { data } = await parseAttachment(Buffer.from(await response.arrayBuffer()), word.filename);
+  assert.deepEqual(data.paragraphs, [word.title, ...paragraphs]);
+});
+
 test('DEFAULT cannot invoke forged ERP tools, prepare business work or access AI administration', async () => {
   transport = async () => toolReply('search_assets', { search: 'secret' });
   assert.equal((await ask()).success, false);

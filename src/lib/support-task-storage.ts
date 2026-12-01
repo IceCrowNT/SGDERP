@@ -12,7 +12,7 @@ export const taskStorage = () =>
     process.env.TASK_ATTACHMENT_STORAGE_DIR ||
       path.join(process.cwd(), "var", "task-attachments"),
   );
-export async function validateTaskFile(file: File) {
+export async function validateTaskFile(file: File, options: { allowExcelPrintSettings?: boolean } = {}) {
   if (!file.size || file.size > TASK_FILE_LIMIT)
     throw new TaskError("Mỗi tệp phải từ 1 byte đến 10 MiB.");
   const bytes = Buffer.from(await file.arrayBuffer()),
@@ -34,7 +34,7 @@ export async function validateTaskFile(file: File) {
       await PDFDocument.load(bytes);
       mime = "application/pdf";
     } else if (ext === "docx" || ext === "xlsx") {
-      await validateOfficeZip(bytes, ext);
+      await validateOfficeZip(bytes, ext, options.allowExcelPrintSettings);
       mime =
         ext === "docx"
           ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

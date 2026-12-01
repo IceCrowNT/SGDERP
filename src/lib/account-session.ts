@@ -36,6 +36,7 @@ export async function readAccountSession(
     username: user.ten_dang_nhap,
     fullName: user.nhan_su?.ho_ten ?? user.ten_hien_thi,
     employeeId: user.employee_id,
+    isActiveEmployee: user.nhan_su?.tinh_trang_lam_viec === "ACTIVE",
     employeeCode: user.nhan_su?.ma_nhan_su ?? "",
     position: user.nhan_su?.chuc_vu,
     avatarUrl: user.nhan_su?.duong_dan_anh_dai_dien,

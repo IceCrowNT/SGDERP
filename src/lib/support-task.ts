@@ -22,6 +22,25 @@ export type TaskFailure = {
   reference: string | null;
   recovery: "retry" | "reload" | "sign_in" | "none";
 };
+export const acceptanceLabels = {
+  NGUOI_YEU_CAU: "Tôi nghiệm thu",
+  QUAN_LY: "Quản lý nghiệm thu",
+  KHONG_CAN: "Không yêu cầu nghiệm thu",
+} as const;
+export type TaskAcceptance = keyof typeof acceptanceLabels;
+
+export function availableAcceptanceModes(
+  requesterCanAccept: boolean,
+  managerCanAccept: boolean,
+  managerId: number | null,
+  recipientId: number | null,
+): TaskAcceptance[] {
+  const choices: TaskAcceptance[] = [];
+  if (requesterCanAccept) choices.push("NGUOI_YEU_CAU");
+  if (managerCanAccept && managerId !== recipientId) choices.push("QUAN_LY");
+  return [...choices, "KHONG_CAN"];
+}
+
 export const TASK_LABELS: Record<TaskAction, string> = {
   VIEW: "Xem công việc liên quan",
   CREATE: "Tạo yêu cầu hỗ trợ",
@@ -131,6 +150,35 @@ export const TaskMutationSchema = z
     managerSide: z.enum(["REQUESTER", "SUPPORT"]).optional(),
   })
   .strict();
+export const DEPARTMENT_LANES = {
+  queue: "Chờ phân công",
+  receive: "Chờ nhận",
+  work: "Đang xử lý",
+  review: "Chờ nghiệm thu",
+  closed: "Đã kết thúc",
+} as const;
+
+/** The same per-ticket capabilities drive the task form and proposals in chat. */
+export function taskActionAvailability(buttons: {
+  receive: boolean; personalDecline: boolean; work: boolean; accept: boolean;
+  edit: boolean; manage: boolean; assign: boolean; handoff: boolean;
+}): Record<z.infer<typeof TaskMutationSchema>["action"], boolean> {
+  return {
+    NHAN: buttons.receive,
+    BAO_XONG: buttons.work,
+    NGHIEM_THU: buttons.accept,
+    YEU_CAU_BO_SUNG: buttons.accept,
+    TU_CHOI_CA_NHAN: buttons.personalDecline,
+    TU_CHOI_YEU_CAU: buttons.receive || buttons.assign,
+    SUA: buttons.edit,
+    HUY: buttons.manage,
+    CHUYEN_DICH: buttons.assign,
+    BAN_GIAO: buttons.handoff,
+    DOI_NGUOI_NGHIEM_THU: buttons.manage,
+    DOI_QUAN_LY: buttons.manage,
+  };
+}
+
 export const TaskListSchema = z
   .object({
     tab: z
@@ -160,6 +208,10 @@ export const TaskListSchema = z
       ])
       .default("ALL"),
     overdue: z.boolean().default(false),
+    view: z.enum(["list", "board", "workload"]).default("list"),
+    lane: z.enum(["queue", "receive", "work", "review", "closed"]).optional(),
+    managed: z.boolean().optional(),
+    assignee: z.number().int().positive().max(2147483647).optional(),
     page: z.number().int().min(1).max(100000).default(1),
   })
   .strict();
