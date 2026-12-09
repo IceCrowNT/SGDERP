@@ -13,7 +13,7 @@ import {
   validateDiagram,
   workflowDesignFileSchema,
 } from "../../src/lib/workflow-diagram";
-import { DIAGRAM_NODE_HEIGHT, DIAGRAM_NODE_WIDTH, DIAGRAM_SYMBOL_SIZE, diagramForStorage, diagramWirePaths, isDiagramSymbol, verticalDiagram } from "../../src/lib/workflow-diagram-layout";
+import { DIAGRAM_NODE_HEIGHT, DIAGRAM_NODE_WIDTH, DIAGRAM_SYMBOL_SIZE, diagramForStorage, diagramWirePaths, isDiagramSymbol, placeAddedDiagramNodes, verticalDiagram } from "../../src/lib/workflow-diagram-layout";
 import { WorkflowTemplateSchema, type WorkflowTemplateInput } from "../../src/lib/validations/workflow";
 
 const steps: WorkflowTemplateInput["steps"] = [
@@ -94,6 +94,24 @@ function wireCoordinates(path: string) {
   return [...path.matchAll(/[ML] ([-\d.]+) ([-\d.]+)/g)].map(match => ({ x: Number(match[1]), y: Number(match[2]) }));
 }
 
+test("inserting several nodes in a crowded corner preserves stored coordinates and yields distinct valid positions", () => {
+  const original = diagramFromSteps(steps);
+  const saved = { ...original, nodes: original.nodes.map((node, i) => ({ ...node, x: 24000, y: 23550 + i * 144 })) };
+  const first = { ...saved.nodes[1], id: "first" }, second = { ...first, id: "second" };
+  const graph = { ...saved, nodes: [second, first, ...saved.nodes], edges: [
+    ...saved.edges, { id: "a", from: saved.nodes[2].id, to: first.id, label: "" },
+    { id: "b", from: first.id, to: second.id, label: "" }, { id: "c", from: second.id, to: saved.nodes[3].id, label: "" },
+  ] };
+  const layout = placeAddedDiagramNodes(graph, saved);
+  assert.deepEqual(layout.nodes.slice(2), saved.nodes);
+  assert.deepEqual(layout.edges, graph.edges);
+  assert(diagramSchema.safeParse(layout).success);
+  for (const node of layout.nodes.slice(0, 2)) {
+    assert(layout.nodes.every(other => other.id === node.id || Math.abs(other.x - node.x) >= DIAGRAM_NODE_WIDTH
+      || Math.abs(other.y - node.y) >= DIAGRAM_NODE_HEIGHT));
+  }
+});
+
 test("catalog routes avoid all nodes and only enter a symbol's interaction area to reach its perimeter", () => {
   for (const { diagram, code } of workflowDesignFileSchema.array().parse(samples)) {
     const graph = verticalDiagram(diagram);
@@ -146,6 +164,26 @@ test("legacy relational steps with employee and numeric database fields convert 
   assert.deepEqual(graph.nodes.map(n => n.id), ["node-0", "node-1", "node-2", "node-3", "legacy-rejected"]);
   assert.ok(graph.nodes[2].y > graph.nodes[1].y);
   assert.equal(graph.nodes.at(-1)?.y, graph.nodes[3].y);
+});
+
+test("near-branch returns use the adjacent lane only when it is clear and available", () => {
+  const upper = createDiagramNode("TASK", 32, 40);
+  const lower = createDiagramNode("TASK", 32, 320);
+  const otherBranch = createDiagramNode("TASK", 512, 180);
+  const edge = { id: "return", from: lower.id, to: upper.id, label: "" };
+  const otherReturn = { ...edge, id: "second-return" };
+  const nodes = [upper, lower, otherBranch];
+  const near = lower.x + DIAGRAM_NODE_WIDTH + 24;
+  const outer = otherBranch.x + DIAGRAM_NODE_WIDTH + 24;
+
+  const original = diagramWirePaths(nodes, [edge]);
+  assert.equal(original.get(edge.id)!.right, outer);
+  const nearby = diagramWirePaths(nodes, [edge, otherReturn], "near-branch");
+  assert.equal(nearby.get(edge.id)!.right, near);
+  assert.equal(nearby.get(otherReturn.id)!.right, outer);
+  const obstruction = createDiagramNode("TASK", near - 8, 180);
+  const blocked = diagramWirePaths([...nodes, obstruction], [edge], "near-branch");
+  assert.deepEqual(blocked.get(edge.id), original.get(edge.id));
 });
 
 test("two decisions to the same destination and a retry of the same task each get a distinct connector", () => {
@@ -232,9 +270,10 @@ test("requester steps run and specific employees are assigned by ID", () => {
   assert.deepEqual(diagramPublicationIssues(graph), []);
   task.assignment = "REQUESTER";
   task.employeeId = null;
+  graph.nodes[2].assignment = "REQUESTER";
   assert.deepEqual(diagramPublicationIssues(graph), []);
   const template = { code: "TEST", name: "Thử", description: "", steps: [
-    ...steps, { ...steps[0], assignment: "REQUESTER", employeeId: null },
+    ...steps, { ...steps[1], assignment: "REQUESTER", employeeId: null },
   ] };
   assert.ok(WorkflowTemplateSchema.safeParse(template).success);
   assert.equal(WorkflowTemplateSchema.safeParse({ ...template, steps: [{ ...steps[0], assignment: "FORM_EMPLOYEE" }] }).success, false);
@@ -275,4 +314,54 @@ test("a required result belongs to a human step's selected branch", () => {
   assert.match(diagramPublicationIssues(diagram).join(" "), /Chỉ bước do người xử lý/);
   dispatch.requiredNoteLabel = "   ";
   assert.equal(diagramSchema.safeParse(diagram).success, false);
+});
+
+test("text forms retain field keys, order and return exceptions in stored and exported designs", () => {
+  const graph = diagramFromSteps(steps);
+  const [start, task, approve] = graph.nodes;
+  start.formFields = [{ key: "diem_don", label: "Điểm đón", type: "text", required: true }];
+  task.formFields = [
+    { key: "ket_qua", label: "Kết quả", type: "textarea", required: true },
+    { key: "lien_he", label: "Liên hệ", type: "text", required: false },
+  ];
+  approve.formFields = [{ key: "ly_do", label: "Ý kiến", type: "textarea", required: false }];
+  const redo = { id: "redo", from: task.id, to: task.id, label: "Bổ sung", requiredNoteLabel: "Nội dung cần sửa", skipRequiredFields: true };
+  graph.edges.find(e => e.from === task.id)!.label = "Hoàn tất";
+  graph.edges.push(redo);
+  task.formFields[1].label = "Số điện thoại liên hệ";
+  const file = { format: "sdg-workflow-diagram", version: 1, code: "PHIEU", name: "Có biểu mẫu", description: "", diagram: graph };
+  assert.deepEqual(workflowDesignFileSchema.parse(JSON.parse(JSON.stringify(file))).diagram, graph);
+  assert.deepEqual(readWorkflowDiagram(graph), graph);
+  assert.deepEqual(diagramPublicationIssues(graph), []);
+});
+
+test("QR signing is optional on human steps and survives a saved or exported design", () => {
+  const legacy = diagramFromSteps(steps);
+  assert.ok(legacy.nodes.every(node => node.qrSignature === undefined));
+  const graph = diagramForLegacyTemplate(steps.map(step => ({ ...step, qrSignature: true })));
+  const [start, task, approval] = graph.nodes;
+  assert.equal(task.qrSignature, true);
+  assert.equal(approval.qrSignature, true);
+  assert.deepEqual(diagramPublicationIssues(graph), []);
+  const file = { ...samples[0], diagram: diagramForStorage(graph) };
+  assert.deepEqual(readWorkflowDiagram(workflowDesignFileSchema.parse(JSON.parse(JSON.stringify(file))).diagram), graph);
+  start.qrSignature = true;
+  assert.match(diagramPublicationIssues(graph).join(" "), /Chỉ bước Thực hiện hoặc Phê duyệt/);
+});
+
+test("form validation rejects ambiguous fields and fields on automatic nodes", () => {
+  const graph = diagramFromSteps(steps);
+  const [start, , , end] = graph.nodes;
+  const field = { key: "diem_don", label: "Điểm đón", type: "text" as const, required: true };
+  end.formFields = [field];
+  assert.match(validateDiagram(graph).join(" "), /chứa biểu mẫu/);
+  delete end.formFields;
+  start.formFields = [field, field];
+  assert.match(validateDiagram(graph).join(" "), /mã trường trùng/);
+  for (const key of ["__proto__", "constructor", "prototype", "Điểm đón", "field.name"]) {
+    start.formFields = [{ ...field, key }];
+    assert.equal(diagramSchema.safeParse(graph).success, false);
+  }
+  start.formFields = [{ ...field, label: "    " }];
+  assert.equal(diagramSchema.safeParse(graph).success, false);
 });

@@ -107,6 +107,15 @@ export async function storeWorkflowOutput(companyId: number, recordId: number, b
   return publishOutput(outputPath(companyId, recordId), bytes);
 }
 
+// Lưu bản theo địa chỉ đang truy cập, giữ nguyên từng byte của phiếu đã phát hành.
+export async function getWorkflowWordVariant(
+  companyId: number, recordId: number, docx: Buffer, recordUrl: string, render: () => Promise<Buffer>,
+) {
+  const hash = createHash("sha256").update("qr-right-v1").update(recordUrl).update(docx).digest("hex");
+  const file = path.join(companyDirectory(companyId), "outputs", "variants", `${id.parse(recordId)}-${hash}.docx`);
+  return await readOptional(file) ?? publishOutput(file, await render());
+}
+
 const pendingPreviews = new Map<string, Promise<Buffer>>();
 
 /** Called after checking access to the source record. Restored or replaced DOCX bytes get a new preview. */
@@ -115,17 +124,53 @@ export async function getWorkflowPdfPreview(
 ): Promise<Buffer> {
   const hash = createHash("sha256").update(docx).digest("hex");
   const target = path.join(companyDirectory(companyId), "previews", `${id.parse(recordId)}-${hash}.pdf`);
+  return cachedPrint(target, () => convert(docx));
+}
+
+async function cachedPrint(target: string, render: () => Promise<Buffer>) {
   const cached = await readOptional(target);
   if (cached) return cached;
   const pending = pendingPreviews.get(target);
   if (pending) return pending;
-  const rendering = convert(docx).then(bytes => publishOutput(target, bytes));
+  const rendering = render().then(bytes => publishOutput(target, bytes));
   pendingPreviews.set(target, rendering);
   try {
     return await rendering;
   } finally {
     pendingPreviews.delete(target);
   }
+}
+
+function attachmentPath(companyId: number, key: string) {
+  return path.join(companyDirectory(companyId), "attachments", z.string().uuid().parse(key));
+}
+
+export async function storeWorkflowAttachment(companyId: number, key: string, bytes: Buffer) {
+  const target = attachmentPath(companyId, key);
+  await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+  await writeFile(target, bytes, { flag: "wx", mode: 0o600 });
+}
+
+export function discardWorkflowAttachment(companyId: number, key: string) {
+  return rm(attachmentPath(companyId, key), { force: true });
+}
+
+type AttachmentSource = { company_id: number; khoa_luu_tru: string; sha256: string; kich_thuoc: number; ten_tep_goc: string };
+
+export async function readWorkflowAttachment(file: AttachmentSource) {
+  const bytes = await readFile(attachmentPath(file.company_id, file.khoa_luu_tru));
+  verifyBytes(bytes, { sha256: file.sha256, size: file.kich_thuoc });
+  return bytes;
+}
+
+export async function getWorkflowAttachmentPrint(file: AttachmentSource, url: string) {
+  // Hai lần xuất qua localhost và tên miền công ty phải có hai bản in với đúng liên kết.
+  const variant = createHash("sha256").update(JSON.stringify(["bottom-right-v1", file.sha256, url])).digest("hex");
+  const target = path.join(companyDirectory(file.company_id), "attachment-prints", z.string().uuid().parse(file.khoa_luu_tru), variant + ".pdf");
+  return cachedPrint(target, async () => {
+    const { renderWorkflowAttachmentPrint } = await import("./workflow-attachment-print");
+    return renderWorkflowAttachmentPrint(await readWorkflowAttachment(file), file.ten_tep_goc, url);
+  });
 }
 
 async function publishOutput(target: string, bytes: Buffer): Promise<Buffer> {

@@ -30,7 +30,7 @@ async function main() {
   const bytes = await readDocument(source.khoa_luu_tru);
   await validateOfficeZip(bytes, "docx");
   // Confirm the shared file can fill every required field and a repeating row before pinning it.
-  // The trial document stays in memory, including the trial QR if its placeholder is present.
+  // Bản thử và QR dùng để kiểm tra chỉ tồn tại trong bộ nhớ.
   await renderWorkflowOutputWord(bytes, {
     workflowName: "", code: "", createdAt: "", requester: "", department: "", status: "",
     issuedAt: "", title: "", content: "", result: "",

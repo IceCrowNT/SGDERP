@@ -375,6 +375,7 @@ export function LocationManager({
                   )}
                   <Button
                     variant="outline"
+                    tone="danger"
                     onClick={() => {
                       setSelected(null);
                       setError("");

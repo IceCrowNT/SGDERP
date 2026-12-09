@@ -1,9 +1,10 @@
 # Kế hoạch số hóa và báo cáo công việc
 
-Cập nhật: **20/11/2026**. Đây là lộ trình số hóa chung, không phải plan của một tính năng hoặc bảng DB riêng. Nền phân quyền, tài sản, vật tư, vị trí/3D và các công cụ AI đã có kết quả kỹ thuật ở mức khác nhau; bước tiếp theo vẫn là phân công, dùng thử và nghiệm thu theo từng plan. Kế hoạch phát triển không đồng nghĩa đã nghiệm thu hoặc thay thế 1Office. Đối chiếu code/DB tại [tổng quan](README.md#đối-chiếu-plan-với-code-và-db).
+Cập nhật: **04/12/2026**. Đây là lộ trình số hóa chung, không phải plan của một tính năng hoặc bảng DB riêng. Nền phân quyền, tài sản, vật tư, vị trí/3D và các công cụ AI đã có kết quả kỹ thuật ở mức khác nhau; bước tiếp theo vẫn là phân công, dùng thử và nghiệm thu theo từng plan. Kế hoạch phát triển không đồng nghĩa đã nghiệm thu hoặc thay thế 1Office. Đối chiếu code/DB tại [tổng quan](README.md#đối-chiếu-plan-với-code-và-db).
 
 ## Hiện trạng đã nắm
 
+- [x] Chuẩn bị phiếu V2 gồm 16 câu theo 10 hạng mục HCNS. Người trả lời nhập họ tên, chọn một trong 9 phòng/ban và đánh giá tần suất theo thói quen. Các câu 6–9 dùng chung thang đồng ý. Câu 12 cho chọn tất cả khó khăn phù hợp, câu 13 ghi tình huống và nguyên nhân, câu 14–15 cho chọn nhiều lợi ích và hình thức tham gia, có ô ghi thêm. Câu 16 hỏi bước muốn giữ hoặc thay đổi. Bản duyệt, mã tạo Google Form và sáu ảnh đầy đủ ở `outputs/khao-sat-1office-20261203/V2/`. V2 chờ HCNS duyệt.
 - [x] Khảo sát tài liệu nội bộ, cẩm nang hội nhập, phân hệ/quản trị và một số luồng 1Office; lưu các export, đối chiếu và báo cáo nguồn cục bộ.
 - [x] Nhận file HR final 72 người; HR/cơ cấu ERP hiện quản lý độc lập sau nhập ban đầu, không còn yêu cầu đồng bộ HR từ 1Office.
 - [x] Có nền nhân sự, tài khoản, cơ cấu/head, 3D nhân sự và kiểm tra phiên/quyền; tiến độ kỹ thuật theo từng kế hoạch phân hệ.

@@ -148,7 +148,7 @@ export function LocationAssets({ location, assets, canManage, selectedAssetId, o
           {picker?.kind === "confirm" && <>
             <p className="font-medium">{picker.asset.name} · {picker.asset.code}</p>
             <div className="space-y-2 rounded-xl bg-muted/40 p-3 text-sm"><p>{picker.asset.locationName}</p><ArrowRight aria-label="Chuyển đến" className="size-4" /><p className="font-medium">{picker.target?.name ?? "Chưa xác định vị trí"}</p></div>
-            <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={pending} onClick={() => setPicker(null)}>Hủy</Button><Button disabled={pending} onClick={() => save(picker.asset, picker.target, true)}>{pending ? "Đang lưu…" : picker.target ? "Xác nhận chuyển tài sản" : "Xác nhận bỏ gán tài sản"}</Button></div>
+            <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={pending} onClick={() => setPicker(null)}>Hủy</Button><Button tone={picker.target ? "info" : "neutral"} disabled={pending} onClick={() => save(picker.asset, picker.target, true)}>{pending ? "Đang lưu…" : picker.target ? "Xác nhận chuyển tài sản" : "Xác nhận bỏ gán tài sản"}</Button></div>
           </>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </DialogContent>

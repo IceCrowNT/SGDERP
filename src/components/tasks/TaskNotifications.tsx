@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { Bell, Check, CheckCheck, ChevronRight, Volume2, VolumeX } from "lucide-react";
 import { useNotificationAlerts, type AccountAlert } from "./use-task-notification-alerts";
-import { taskNotificationHref } from "@/lib/task-navigation";
+import { annualNotificationHref, taskNotificationHref, workflowDetailHref } from "@/lib/task-navigation";
 import {
   getTaskNotifications,
   readTaskNotification,
@@ -34,9 +34,11 @@ function noticeTime(value: Date | string) {
   return day;
 }
 
-function noticeHref(notice: Pick<AccountAlert, "source" | "targetId">, returnHref: string) {
+function noticeHref(notice: Pick<AccountAlert, "source" | "targetId"> & { planHref?: string }, returnHref: string) {
+  if (notice.planHref) return annualNotificationHref(notice.planHref, returnHref);
+  if (notice.source === "paymentRequest") return `/accounting/requests/${notice.targetId}`;
   return notice.source === "workflow"
-    ? `/workflows/${notice.targetId}`
+    ? workflowDetailHref(notice.targetId, returnHref)
     : taskNotificationHref(notice.targetId, returnHref);
 }
 
@@ -111,7 +113,7 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
     if (open) return;
     const isWorkflow = latest.source === "workflow";
     const latestLabel = latest.actionLabel ?? latest.summary ?? (isWorkflow ? "Hồ sơ quy trình vừa cập nhật" : "Công việc vừa cập nhật");
-    const openLabel = count > 1 ? "Xem thông báo" : isWorkflow ? "Mở hồ sơ" : "Mở công việc";
+    const openLabel = count > 1 ? "Xem thông báo" : isWorkflow || latest.source === "paymentRequest" ? "Mở hồ sơ" : "Mở công việc";
     let handled = false;
     toast(count === 1 ? latestLabel : `${count} thông báo mới`, {
       id: toastId,
@@ -135,7 +137,7 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
             return;
           }
           const href = noticeHref(latest, destination.current);
-          const target = isWorkflow ? "navigate" : activateChatTicket(latest.targetId, href);
+          const target = latest.source === "task" ? activateChatTicket(latest.targetId, href) : "navigate";
           if (target === "blocked") return;
           if (await markRead(latest.id)) {
             setOpen(false);

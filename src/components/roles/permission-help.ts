@@ -1,0 +1,74 @@
+import type { AiAction, AnnualPlanAction, ROLE_MODULES, WorkflowAction } from "@/lib/role-catalog";
+import type { TaskAction } from "@/lib/support-task";
+
+type ModuleHelp = {
+  [M in (typeof ROLE_MODULES)[number] as M["code"]]: Record<Exclude<M["levels"][number], "NONE">, string>;
+};
+
+export const moduleHelp = {
+  PAYMENT_ACCOUNTANT: { MANAGE: "Kiểm tra và duyệt hoặc trả bổ sung sau khi trưởng phòng ban duyệt." },
+  PAYMENT_CHIEF: { MANAGE: "Duyệt hoặc trả bổ sung ở bước kế toán trưởng." },
+  PAYMENT_DIRECTOR: { MANAGE: "Phê duyệt cuối cùng hoặc trả bổ sung hồ sơ thanh toán." },
+  ACCOUNTING_REQUEST: { VIEW: "Xem hồ sơ ĐNTT đã gửi và chứng từ kèm theo trong công ty. Khi có hồ sơ mới, người tiếp nhận được báo qua chuông." },
+  ACCOUNTING_SOP: {
+    VIEW: "Tra cứu các bộ SOP và chứng từ cần nộp của công ty.",
+    MANAGE: "Tạo và chỉnh mẫu SOP kế toán của công ty. Khi lưu, mẫu được phát hành ngay.",
+  },
+  DOCUMENT_COLLAB: { MANAGE: "Khi có thêm quyền Xem tài liệu, tài khoản có thể tải lên và sửa tài liệu trong thư viện của phòng mình. Để xóa tài liệu phòng, cần quyền Quản lý tài liệu." },
+  DOCUMENTS: {
+    VIEW: "Đọc tài liệu chung của công ty và tài liệu của phòng mình. Trong thư viện cá nhân, được thêm, sửa và xóa tài liệu của chính mình.",
+    MANAGE: "Ngoài quyền xem, được thêm, sửa, xóa và khôi phục tài liệu chung của công ty và tài liệu của phòng mình. Thư viện cá nhân của đồng nghiệp vẫn riêng tư.",
+  },
+  INVENTORY: {
+    VIEW: "Tra cứu mặt hàng, số lượng tồn và lịch sử nhập, xuất, cấp phát trong công ty.",
+    MANAGE: "Thêm hoặc sửa mặt hàng, nhập kho, ghi nhận tiêu hao, cấp và thu hồi phụ kiện. Các thao tác này làm thay đổi số lượng tồn hoặc nơi giữ.",
+  },
+  ASSETS: {
+    VIEW: "Xem danh sách, hồ sơ thiết bị, người sử dụng, vị trí và lịch sử thay đổi của tài sản trong công ty.",
+    MANAGE: "Quản lý loại và hồ sơ tài sản, cập nhật tình trạng, gán hoặc chuyển thiết bị sang người sử dụng hay vị trí khác.",
+  },
+  LOCATIONS: {
+    VIEW: "Xem cây vị trí và mở bản đồ 3D. Để xem người hoặc thiết bị tại vị trí, tài khoản cần thêm quyền Xem nhân sự hoặc Xem tài sản tương ứng.",
+    MANAGE: "Tạo, sửa, ngừng sử dụng hoặc xóa vị trí khi đủ điều kiện. Trên bản đồ 3D, được liên kết phòng và bố trí bàn. Gán người hoặc thiết bị cần quyền Quản lý của phân hệ tương ứng.",
+  },
+  HR: {
+    VIEW: "Xem danh sách, hồ sơ nhân sự và cơ cấu phòng ban trong công ty.",
+    MANAGE: "Thêm và sửa hồ sơ, chuyển phòng, ghi nhận nghỉ việc, quản lý phòng ban và chọn người phụ trách phòng.",
+  },
+  ACCOUNTS: { MANAGE: "Tạo và liên kết tài khoản với nhân sự, khóa hoặc mở tài khoản, đặt lại mật khẩu. Khi gán vai trò, chỉ được cấp quyền trong phạm vi mình có, trừ khi có thêm quyền Quản lý vai trò." },
+  ROLES: {
+    VIEW: "Xem vai trò, các quyền trong từng vai trò và các vai trò đã gán cho tài khoản.",
+    MANAGE: "Tạo và sửa vai trò, xóa vai trò tùy chỉnh chưa dùng, gán hoặc gỡ vai trò của tài khoản. Người có quyền này có thể cấp mọi quyền trong ma trận cho tài khoản trong công ty.",
+  },
+  AUDIT: { VIEW: "Tra cứu nhật ký hoạt động của công ty để biết tài khoản nào đã thực hiện thao tác gì và vào lúc nào." },
+} satisfies ModuleHelp;
+
+export const workflowHelp: Record<WorkflowAction, string> = {
+  VIEW: "Đọc hồ sơ mình đã gửi, được giao hoặc từng xử lý, kể cả sau khi bước đó đã chuyển cho người khác.",
+  CREATE: "Chọn mẫu đã phát hành và gửi hồ sơ theo quy trình. Tài khoản cần gắn với nhân sự đang làm việc và có phòng ban.",
+  APPROVE: "Chọn kết quả duyệt theo các lựa chọn của bước đang giao cho mình, chẳng hạn duyệt hoặc trả về bổ sung.",
+  EXECUTE: "Xử lý và xác nhận kết quả của bước công việc đang giao cho mình để hồ sơ đi tiếp.",
+  MANAGE: "Xem hồ sơ toàn công ty và chuyển người xử lý. Để thiết kế và phát hành mẫu, cần thêm mức Quản lý ở cả Tài khoản đăng nhập và Vai trò và phân quyền. Duyệt hồ sơ vẫn cần được giao đúng bước.",
+};
+
+export const taskHelp: Record<TaskAction, string> = {
+  VIEW: "Xem việc liên quan đến mình và hàng đợi của phòng trong phạm vi được phép.",
+  CREATE: "Lập yêu cầu hỗ trợ và gửi đến cá nhân hoặc phòng tiếp nhận.",
+  EXECUTE: "Nhận việc, cập nhật tiến độ, gửi bằng chứng và báo hoàn thành phần việc được giao.",
+  ACCEPT: "Khi được chỉ định nghiệm thu, xác nhận kết quả hoặc trả việc để người thực hiện bổ sung.",
+  MANAGE: "Phân công hoặc bàn giao việc trong phòng mình phụ trách. Người nghiệm thu vẫn do từng công việc xác định.",
+};
+
+export const annualPlanHelp: Record<AnnualPlanAction, string> = {
+  VIEW: "Xem phần việc được giao cho mình trong kế hoạch đã có hiệu lực.",
+  UPDATE: "Nhân sự đang làm việc có thể chia nhỏ phần việc được giao và cập nhật kết quả thực hiện.",
+  MANAGE: "Người phụ trách phòng được lập, sửa bản nháp và trình kế hoạch của phòng đó. Khi kế hoạch được duyệt, có thể giao việc cho nhân sự.",
+  VIEW_ALL: "Đọc các kế hoạch đã có hiệu lực của mọi phòng trong công ty. Bản nháp của phòng khác vẫn ngoài phạm vi quyền này.",
+  APPROVE: "Nhân sự đang làm việc được duyệt hoặc trả lại kế hoạch phòng đang chờ duyệt. Người duyệt phải khác người đã trình, kể cả khi dùng tài khoản khác.",
+};
+
+export const aiHelp: Record<AiAction, string> = {
+  MANAGE_CONNECTIONS: "Thêm, kiểm tra, cập nhật hoặc tạm dừng kết nối AI. Chọn kết nối mặc định và mô hình dùng cho từng tác vụ.",
+  MANAGE_LIMITS: "Đặt hoặc điều chỉnh hạn mức sử dụng AI của từng tài khoản. Đối soát khoản sử dụng chưa xác định cần thêm quyền Xem mức sử dụng.",
+  VIEW_USAGE: "Xem thống kê sử dụng AI của các tài khoản trong công ty để theo dõi chi phí và đối chiếu lượt sử dụng.",
+};

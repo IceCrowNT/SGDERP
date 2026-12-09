@@ -23,7 +23,7 @@ export const InventoryItemSchema = z.object({
 export const INVENTORY_OPERATIONS = ["TON_DAU", "NHAP", "CAP_PHAT", "THU_HOI", "CHUYEN_NOI_GIU", "DIEU_CHINH_TANG", "DIEU_CHINH_GIAM", "GIAM_DANG_CAP", "DAO_GIAO_DICH"] as const;
 export const InventoryTransactionSchema = z.object({
   itemId: id, operation: z.enum(INVENTORY_OPERATIONS), quantity: z.number({ invalid_type_error: "Nhập số lượng nguyên" }).int("Nhập số nguyên").min(0).max(2147483647),
-  fromId: id.nullable(), toId: id.nullable(), employeeId: id.nullable(), departmentId: id.nullable(), issueId: id.nullable(), reversalId: id.nullable(),
+  useLocationId: id.nullable().optional(), fromId: id.nullable(), toId: id.nullable(), employeeId: id.nullable(), departmentId: id.nullable(), issueId: id.nullable(), reversalId: id.nullable(),
   price: z.string().regex(/^\d{1,18}$/, "Giá nguyên VND không âm, tối đa 18 chữ số").nullable(),
   reason: text(2000), notes: text(4000), requestId: z.string().uuid(), expected: z.string().min(1).max(100),
 }).strict().superRefine((v, c) => {
@@ -40,7 +40,8 @@ export const InventoryTransactionSchema = z.object({
   }
   if (v.operation !== "TON_DAU" && v.operation !== "DAO_GIAO_DICH" && !v.quantity) error("quantity", "Số lượng phải lớn hơn 0");
   if (v.operation === "DAO_GIAO_DICH" && v.quantity !== 0) error("quantity", "Số lượng đảo được lấy từ giao dịch gốc");
-  if (v.operation === "CAP_PHAT" && Number(v.employeeId !== null) + Number(v.departmentId !== null) !== 1) error("employeeId", "Chọn đúng một người hoặc một phòng nhận");
+  if (v.useLocationId && v.operation !== "CAP_PHAT") error("useLocationId", "Vị trí sử dụng chỉ áp dụng khi cấp phụ kiện");
+  if (v.operation === "CAP_PHAT" && v.employeeId && v.departmentId) error("departmentId", "Chỉ chọn một người hoặc một phòng nhận");
   if (v.operation === "CHUYEN_NOI_GIU" && (!v.fromId || !v.toId || v.fromId === v.toId)) error("toId", "Nơi nhận phải khác nơi xuất");
   if (["TON_DAU", "DIEU_CHINH_TANG", "DIEU_CHINH_GIAM", "GIAM_DANG_CAP", "DAO_GIAO_DICH"].includes(v.operation) && !v.reason) error("reason", "Nhập lý do");
 });

@@ -114,7 +114,7 @@ export function AiLibraryProposalPanel({ proposal, conversationId, requestId, re
       <Button asChild variant="outline" className="min-h-10"><Link href={`/documents/${result.id}`}>Mở báo cáo mới</Link></Button>
     </div> : archived ? <p className="text-sm text-muted-foreground">Khôi phục cuộc chat để tạo bản sao.</p> : <div className="space-y-2 border-t pt-3">
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Button tone="positive" type="button" className="min-h-10" onClick={confirm} disabled={disabled || pending}>
+      <Button type="button" className="min-h-10" onClick={confirm} disabled={disabled || pending}>
         {pending && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}{pending ? "Đang tạo…" : "Tạo bản sao"}
       </Button>
     </div>}

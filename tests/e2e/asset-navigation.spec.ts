@@ -29,9 +29,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => db.$disconnect());
 
-test("one sidebar entry and three scoped cards lead to working lists", async ({ page, context }) => {
+test("one sidebar entry and scoped cards and two previews lead to working lists", async ({ page, context }) => {
   await signAccount(context, manager); await page.goto("/asset-management");
-  await expect(categories(page).getByRole("link")).toHaveCount(3);
+  await expect(categories(page).getByRole("link")).toHaveCount(5);
   await expect(categories(page).getByRole("link", { name: "Tài sản", exact: true })).toContainText("26");
   await expect(categories(page).getByRole("link", { name: "Vật tư tiêu hao", exact: true })).toContainText("1");
   await expect(page.locator("aside").getByRole("link", { name: "Tài sản & vật tư", exact: true })).toHaveAttribute("aria-current", "page");
@@ -79,8 +79,8 @@ test("empty category preselects creation; long catalog supports unaccented keybo
   await expect(categories(page).getByRole("link", { name: "Tài sản", exact: true })).toContainText("27");
 });
 
-test("inventory-only user sees two cards; no permission reveals no counts or entry", async ({ page, context }) => {
-  await signAccount(context, viewer); await page.goto("/asset-management"); await expect(categories(page).getByRole("link")).toHaveCount(2);
+test("inventory-only user sees inventory cards and previews; no permission reveals no counts or entry", async ({ page, context }) => {
+  await signAccount(context, viewer); await page.goto("/asset-management"); await expect(categories(page).getByRole("link")).toHaveCount(4);
   await expect(categories(page).getByRole("link", { name: "Tài sản", exact: true })).toHaveCount(0);
   await page.goto("/assets"); await expect(page.getByText("Không thể truy cập tài sản", { exact: true })).toBeVisible();
   await context.clearCookies(); await signAccount(context, none); await page.goto("/asset-management");
@@ -90,7 +90,7 @@ test("inventory-only user sees two cards; no permission reveals no counts or ent
 
 test("mobile light and dark keep category controls compact and table within its scroll area", async ({ page, context }) => {
   await signAccount(context, manager); await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/asset-management");
-  await expect(categories(page).getByRole("link")).toHaveCount(3); await page.screenshot({ path: "outputs/ia-navigation/hub-mobile.png", fullPage: true });
+  await expect(categories(page).getByRole("link")).toHaveCount(5); await page.screenshot({ path: "outputs/ia-navigation/hub-mobile.png", fullPage: true });
   await categories(page).getByRole("link", { name: "Tài sản", exact: true }).click(); await pick(page, "Máy tính bàn"); await expect(table(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await expect(page.locator("main [aria-busy]").first()).toHaveAttribute("aria-busy", "false");

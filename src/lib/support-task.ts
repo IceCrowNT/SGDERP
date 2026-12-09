@@ -99,6 +99,9 @@ export function canTask(
     (action === "VIEW" || actions.includes(action)),
   );
 }
+export const isTaskPhoto = (mime: string) => mime === "image/png" || mime === "image/jpeg";
+export const requiredPhotoMessage = "Chọn ít nhất một ảnh kết quả cho lần báo xong này.";
+
 const id = z.number().int().positive();
 const date = z.string().datetime({ offset: true }).nullable();
 export const TaskFields = z
@@ -111,13 +114,16 @@ export const TaskFields = z
     targetType: z.enum(["CA_NHAN", "PHONG_BAN"]),
     targetId: z.number().int().min(1, "Chọn người hoặc phòng hỗ trợ"),
     acceptance: z.enum(["KHONG_CAN", "NGUOI_YEU_CAU", "QUAN_LY"]),
+    requirePhoto: z.boolean().optional(),
     startAt: date,
     deadline: date,
   })
   .strict();
 export const CreateTaskSchema = TaskFields.extend({
   requestId: z.string().uuid(),
-}).strict();
+}).strict().refine(v => !v.requirePhoto || v.acceptance !== "KHONG_CAN", {
+  path: ["acceptance"], message: "Chọn người nghiệm thu khi yêu cầu ảnh kết quả.",
+});
 export const TaskMutationSchema = z
   .object({
     id,

@@ -1,19 +1,23 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { getWorkflowDetail, getWorkflowWorkspace } from "@/actions/workflow";
 import { WorkflowDetail } from "@/components/workflows/WorkflowDetail";
-export default async function WorkflowPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+import { taskReturnHref, taskReturnLabel } from "@/lib/task-navigation";
+export default async function WorkflowPage({ params, searchParams }: PageProps<"/workflows/[id]">) {
   if (!(await getSession())) redirect("/login");
   const { id } = await params;
-  const [data, workspace] = await Promise.all([
+  const [data, workspace, query] = await Promise.all([
     getWorkflowDetail(Number(id)),
     getWorkflowWorkspace(),
+    searchParams,
   ]);
-  if (!data.success) return <p>{data.message}</p>;
-  if (!workspace.success) return <p>{workspace.message}</p>;
-  return <WorkflowDetail data={data} workspace={workspace} />;
+  const returnHref = taskReturnHref(query.returnTo, "/workflows");
+  if (!data.success || !workspace.success) return (
+    <div className="space-y-3">
+      <Link href={returnHref} className="text-sm text-primary hover:underline">{taskReturnLabel(returnHref)}</Link>
+      <p role="alert">{!data.success ? data.message : workspace.message}</p>
+    </div>
+  );
+  return <WorkflowDetail data={data} workspace={workspace} returnHref={returnHref} />;
 }

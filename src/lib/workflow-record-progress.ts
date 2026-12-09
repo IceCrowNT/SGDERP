@@ -1,4 +1,4 @@
-import type { WorkflowDiagram } from "./workflow-diagram";
+import type { WorkflowDiagram, WorkflowFormField } from "./workflow-diagram";
 import { WORKFLOW_EVENTS } from "./workflow-labels";
 
 type HistoryEntry = {
@@ -37,7 +37,25 @@ export type WorkflowVisit = {
   decision?: string;
   note?: string;
   noteLabel?: string;
+  formAnswers?: Record<string, string>;
 };
+
+export function workflowHistoryFormAnswers(entry: { details: unknown } | undefined): Record<string, string> | undefined {
+  const details = entry?.details;
+  if (!details || typeof details !== "object" || !("formAnswers" in details)) return;
+  const answers = details.formAnswers;
+  if (!answers || typeof answers !== "object" || Array.isArray(answers)) return;
+  return Object.fromEntries(Object.entries(answers).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+}
+
+export function workflowAnswerEntries(fields: WorkflowFormField[] | undefined, values: unknown) {
+  if (!fields || !values || typeof values !== "object" || Array.isArray(values)) return [];
+  const answers = values as Record<string, unknown>;
+  return fields.flatMap(({ key, label }) => {
+    const value = answers[key];
+    return typeof value === "string" && value.trim() ? [{ key, label, value }] : [];
+  });
+}
 
 export function workflowHistoryText(entry: { details: unknown } | undefined, key: string): string {
   const details = entry?.details;
@@ -74,6 +92,7 @@ export function buildWorkflowRecordProgress(record: WorkflowProgressRecord, disp
         nodeId, name: workflowHistoryText(event, "nodeName") || graph.nodes.find(n => n.id === nodeId)?.name || nodeId,
         state: "done", actor: event.actor, time: event.time, decision: workflowHistoryText(event, "edgeLabel") || undefined,
         note: event.reason ?? undefined, noteLabel: workflowHistoryText(event, "requiredNoteLabel") || undefined,
+        formAnswers: workflowHistoryFormAnswers(event),
       });
     } else if (event.action === "PARALLEL_STARTED") {
       append({ nodeId: workflowHistoryText(event, "nodeId"), name: workflowHistoryText(event, "nodeName"), state: "done", actor: event.actor, time: event.time });

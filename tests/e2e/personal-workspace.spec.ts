@@ -127,6 +127,8 @@ test.afterAll(async () => {
       await tx.$executeRawUnsafe(
         "SET LOCAL session_replication_role = replica",
       );
+      await tx.muc_ke_hoach.deleteMany({ where: { company_id: company } });
+      await tx.ke_hoach_nam.deleteMany({ where: { company_id: company } });
       await tx.lich_su_cong_viec.deleteMany({ where: { company_id: company } });
       await tx.cong_viec_ho_tro.deleteMany({ where: { company_id: company } });
       await tx.lich_su_quy_trinh.deleteMany({
@@ -561,7 +563,7 @@ test("workflow rights are assigned centrally without user activation; revocation
   await page.getByRole("checkbox", { name: "Quản lý mẫu và điều phối", exact: true }).check();
   await page.getByRole("button", { name: "Lưu vai trò", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Quyền của tài khoản" }).click();
+  await page.getByRole("tab", { name: "Gán vai trò" }).click();
   await page.getByRole("button", { name: `Vai trò của personal-admin-${run}`, exact: true }).click();
   await page.getByRole("checkbox", { name: /Điều phối thử nghiệm/ }).check();
   await page.getByRole("button", { name: "Lưu phân quyền", exact: true }).click();
@@ -572,7 +574,7 @@ test("workflow rights are assigned centrally without user activation; revocation
   await page.getByRole("button", { name: "Tạo mẫu đầu tiên" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.goto("/roles");
-  await page.getByRole("tab", { name: "Quyền của tài khoản" }).click();
+  await page.getByRole("tab", { name: "Gán vai trò" }).click();
   await page.getByRole("button", { name: `Vai trò của personal-admin-${run}`, exact: true }).click();
   await page.getByRole("checkbox", { name: /Điều phối thử nghiệm/ }).uncheck();
   await page.getByRole("button", { name: "Lưu phân quyền", exact: true }).click();
@@ -654,10 +656,10 @@ test("dashboard counts all own records beyond 200; sibling without workflow sees
 });
 
 test("personal inbox separates my turn, outgoing work and department coordination", async ({ page, context }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const grants = await role("INBOX", [
     ["SUPPORT_TASK", "VIEW"], ["SUPPORT_TASK", "EXECUTE"], ["SUPPORT_TASK", "ACCEPT"], ["SUPPORT_TASK", "MANAGE"],
-    ["WORKFLOW", "VIEW"], ["WORKFLOW", "APPROVE"], ["WORKFLOW", "MANAGE"],
+    ["WORKFLOW", "VIEW"], ["WORKFLOW", "APPROVE"], ["WORKFLOW", "MANAGE"], ["ANNUAL_PLAN", "VIEW"], ["ANNUAL_PLAN", "UPDATE"],
   ]);
   await db.tai_khoan_vai_tro.create({ data: { account_id: plain.id, role_id: grants.id } });
   const other = await db.nhan_su.create({ data: {
@@ -715,17 +717,34 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
     db.lich_su_cong_viec.create({ data: { ...event(2, "TU_CHOI_YEU_CAU", other.id), cong_viec_id: rejected.id } }),
   ]);
 
+  const plan = await db.ke_hoach_nam.create({data: {
+    company_id: company, department_id: department, nam: 2026, tieu_de: "Kế hoạch hộp việc",
+  }});
+  const item = await db.muc_ke_hoach.create({data: {
+    company_id: company, ke_hoach_id: plan.id, loai: "CONG_VIEC", tieu_de: "Kiểm tra máy in định kỳ",
+    nguoi_thuc_hien_id: personId,
+  }});
+  await db.ke_hoach_nam.update({where: {id: plan.id}, data: {
+    trang_thai: "CHO_DUYET", nguoi_trinh_id: plain.id, trinh_luc: new Date(),
+  }});
+  await db.ke_hoach_nam.update({where: {id: plan.id}, data: {
+    trang_thai: "CO_HIEU_LUC", nguoi_duyet_id: admin.id, duyet_luc: new Date(),
+  }});
   await signAccount(context, plain);
   await page.goto("/");
   await expect(page.getByRole("tab", { name: "Trợ lý AI" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: "Tổng quan công việc" }).click();
+  await page.getByRole("tab", { name: "Đến lượt tôi" }).click();
   const inbox = page.getByRole("region", { name: "Hộp việc cá nhân" });
   const rows = inbox.getByRole("listitem");
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
   await expect(rows.first()).toContainText("Tôi cần nghiệm thu");
   await expect(rows.first()).toContainText("Quá hạn");
   await expect(rows.first().getByRole("link")).toHaveAttribute("href", new RegExp("^/tasks/" + ticket.id + "[?]"));
   await expect(rows.nth(1)).toContainText("Tôi cần duyệt · Duyệt chi phí taxi");
+  await rows.getByRole("link", { name: /Kiểm tra máy in định kỳ/ }).click();
+  await expect(page).toHaveURL(new RegExp("/plans/" + plan.id + "[?]item=" + item.id + "&returnTo="));
+  await page.getByRole("dialog").getByRole("link", {name: "Về Bàn làm việc"}).click();
+  await expect(inbox.getByRole("link", {name: "Cần tôi xử lý 3"})).toHaveAttribute("aria-current", "page");
   await rows.first().getByRole("link").click();
   await expect(page).toHaveURL(new RegExp("/tasks/" + ticket.id + "[?]"), { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Nghiệm thu máy in", exact: true })).toBeVisible();
@@ -734,9 +753,10 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
   await expect(rows).toHaveCount(2);
   await expect(inbox.getByRole("link", { name: /Taxi tôi gửi/ })).toContainText("Chờ Người duyệt thử · Duyệt chi phí taxi");
   await inbox.getByRole("link", { name: /Taxi tôi gửi/ }).click();
-  await expect(page).toHaveURL(/\/workflows\/\d+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/workflows\/\d+\?returnTo=/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Taxi tôi gửi", exact: true })).toBeVisible();
-  await page.goBack();
+  await page.getByRole("link", { name: "Về Bàn làm việc" }).click();
+  await expect(inbox.getByRole("link", { name: /^Tôi đang theo dõi/ })).toHaveAttribute("aria-current", "page");
   await inbox.getByRole("link", { name: /^Đã kết thúc/ }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Yêu cầu bị từ chối");

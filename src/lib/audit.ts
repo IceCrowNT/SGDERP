@@ -97,6 +97,12 @@ export async function logActivity(params: LogActivityParams) {
   }
 }
 
+export function auditWeekStart() {
+  const since = new Date();
+  since.setUTCDate(since.getUTCDate() - 7);
+  return since;
+}
+
 /**
  * Lấy danh sách lịch sử Audit Logs có phân trang và bộ lọc
  */
@@ -106,6 +112,7 @@ export async function getAuditLogs(params: {
   module?: string;
   action?: string;
   search?: string;
+  period?: "7d";
 }) {
   const page = Math.max(1, params.page || 1);
   const limit = Math.min(100, Math.max(1, params.limit || 20));
@@ -114,6 +121,8 @@ export async function getAuditLogs(params: {
   const session = await getSession();
   if (!session || !hasPermission(session, "AUDIT")) throw Error("Không có quyền xem nhật ký.");
   const where: Prisma.nhat_ky_hoat_dongWhereInput = { company_id: session.companyId };
+
+  if (params.period === "7d") where.created_at = { gte: auditWeekStart() };
 
   if (params.module && params.module !== "ALL") {
     where.phan_he = params.module;

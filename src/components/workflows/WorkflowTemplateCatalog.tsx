@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { matchesSearchText } from "@/lib/search-text";
+import type { WorkflowCatalogFilter } from "@/lib/task-navigation";
 import { cn } from "@/lib/utils";
 import { diagramForLegacyTemplate } from "@/lib/workflow-diagram";
 import { WORKFLOW_STATUS } from "@/lib/workflow-labels";
@@ -29,8 +30,10 @@ type CatalogProps = {
   canCreate: boolean;
   ready: boolean;
   initialTemplateId?: number;
+  initialFilter?: WorkflowCatalogFilter;
+  onFilterChange: (value: WorkflowCatalogFilter) => void;
   onCreateTemplate: () => void;
-  onUseTemplate: (id: number) => void;
+  onUseTemplate: (id: number, filters: WorkflowCatalogFilter) => void;
   onEdit: (template: Template) => void;
   onCommand: (template: Template, command: "PUBLISH" | "RETIRE" | "COPY") => void;
 };
@@ -109,10 +112,10 @@ function VersionDetail({ versions, template, rowName, people, canDesign, ready, 
 }
 
 export function WorkflowTemplateCatalog({
-  templates, people, canDesign, canCreate, ready, initialTemplateId, onCreateTemplate, onUseTemplate, onEdit, onCommand,
+  templates, people, canDesign, canCreate, ready, initialTemplateId, initialFilter, onFilterChange, onCreateTemplate, onUseTemplate, onEdit, onCommand,
 }: CatalogProps) {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<keyof typeof statusFilters>("ALL");
+  const [query, setQuery] = useState(initialFilter?.query ?? "");
+  const [filter, setFilter] = useState<keyof typeof statusFilters>(canDesign ? initialFilter?.status ?? "ALL" : "ALL");
   const [selectedId, setSelectedId] = useState<number | null>(initialTemplateId ?? null);
   const groups = useMemo(() => groupTemplates(templates), [templates]);
   const rows = groups.flatMap(group => {
@@ -140,9 +143,18 @@ export function WorkflowTemplateCatalog({
         <div className="relative w-full sm:max-w-sm">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input type="search" aria-label="Tìm theo tên hoặc mã mẫu" placeholder="Tìm theo tên hoặc mã mẫu" className="min-h-10 pl-9"
-            value={query} onChange={event => { setQuery(event.target.value); setSelectedId(null); }} />
+            value={query} onChange={event => {
+              setQuery(event.target.value);
+              setSelectedId(null);
+              onFilterChange({ query: event.target.value, status: filter });
+            }} />
         </div>
-        {canDesign && <Select value={filter} onValueChange={value => { setFilter(value as keyof typeof statusFilters); setSelectedId(null); }} disabled={!ready}>
+        {canDesign && <Select value={filter} onValueChange={value => {
+          const status = value as keyof typeof statusFilters;
+          setFilter(status);
+          setSelectedId(null);
+          onFilterChange({ query, status });
+        }} disabled={!ready}>
           <SelectTrigger aria-label="Lọc trạng thái" className="min-h-10 w-full sm:w-48"><SelectValue>{statusFilters[filter]}</SelectValue></SelectTrigger>
           <SelectContent>
             {Object.entries(statusFilters).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
@@ -180,8 +192,8 @@ export function WorkflowTemplateCatalog({
                     {!published && !drafts.length && <Badge variant="outline">Đã ngừng dùng</Badge>}
                   </div></td>
                   {canCreate && <td className="text-right md:border-t md:px-3 md:py-2">
-                    {published && <Button type="button" size="sm" className="min-h-10" variant="outline" tone="info" disabled={!ready}
-                      onClick={() => onUseTemplate(published.id)}><FilePlus2 aria-hidden="true" />Dùng mẫu</Button>}
+                    {published && <Button type="button" size="sm" className="min-h-10" variant="outline" disabled={!ready}
+                      onClick={() => onUseTemplate(published.id, { query, status: filter })}><FilePlus2 aria-hidden="true" />Dùng mẫu</Button>}
                   </td>}
                 </tr>
                 {selected && <tr className="block md:table-row"><td className="block p-0 md:table-cell" colSpan={canCreate ? 3 : 2}>

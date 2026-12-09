@@ -39,7 +39,7 @@ export function aiChatFeedback(message: string, status?: string): AiChatFeedback
     ?? match(/chưa hoàn tất phản hồi|chưa hoàn tất câu trả lời trong giới hạn/i, "Dịch vụ AI chưa hoàn tất phản hồi; chưa xác định được nguyên nhân cụ thể.", "Thử lại sau; nếu lỗi lặp lại, liên hệ quản trị viên để kiểm tra lượt xử lý.", true)
     ?? match(/kho khóa AI/i, "Hệ thống chưa đọc được cấu hình bảo mật của kết nối AI.", "Liên hệ quản trị viên kiểm tra kho khóa trên máy chủ; không gửi API key trong chat.")
     ?? match(/Kết nối.*tạm dừng|Chưa cấu hình kết nối|Chưa chọn kết nối|Kết nối.*không còn khả dụng|Lưu kết nối từ máy chủ/i,
-      message, "Nhờ quản trị viên kiểm tra kết nối đang sử dụng trong Cài đặt chung → Quản trị AI.")
+      message, "Nhờ quản trị viên kiểm tra kết nối đang sử dụng trong Quản trị hệ thống → Quản trị AI.")
     ?? match(/Cần cấu hình bảng giá đúng model để áp dụng hạn mức/i, "Lượt này từng bị chặn vì model chưa có đơn giá.", "Bạn có thể gửi lại yêu cầu ngay trong cuộc chat này. Đơn giá hiện là tùy chọn.", true)
     ?? match(/Cài đặt AI đã thay đổi/i, "Cấu hình AI đã thay đổi trong khi xử lý.", "Kiểm tra tệp hoặc bản nháp đã có trước khi gửi lại với cấu hình mới.", true)
     ?? match(/Phiên đăng nhập/i, "Phiên đăng nhập không còn hợp lệ.", "Sao chép nội dung đang soạn, đăng nhập lại rồi tiếp tục.")

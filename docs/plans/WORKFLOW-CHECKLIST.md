@@ -1,10 +1,15 @@
 # Kế hoạch quy trình và duyệt công việc
 
-Cập nhật **01/12/2026**. Phân hệ ở **0% nghiệm thu vận hành**. Quản trị hệ thống thiết kế và phát hành mẫu. Nhân viên dùng mẫu đã phát hành và xử lý bước được giao. [Danh mục mẫu](#danh-mục-mẫu-quy-trình) · [Trình thiết kế](#trình-thiết-kế-sơ-đồ-mẫu) · [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md).
+Cập nhật **08/12/2026**. Phân hệ ở **0% nghiệm thu vận hành**. Quản trị hệ thống thiết kế và phát hành mẫu. Nhân viên dùng mẫu đã phát hành và xử lý bước được giao. [Danh mục mẫu](#danh-mục-mẫu-quy-trình) · [Trình thiết kế](#trình-thiết-kế-sơ-đồ-mẫu) · [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md).
 
 Vai trò các cấp, bảng thẩm quyền cần chốt và điểm bàn giao sang Công việc xem tại [plan tổng Công việc và Quy trình](TASK-WORKFLOW-COORDINATION-CHECKLIST.md).
 
 ## Luồng hồ sơ để đánh giá
+
+**Demo MVP · kiểm tra hợp đồng.** Người lập gửi hồ sơ cho Pháp chế. Chạy hai ca để kiểm tra hai kết quả thẩm định.
+
+- [ ] **Đạt ngay lần đầu.** Pháp chế duyệt → Kế toán nhận và xử lý → hồ sơ hoàn tất theo mẫu. Lịch sử ghi người thực hiện và kết quả từng bước.
+- [ ] **Trả bổ sung rồi duyệt.** Pháp chế ghi lý do trả → hồ sơ về bước bổ sung của người lập theo đường nối trong mẫu → người lập sửa và trình lại → Pháp chế duyệt → Kế toán nhận và xử lý. Kiểm tra mã hồ sơ giữ nguyên, người lập thấy lý do và lịch sử phân biệt lượt trả với lượt duyệt sau khi sửa.
 
 **Mẫu đặt taxi · đã triển khai kỹ thuật · 0% nghiệm thu vận hành.** Người tạo mẫu vẽ đường đi. Người mở hồ sơ phụ trách yêu cầu đặt xe và sửa nội dung khi hồ sơ được trả về.
 
@@ -13,8 +18,8 @@ flowchart TD
     S([Bắt đầu đặt xe]) --> A[Người mở hồ sơ hoàn thiện yêu cầu]
     A --> B{Trưởng phòng duyệt}
     B -->|Duyệt| C{Trưởng phòng HCNS duyệt}
-    B -->|Không duyệt| A
-    C -->|Không duyệt| A
+    B -->|Trả bổ sung| A
+    C -->|Trả bổ sung| A
     C -->|Duyệt| E([Ghi nhận được phép đặt xe])
 ```
 
@@ -22,9 +27,12 @@ flowchart TD
 | --- | --- | --- |
 | Một trong hai cấp trả lại | Người lập hồ sơ bổ sung rồi gửi lại | Cùng mã hồ sơ. Mỗi lượt giữ người xử lý, thời điểm, đường đã chọn và nội dung bổ sung. |
 | HCNS duyệt | Người lập hồ sơ sử dụng kết quả để đặt xe | Hoàn thành thủ tục xin phép. Có mã hồ sơ để tra cứu khi đối chiếu hóa đơn sau chuyến. |
-| Thiếu người hoặc quyền khi đến một bước | Người điều phối xem lý do và chuyển giao | Chỉ một bước đang mở. Người được giao phải đủ quyền tương ứng. |
+| Thiếu người hoặc quyền khi đến một bước · xử lý sự cố sau demo | Người điều phối xem lý do và chuyển giao | Chỉ một bước đang mở. Người được giao phải đủ quyền tương ứng. |
 | Mẫu khác có điểm kết thúc “Từ chối” | Người xử lý nhập lý do khi chọn đường tới điểm đó | Hồ sơ kết thúc với trạng thái bị từ chối. |
-| Hủy hồ sơ | Chủ hồ sơ hủy nháp hoặc người điều phối hủy hồ sơ đang chạy | Hồ sơ giữ trạng thái hủy và lý do. |
+| Hủy hồ sơ trong bản thử hiện tại | Người lập hủy nháp của mình. Người có quyền điều phối hủy hồ sơ đang chạy. | Hồ sơ giữ lý do hủy và kết quả các bước đã xử lý. Người đang chờ xử lý nhận thông báo. |
+| Người lập dừng hồ sơ theo chỉ đạo của lãnh đạo · đã chốt, để sau demo | Người lập hủy hồ sơ đang chạy của chính mình và ghi lý do. | Trên hạng mục năm đã liên kết, hồ sơ hiện **Đã hủy**. Có thể xem ai đã thực hiện phần nào. |
+
+- [ ] Sau demo, nghiệm thu tình huống hủy hồ sơ kiểm tra hợp đồng. Người lập đã xuất và gửi hợp đồng, Pháp chế đã ghi kết quả thẩm định, Kế toán vừa nhận bước. Khi người lập hủy, Kế toán nhận thông báo dừng. Thống kê của hạng mục có một hồ sơ đã hủy, hai người đã đóng góp và không ghi lượt thực hiện cho Kế toán. Mở lại thống kê vẫn cho cùng kết quả. [Quy tắc hủy hồ sơ](../../.agents/rules/WORKFLOW-RULES.md#hủy-hồ-sơ-đang-xử-lý)
 
 ### Màn hình xử lý một hồ sơ
 
@@ -35,8 +43,8 @@ flowchart TD
 
 Trên điện thoại, phần xử lý nằm trước tiến trình. Lịch sử chi tiết mở theo nhu cầu. Bước của mẫu tuần tự cũ chỉ được tính là đã qua khi có dữ liệu xử lý tương ứng.
 
-- [x] Áp dụng [màu thao tác dùng chung](../../.agents/rules/FRONTEND-RULES.md#1-nhận-diện-và-thành-phần-dùng-chung) cho nhóm xử lý hồ sơ. Duyệt và hoàn tất dùng xanh lá, gửi và chuyển giao dùng xanh dương, từ chối và hủy dùng đỏ. Hủy hồ sơ chỉ dùng nền đỏ ở bước xác nhận. Nút xác nhận ghi đúng hành động đã chọn. Đã kiểm tra màn hình duyệt trên Chrome ở chế độ sáng và tối. Với bộ nút dùng chung, 96 phép đo khi hiển thị, rê chuột và dùng bàn phím đạt tỷ lệ tương phản chữ tối thiểu 5,45:1.
-- [x] Đạt 18/18 ca trình duyệt Quy trình, nhánh song song và phiếu vật tư trên CSDL thử nghiệm. Đạt 15 ca đơn vị về sơ đồ, gồm tuyến duyệt của mẫu tuần tự đã chuyển đổi, kết thúc bị từ chối, bước hoàn tất và hai kết quả cùng hợp lệ. Trên sơ đồ đã lưu của hồ sơ taxi QT-00000630, cả hai bước duyệt có một nút Duyệt nền xanh và một nút Từ chối viền đỏ. Hai bước thực hiện đều có Hoàn tất công việc nền xanh. Cạnh tùy chỉnh có kết quả chưa xác định dùng màu trung tính, kể cả khi được đánh dấu mặc định.
+- [x] Áp dụng [màu thao tác dùng chung](../../.agents/rules/FRONTEND-RULES.md#1-nhận-diện-và-thành-phần-dùng-chung) cho nhóm xử lý hồ sơ. Duyệt và hoàn tất dùng xanh lục trầm, gửi và chuyển giao dùng navy, từ chối và hủy dùng chữ đỏ gạch trước bước xác nhận. Tiến trình dùng navy cho bước đến lượt, hổ phách cho bước tạm dừng và xanh lục cho kết quả hoàn tất. Hủy hồ sơ chỉ dùng nền đỏ ở bước xác nhận. Nút xác nhận ghi đúng hành động đã chọn. Đã kiểm tra màn hình duyệt trên Chrome ở chế độ sáng và tối. Kiểm tra bảng màu dùng chung tại [plan giao diện](INFORMATION-ARCHITECTURE-CHECKLIST.md).
+- [x] Đạt 18/18 ca trình duyệt Quy trình, nhánh song song và phiếu vật tư trên CSDL thử nghiệm. Đạt 15 ca đơn vị về sơ đồ, gồm tuyến duyệt của mẫu tuần tự đã chuyển đổi, kết thúc bị từ chối, bước hoàn tất và hai kết quả cùng hợp lệ. Trên sơ đồ đã lưu của hồ sơ taxi QT-00000630, cả hai bước duyệt có một nút Duyệt nền xanh và một nút Từ chối chữ đỏ. Hai bước thực hiện đều có Hoàn tất công việc nền xanh. Cạnh tùy chỉnh có kết quả chưa xác định dùng màu trung tính, kể cả khi được đánh dấu mặc định.
 
 ## Làm gọn hệ thống, giữ hướng phát triển Quy trình — 25/11/2026
 
@@ -61,9 +69,12 @@ Rule nghiệp vụ: [WORKFLOW-RULES](../../.agents/rules/WORKFLOW-RULES.md).
 
 - [x] Ô chọn mẫu và người xử lý/chuyển giao: đã chuyển sang tìm/chọn có hỗ trợ không dấu; kiểm thử giao diện và hồi quy đạt. Cách dùng chung và kiểm chứng tại [tổng quan](README.md#ô-chọn-dữ-liệu-có-tìm-kiếm--12112026). Không đổi dữ liệu hoặc quyền.
 
-## Đồng bộ giao diện — 09/11/2026
+## Điều hướng và giao diện hồ sơ
 
-- [x] Workspace có thẻ số liệu trong tối đa 200 hồ sơ được tải (ghi rõ phạm vi, không thay số đếm dashboard); bước mẫu dạng ô đánh số, chi tiết hồ sơ dạng timeline có nhãn trạng thái. Trạng thái trống/thiếu quyền có biểu tượng; không đổi quyền hoặc logic quy trình.
+- [x] Trang **Quy trình** có ba tab **Hồ sơ**, **Mẫu quy trình** và **Kho tài liệu**. Trong tab Hồ sơ, chọn **Hồ sơ tôi gửi**, **Chờ tôi xử lý** hoặc **Điều phối** theo quyền. Số hồ sơ khớp bộ lọc đang chọn trong tối đa 200 hồ sơ cập nhật gần nhất. Mở dòng số lượng để xem thống kê chung.
+- [x] Chi tiết hồ sơ có đường về đúng nơi mở từ Bàn làm việc, chuông, danh sách hồ sơ, mẫu hoặc kho tài liệu. Danh sách giữ nhóm lọc, danh mục mẫu giữ từ khóa, trạng thái và phiên bản dùng để lập hồ sơ. Liên kết trực tiếp qua mã hồ sơ hoặc QR về trang Quy trình. [Kiểm thử điều hướng](../../tests/unit/task-navigation.test.ts)
+- [x] Chrome trên DB kiểm thử riêng đã xác nhận quyền xem nhóm Điều phối, mở hồ sơ từ **Chờ tôi xử lý** rồi về đúng bộ lọc, và lập hồ sơ từ danh mục rồi quay lại đúng phiên bản phát hành cùng từ khóa tìm kiếm. [Luồng xử lý](../../tests/e2e/workflow-parallel.spec.ts) · [Danh mục mẫu và quyền điều phối](../../tests/e2e/workflow.spec.ts)
+- [x] Bước mẫu dạng ô đánh số, chi tiết hồ sơ dạng timeline có nhãn trạng thái. Trạng thái trống và thiếu quyền có biểu tượng.
 - [x] Nhóm workflow 10/10 E2E đạt; kiểm tra workspace và ảnh chi tiết quy trình trên desktop/mobile. TypeScript/lint đạt; giữ quyền, chuyển bước và lịch sử xử lý.
 
 ## Tách vật tư khỏi Quy trình
@@ -84,7 +95,8 @@ Rule nghiệp vụ: [WORKFLOW-RULES](../../.agents/rules/WORKFLOW-RULES.md).
 - [x] Mẫu nháp, phát hành, ngừng dùng, sao chép phiên bản; mẫu đã phát hành bất biến, một bản phát hành cho mỗi mã/công ty.
 - [x] Hồ sơ nháp, gửi, từ chối, lập lại thành hồ sơ mới; hộp việc, chi tiết, lịch sử. Chỉ lấy tối đa 200 hồ sơ được cập nhật gần nhất theo phạm vi quyền.
 - [x] Chọn nhân sự cụ thể hoặc phụ trách phòng người gửi; thiếu người/quyền chặn gửi hoặc tạm dừng bước. Điều phối chuyển giao có lý do, không duyệt thay.
-- [x] Chốt phòng lúc gửi, chốt người lúc kích hoạt bước; không tự duyệt kể cả qua tài khoản thứ hai. Mất quyền/nghỉ việc chặn xử lý ở server.
+- [x] Chốt phòng lúc gửi và người xử lý lúc kích hoạt bước. Người gửi được duyệt hồ sơ khi được giao bước và tài khoản hiện tại có quyền xem, duyệt. Máy chủ kiểm tra lại phân công, quyền và trạng thái đang làm việc.
+- [x] [Khôi phục bước duyệt bị chặn vì trùng người gửi](../../prisma/migrations/20261201163000_khoi_phuc_buoc_duyet_nguoi_gui/migration.sql). Đã thử trên bản sao PostgreSQL với cả trường hợp thiếu tài khoản và nhân sự ngừng làm việc. Trên local, hồ sơ 635 đã chuyển về chờ người được giao duyệt, giữ lịch sử tạm dừng và gửi một thông báo. Chạy lại trên bản sao giữ nguyên số sự kiện và thông báo.
 - [x] Khóa công ty → khóa phân quyền → hàng hồ sơ; trạng thái, phân công và lịch sử cùng transaction. Trigger giữ mẫu/nội dung đã gửi/lịch sử, FK cùng công ty/cùng mẫu và một bước mở.
 - [x] Chuẩn hóa khóa workflow sang `id`, `company_id` và các FK nghiệp vụ có hậu tố `_id`; cập nhật trigger bảo vệ mẫu/hồ sơ, thử đủ 15 migration trên DB tạm và giữ nguyên dữ liệu hiện có.
 - [x] 10 E2E workflow + 20 E2E hồi quy phân quyền/HR/phòng ban + 6 unit đạt. TypeScript, lint phần thay đổi, schema diff rỗng và `git diff --check` đạt. Đã xem desktop/mobile.
@@ -119,7 +131,7 @@ Người dùng có thể tìm mẫu đã phát hành, lập một hồ sơ theo 
 - Thiết kế DB dùng lại trường JSON của tin nhắn AI để giữ đề xuất và biên nhận. Các bảng mẫu, hồ sơ, bước, lịch sử và thông báo dùng chung với màn hình Quy trình.
 - Công cụ đọc lấy đúng công ty và phạm vi hồ sơ của phiên. Công cụ chuẩn bị lưu đề xuất vào tin nhắn trả lời. Khi xác nhận, server nhận mã hội thoại và lượt chat, đọc đề xuất của chủ sở hữu và kiểm tra quyền, dữ liệu và phiên bản trong giao dịch.
 - [x] Đăng ký 5 công cụ đọc và 4 công cụ chuẩn bị đề xuất. Chế độ Tra cứu chỉ có nhóm đọc. Kết quả chat giữ mã mẫu/hồ sơ, kiểm tra lại nguồn trước khi đọc lịch sử hoặc xác nhận.
-- [x] Đạt 7/7 [ca tích hợp chat Quy trình](../../tests/integration/ai-workflow.test.cjs) trên PostgreSQL riêng với OpenAI giả lập. Kiểm tra thêm việc tìm đúng trưởng phòng có quyền, mở lại lượt cũ từng tra cả hai danh bạ, và chủ động yêu cầu hỗ trợ ở lượt mới. Các ca khác bao gồm thiết kế, sửa và phát hành, sửa nháp và gửi hồ sơ, duyệt và phát thông báo, xác nhận đồng thời, thu hồi quyền, dữ liệu khác công ty, chat lưu trữ, sơ đồ sai và hai bước song song. Các bộ hồi quy đã kiểm tra gồm 7/7 ca bộ xử lý Quy trình và 9/9 ca AI cho tài khoản mặc định.
+- [x] Đạt 9/9 [ca tích hợp chat Quy trình](../../tests/integration/ai-workflow.test.cjs) trên PostgreSQL riêng với OpenAI giả lập, gồm trường hợp người gửi được giao duyệt và xác nhận quyết định trong chat. Khi AI sửa mẫu đã kéo tay, đổi tên giữ tọa độ các khối và thêm bước chỉ đặt khối mới. Đã đối chiếu bản xem trước với sơ đồ lưu sau xác nhận. Các ca còn lại gồm tìm người phụ trách có quyền, phân biệt Quy trình với ticket, thiết kế và phát hành, lập và xử lý hồ sơ, thông báo, xác nhận đồng thời, thu hồi quyền, dữ liệu khác công ty, chat lưu trữ, sơ đồ sai và hai bước song song. Các bộ hồi quy đã kiểm tra gồm 7/7 ca bộ xử lý Quy trình và 9/9 ca AI cho tài khoản mặc định.
 - [x] Chrome máy tính đã hiển thị sơ đồ trước khi lưu. Xác nhận tạo đúng một mẫu nháp. Tải lại hội thoại và mở từ kết quả dẫn tới đúng mẫu.
 - [x] Kiểm thử [lịch sử có cả Quy trình và phiếu hỗ trợ](../../tests/e2e/ai-support-task.spec.ts) trên Chrome. Thẻ Quy trình không hiện danh sách tiếp nhận hỗ trợ. Chọn người ở một lượt hỗ trợ cũ cho xem trước trong ô soạn. Lượt hỗ trợ mới nhất vẫn có thể lập nháp ngay.
 - [x] Kiểm tra riêng thẻ đề xuất trên Chrome ở 390 × 844 với CSS của ứng dụng. Tiêu đề, nội dung và nút xác nhận vừa chiều ngang. Kiểm thử toàn luồng trên điện thoại còn chờ vì máy chủ thử nghiệm hết thời gian khi tải dashboard.
@@ -131,11 +143,13 @@ Người dùng có thể tìm mẫu đã phát hành, lập một hồ sơ theo 
 | --- | --- |
 | VIEW | Xem mẫu phát hành; hồ sơ mình gửi, được giao hoặc đã xử lý |
 | CREATE | Kèm VIEW: tạo/sửa/gửi/hủy nháp của mình |
-| APPROVE | Kèm VIEW: duyệt hoặc từ chối bước đang giao cho mình |
+| APPROVE | Cùng quyền xem, duyệt hoặc từ chối bước đang giao cho mình, kể cả khi mình là người gửi hồ sơ. |
 | EXECUTE | Kèm VIEW: hoàn tất bước thực hiện đang giao cho mình |
 | MANAGE | Gồm VIEW toàn công ty, chuyển giao và hủy hồ sơ đang chạy. Quản lý mẫu còn yêu cầu ACCOUNTS MANAGE và ROLES MANAGE; không bao gồm CREATE/APPROVE/EXECUTE |
 
 `pham_vi=ALL` chỉ xác nhận grant workflow hợp lệ trong tenant; quyền VIEW vẫn có bộ lọc theo hồ sơ, không có nghĩa thấy tất cả. Chưa xây scope phòng ban tổng quát. Chức vụ và head không tự cấp quyền.
+
+Ngày 01/12/2026, Sao Đỏ chốt dùng người được giao theo mẫu làm căn cứ phê duyệt. Nếu trưởng phòng gửi đề xuất và mẫu giao chính trưởng phòng duyệt, hồ sơ chờ người đó bấm duyệt hoặc từ chối. Dynamics 365 cũng cho phép người gửi xử lý bước được giao và có tùy chọn riêng khi tổ chức cần cấm. [Microsoft Learn về người gửi đồng thời là người duyệt](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/fin-ops/organization-administration/configure-approval-process-workflow#prevent-the-submitter-from-approving-steps-in-the-workflow)
 
 Chưa gồm tệp đính kèm, biểu mẫu động, điều kiện, hạn mức tiền, ủy quyền hoặc nhắc việc/email trong động cơ tuần tự hiện tại. Vùng kéo thả hỗ trợ mô phỏng ở bước thiết kế. Không tạo hai nơi phê duyệt chính thức cho cùng hồ sơ với 1Office.
 
@@ -230,6 +244,22 @@ erDiagram
 - Lịch sử giữ tài khoản, nhân sự và tên tại thời điểm thao tác; thời gian cập nhật chỉ cấp khi tạo. Không sửa/xóa qua ứng dụng; kiểm thử chỉ dọn tenant giả trong transaction riêng, không tắt trigger cho kết nối ứng dụng.
 - Thứ tự khóa: hàng công ty → advisory phân quyền `(260126, companyId)` → hàng hồ sơ. Trạng thái, phân công và lịch sử cùng commit. Schema/luồng chi tiết tại [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md); phạm vi chạy được của sơ đồ nêu ở mục trình thiết kế.
 
+### Lưu câu trả lời của biểu mẫu động
+
+**Đã triển khai biểu mẫu văn bản trên local.** Giữ quan hệ hiện có: mỗi hồ sơ trỏ đến đúng một phiên bản mẫu và có các bước xử lý. Mỗi lần người dùng chuyển bước được ghi thành một sự kiện lịch sử. Chỉ cần hai cột JSONB mới cho cả phiếu khởi tạo và chức năng lưu dở tại bước.
+
+| Dữ liệu | Vị trí | Cách lưu |
+| --- | --- | --- |
+| Danh sách trường theo node | Mở rộng cấu hình trong `mau_quy_trinh.so_do` hiện có | Mảng có thứ tự, mỗi trường có mã ổn định, nhãn, kiểu và thuộc tính bắt buộc. Đổi nhãn giữ mã. Hồ sơ đọc định nghĩa từ phiên bản mẫu đã chọn. |
+| Câu trả lời khi lập hồ sơ | Thêm `ho_so_quy_trinh.du_lieu_khoi_tao JSONB NULL` | Đối tượng mã trường → chuỗi văn bản. Nháp cho phép thiếu trường. Khi gửi, máy chủ đối chiếu trường, kiểu, giới hạn và giá trị bắt buộc với mẫu. Mở rộng trigger bảo vệ nội dung đã gửi cho cột này. |
+| Câu trả lời đang soạn ở bước | Thêm `buoc_xu_ly_quy_trinh.du_lieu_nhap JSONB NULL` | Người đang được giao lưu dở theo ID và phiên bản bước. Chuyển giao trong cùng lượt giữ nháp. Khi đi vòng về bước cũ, khởi tạo nháp cho lượt mới. Nhánh song song có bước riêng. |
+| Câu trả lời đã nộp ở bước | Bổ sung vào `lich_su_quy_trinh.chi_tiet` của sự kiện chuyển bước hiện có | Ghi bản đầy đủ của lượt nộp cùng giao dịch chuyển trạng thái, trước khi mở lượt kế tiếp. Mỗi lần quay lại dùng chung bản ghi bước xử lý nhưng lịch sử giữ riêng từng lần nộp, người và thời điểm. |
+
+Tiêu đề, nội dung chung, người gửi, phòng và trạng thái tiếp tục dùng cột hiện có. Hai cột mới cho phép NULL để hồ sơ cũ đọc được nguyên trạng. Có thể lọc theo mã trường trong JSONB và chỉ bổ sung chỉ mục cho các truy vấn thường dùng. Cách gắn dữ liệu qua mã trường cũng được Camunda sử dụng. JSONB là lựa chọn lưu trữ của SGDERP. [Camunda – Data binding](https://docs.camunda.io/docs/components/modeler/forms/configuration/forms-config-data-binding/) · [PostgreSQL 17 – JSONB](https://www.postgresql.org/docs/17/datatype-json.html)
+
+- [x] [Migration biểu mẫu văn bản](../../prisma/migrations/20261202170000_bieu_mau_van_ban_quy_trinh/migration.sql) đã chạy trên bản khôi phục PostgreSQL 17 và DB local. Sau khi cập nhật, 9 hồ sơ và 19 bản ghi bước cũ có dữ liệu biểu mẫu NULL. Đã kiểm tra trigger chặn đổi phiếu đã gửi. Prisma đã sinh lại client và đối chiếu không có chênh lệch trong schema Quy trình.
+- [x] Kiểm chứng trên DB riêng đạt 35 kiểm thử đơn vị Quy trình và 21 ca tích hợp về nhánh song song, phiếu Word/PDF và chat. Bốn ca Chrome đã kiểm tra thiết kế và nhập lại mẫu, lưu dở và nộp lại khi trả bổ sung, mở mẫu mua sắm và hoàn tất luồng cũ qua chuông thông báo. TypeScript và ESLint cho phần thay đổi đạt.
+
 ## Danh mục mẫu quy trình
 
 ### A. Đặc tả yêu cầu
@@ -278,19 +308,52 @@ Thẩm quyền duyệt mua và một người hành chính theo dõi bưu gửi 
 | Điều kiện | Có trong trình thiết kế và mô phỏng. Để phát hành bước tự rẽ nhánh cần bổ sung bộ đánh giá điều kiện. |
 | Tách song song, Chờ tất cả | Mở các nhánh đồng thời, sau đó đợi đủ kết quả của cùng lượt trước khi chuyển sang bước đã nối. Hai cổng mang dấu + và nhãn riêng. |
 
-Ưu tiên đề xuất tiếp theo là cho gắn biểu mẫu nhiều trường hoặc bằng chứng vào bước **Thực hiện** và **Phê duyệt**. Ví dụ, bước bàn giao có thể yêu cầu đồng thời mã vận đơn, hãng vận chuyển và ảnh biên nhận. Camunda cũng cho gắn biểu mẫu vào tác vụ của người dùng. Một khối mới sẽ có ích khi cần hành vi riêng, ví dụ tự chờ xác nhận giao hàng từ hãng. [Biểu mẫu cho tác vụ trong Camunda](https://docs.camunda.io/docs/8.9/components/modeler/forms/utilizing-forms/)
+### Phiếu khởi tạo và nội dung làm việc tại bước
+
+**Đã triển khai trường văn bản một dòng và nhiều dòng cho Bắt đầu, Thực hiện và Phê duyệt.** Trong bảng thuộc tính khối, quản trị viên đặt nhãn, thứ tự và trường bắt buộc. Khi mở hồ sơ, ERP hiển thị các trường của đúng phiên bản đã phát hành. [Thiết kế lưu câu trả lời](#lưu-câu-trả-lời-của-biểu-mẫu-động) · [Camunda – liên kết biểu mẫu](https://docs.camunda.io/docs/components/hub/workspace/modeler/modeling/advanced-modeling/form-linking/)
+
+| Nơi cấu hình | Người dùng thao tác | Khi kiểm tra |
+| --- | --- | --- |
+| **Bắt đầu → Phiếu khởi tạo** | Nhập tiêu đề và các trường của mẫu. Ô nội dung chung cho phép ghi thêm. Mẫu chưa cấu hình trường vẫn dùng phiếu tiêu đề và nội dung. | Lưu nháp được khi còn thiếu câu trả lời. Gửi hồ sơ yêu cầu điền đủ và chốt bản đã nộp. |
+| **Thực hiện hoặc Phê duyệt → Biểu mẫu tại bước** | Người được giao điền, lưu dở rồi trở lại làm tiếp. Trong lịch sử, mỗi lượt có câu trả lời và người nộp. | Khi hoàn tất bước, máy chủ kiểm tra các trường bắt buộc. Người thiết kế có thể cho một đường trả bổ sung đi khi phiếu chưa đủ, đồng thời yêu cầu lý do. Đường đi đến Kết thúc từ chối cho nhập lý do khi biểu mẫu chưa đầy đủ. |
+
+Mẫu tham khảo **Duyệt yêu cầu mua sắm** có các trường khởi tạo về mặt hàng, số lượng, mục đích, ngày cần và ngân sách. Bước **Thu mua lấy báo giá** có trường riêng về nhà cung cấp, báo giá và điều kiện giao. Giá trị trong phiên bản này là văn bản. Các trường số, ngày, lựa chọn có kiểm tra kiểu và việc đọc/sửa tệp tại bước thuộc đợt sau. [Kế hoạch chứng từ theo lượt](WORKFLOW-DOCUMENT-QR-CHECKLIST.md)
+
+Công cụ AI đọc được câu trả lời đã lưu trên phiếu khởi tạo và đã nộp theo bước trong phạm vi hồ sơ người dùng được xem. Khi AI chỉnh mẫu, cấu hình trường đi theo ID của khối. Trích giá và thời hạn từ tệp rồi đề xuất điền vào biểu mẫu là phương án cho đợt sau.
+
+### Đề nghị thanh toán có bốn ô xác nhận bằng QR nhân sự
+
+Mẫu tham khảo **Đề nghị thanh toán** có bốn bước ký nối tiếp. Trong trình thiết kế, mở **Dùng mẫu tham khảo**, chọn mẫu rồi chỉ định hai nhân sự theo chức vụ trước khi phát hành. Sau khi người lập điền phiếu và gửi, bốn người lần lượt mở hồ sơ và bấm **Ký xác nhận**.
+
+| Lượt | Ô trên phiếu | Phân công |
+| --- | --- | --- |
+| 1 | Người đề nghị | Người tạo đơn |
+| 2 | Trưởng phòng | Quản lý người tạo đơn, theo phòng trên hồ sơ |
+| 3 | Kế toán trưởng | Chọn nhân sự giữ chức vụ trong danh bạ |
+| 4 | Tổng giám đốc | Chọn nhân sự giữ chức vụ trong danh bạ |
+
+- [x] Chốt hai loại QR. QR trong ô xác nhận dẫn tới nhân sự. QR ở chân trang dẫn tới hồ sơ theo [quy tắc tài liệu](WORKFLOW-DOCUMENT-QR-CHECKLIST.md). Mỗi ô lấy căn cứ từ lượt xử lý đã ghi trong ERP.
+- [x] Thêm tùy chọn ký ở bước Thực hiện và Phê duyệt. Mỗi bước bật tùy chọn có một ô trên hồ sơ và phiếu Word/PDF. Ô hiển thị QR dẫn tới `/employees?employeeId={id}`, họ tên và thời điểm của người thực sự ký. Mẫu thanh toán hoàn tất khi tổng giám đốc ký sau ba lượt trước. Một người giữ hai vai vẫn ký từng lượt. Đường từ chối kết thúc hồ sơ và để trống ô của người từ chối.
+- [x] Cấu hình phiếu khởi tạo gồm bên thụ hưởng, nội dung, số tiền và loại tiền, hình thức thanh toán, thông tin tài khoản và ngân hàng. Mẫu cho phép lập lại hồ sơ đã bị từ chối theo luồng hiện có.
+- [x] Thiết kế DB dùng `mau_quy_trinh.so_do` để lưu lựa chọn `qrSignature` theo node và `lich_su_quy_trinh.chi_tiet.qrSignature` trên sự kiện chuyển bước. Tài khoản, nhân sự, họ tên và thời điểm lấy từ chính sự kiện ký. Khi mở lại bước, ERP yêu cầu ký lượt mới. Hồ sơ cũ tiếp tục dùng phiên bản mẫu đã phát hành.
+- [x] Đã thử trên Chrome và DB tách riêng. Bật/tắt tùy chọn trong trình thiết kế, mở lại mẫu, phát hành mẫu thử và dùng bốn tài khoản ký cho tới khi hoàn tất. Kiểm thử máy chủ bao gồm chuyển giao, trả về, từ chối, ký trùng, nhánh song song và xác nhận từ chat. Đã giải mã bốn QR nhân sự và QR hồ sơ ở chân từng trang của [phiếu PDF minh họa](../../outputs/qr-word-review-olhhsi6G/check.pdf).
+- [ ] Có thể bổ sung sau khi luồng xác nhận ổn định. AI đọc chứng từ người lập được phép xem và gợi ý bên thụ hưởng, số tiền, số hóa đơn để đối chiếu trước khi gửi.
 
 ### Không gian làm việc khi mẫu có nhiều nhánh
 
-**Đề xuất ngày 01/12/2026, chờ duyệt triển khai.** Bản nháp v3 **QT Xử lý công văn đến** ở local có 30 khối, 52 đường nối. Tại **TGĐ chỉ đạo**, người dùng chọn giao cho một trong sáu phòng hoặc kết thúc vì không cần xử lý. Có sáu đường quay về cùng hàng hoặc hàng trước. Trong khung xem của trợ lý AI, các đường quay của nhiều phòng chạy qua cùng một dải, nhãn dài bị cắt. Trình thiết kế đã có công cụ kéo, vừa khung, 100%, menu chuột phải và mô phỏng.
+**Đã chốt tự xếp một lần khi tạo mẫu.** Bản nháp v3 **QT Xử lý công văn đến** ở local có 30 khối, 52 đường nối. Tại **TGĐ chỉ đạo**, người dùng chọn giao cho một trong sáu phòng hoặc kết thúc vì không cần xử lý. Có sáu đường quay về cùng hàng hoặc hàng trước. Trong khung xem của trợ lý AI, các đường quay của nhiều phòng chạy qua cùng một dải, nhãn dài bị cắt. Trình thiết kế đã có công cụ kéo, vừa khung, 100%, menu chuột phải và mô phỏng. Các cải tiến giao diện dưới đây đang được đánh giá.
 
 | Ưu tiên | Đề xuất | Cách kiểm tra trên mẫu công văn |
 | --- | --- | --- |
 | 1 | Dùng chung chế độ **Tổng quan / Xem một nhánh** cho khung AI và trình thiết kế. Tìm theo tên bước, chọn phòng hoặc đường đi, xem tên nguồn, điều kiện và đích đầy đủ. | Chọn Ban Pháp chế, theo được đường trưởng ban tự xử lý, đường giao nhân viên và đường quay về khi hủy đề xuất. Trở về tổng quan vẫn thấy đủ bảy lựa chọn. Dùng được bằng bàn phím và màn hình hẹp. |
-| 2 | Thử nút **Sắp xếp lại**. Bố trí từng nhánh thành cột dọc, đưa đường quay về cạnh nhánh sở hữu, dành chỗ riêng cho nhãn. Xem trước kết quả, áp dụng hoặc hoàn tác trên bản nháp. | So sánh bố cục hiện tại với bố cục thử trên mẫu 30 khối. Kiểm tra nhãn, các đường chung điểm đến và vòng quay ở cả sáu phòng. Kiểm tra ID khối, đường nối, người xử lý và kết quả mô phỏng trước/sau. |
+| 2 | Đã bật cách vẽ đường quay sát nhánh cho mẫu xem thử. Khi bên cạnh có khối chắn hoặc đường khác đã chiếm chỗ, mũi tên đi vòng ngoài. | So sánh hai mẫu local ở mục bên dưới, kiểm tra các đường quay và nhãn tại sáu phòng. |
 | 3 | Khi mẫu vẫn rộng, bổ sung bản đồ thu nhỏ để định vị và thu gọn các nhánh theo phòng. Việc thu gọn chỉ thay chế độ xem. | Từ một nhánh có thể trở về điểm chỉ đạo và mở nhánh khác; các mối nối ra ngoài vùng thu gọn vẫn có chỉ dẫn. |
 
-Tham khảo [Camunda về cách trình bày đường đi](https://docs.camunda.io/docs/components/best-practices/modeling/creating-readable-process-models/) và [bố cục phân tầng, tuyến trực giao của Eclipse ELK](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html). Thử trên mẫu thực tế trước khi quyết định thêm thư viện.
+- [x] Đo trên mẫu công văn v3 ở máy Intel i7-7700HQ. Trong Node 24, xếp mới 30 khối bằng mã hiện có mất 0,05 ms ở trung vị. Khi thử vẽ đường quay sát nhánh, tổng chiều dài sáu đường giảm từ 14.424 xuống 1.764 px. Thời gian trung vị tính 52 đường nối tăng từ 0,27 lên 0,32 ms. Đo riêng phần tính toán. [Hình so sánh](../../outputs/workflow-routing-trial/so-sanh-duong-quay.png) · [Số liệu phép thử](../../outputs/workflow-routing-trial/measurements.json)
+- [x] Đã tạo bản nháp độc lập **QT Xử lý công văn đến – Đường quay sát nhánh** bằng chức năng nhập thiết kế và lưu nháp của ERP local. Bản này dùng cùng 30 khối, 52 đường nối, vị trí và phân công của mẫu `SD_CVD` v3. Lựa chọn cách vẽ đi cùng sơ đồ khi lưu, xuất và nhập thiết kế. Chrome đã đối chiếu các đường nối hiển thị với kết quả tính trên hai bố cục. [Mở bản nháp xem thử](http://localhost:4000/workflows?template=15#workflow-template-15) · [Mở bản gốc v3](http://localhost:4000/workflows?template=14#workflow-template-14)
+- [x] Thử độc lập ELK Layered trong Chrome bằng Web Worker trên cùng máy và mẫu. Trung vị 406 ms khi mở worker mới (10 lượt) và 76 ms khi tái dùng worker (40 lượt). Kích thước sơ đồ khoảng 4.041 × 1.850 px, còn bốn điểm giao giữa các đường không chung nút. Số đo chưa gồm mạng VPS và vẽ giao diện. Thư viện chỉ có trong thư mục thử cục bộ. [Kết quả ELK](../../outputs/workflow-layout-elk-trial-20261201/result.json) · [Tài liệu Eclipse ELK](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html)
+
+Tham khảo [Camunda về cách trình bày đường đi](https://docs.camunda.io/docs/components/best-practices/modeling/creating-readable-process-models/).
 
 ### B. Dữ liệu và kiểm chứng các mẫu
 
@@ -334,7 +397,8 @@ Mẫu mua sắm tham khảo cách tách duyệt nhu cầu khỏi phát hành đ�
 - [x] Đề xuất dashboard ưu tiên “đang đến lượt tôi”; thông báo chỉ là tín hiệu, bước PENDING và quyền tại server mới quyết định khả năng xử lý.
 - [x] Đề xuất nguyên tắc phát hành: một điểm bắt đầu, có điểm kết thúc, không có hình rời, nhánh điều kiện có mặc định, phiên bản đã phát hành bất biến.
 - [x] Dựng vùng kéo thả bằng React và SVG với thư viện giao diện hiện có.
-- [ ] Triển khai biểu mẫu động và bộ đánh giá điều kiện tự động. Khối Điều kiện hiện có thể lưu và mô phỏng trong trình thiết kế.
+- [x] Triển khai [biểu mẫu văn bản động](#phiếu-khởi-tạo-và-nội-dung-làm-việc-tại-bước).
+- [ ] Triển khai bộ đánh giá điều kiện tự động. Khối Điều kiện hiện có thể lưu và mô phỏng trong trình thiết kế.
 - [x] Chuông chung mở `/workflows/[id]` từ thông báo của hồ sơ. Giao bước mới, chuyển giao hoặc trả lại báo tài khoản đủ quyền duyệt/thực hiện của người nhận. Bước bị chặn báo điều phối trong công ty. Hoàn thành hoặc từ chối báo người lập. Hủy hồ sơ đang chạy báo người lập và người đang chờ xử lý. Nháp riêng chỉ phản hồi trên form.
 - [x] Dùng chung bảng thông báo với Công việc. Mỗi tài khoản có một thông báo cho mỗi ID lịch sử Quy trình. Mỗi lượt quay lại một bước có ID lịch sử riêng. ERP ghi thông báo trong giao dịch chuyển trạng thái và kiểm tra quyền đọc hồ sơ khi mở từ chuông.
 - [x] Sáu ca tích hợp Quy trình trên PostgreSQL riêng đã kiểm tra giao và chuyển lại bước, điều phối bước bị chặn, hoàn thành, từ chối, hủy, gửi đồng thời và rollback khi thiếu tồn. Đã thử tài khoản điều phối chỉ có quyền Quy trình, đánh dấu đã đọc, lọc việc đang chờ và thu hồi quyền trên hồ sơ đã có thông báo.
@@ -348,7 +412,7 @@ Mẫu mua sắm tham khảo cách tách duyệt nhu cầu khỏi phát hành đ�
 
 - Ví dụ thử ở Sao Đỏ: trong đề xuất mua sắm, nhánh Pháp chế gọi mẫu **Thẩm định hợp đồng**. Kế toán tiếp tục kiểm tra ngân sách. Khi thẩm định đạt, nhánh Pháp chế đến **Chờ tất cả**. Khi đủ các nhánh mới mở bước giám đốc duyệt.
 - Người thiết kế chọn mẫu đích đã phát hành cùng công ty và nối đường đi theo kết quả. Nếu việc gọi phụ thuộc quyết định của một người, nối lựa chọn của bước Phê duyệt hoặc Thực hiện vào khối gọi. Hồ sơ cha hiện trạng thái chờ, mã hồ sơ con và kết quả. Việc mở nội dung con tuân theo quyền xem riêng.
-- Hồ sơ con dùng người tạo đơn và phòng nguồn của cha làm căn cứ cho ba cách phân công hiện có. Mẫu con phải phù hợp với người khởi tạo đó. Mỗi bước con kiểm tra người xử lý và chống tự duyệt như hồ sơ thông thường.
+- Hồ sơ con dùng người tạo đơn và phòng nguồn của cha làm căn cứ cho ba cách phân công hiện có. Mẫu con phải phù hợp với người khởi tạo đó. Mỗi bước con kiểm tra phân công và quyền của người xử lý như hồ sơ thông thường.
 - Con hoàn thành thì nhánh cha tiếp tục. Trả bổ sung trong con giữ nhánh cha chờ. Con bị từ chối hoặc bị hủy thì đi theo đường xử lý tương ứng đã cấu hình, hoặc dừng để điều phối nếu thiếu đường. Khi hủy cha cần cho người điều phối thấy các hồ sơ con còn chạy để xác nhận phạm vi hủy theo quyền.
 
 ### B. Thiết kế kỹ thuật
@@ -385,12 +449,12 @@ Quy tắc sinh phiếu, quyền xem/in, kiểm chứng và kế hoạch mở r�
 - [x] Rà mã tài sản/workflow/công cụ tài liệu, ghi quyết định origin vào rule, hoàn thiện plan và nguyên tắc chủ động đề xuất kỹ thuật phù hợp hơn trong AGENTS.md.
 - [x] Kho biểu mẫu có phiếu Word mặc định. Đã kiểm chứng trên hồ sơ QT-00000627 và trên hai hồ sơ hoàn tất mới trong DB kiểm thử.
 - [x] Phiếu đã phát hành có bản PDF chỉ đọc. Đã đối chiếu hai trang A4 và giải mã QR từng trang của hồ sơ CPN HCM (QT-00000629). Kết quả kiểm thử quyền và nội dung nằm tại plan chi tiết.
-- [ ] Kiểm chứng bản in cho tệp đính kèm, chứng từ theo bước và QR độc lập theo checklist của plan chi tiết.
+- [x] Phiếu và bản in tài liệu đính kèm dùng QR hồ sơ ở góc dưới bên phải mỗi trang. Các định dạng hỗ trợ, kiểm chứng và phần còn lại ghi tại plan tài liệu.
 
 ## Cách bắt đầu dùng thử
 
 1. Tại `/roles`, cấp MANAGE quy trình cho quản trị hệ thống thiết kế mẫu; người gửi cần VIEW + CREATE, người duyệt VIEW + APPROVE, người thực hiện VIEW + EXECUTE. Quyền gắn từng tài khoản, không mặc định theo chức vụ.
 2. Tại `/departments`, chọn người phụ trách phòng nếu mẫu dùng cách tìm head. Người gửi/duyệt/thực hiện phải gắn nhân sự đang làm việc.
-3. Tại `/workflows`, tạo mẫu “Hỗ trợ IT”: bước duyệt bởi phụ trách phòng → bước thực hiện bởi nhân sự IT được chọn. Phát hành rồi gửi một hồ sơ thử; người gửi không tự duyệt.
+3. Tại `/workflows`, tạo mẫu “Hỗ trợ IT”: bước duyệt bởi phụ trách phòng → bước thực hiện bởi nhân sự IT được chọn. Phát hành rồi gửi một hồ sơ thử. Nếu người gửi cũng là phụ trách phòng, họ xử lý bước duyệt bằng tài khoản đủ quyền.
 
 Quyền được quản lý tại `/roles`; phải kiểm tra grant đang có trước khi cấu hình pilot, không tự cấp lại. DB tại mốc đối chiếu chưa có mẫu/hồ sơ nghiệp vụ. Người phụ trách chọn đối tượng dùng thử trước khi nghiệm thu; không cần đổi schema để cấu hình luồng trên.

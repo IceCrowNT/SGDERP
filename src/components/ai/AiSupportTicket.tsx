@@ -14,7 +14,7 @@ export function SupportDraftChoices({ draft, disabled, onOpen }: {
 }) {
   const [cached, cache] = useTaskDraft<Pick<SavedSupportDraft, "values" | "requestId">>(`create:${draft.requestId}`);
   function choose(acceptance: TaskAcceptance) {
-    const values = { ...(cached?.values ?? draft.values), acceptance };
+    const values = { ...(cached?.values ?? draft.values), acceptance, ...(acceptance === "KHONG_CAN" && { requirePhoto: false }) };
     cache({ requestId: draft.requestId, values });
     onOpen({ ...draft, values });
   }

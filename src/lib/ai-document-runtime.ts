@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 import yauzl from "yauzl";
 import { AttachmentError, validateOfficeZip } from "./ai-attachment-parser";
 export type PdfInfo = { pages: number; fields: { name: string; type: string; value?: string | boolean | string[]; options?: string[] }[] };
-type OfficePrintOptions = { allowFooterPageNumber?: boolean };
+type OfficePrintOptions = { allowFooterPageNumber?: boolean; allowExcelPrintSettings?: boolean };
 export type DocumentWorkerResult = { bytes?: Uint8Array; extension?: string; note?: string; pdf?: PdfInfo; pdfPage?: { page: number; totalPages: number; text: string; image: Uint8Array; needsVision: boolean }; error?: string };
 export async function runDocumentWorker(name: string, input: unknown, sources: { bytes: Buffer }[] = []): Promise<DocumentWorkerResult> {
   let fontBytes: Buffer | undefined;
@@ -35,7 +35,7 @@ export async function runDocumentWorker(name: string, input: unknown, sources: {
 }
 // Conversion/editing must not activate links, macros, embedded objects or external data.
 export async function validateEditableOffice(bytes: Buffer, kind: "docx" | "xlsx", simpleWorkbook = false, options: OfficePrintOptions = {}) {
-  await validateOfficeZip(bytes, kind);
+  await validateOfficeZip(bytes, kind, options.allowExcelPrintSettings);
   await new Promise<void>((resolve, reject) => {
     yauzl.fromBuffer(bytes, { lazyEntries: true }, (error, zip) => {
       if(error||!zip)return reject(new AttachmentError("Tệp Office không hợp lệ."));

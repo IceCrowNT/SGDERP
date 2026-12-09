@@ -1,6 +1,6 @@
 import { taskActions } from "@/lib/support-task";
 import { db } from "@/lib/db";
-import { permissionLevels, workflowActions, aiActions } from "@/lib/role-catalog";
+import { permissionLevels, workflowActions, aiActions, annualPlanActions } from "@/lib/role-catalog";
 import type { SessionUser } from "@/lib/auth";
 
 // Identity and permissions come from the selected account, never from sibling accounts.
@@ -22,14 +22,9 @@ export async function readAccountSession(
   });
   if (!user?.cho_phep_dang_nhap || user.nhan_su?.tinh_trang_lam_viec === "LEFT")
     return null;
-  const roleCodes = user.danh_sach_vai_tro
-    .filter((r) => r.vai_tro.company_id === user.company_id)
-    .map((r) => r.vai_tro.ma_vai_tro);
-  const permissions = permissionLevels(
-    user.danh_sach_vai_tro
-      .filter((r) => r.vai_tro.company_id === user.company_id)
-      .flatMap((r) => r.vai_tro.danh_sach_quyen.map((p) => p.quyen)),
-  );
+  const roles = user.danh_sach_vai_tro.filter(r => r.vai_tro.company_id === user.company_id);
+  const roleCodes = roles.map(r => r.vai_tro.ma_vai_tro);
+  const grants = roles.flatMap(r => r.vai_tro.danh_sach_quyen.map(p => p.quyen));
   return {
     mustChangePassword: user.bat_buoc_doi_mat_khau,
     userId: user.id,
@@ -44,18 +39,11 @@ export async function readAccountSession(
     departmentId: user.nhan_su?.department_id,
     departmentName: user.nhan_su?.phong_ban?.ten_phong_ban,
     roleCodes,
-    permissions,
-    aiActions: aiActions(
-      user.danh_sach_vai_tro
-        .filter(r => r.vai_tro.company_id === user.company_id)
-        .flatMap(r => r.vai_tro.danh_sach_quyen.map(p => p.quyen)),
-    ),
-    taskActions: taskActions(user.danh_sach_vai_tro.filter(r => r.vai_tro.company_id === user.company_id).flatMap(r => r.vai_tro.danh_sach_quyen.map(p => p.quyen))),
-    workflowActions: workflowActions(
-      user.danh_sach_vai_tro
-        .filter((r) => r.vai_tro.company_id === user.company_id)
-        .flatMap((r) => r.vai_tro.danh_sach_quyen.map((p) => p.quyen)),
-    ),
+    permissions: permissionLevels(grants),
+    annualPlanActions: annualPlanActions(grants),
+    aiActions: aiActions(grants),
+    taskActions: taskActions(grants),
+    workflowActions: workflowActions(grants),
     sessionVersion: user.phien_ban_dang_nhap,
   };
 }

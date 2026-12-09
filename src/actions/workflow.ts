@@ -5,6 +5,7 @@ import { workflowActions } from "@/lib/role-catalog";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { diagramPublicationIssues, diagramStepNodes, legacyStepNodeId, readWorkflowDiagram, type DiagramNode, type WorkflowDiagram } from "@/lib/workflow-diagram";
+import { isWorkflowQrSignatureEvent, requiresWorkflowQrSignature } from "@/lib/workflow-qr-signature";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { getWorkflowOutputTemplate, hasWorkflowOutput } from "@/lib/workflow-document-storage";
@@ -15,6 +16,7 @@ import { assertChatSources } from "@/lib/ai-chat-server";
 import { getSession, type SessionUser } from "@/lib/auth";
 import {
   workflowActor,
+  lockWorkflowChanges as lock,
   workflowRecordScope,
   canDesignWorkflowTemplates,
   workflowAccountWhere,
@@ -27,6 +29,7 @@ import {
   WorkflowTemplateCommandSchema,
   WorkflowDraftSchema,
   WorkflowCommandSchema,
+  WorkflowFormAnswersSchema,
 } from "@/lib/validations/workflow";
 
 type Tx = Prisma.TransactionClient;
@@ -44,11 +47,33 @@ function failure(e: unknown) {
   };
 }
 function invalid(e: z.ZodError) {
+  const fieldErrors = e.flatten().fieldErrors;
+  for (const issue of e.issues) {
+    if (issue.path[0] === "formAnswers" && issue.path.length === 2)
+      fieldErrors[issue.path.join(".")] = [issue.message];
+  }
   return {
     success: false as const,
-    message: "Kiểm tra các trường được đánh dấu.",
-    fieldErrors: e.flatten().fieldErrors,
+    message: e.issues.find(issue => issue.path[0] === "formAnswers")?.message ?? "Kiểm tra các trường được đánh dấu.",
+    fieldErrors,
   };
+}
+function checkedFormAnswers(node: DiagramNode | undefined, input: unknown, requireComplete: boolean) {
+  const fields = node?.formFields ?? [];
+  const answers = WorkflowFormAnswersSchema.parse(input ?? {});
+  const issues: z.ZodIssue[] = [];
+  if (Object.keys(answers).some(key => !fields.some(field => field.key === key))) {
+    issues.push({ code: "custom", path: ["formAnswers"], message: "Biểu mẫu có trường ngoài cấu hình của bước." });
+  }
+  for (const field of fields) {
+    const value = Object.hasOwn(answers, field.key) ? answers[field.key] : "";
+    if (requireComplete && field.required && !value)
+      issues.push({ code: "custom", path: ["formAnswers", field.key], message: `Vui lòng nhập “${field.label}”.` });
+    if (field.type === "text" && /[\r\n]/.test(value))
+      issues.push({ code: "custom", path: ["formAnswers", field.key], message: `Nhập “${field.label}” trên một dòng.` });
+  }
+  if (issues.length) throw new z.ZodError(issues);
+  return answers;
 }
 async function requireTemplateDesigner(tx: Tx, session: SessionUser) {
   const actor = await currentAccountActor(tx, session);
@@ -56,11 +81,6 @@ async function requireTemplateDesigner(tx: Tx, session: SessionUser) {
     throw Error("Chỉ quản trị hệ thống có quyền quản lý quy trình mới được quản lý mẫu.");
 }
 
-async function lock(tx: Tx, s: SessionUser) {
-  // Same order as HR/head mutations; serializes role revocation and workflow decisions.
-  await tx.$queryRaw`SELECT id FROM chung.cong_ty WHERE id=${s.companyId} FOR UPDATE`;
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(260126, ${s.companyId}::int)`;
-}
 function version(date: Date, expected?: string) {
   if (date.toISOString() !== expected)
     throw Error("Dữ liệu đã thay đổi. Tải lại trước khi thao tác.");
@@ -203,14 +223,12 @@ export async function getWorkflowWorkspace() {
     }),
     db.ho_so_quy_trinh.findMany({
       where: workflowRecordScope(s),
-      include: {
+      select: {
+        id: true, ma: true, tieu_de: true, trang_thai: true, nguoi_gui_id: true,
         nguoi_gui: { select: { ho_ten: true } },
         danh_sach_buoc: {
           where: { trang_thai: { in: ["PENDING", "BLOCKED"] } },
-          include: {
-            buoc_mau: true,
-            nguoi_duoc_giao: { select: { ho_ten: true } },
-          },
+          select: { trang_thai: true, nguoi_duoc_giao_id: true, buoc_mau: { select: { ten: true } } },
         },
       },
       orderBy: { updated_at: "desc" },
@@ -476,16 +494,14 @@ async function writeRecordDraft(tx: Tx, s: SessionUser, v: z.infer<typeof Workfl
     throw Error(
       "Cần hồ sơ nhân sự đang làm việc và có phòng ban để tạo yêu cầu.",
     );
-  if (
-    !(await tx.mau_quy_trinh.count({
-      where: {
-        id: v.templateId,
-        company_id: s.companyId,
-        trang_thai: "PUBLISHED",
-      },
-    }))
-  )
-    throw Error("Chọn mẫu đang phát hành.");
+  const template = await tx.mau_quy_trinh.findFirst({
+    where: { id: v.templateId, company_id: s.companyId, trang_thai: "PUBLISHED" },
+    select: { so_do: true },
+  });
+  if (!template) throw Error("Chọn mẫu đang phát hành.");
+  const start = readWorkflowDiagram(template.so_do)?.nodes.find(node => node.kind === "START");
+  if (!start?.formFields?.length && !v.content)
+    throw new z.ZodError([{ code: "custom", path: ["content"], message: "Nhập nội dung yêu cầu." }]);
   const old = v.id
     ? await tx.ho_so_quy_trinh.findFirst({
         where: {
@@ -511,16 +527,19 @@ async function writeRecordDraft(tx: Tx, s: SessionUser, v: z.infer<typeof Workfl
       })))
   )
     throw Error("Chỉ lập lại hồ sơ bị từ chối của mình.");
+  const startAnswers = checkedFormAnswers(start,
+    v.formAnswers ?? (old?.mau_quy_trinh_id === v.templateId ? old.du_lieu_khoi_tao : null), false);
   const data = {
     tieu_de: v.title,
     noi_dung: v.content,
+    du_lieu_khoi_tao: start?.formFields?.length ? startAnswers : Prisma.DbNull,
     mau_quy_trinh_id: v.templateId,
     phong_nguoi_gui_id: person.department_id,
   };
   const r = old
     ? await tx.ho_so_quy_trinh.update({
         where: { id: old.id },
-        data,
+        data: { ...data, updated_at: new Date(Math.max(Date.now(), old.updated_at.getTime() + 1)) },
       })
     : await tx.ho_so_quy_trinh.create({
         data: {
@@ -559,6 +578,7 @@ export async function saveWorkflowDraft(input: unknown) {
 }
 const recordInclude = {
   mau: { include: templateInclude },
+  danh_sach_tep: { orderBy: { id: "asc" as const }, select: { ma_yeu_cau: true, ten_tep_goc: true } },
   nguoi_gui: { select: { ho_ten: true } },
   phong_nguoi_gui: { select: { ten_phong_ban: true } },
   danh_sach_buoc: {
@@ -587,7 +607,7 @@ export async function getWorkflowDetail(input: unknown) {
   const nodes = template.diagram ? diagramStepNodes(template.diagram) : [];
   const issues = new Map(await Promise.all(r.danh_sach_buoc.map(async b => [b.id,
     ["PENDING", "BLOCKED"].includes(b.trang_thai)
-      ? b.ly_do_tam_dung ?? await assigneeIssue(db, s.companyId, b.nguoi_duoc_giao_id, b.buoc_mau.loai_buoc, r.nguoi_gui_id)
+      ? b.ly_do_tam_dung ?? await assigneeIssue(db, s.companyId, b.nguoi_duoc_giao_id, b.buoc_mau.loai_buoc)
       : null] as const)));
   const rounds = await db.luot_song_song.findMany({
     where: { ho_so_quy_trinh_id: r.id, company_id: s.companyId },
@@ -598,9 +618,11 @@ export async function getWorkflowDetail(input: unknown) {
     record: {
       id: r.id,
       hasStoredOutput,
+      attachments: r.danh_sach_tep.map(file => ({ id: file.ma_yeu_cau, name: file.ten_tep_goc })),
       code: r.ma,
       title: r.tieu_de,
       content: r.noi_dung,
+      formAnswers: WorkflowFormAnswersSchema.parse(r.du_lieu_khoi_tao ?? {}),
       status: r.trang_thai,
       template,
       requesterId: r.nguoi_gui_id,
@@ -625,19 +647,28 @@ export async function getWorkflowDetail(input: unknown) {
         status: b.trang_thai,
         employeeId: b.nguoi_duoc_giao_id,
         employeeName: b.nguoi_duoc_giao?.ho_ten,
+        formAnswers: b.trang_thai === "PENDING" && s.isActiveEmployee && b.nguoi_duoc_giao_id === s.employeeId
+          && canWorkflow(s.workflowActions, b.buoc_mau.loai_buoc === "APPROVAL" ? "APPROVE" : "EXECUTE")
+          ? WorkflowFormAnswersSchema.parse(b.du_lieu_nhap ?? {}) : {},
       })),
-      history: r.danh_sach_lich_su.map((h) => ({
-        id: h.id,
-        stepId: h.buoc_xu_ly_quy_trinh_id,
-        action: h.hanh_dong,
-        actor: h.ten_nguoi_thao_tac_luc_do,
-        reason: h.y_kien,
-        time: h.created_at.toISOString(),
-        details: h.chi_tiet,
-      })),
+      history: r.danh_sach_lich_su.map((h) => {
+        const signed = isWorkflowQrSignatureEvent(h.hanh_dong, h.chi_tiet);
+        return {
+          id: h.id,
+          stepId: h.buoc_xu_ly_quy_trinh_id,
+          action: h.hanh_dong,
+          actor: h.ten_nguoi_thao_tac_luc_do,
+          actorEmployeeId: signed ? h.nhan_su_thao_tac_id : null,
+          actorAccountId: signed ? h.tai_khoan_thao_tac_id : null,
+          reason: h.y_kien,
+          time: h.created_at.toISOString(),
+          details: h.chi_tiet,
+        };
+      }),
     },
     actions: s.workflowActions ?? [],
     employeeId: s.employeeId ?? null,
+    isActiveEmployee: Boolean(s.isActiveEmployee),
   };
 }
 async function resolveEmployee(
@@ -690,10 +721,11 @@ async function assignStep(
 ) {
   // The diagram is authoritative for graph templates, including a return to the same node.
   const employeeId = await resolveEmployee(tx, s.companyId, request.phong_nguoi_gui_id, request.nguoi_gui_id, step, node);
-  const issue = await assigneeIssue(tx, s.companyId, employeeId, step.loai_buoc, request.nguoi_gui_id);
+  const issue = await assigneeIssue(tx, s.companyId, employeeId, step.loai_buoc);
   const previous = await tx.buoc_xu_ly_quy_trinh.findUnique({ where: { ho_so_quy_trinh_id_buoc_mau_quy_trinh_id: { ho_so_quy_trinh_id: request.id, buoc_mau_quy_trinh_id: step.id } } });
   const latestVisit = {
     nhanh_song_song_id: branchId,
+    du_lieu_nhap: Prisma.DbNull,
     updated_at: new Date(Math.max(Date.now(), (previous?.updated_at.getTime() ?? 0) + 1)),
     nguoi_duoc_giao_id: employeeId,
     trang_thai: issue ? "BLOCKED" : "PENDING",
@@ -730,19 +762,27 @@ async function activateNext(tx: Tx, s: SessionUser, request: WorkflowRequest) {
 async function followEdge(
   tx: Tx, s: SessionUser, request: WorkflowRequest, graph: WorkflowDiagram, steps: TemplateStep[],
   source: DiagramNode, edgeId: string, stepId?: number, reason?: string, branchId: number | null = null,
+  formInput?: Prisma.JsonValue, qrSignatureConfirmed = false,
 ) {
   const edge = graph.edges.find(edge => edge.id === edgeId && edge.from === source.id);
   const target = graph.nodes.find(node => node.id === edge?.to);
   if (!edge || !target) throw Error("Đường nối đã chọn không đi ra từ bước hiện tại.");
+  const sign = requiresWorkflowQrSignature(source, edge, target);
+  if (sign !== qrSignatureConfirmed)
+    throw Error(sign ? "Hãy chọn Ký xác nhận để gắn chữ ký QR cá nhân vào bước này." : "Thao tác này không nhận chữ ký QR.");
   if (edge.requiredNoteLabel && !reason?.trim()) {
     throw new z.ZodError([{ code: "custom", path: ["reason"], message: `Vui lòng nhập “${edge.requiredNoteLabel}”.` }]);
   }
   if (target.kind === "END" && target.endStatus === "REJECTED" && !reason)
     throw Error("Nhập lý do từ chối hồ sơ.");
+  const requireComplete = !edge.skipRequiredFields && !(target.kind === "END" && target.endStatus === "REJECTED");
+  const answers = stepId === undefined ? undefined : checkedFormAnswers(source, formInput, requireComplete);
   await history(tx, s, request.id, "EDGE_FOLLOWED", stepId, reason, {
     nodeId: source.id, nodeName: source.name, edgeId: edge.id, edgeLabel: edge.label, branchId,
     toNodeId: target.id, toNodeName: target.name, output: source.output,
+    ...(sign && { qrSignature: true }),
     ...(edge.requiredNoteLabel && { requiredNoteLabel: edge.requiredNoteLabel }),
+    ...(source.formFields?.length && answers && { formAnswers: answers }),
   });
   if (target.kind === "PARALLEL_SPLIT") {
     if (branchId !== null) throw Error("Chưa hỗ trợ nhóm song song lồng nhau.");
@@ -802,17 +842,22 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
   const current = {
     ...s,
     employeeId: person?.id ?? null,
+    fullName: person?.ho_ten ?? actor.account.ten_hien_thi,
     workflowActions: actor.actions,
   };
   const r = await tx.ho_so_quy_trinh.findFirst({
     where: { ...workflowRecordScope(current), id: v.id },
-    include: recordInclude,
+    include: {
+      mau: { include: { danh_sach_buoc: { orderBy: { thu_tu: "asc" } } } },
+      danh_sach_buoc: { include: { buoc_mau: true } },
+    },
   });
   if (!r)
     throw Error("Không tìm thấy hồ sơ hoặc không có quyền thao tác.");
   const requestedStep = r.danh_sach_buoc.find(b => b.id === v.stepId);
-  const independentStep = requestedStep?.nhanh_song_song_id != null && ["FOLLOW_EDGE", "REASSIGN"].includes(v.command);
-  if (independentStep) version(requestedStep!.updated_at, v.stepVersion);
+  const independentStep = requestedStep && (v.command === "SAVE_STEP_DRAFT"
+    || (requestedStep.nhanh_song_song_id != null && ["FOLLOW_EDGE", "REASSIGN"].includes(v.command)));
+  if (independentStep) version(requestedStep.updated_at, v.stepVersion);
   else version(r.updated_at, v.version);
   const graph = readWorkflowDiagram(r.mau.so_do);
   const owns = person?.id === r.nguoi_gui_id;
@@ -831,6 +876,8 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
       throw Error("Mẫu đã ngừng phát hành. Sửa nháp để chọn mẫu mới.");
     if (!person!.department_id)
       throw Error("Người gửi chưa có phòng ban.");
+    const start = graph?.nodes.find(node => node.kind === "START");
+    checkedFormAnswers(start, r.du_lieu_khoi_tao, true);
     // Linear templates preflight every assignee. A graph resolves the assignee when a path is entered.
     if (!graph) {
       for (const b of r.mau.danh_sach_buoc) {
@@ -846,7 +893,6 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
           s.companyId,
           employeeId,
           b.loai_buoc,
-          person!.id,
         );
         if (issue) throw Error(`${b.ten}: ${issue}`);
       }
@@ -862,7 +908,6 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
     });
     await history(tx, current, r.id, "SUBMITTED");
     if (graph) {
-      const start = graph.nodes.find(node => node.kind === "START");
       const first = graph.edges.find(edge => edge.from === start?.id);
       if (!start || !first) throw Error("Sơ đồ thiếu đường nối từ điểm bắt đầu.");
       await followEdge(tx, current, sent, graph, r.mau.danh_sach_buoc, start, first.id);
@@ -937,7 +982,6 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
       s.companyId,
       v.employeeId!,
       step.buoc_mau.loai_buoc,
-      r.nguoi_gui_id,
     );
     if (issue) throw Error(issue);
     await tx.buoc_xu_ly_quy_trinh.update({
@@ -977,7 +1021,7 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
     requireAction(approval ? "APPROVE" : "EXECUTE");
     if (step.trang_thai !== "PENDING" || step.nguoi_duoc_giao_id !== person!.id)
       throw Error("Không đúng người được giao hoặc bước đang tạm dừng.");
-    if (Boolean(graph) !== (v.command === "FOLLOW_EDGE"))
+    if (Boolean(graph) !== (v.command === "FOLLOW_EDGE" || v.command === "SAVE_STEP_DRAFT"))
       throw Error("Chọn thao tác của bước hiện tại.");
     if (!graph && approval !== (v.command === "APPROVE" || v.command === "REJECT"))
       throw Error("Chọn thao tác của bước hiện tại.");
@@ -986,9 +1030,21 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
       s.companyId,
       person!.id,
       step.buoc_mau.loai_buoc,
-      r.nguoi_gui_id,
     );
     if (issue) throw Error(issue);
+    const source = graph ? diagramStepNodes(graph)[step.buoc_mau.thu_tu - 1] : undefined;
+    if (graph && (!source || source.kind !== step.buoc_mau.loai_buoc))
+      throw Error("Bước hiện tại không khớp với sơ đồ của phiên bản mẫu.");
+    if ((source?.formFields?.length || v.qrSignatureConfirmed) && !independentStep) version(step.updated_at, v.stepVersion);
+    const nextVersion = new Date(Math.max(Date.now(), step.updated_at.getTime() + 1));
+    if (v.command === "SAVE_STEP_DRAFT") {
+      if (!source?.formFields?.length) throw Error("Bước này không có biểu mẫu để lưu.");
+      const draftAnswers = checkedFormAnswers(source, v.formAnswers, false);
+      await tx.buoc_xu_ly_quy_trinh.update({
+        where: { id: step.id }, data: { du_lieu_nhap: draftAnswers, updated_at: nextVersion },
+      });
+      return;
+    }
     const status =
       v.command === "APPROVE"
         ? "APPROVED"
@@ -997,13 +1053,11 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
           : "COMPLETED";
     await tx.buoc_xu_ly_quy_trinh.update({
       where: { id: step.id },
-      data: { trang_thai: status, thoi_diem_ket_thuc: new Date(), updated_at: new Date(Math.max(Date.now(), step.updated_at.getTime() + 1)) },
+      data: { trang_thai: status, thoi_diem_ket_thuc: new Date(), du_lieu_nhap: Prisma.DbNull, updated_at: nextVersion },
     });
-    if (graph) {
-      const source = diagramStepNodes(graph)[step.buoc_mau.thu_tu - 1];
-      if (!source || source.kind !== step.buoc_mau.loai_buoc || !v.edgeId)
-        throw Error("Bước hiện tại không khớp với sơ đồ của phiên bản mẫu.");
-      await followEdge(tx, current, r, graph, r.mau.danh_sach_buoc, source, v.edgeId, step.id, v.reason, step.nhanh_song_song_id);
+    if (graph && source) {
+      await followEdge(tx, current, r, graph, r.mau.danh_sach_buoc, source, v.edgeId!, step.id, v.reason, step.nhanh_song_song_id,
+        v.formAnswers ?? step.du_lieu_nhap, v.qrSignatureConfirmed);
     } else {
       await history(
         tx,
@@ -1070,7 +1124,9 @@ export async function actOnWorkflow(input: unknown) {
       await lock(tx, s);
       return applyRecordCommand(tx, s, v);
     }, { timeout: 20000 });
-    const message = await workflowCommandMessage(s, v.id, completed);
+    const message = v.command === "SAVE_STEP_DRAFT"
+      ? "Đã lưu nháp biểu mẫu của bước."
+      : await workflowCommandMessage(s, v.id, completed);
     refresh();
     return { success: true as const, message };
   } catch (e) {

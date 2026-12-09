@@ -27,9 +27,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => db.$disconnect());
 
-test("three sections, create category/item, receive 20 and issue 2 to employee", async ({ page, context }) => {
+test("inventory sections and previews, create category/item, receive 20 and issue 2 to employee", async ({ page, context }) => {
   await signAccount(context, manager); await page.goto("/asset-management");
-  const tabs = page.getByRole("navigation", { name: "Hạng mục quản lý" }); await expect(tabs.getByRole("link")).toHaveCount(3);
+  const tabs = page.getByRole("navigation", { name: "Hạng mục quản lý" }); await expect(tabs.getByRole("link")).toHaveCount(5);
   await tabs.getByRole("link", { name: "Phụ kiện", exact: true }).click();
   await page.getByRole("button", { name: "Thêm loại mặt hàng", exact: true }).click();
   const category = page.getByRole("dialog", { name: "Thêm loại mặt hàng", exact: true });
@@ -40,7 +40,7 @@ test("three sections, create category/item, receive 20 and issue 2 to employee",
   await panel(page).getByRole("button", { name: "Nhập hàng", exact: true }).click();
   const receipt = page.getByRole("dialog", { name: "Nhập hàng", exact: true }); await pick(page, "Nơi nhập", "Tủ vật tư HCNS"); await receipt.getByLabel("Số lượng", { exact: true }).fill("20"); await expect(receipt.getByLabel("Số lượng dự kiến")).toContainText("0 → 20"); await receipt.getByRole("button", { name: "Xác nhận ghi nhận" }).click(); await expect(receipt).toBeHidden(); await stock(20);
   await expect(panel(page).getByText("20 cái", { exact: true })).toBeVisible();
-  await panel(page).getByRole("button", { name: "Cấp phát", exact: true }).click(); const issue = page.getByRole("dialog", { name: "Cấp phát", exact: true }); await pick(page, "Nơi xuất", "Tủ vật tư HCNS"); await pick(page, "Người nhận", "Nguyễn An"); await issue.getByLabel("Số lượng", { exact: true }).fill("2"); await issue.getByRole("button", { name: "Xác nhận ghi nhận" }).click(); await expect(issue).toBeHidden(); await stock(18);
+  await panel(page).getByRole("button", { name: "Cấp phát", exact: true }).click(); const issue = page.getByRole("dialog", { name: "Cấp phát", exact: true }); await expect(issue.getByRole("combobox", { name: "Nơi xuất" })).toHaveCount(0); await expect(issue.getByText(/Tủ vật tư HCNS/)).toBeVisible(); await issue.getByText("Người hoặc phòng nhận (tùy chọn)").click(); await pick(page, "Người nhận", "Nguyễn An"); await issue.getByLabel("Số lượng", { exact: true }).fill("2"); await issue.getByRole("button", { name: "Xác nhận ghi nhận" }).click(); await expect(issue).toBeHidden(); await stock(18);
   await panel(page).getByRole("tab", { name: "Đang cấp", exact: true }).click(); await expect(panel(page).getByText("Còn 2 cái", { exact: true })).toBeVisible();
 });
 
@@ -69,7 +69,7 @@ test("search without accents, keyboard picker, metadata version protection and h
 
 test("inventory-only VIEW can read but cannot mutate or open assets; NONE gets no data", async ({ page, context }) => {
   await signAccount(context, viewer); await openItem(page); await expect(panel(page).getByRole("button", { name: "Nhập hàng", exact: true })).toHaveCount(0); await expect(page.getByRole("button", { name: "Thêm mặt hàng", exact: true })).toHaveCount(0);
-  await panel(page).getByRole("button", { name: "Close", exact: true }).click(); await expect(panel(page)).toBeHidden(); await page.goto("/asset-management"); await expect(page.getByRole("navigation", { name: "Hạng mục quản lý" }).getByRole("link")).toHaveCount(2); await page.goto("/assets"); await expect(page.getByText("Không thể truy cập tài sản", { exact: true })).toBeVisible();
+  await panel(page).getByRole("button", { name: "Close", exact: true }).click(); await expect(panel(page)).toBeHidden(); await page.goto("/asset-management"); await expect(page.getByRole("navigation", { name: "Hạng mục quản lý" }).getByRole("link")).toHaveCount(4); await page.goto("/assets"); await expect(page.getByText("Không thể truy cập tài sản", { exact: true })).toBeVisible();
   await context.clearCookies(); await signAccount(context, none); await page.goto(`/inventory?kind=accessory&item=${itemId}`); await expect(page.getByText("Không thể truy cập vật tư", { exact: true })).toBeVisible(); await expect(page.getByText("Chuột không dây", { exact: true })).toHaveCount(0);
 });
 
@@ -83,7 +83,7 @@ test("mobile and dark mode keep forms/panels usable without page overflow", asyn
   await signAccount(context, manager); await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/inventory?kind=accessory"); await expect(table(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: "outputs/inventory/mobile-light.png", fullPage: true });
-  await table(page).getByRole("button", { name: "Mở mặt hàng Chuột không dây", exact: true }).click(); await panel(page).getByRole("button", { name: "Cấp phát", exact: true }).click(); await page.getByRole("combobox", { name: "Người nhận", exact: true }).click(); const search = page.getByRole("combobox", { name: "Tìm người nhận", exact: true }); await search.fill("nguyen an"); await search.press("Enter"); await expect(page.getByRole("combobox", { name: "Người nhận", exact: true })).toContainText("Nguyễn An");
+  await table(page).getByRole("button", { name: "Mở mặt hàng Chuột không dây", exact: true }).click(); await panel(page).getByRole("button", { name: "Cấp phát", exact: true }).click(); await page.getByText("Người hoặc phòng nhận (tùy chọn)").click(); await page.getByRole("combobox", { name: "Người nhận", exact: true }).click(); const search = page.getByRole("combobox", { name: "Tìm người nhận", exact: true }); await search.fill("nguyen an"); await search.press("Enter"); await expect(page.getByRole("combobox", { name: "Người nhận", exact: true })).toContainText("Nguyễn An");
   await page.screenshot({ path: "outputs/inventory/mobile-form.png", fullPage: true });
   page.once("dialog", d => d.accept()); await page.getByRole("dialog", { name: "Cấp phát", exact: true }).getByRole("button", { name: "Hủy", exact: true }).click();
   await page.evaluate(() => localStorage.setItem("theme", "dark")); await page.reload(); await expect(page.locator("html")).toHaveClass(/dark/);

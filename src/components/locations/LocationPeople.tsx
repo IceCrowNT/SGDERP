@@ -99,7 +99,7 @@ export function LocationPeople({ location, locations, people, canManage }: {
           {picker?.kind === "confirm" && <>
             <p className="font-medium">{picker.person.name}</p>
             <div className="space-y-2 rounded-xl bg-muted/40 p-3 text-sm"><p>{path(picker.person.locationId)}</p><ArrowRight aria-label="Chuyển đến" className="size-4" /><p className="font-medium">{path(picker.target?.id ?? null)}</p></div>
-            <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={pending} onClick={() => setPicker(null)}>Hủy</Button><Button disabled={pending} onClick={() => save(picker.person, picker.target, true)}>{pending ? "Đang lưu…" : picker.target ? "Chuyển vị trí" : "Xác nhận bỏ gán"}</Button></div>
+            <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={pending} onClick={() => setPicker(null)}>Hủy</Button><Button tone={picker.target ? "info" : "neutral"} disabled={pending} onClick={() => save(picker.person, picker.target, true)}>{pending ? "Đang lưu…" : picker.target ? "Chuyển vị trí" : "Xác nhận bỏ gán"}</Button></div>
           </>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         </DialogContent>

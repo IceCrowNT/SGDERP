@@ -143,7 +143,7 @@ flowchart TB
 | NT1 | Tạo và đóng ticket khi chưa kích hoạt Quy trình. Gửi cả phòng tạo một việc, có một người chịu trách nhiệm sau phân công. |
 | NT2 | TGĐ chỉ đạo trực tiếp trong thẩm quyền. Đề xuất vượt quyền qua đúng các cấp cần thiết. Bước thiếu người có lý do và người điều phối cụ thể. |
 | NT3 | Góp ý, trả bổ sung, từ chối và duyệt là bốn kết quả phân biệt. Với mẫu tạo việc, chỉ quyết định cuối của tuyến đã đủ điều kiện sinh đúng một việc, kể cả gửi lặp. |
-| NT4 | Người thực hiện, nghiệm thu và điều phối làm đúng vai. Quy trình kiểm tra tự duyệt theo nhân sự kể cả khi đổi tài khoản. Với ticket, áp dụng ngoại lệ tự giao tại A.5 của plan Công việc. |
+| NT4 | Người thực hiện, nghiệm thu và điều phối làm đúng vai. Quy trình cho phép người gửi duyệt khi được giao bước và tài khoản đang dùng đủ quyền. Với ticket, áp dụng ngoại lệ tự giao tại A.5 của plan Công việc. |
 | NT5 | Xem được thời điểm báo xong, nghiệm thu, đóng và từng lần trả. Người chỉ có quyền làm việc xem đúng nội dung và tệp được giao. |
 | NT6 | Từ thông báo, người dùng xác định được “đang ở bước nào, chờ ai, bấm gì tiếp” và quay về đúng nơi xuất phát. |
 | NT7 | Trên cùng mã việc, làm được phần độc lập, thấy thủ tục đang chờ và chỉ báo xong khi điều kiện bắt buộc đạt. Hồ sơ thực hiện hoàn tất trả kết quả về đúng việc. |
@@ -201,7 +201,7 @@ Chi tiết trường, index và lịch sử do [plan Công việc](TASK-MANAGEME
 | Thời điểm | Điều kiện và cách xử lý |
 | --- | --- |
 | Gửi, tham vấn, duyệt | Kiểm quyền trên cùng tài khoản, nhân sự hoạt động, đúng công ty, phạm vi hồ sơ và bước. Quy trình hiện dùng WORKFLOW với VIEW và quyền tương ứng. Tham vấn và chỉ đạo cần thiết kế quyền riêng hoặc ánh xạ quyền hiện có theo D1–D2. |
-| Thiếu người, vắng mặt, trùng vai | Giữ bước bị chặn, hiện lý do và đầu mối điều phối. Kiểm lại hiệu lực ủy quyền khi xử lý. Chuyển có lý do, lưu người cũ/mới và so theo ID nhân sự để chặn tự duyệt. |
+| Thiếu người hoặc người xử lý vắng mặt | Giữ bước bị chặn, hiện lý do và đầu mối điều phối. Kiểm lại hiệu lực ủy quyền khi xử lý. Khi chuyển giao, ghi lý do cùng người cũ và người mới. Đối chiếu người nhận và quyền của họ tại bước. |
 | Duyệt cuối, sinh việc | Khóa hoặc kiểm phiên bản hồ sơ và bước. Với mẫu cho phép bàn giao, server kiểm lại đích nhận, quản lý hai bên, người nghiệm thu và dữ liệu trong quyết định. Ghi quyết định, việc, lịch sử và thông báo nội bộ cùng transaction. Người duyệt không vì thế có quyền tạo ticket tùy ý. |
 | Gửi lặp, lỗi giữa chừng | Dùng FK unique ngoài khóa chống gửi lặp hiện có theo tài khoản. Nếu lần trước đã commit, trả kết quả đã ghi theo quyền xem. Lỗi trước commit thì rollback cả quyết định cuối, giữ hồ sơ ở bước chờ và cho phép thử lại. |
 | Điều kiện thực hiện (D4) | Server kiểm quyền trên việc và quyền mở mẫu. Khóa việc khi gắn yêu cầu, mở hồ sơ, nhận kết quả hoặc báo xong. Dùng khóa chống gửi lặp và ràng buộc duy nhất cho lần đang mở. Kiểm lại ngay lúc báo xong: có yêu cầu bắt buộc thì phải có kết quả đạt của đúng việc và phiên bản mẫu. Chặn cả khi chưa mở, đang chờ, bị trả, từ chối hoặc hủy. |

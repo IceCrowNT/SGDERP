@@ -1,26 +1,37 @@
 "use client";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, ChevronRight, CircleStop, History, Printer, UserRound, Building2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { taskReturnLabel, workflowDetailHref } from "@/lib/task-navigation";
 import type {
   getWorkflowDetail,
   getWorkflowWorkspace,
 } from "@/actions/workflow";
+import { actOnWorkflow } from "@/actions/workflow";
 import { canWorkflow } from "@/lib/role-catalog";
 import type {
   WorkflowCommandInput,
   WorkflowDraftInput,
 } from "@/lib/validations/workflow";
-import { WORKFLOW_STATUS, WORKFLOW_EVENTS } from "@/lib/workflow-labels";
-import { diagramActionChoices } from "@/lib/workflow-diagram";
+import { WorkflowCommandSchema } from "@/lib/validations/workflow";
+import { WORKFLOW_STATUS, WORKFLOW_EVENTS, workflowCommandTones } from "@/lib/workflow-labels";
+import { diagramActionChoices, type WorkflowFormField } from "@/lib/workflow-diagram";
+import { isWorkflowQrSignatureEvent, requiresWorkflowQrSignature, workflowQrSignatureActionLabel } from "@/lib/workflow-qr-signature";
+import { workflowSignatureSlots } from "@/lib/workflow-signatures";
 import { Button, type ButtonTone } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
-import { CommandForm, DraftDialogContent } from "./WorkflowForms";
+import { Form, FormRequiredHint } from "@/components/ui/form";
+import { applyErrors, CommandForm, DraftDialogContent, WorkflowAnswerFields, WorkflowAnswerList } from "./WorkflowForms";
 import { WorkflowRecordProgress } from "./WorkflowRecordProgress";
 import { WorkflowWordDownload } from "./WorkflowWordDownload";
-import { workflowHistoryText as detailText } from "@/lib/workflow-record-progress";
+import { WorkflowAttachments } from "./WorkflowAttachments";
+import { WorkflowSignatures } from "./WorkflowSignatures";
+import { workflowHistoryFormAnswers, workflowHistoryText as detailText } from "@/lib/workflow-record-progress";
 type Data = Extract<
   Awaited<ReturnType<typeof getWorkflowDetail>>,
   { success: true }
@@ -39,13 +50,11 @@ const labels = {
   CANCEL: "Hủy hồ sơ",
   FOLLOW_EDGE: "Chuyển bước",
 };
-type Command = WorkflowCommandInput["command"];
-const commandTones = {
-  SUBMIT: "info", APPROVE: "positive", REJECT: "danger", COMPLETE: "positive",
-  REASSIGN: "info", CANCEL: "danger", FOLLOW_EDGE: "neutral",
-} satisfies Record<Command, ButtonTone>;
-type ActionOptions = { label?: string; edgeId?: string; target?: string; reasonRequired?: boolean; tone?: ButtonTone; primary?: boolean };
-type SelectedAction = Omit<ActionOptions, "primary"> & { command: Command; label: string; tone: ButtonTone; version: string; recordId: number };
+type Command = Exclude<WorkflowCommandInput["command"], "SAVE_STEP_DRAFT">;
+type ActionOptions = { label?: string; edgeId?: string; target?: string; reasonRequired?: boolean; sign?: boolean; tone?: ButtonTone; primary?: boolean };
+type SelectedAction = Omit<ActionOptions, "primary"> & {
+  command: Command; label: string; tone: ButtonTone; version: string; recordId: number; stepId?: number; stepVersion?: string;
+};
 type HistoryEntry = Data["record"]["history"][number];
 
 function TransitionNote({ entry }: { entry: HistoryEntry }) {
@@ -59,9 +68,11 @@ function TransitionNote({ entry }: { entry: HistoryEntry }) {
 export function WorkflowDetail({
   data,
   workspace,
+  returnHref,
 }: {
   data: Data;
   workspace: Workspace;
+  returnHref: string;
 }) {
   const ready = useSyncExternalStore(
     subscribe,
@@ -71,24 +82,42 @@ export function WorkflowDetail({
   const router = useRouter();
   const r = data.record;
   const [choice, setSelected] = useState<SelectedAction | null>(null);
-  const selected = choice?.recordId === r.id && choice.version === r.version ? choice : null;
   const actionPanel = useRef<HTMLElement>(null);
   const confirmationTitle = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (selected) confirmationTitle.current?.focus();
-  }, [selected]);
   const [draft, setDraft] = useState<WorkflowDraftInput | null>(null);
+  const [missingStartFields, setMissingStartFields] = useState<WorkflowFormField[]>([]);
+  const [savingStep, startSavingStep] = useTransition();
   const owns = r.requesterId === data.employeeId;
   const manage = canWorkflow(data.actions, "MANAGE");
   const create = canWorkflow(data.actions, "CREATE") && owns;
   const [selectedStepId, setSelectedStepId] = useState<number | null>(null);
+  const [editsByStepVersion, setEditsByStepVersion] = useState<Record<string, Record<string, string>>>({});
   const activeSteps = r.steps.filter(b => ["PENDING", "BLOCKED"].includes(b.status));
   const active = activeSteps.find(b => b.id === selectedStepId)
     ?? activeSteps.find(b => b.employeeId === data.employeeId && b.status === "PENDING" && !b.issue)
     ?? activeSteps.find(b => b.employeeId === data.employeeId) ?? activeSteps[0];
+  const sameStep = choice?.stepId === active?.id && choice?.stepVersion === active?.version;
+  const independentBranch = active?.branchId && choice?.command === "FOLLOW_EDGE";
+  const selected = choice?.recordId === r.id && sameStep && (independentBranch || choice.version === r.version) ? choice : null;
+  useEffect(() => {
+    if (selected) confirmationTitle.current?.focus();
+  }, [selected]);
   const diagram = r.template.diagram;
   const activeNode = diagram?.nodes.find(node => node.id === active?.nodeId);
+  const startFields = diagram?.nodes.find(node => node.kind === "START")?.formFields ?? [];
+  const stepFields = activeNode?.formFields ?? [];
+  const activeStepKey = active && `${r.id}/${active.id}/${active.version}`;
+  const stepForm = useForm<WorkflowCommandInput>({
+    resolver: zodResolver(WorkflowCommandSchema),
+    values: {
+      id: r.id, version: "", stepId: active?.id, stepVersion: active?.version,
+      command: "SAVE_STEP_DRAFT", reason: "",
+      formAnswers: (activeStepKey && editsByStepVersion[activeStepKey]) || active?.formAnswers || {},
+    },
+  });
+  const stepAnswers = useWatch({ control: stepForm.control, name: "formAnswers" });
   const choices = diagram && activeNode ? diagramActionChoices(diagram, activeNode) : [];
+  const signatureSlots = diagram ? workflowSignatureSlots(diagram, r.history) : [];
   const finished = r.history.findLast(event => event.action === "FINISHED" || event.action === "REJECTED" || event.action === "CANCELLED");
   const output = detailText(finished, "output");
   const lastTransition = r.history.findLast(event => event.action === "EDGE_FOLLOWED" &&
@@ -105,30 +134,55 @@ export function WorkflowDetail({
   const mayDecide = active?.status === "PENDING" && active.employeeId === data.employeeId && !active.issue &&
     canWorkflow(data.actions, active.kind === "APPROVAL" ? "APPROVE" : "EXECUTE");
   const selectedEdge = diagram?.edges.find(edge => edge.id === selected?.edgeId);
+  const lastAnswers = workflowHistoryFormAnswers(lastTransition);
+  const editDraft = (missing: WorkflowFormField[] = []) => {
+    setMissingStartFields(missing);
+    setDraft({ id: r.id, version: r.version, templateId: r.template.id, title: r.title, content: r.content, formAnswers: r.formAnswers });
+  };
   const previousAnswer = activeNode && selectedEdge && !selectedEdge.requiredNoteLabel ? r.history.filter(event =>
     event.action === "EDGE_FOLLOWED" && detailText(event, "nodeId") === activeNode.id &&
     !detailText(event, "requiredNoteLabel") && Boolean(event.reason)
   ).at(-1) : undefined;
   const command = selected?.command;
   const act = (cmd: Command, {
-    label = labels[cmd], tone = commandTones[cmd], primary = cmd === "SUBMIT" || tone === "positive", ...options
+    label = labels[cmd], tone = workflowCommandTones[cmd], primary = cmd === "SUBMIT" || tone === "positive", ...options
   }: ActionOptions = {}) => (
     <Button
       key={options.edgeId ?? cmd}
       type="button"
       className="h-auto min-h-10 max-w-full whitespace-normal"
-      disabled={!ready}
+      disabled={!ready || savingStep}
       tone={tone}
-      variant={cmd === "CANCEL" ? "ghost" : primary ? "default" : "outline"}
-      onClick={() => setSelected({ command: cmd, label, tone, ...options, version: r.version, recordId: r.id })}
+      variant={(cmd === "CANCEL" || tone === "danger") ? "ghost" : primary ? "default" : "outline"}
+      onClick={() => {
+        if (cmd === "SUBMIT") {
+          const missing = startFields.filter(field => field.required && !r.formAnswers[field.key]?.trim());
+          if (missing.length) {
+            editDraft(missing);
+            toast.error(`Điền “${missing[0].label}” trước khi gửi hồ sơ.`);
+            return;
+          }
+        }
+        if (cmd === "FOLLOW_EDGE" && stepFields.length) {
+          const route = choices.find(choice => choice.edge.id === options.edgeId);
+          if (!route?.edge.skipRequiredFields && route?.outcome !== "REJECT") {
+            const missing = stepFields.filter(field => field.required && !stepForm.getValues("formAnswers")?.[field.key]?.trim());
+            missing.forEach((field, index) => stepForm.setError(`formAnswers.${field.key}`,
+              { message: `Vui lòng nhập “${field.label}”.` }, { shouldFocus: index === 0 }));
+            if (missing.length) return;
+          }
+        }
+        setSelected({ command: cmd, label, tone, ...options, version: r.version, recordId: r.id,
+          stepId: active?.id, stepVersion: active?.version });
+      }}
     >
       {label}
     </Button>
   );
   return (
     <div className="min-w-0 space-y-5">
-      <Link href="/workflows" className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline">
-        <ArrowLeft className="size-4" aria-hidden="true" /> Danh sách quy trình
+      <Link href={returnHref} className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline">
+        <ArrowLeft className="size-4" aria-hidden="true" /> {taskReturnLabel(returnHref)}
       </Link>
       <header className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -151,7 +205,16 @@ export function WorkflowDetail({
               <div className="flex flex-wrap gap-2">{activeSteps.map(step => <Button key={step.id} type="button"
                 variant={step.id === active?.id ? "default" : "outline"} aria-pressed={step.id === active?.id}
                 className="h-auto min-h-10 whitespace-normal text-left"
-                onClick={() => { setSelectedStepId(step.id); setSelected(null); }}>
+                disabled={savingStep}
+                onClick={() => {
+                  if (step.id === active?.id) return;
+                  if (activeStepKey && mayDecide && stepFields.length) {
+                    const answers = { ...stepForm.getValues("formAnswers") };
+                    setEditsByStepVersion(previous => ({ ...previous, [activeStepKey]: answers }));
+                  }
+                  setSelectedStepId(step.id);
+                  setSelected(null);
+                }}>
                 {step.name} · {step.employeeName || "Chờ phân công"}{step.issue ? " · Cần điều phối" : ""}
               </Button>)}</div>
             </div>}
@@ -190,9 +253,10 @@ export function WorkflowDetail({
                 </p>
                 {active.instructions && <p className="whitespace-pre-wrap break-words text-sm">{active.instructions}</p>}
                 {activeNode?.output && <p className="whitespace-pre-wrap break-words text-sm"><strong>Đầu ra cần có</strong> · {activeNode.output}</p>}
-                {lastTransition?.reason && <div className="space-y-1 rounded-md border-l-2 bg-muted/40 px-3 py-2">
+                {lastTransition && (lastTransition.reason || lastAnswers) && <div className="space-y-1 rounded-md border-l-2 bg-muted/40 px-3 py-2">
                   <p className="break-words text-sm font-medium">{detailText(lastTransition, "nodeName")} · {detailText(lastTransition, "edgeLabel") || "Chuyển bước"}</p>
                   <TransitionNote entry={lastTransition} />
+                  {lastAnswers && <WorkflowAnswerList fields={diagram?.nodes.find(node => node.id === detailText(lastTransition, "nodeId"))?.formFields ?? []} answers={lastAnswers} />}
                 </div>}
                 {active.issue && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
                   {active.issue} Người điều phối quy trình có thể chuyển giao bước này.
@@ -200,10 +264,35 @@ export function WorkflowDetail({
               </div>
             ) : <h2 className="text-lg font-semibold">{r.status === "DRAFT" ? "Hồ sơ nháp" : WORKFLOW_STATUS[r.status]}</h2>}
 
+            {mayDecide && active && stepFields.length > 0 && (
+              <Form {...stepForm}>
+                <form aria-label="Biểu mẫu của bước" noValidate className="space-y-3 border-t pt-4"
+                  onSubmit={stepForm.handleSubmit(values => startSavingStep(async () => {
+                    const result = await actOnWorkflow({ ...values, version: r.version });
+                    if (!result.success) {
+                      stepForm.setError("root", { message: result.message });
+                      applyErrors(stepForm, result);
+                      return;
+                    }
+                    toast.success(result.message);
+                    router.refresh();
+                  }))}>
+                  <fieldset disabled={!ready || savingStep || Boolean(selected)} className="space-y-3">
+                    <legend className="font-semibold">Biểu mẫu của bước</legend>
+                    {stepFields.some(field => field.required) && <FormRequiredHint />}
+                    <WorkflowAnswerFields fields={stepFields} />
+                    {stepForm.formState.errors.root?.message && <p role="alert" className="text-sm text-destructive">{stepForm.formState.errors.root.message}</p>}
+                    <Button type="submit" variant="outline" className="min-h-10">{savingStep ? "Đang lưu…" : "Lưu dở"}</Button>
+                  </fieldset>
+                </form>
+              </Form>
+            )}
+
             {selected && command ? (
               <section aria-label="Xác nhận thao tác" className="space-y-3 border-t pt-4">
                 <h3 ref={confirmationTitle} tabIndex={-1} className="break-words font-semibold">{selected.label}</h3>
                 {selected.target && <p className="break-words text-sm text-muted-foreground">Bước tiếp theo · {selected.target}</p>}
+                {selected.sign && <p className="text-sm">Khi bạn xác nhận, phiếu sẽ ghi QR nhân sự, họ tên và thời điểm ký của bạn vào ô “{active?.name}”.</p>}
                 {command === "SUBMIT" && <p className="text-sm text-muted-foreground">Sau khi gửi, nội dung được giữ nguyên trong suốt quá trình xử lý.</p>}
                 <CommandForm
                   initial={{
@@ -213,10 +302,12 @@ export function WorkflowDetail({
                     stepVersion: active?.version,
                     command,
                     ...(selected.edgeId ? { edgeId: selected.edgeId } : {}),
+                    ...(selected.sign ? { qrSignatureConfirmed: true as const } : {}),
                     reason: command === "FOLLOW_EDGE" && active?.kind === "TASK" ? previousAnswer?.reason ?? "" : "",
                   }}
                   noteLabel={command === "FOLLOW_EDGE" && active?.kind === "TASK" ? "Kết quả thực hiện / nội dung bổ sung" : undefined}
                   requiredNoteLabel={selectedEdge?.requiredNoteLabel}
+                  formAnswers={command === "FOLLOW_EDGE" && stepFields.length ? stepAnswers : undefined}
                   reasonRequired={selected.reasonRequired}
                   submitLabel={selected.label}
                   tone={selected.tone}
@@ -230,26 +321,26 @@ export function WorkflowDetail({
               <>
                 {r.status === "DRAFT" && create && <div className="flex flex-wrap gap-2">
                   {act("SUBMIT")}
-                  <Button className="min-h-10" disabled={!ready} variant="outline" tone="neutral" onClick={() =>
-                    setDraft({ id: r.id, version: r.version, templateId: r.template.id, title: r.title, content: r.content })
-                  }>Sửa nháp</Button>
+                  <Button className="min-h-10" disabled={!ready} variant="outline" tone="neutral" onClick={() => editDraft()}>Sửa nháp</Button>
                   {act("CANCEL")}
                 </div>}
-                {r.status === "REJECTED" && create && <Button tone="info" className="min-h-10" disabled={!ready}
-                  onClick={() => setDraft({
-                    previousId: r.id,
-                    templateId: workspace.templates.find(t => t.code === r.template.code && t.status === "PUBLISHED")?.id
-                      ?? workspace.templates.find(t => t.status === "PUBLISHED")?.id ?? r.template.id,
-                    title: r.title,
-                    content: r.content,
-                  })}>Lập lại hồ sơ</Button>}
+                {r.status === "REJECTED" && create && <Button className="min-h-10" disabled={!ready}
+                  onClick={() => {
+                    const target = workspace.templates.find(t => t.code === r.template.code && t.status === "PUBLISHED")
+                      ?? workspace.templates.find(t => t.status === "PUBLISHED");
+                    const fields = target?.diagram?.nodes.find(node => node.kind === "START")?.formFields ?? [];
+                    setDraft({ previousId: r.id, templateId: target?.id ?? r.template.id, title: r.title, content: r.content,
+                      formAnswers: target?.code === r.template.code
+                        ? Object.fromEntries(fields.map(field => [field.key, r.formAnswers[field.key] ?? ""])) : {} });
+                  }}>Lập lại hồ sơ</Button>}
                 {r.status === "IN_PROGRESS" && active && (mayDecide || manage) && <div className="space-y-3">
                   {mayDecide && <div className="flex flex-wrap gap-2">
                     {diagram && activeNode ? choices.map(({ edge, outcome, target, primary }) => {
                       const label = edge.label.trim() || (outcome === "REJECT" ? labels.REJECT : active.kind === "TASK" ? labels.COMPLETE : labels.APPROVE);
+                      const sign = requiresWorkflowQrSignature(activeNode, edge, target);
                       return act("FOLLOW_EDGE", {
-                        label, edgeId: edge.id, target: target?.name,
-                        reasonRequired: outcome === "REJECT", tone: commandTones[outcome], primary,
+                        label: sign ? workflowQrSignatureActionLabel(edge.label.trim()) : label, edgeId: edge.id, target: target?.name, sign,
+                        reasonRequired: outcome === "REJECT", tone: sign ? "positive" : workflowCommandTones[outcome], primary: primary || (sign && choices.length === 1),
                       });
                     }) : !diagram && (active.kind === "APPROVAL" ? <>
                       {act("APPROVE")}{act("REJECT")}
@@ -262,9 +353,15 @@ export function WorkflowDetail({
           </section>
           <section className="min-w-0 space-y-2 rounded-xl border bg-card p-4 sm:p-5">
             <h2 className="font-semibold">Nội dung yêu cầu</h2>
-            <p className="whitespace-pre-wrap break-words text-sm">{r.content}</p>
-            {r.previousId && <Link className="inline-block text-sm text-primary hover:underline" href={`/workflows/${r.previousId}`}>Xem hồ sơ bị từ chối trước đó</Link>}
+            {r.content && <p className="whitespace-pre-wrap break-words text-sm">{r.content}</p>}
+            <WorkflowAnswerList fields={startFields} answers={r.formAnswers} />
+            {r.previousId && <Link className="inline-block text-sm text-primary hover:underline" href={workflowDetailHref(r.previousId, returnHref)}>Xem hồ sơ bị từ chối trước đó</Link>}
           </section>
+          <WorkflowSignatures slots={signatureSlots} />
+          <WorkflowAttachments recordId={r.id} files={r.attachments}
+            uploadTarget={r.status === "DRAFT" && create && data.isActiveEmployee ? { version: r.version }
+              : r.status === "IN_PROGRESS" && mayDecide && active ? { stepId: active.id, version: active.version, stepName: active.name }
+              : undefined} />
         </section>
         <WorkflowRecordProgress record={r} />
       </div>
@@ -285,8 +382,11 @@ export function WorkflowDetail({
               </p>
               <p className="text-xs text-muted-foreground">
                 {h.actor} · <time dateTime={h.time}>{new Date(h.time).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</time>
+                {isWorkflowQrSignatureEvent(h.action, h.details) && " · Đã ký bằng QR nhân sự"}
               </p>
               <TransitionNote entry={h} />
+              <WorkflowAnswerList fields={diagram?.nodes.find(node => node.id === detailText(h, "nodeId"))?.formFields ?? []}
+                answers={workflowHistoryFormAnswers(h)} />
             </div>
           ))}
         </div>
@@ -301,12 +401,13 @@ export function WorkflowDetail({
           <DraftDialogContent
             title={draft.id ? "Sửa hồ sơ nháp" : "Lập lại hồ sơ"}
             initial={draft}
+            missingFields={draft.id ? missingStartFields : undefined}
             templates={workspace.templates.filter(
               (t) => t.status === "PUBLISHED",
             )}
             done={(id) => {
               setDraft(null);
-              router.push(`/workflows/${id}`);
+              router.push(workflowDetailHref(id, returnHref));
               router.refresh();
             }}
           />

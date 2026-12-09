@@ -14,9 +14,6 @@ export default async function AiSettingsPage() {
   if (!result.success) return <SettingsAccessDenied />;
   const connections = result.permissions.manage ? await getAiConnections() : null;
   return <SettingsFrame canViewRoles={hasPermission(session, "ROLES")}>
-    <section aria-labelledby="ai-settings-heading" className="space-y-5">
-      <div><h2 id="ai-settings-heading" className="text-xl font-semibold">Quản trị AI</h2><p className="mt-1 text-sm text-muted-foreground">Kết nối dùng cho trợ lý trong phần mềm.</p></div>
       <AiGovernance initial={result} initialConnections={connections?.success ? connections : null} />
-    </section>
   </SettingsFrame>;
 }

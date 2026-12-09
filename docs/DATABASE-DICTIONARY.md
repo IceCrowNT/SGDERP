@@ -1,5 +1,35 @@
 # Từ điển dữ liệu — PostgreSQL và Prisma Studio
 
+## Kế toán
+
+`ke_toan.sop_ke_toan` lưu phiên bản mẫu nghiệp vụ, danh mục chứng từ, cách phân công và ba liên kết theo loại. Khóa cùng công ty tách các bộ mẫu. Các trường và dữ liệu nguồn được mô tả trong [từ điển trường SOP Kế toán](plans/ACCOUNTING-REQUESTS-CHECKLIST.md#kt-sop).
+
+### Hồ sơ đề nghị thanh toán
+
+Ba bảng sau thuộc schema `ke_toan`. Các FK của hồ sơ, người lập, người thêm tệp, phòng ban và SOP đối chiếu cả `company_id`. Dấu `?` biểu thị trường được để trống.
+
+| Bảng và trường | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `de_nghi_ke_toan.id`, `company_id`, `tai_khoan_lap_id`, `department_id?` | int | ID phiếu, công ty, tài khoản lập, phòng ban khi lập. |
+| `sop_id` | int | Phiên bản SOP thanh toán đang phát hành lúc chọn. Hồ sơ giữ ID này sau khi phiên bản ngừng sử dụng. |
+| `ma`, `ma_yeu_cau` | varchar(40), uuid | Mã phiếu do DB cấp dạng DNTT-1. UUID chống tạo lặp theo công ty và tài khoản. |
+| `ten_cong_ty`, `ten_nguoi_lap`, `ten_phong_ban?` | varchar(255) | Tên lưu tại thời điểm lập để in lại. |
+| `ngay_de_nghi`, `han_thanh_toan?`, `du_an?` | date, date, varchar(255) | Ngày đề nghị, hạn thanh toán và tên dự án. |
+| `noi_dung`, `ten_ben_thu_huong?` | text, varchar(255) | Lý do thanh toán và người/đơn vị nhận tiền. |
+| `phuong_thuc_de_nghi?`, `so_tk_thu_huong?`, `ngan_hang_thu_huong?` | varchar(20), varchar(100), varchar(255) | Hình thức TIEN_MAT hoặc CHUYEN_KHOAN và thông tin ngân hàng. Số tài khoản giữ số 0 ở đầu. |
+| `trang_thai`, `phien_ban_ghi`, `lan_trinh`, `gui_luc?` | varchar(20), int, int, timestamptz | Nháp NHAP có lượt trình 0. Khi trình ghi thời điểm, tăng lượt và chuyển đến trưởng phòng. CHO_KIEM_TRA dành cho hồ sơ cũ. Phiên bản ghi kiểm soát thao tác đồng thời. |
+| `created_at`, `updated_at` | timestamptz | Thời điểm tạo và cập nhật phiếu. |
+| `dong_chi_phi_de_nghi.id`, `company_id`, `de_nghi_id`, `thu_tu` | int | Dòng chi phí thuộc phiếu. Thứ tự bắt đầu từ 1 và duy nhất trong phiếu. |
+| `noi_dung`, `so_chung_tu?`, `ngay_chung_tu?`, `so_tien_ke_khai` | text, varchar(150), date, numeric(18,0) | Diễn giải, số và ngày chứng từ, số VND nguyên không âm. Cộng các dòng để đối chiếu với số tiền người lập nhập. |
+| `created_at`, `updated_at` | timestamptz | Thời điểm tạo và cập nhật dòng. |
+| `tep_de_nghi_ke_toan.id`, `company_id`, `de_nghi_id`, `tai_khoan_tao_id` | int | Đính kèm cho cả bộ hồ sơ, ghi người thêm tệp. |
+| `ma_yeu_cau`, `khoa_luu_tru` | uuid | Chống thêm lặp cùng yêu cầu vào phiếu. Khóa lưu trữ định danh tệp riêng ngoài DB. |
+| `ten_tep_goc`, `loai_mime`, `kich_thuoc`, `sha256`, `created_at` | varchar(255), varchar(120), int, char(64), timestamptz | Tên, loại, số byte, hàm băm và thời điểm thêm tệp. |
+| `de_nghi_ke_toan.so_tien_de_nghi?, phieu_de_xuat_id?` | numeric(18,0), int | Số tiền chính, FK đề xuất cùng công ty. |
+| `dong_chi_phi_de_nghi.so_luong?, don_gia?` | varchar(60) | Số lượng và đơn giá trình bày theo hóa đơn. |
+
+Lượt duyệt và nguồn thông báo theo từng hồ sơ được mô tả trong [từ điển ĐNTT](plans/ACCOUNTING-REQUESTS-CHECKLIST.md#dữ-liệu-rà-soát-và-xét-duyệt-đntt).
+
 ## Thư viện tài liệu
 
 `chung.tai_lieu` lưu metadata. `chung.khu_vuc_tai_lieu` xác định phạm vi, `chung.thu_muc_tai_lieu` lưu cây thư mục, `chung.phien_ban_tai_lieu` lưu các bản chỉnh sửa Office. `nguoi_tao_id` và `nguoi_xoa_id` liên kết tài khoản cùng công ty. `khoa_luu_tru` định danh tệp riêng, `ma_yeu_cau` chống gửi lặp, `deleted_at` đánh dấu gỡ. [Thiết kế và ràng buộc](plans/DOCUMENT-MANAGEMENT-CHECKLIST.md#b2-thiết-kế-db-cần-giữ).
@@ -48,6 +78,8 @@ Migration `20261116220000_hoi_thoai_va_ca_nhan_hoa_ai` thêm hai bảng hội th
 | Chức năng / ý nghĩa | Tên chung PostgreSQL và Prisma Studio | Model Prisma trước đây |
 | --- | --- | --- |
 | Công ty | `cong_ty` | Company |
+| Kế hoạch năm của phòng, trình và duyệt | `ke_hoach_nam` | — |
+| Nhóm/việc trong kế hoạch và việc con thực hiện | `muc_ke_hoach` | — |
 | Phòng ban | `phong_ban` | Department |
 | Vị trí & không gian dùng chung | `vi_tri` | — |
 | Bố trí vật thể trên 3D | `vat_the_3d` | — |
@@ -71,18 +103,19 @@ Migration `20261116220000_hoi_thoai_va_ca_nhan_hoa_ai` thêm hai bảng hội th
 | Công việc/ticket hỗ trợ | `cong_viec_ho_tro` | [Thiết kế Công việc](plans/TASK-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ) |
 | Sự kiện/lịch sử công việc chỉ ghi thêm | `lich_su_cong_viec` | — |
 | Tệp mô tả/bằng chứng công việc | `tep_cong_viec` | Byte lưu private ngoài DB |
-| Thông báo Công việc và Quy trình theo tài khoản | `thong_bao_cong_viec` | Mỗi dòng tham chiếu một sự kiện của việc hoặc hồ sơ cùng công ty. |
+| Thông báo Công việc, Quy trình, Kế hoạch năm và ĐNTT theo tài khoản | `thong_bao_cong_viec` | Mỗi dòng tham chiếu một nguồn cùng công ty. |
 | Công việc AI chờ duyệt và kết quả | `cong_viec_ai` | — |
 | Hội thoại riêng theo tài khoản | `hoi_thoai_ai` | — |
 | Tin nhắn, bối cảnh tham chiếu và trạng thái lượt | `tin_nhan_ai` | — |
 | Tệp nguồn/kết quả riêng, chủ sở hữu và liên kết tin nhắn/hội thoại AI | `tep_dinh_kem_ai` | [Thiết kế DB tệp AI](plans/AI-ASSISTANT-CHECKLIST.md#đính-kèm-và-phân-tích-tệp--18112026) |
 | Mẫu và phiên bản quy trình | `mau_quy_trinh` | — |
 | Bước trong mẫu | `buoc_mau_quy_trinh` | — |
-| Hồ sơ/yêu cầu chạy quy trình | `ho_so_quy_trinh` | — |
-| Bước xử lý của từng hồ sơ | `buoc_xu_ly_quy_trinh` | FK nullable `nhanh_song_song_id`; bước tuần tự để NULL |
+| Hồ sơ/yêu cầu chạy quy trình | `ho_so_quy_trinh` | `du_lieu_khoi_tao` (JSONB nullable) lưu câu trả lời của phiếu khởi tạo |
+| Bước xử lý của từng hồ sơ | `buoc_xu_ly_quy_trinh` | `nhanh_song_song_id` là FK tùy chọn. `du_lieu_nhap` (JSONB nullable) lưu bản đang làm của bước. [Câu trả lời từng lượt](plans/WORKFLOW-CHECKLIST.md#lưu-câu-trả-lời-của-biểu-mẫu-động) |
 | Lượt tách/hợp nhánh song song | `luot_song_song` | Cặp node trong sơ đồ bất biến, FK hồ sơ/công ty |
 | Nhánh bắt buộc của một lượt | `nhanh_song_song` | Unique lượt/đường ra, thời điểm đến hợp; [thiết kế](plans/WORKFLOW-CHECKLIST.md#thiết-kế-db-cần-giữ) |
 | Lịch sử xử lý | `lich_su_quy_trinh` | — |
+| Tài liệu đính kèm hồ sơ | `tep_quy_trinh` | Nguồn tệp thuộc đúng công ty và hồ sơ, ghi tài khoản thêm cùng bước và thời điểm. [Thiết kế lưu tệp](plans/WORKFLOW-DOCUMENT-QR-CHECKLIST.md#b3-thiết-kế-db-cần-giữ) |
 
 Danh mục bảng nghiệp vụ ở trên không gồm bảng hệ thống `_prisma_migrations`. Nhân sự là người thật; tài khoản dùng để đăng nhập. Một người có 0..N tài khoản; vai trò gắn từng tài khoản. Chức vụ text không cấp quyền và không xác định người phụ trách phòng. Cột `phong_ban.nguoi_phu_trach_id` và `nhan_su.quan_ly_truc_tiep_id` là hai quan hệ riêng; workflow đã có bản thử nghiệm theo [plan workflow](plans/WORKFLOW-CHECKLIST.md).
 
@@ -393,7 +426,7 @@ Mã nguồn đã bổ sung ba bảng qua `20261117090000_vat_tu_va_phu_kien`; tr
 | --- | --- |
 | `loai_vat_tu` | `ma_loai`, `ten_loai`, `hang_muc` (TIEU_HAO/PHU_KIEN), `mo_ta`, `dang_su_dung`; công ty và thời điểm |
 | `mat_hang_vat_tu` | `ma_mat_hang` tự cấp VT, tên, FK loại/phòng quản lý, `don_vi_tinh`, `muc_ton_toi_thieu`, ghi chú/trạng thái; không lưu tồn |
-| `giao_dich_vat_tu` | FK mặt hàng, loại/số lượng giao dịch, nơi xuất/nhập, người/phòng nhận, lần cấp gốc/bản đảo, giá/lý do/ghi chú, UUID `request_id`, người ghi và thời điểm; không `updated_at` |
+| `giao_dich_vat_tu` | FK mặt hàng, loại/số lượng giao dịch, nơi xuất/nhập, vị trí sử dụng phụ kiện tùy chọn (`vi_tri_su_dung_id` trên lần cấp gốc), người/phòng nhận, lần cấp gốc/bản đảo, giá/lý do/ghi chú, UUID `request_id`, người ghi và thời điểm; không `updated_at` |
 
 FK nghiệp vụ cùng công ty và Restrict; hai self-FK còn cùng mặt hàng. `ton_vat_tu`/`dang_cap_vat_tu` tính từ sổ; các trigger chặn sửa/xóa sổ, âm, thu hồi vượt, đảo sai, ngừng danh mục/nơi giữ còn tồn. Tồn mở đầu tiêu hao chung một lần/mặt hàng; phụ kiện riêng từng nơi giữ. Hai quyền mới chỉ được tạo trong catalog, không gán mặc định.
 

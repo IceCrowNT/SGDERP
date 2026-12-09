@@ -9,6 +9,7 @@ import {
   permissionLevels,
   workflowActions,
   aiActions,
+  annualPlanActions,
 } from "@/lib/role-catalog";
 import { currentActor, ensureAdministrator } from "@/lib/rbac-server";
 import {
@@ -57,6 +58,7 @@ export async function getRoles() {
       accountCount: r._count.danh_sach_tai_khoan,
       permissions: permissionLevels(r.danh_sach_quyen.map((p) => p.quyen)),
       taskActions: taskActions(r.danh_sach_quyen.map(p => p.quyen)),
+      annualPlanActions: annualPlanActions(r.danh_sach_quyen.map(p => p.quyen)),
       workflowActions: workflowActions(r.danh_sach_quyen.map((p) => p.quyen)),
       aiActions: aiActions(r.danh_sach_quyen.map((p) => p.quyen)),
       retainedPermissions: r.danh_sach_quyen
@@ -151,11 +153,17 @@ export async function saveRole(input: unknown) {
       const editable = catalog.filter(
         (p) =>
           isEditableGrant(p) &&
+          (p.phan_he !== "PAYMENT_ACCOUNTANT" || v.permissions.PAYMENT_ACCOUNTANT !== undefined) &&
+          (p.phan_he !== "PAYMENT_CHIEF" || v.permissions.PAYMENT_CHIEF !== undefined) &&
+          (p.phan_he !== "PAYMENT_DIRECTOR" || v.permissions.PAYMENT_DIRECTOR !== undefined) &&
+          (p.phan_he !== "ACCOUNTING_REQUEST" || v.permissions.ACCOUNTING_REQUEST !== undefined) &&
+          (p.phan_he !== "ACCOUNTING_SOP" || v.permissions.ACCOUNTING_SOP !== undefined) &&
           (p.phan_he !== "ASSETS" || v.permissions.ASSETS !== undefined) &&
           (p.phan_he !== "DOCUMENT_COLLAB" || v.permissions.DOCUMENT_COLLAB !== undefined) &&
           (p.phan_he !== "DOCUMENTS" || v.permissions.DOCUMENTS !== undefined) &&
           (p.phan_he !== "INVENTORY" || v.permissions.INVENTORY !== undefined) &&
           (p.phan_he !== "SUPPORT_TASK" || v.taskActions !== undefined) &&
+          (p.phan_he !== "ANNUAL_PLAN" || v.annualPlanActions !== undefined) &&
           (p.phan_he !== "WORKFLOW" || v.workflowActions !== undefined) &&
           (p.phan_he !== "AI" || v.aiActions !== undefined) &&
           (p.phan_he !== "LOCATIONS" || v.permissions.LOCATIONS !== undefined),
@@ -173,6 +181,11 @@ export async function saveRole(input: unknown) {
       for (const action of new Set(v.taskActions ?? [])) {
         const p = editable.find(p => p.phan_he === "SUPPORT_TASK" && p.hanh_dong === action);
         if (!p) throw Error("Danh mục quyền công việc chưa sẵn sàng.");
+        selected.push(p.id);
+      }
+      for (const action of new Set(v.annualPlanActions ?? [])) {
+        const p = editable.find(p => p.phan_he === "ANNUAL_PLAN" && p.hanh_dong === action);
+        if (!p) throw Error("Danh mục quyền kế hoạch chưa sẵn sàng.");
         selected.push(p.id);
       }
       for (const action of new Set(v.workflowActions ?? [])) {
@@ -234,6 +247,7 @@ export async function saveRole(input: unknown) {
           description: v.description,
           permissions: v.permissions,
           taskActions: v.taskActions ?? taskActions(before?.danh_sach_quyen.map(p => p.quyen) ?? []),
+          annualPlanActions: v.annualPlanActions ?? annualPlanActions(before?.danh_sach_quyen.map(p => p.quyen) ?? []),
           aiActions: v.aiActions ?? aiActions(before?.danh_sach_quyen.map(p => p.quyen) ?? []),
           workflowActions:
             v.workflowActions ??

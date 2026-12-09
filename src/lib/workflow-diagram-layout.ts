@@ -31,6 +31,46 @@ export function diagramForStorage(diagram: WorkflowDiagram): WorkflowDiagram {
   return { ...diagram, nodes: diagram.nodes.map(node => ({ ...node, x: node.x - origin })) };
 }
 
+// Retain the positions the designer sees, including for files predating vertical layouts.
+export function placeAddedDiagramNodes(graph: WorkflowDiagram, previous: WorkflowDiagram): WorkflowDiagram {
+  const saved = new Map(verticalDiagram(previous).nodes.map(node => [node.id, node]));
+  const placed = new Map<string, Point>();
+  const pending = graph.nodes.filter(node => {
+    const point = saved.get(node.id);
+    if (point) placed.set(node.id, { x: point.x, y: point.y });
+    return !point;
+  });
+  // Grow from a positioned neighbour, even when the model lists the new steps out of order.
+  while (pending.length) {
+    let index = pending.findIndex(node => graph.edges.some(edge =>
+      (edge.to === node.id && placed.has(edge.from)) || (edge.from === node.id && placed.has(edge.to))));
+    if (index < 0) index = 0;
+    const [node] = pending.splice(index, 1);
+    const incoming = graph.edges.find(edge => edge.to === node.id && placed.has(edge.from));
+    const outgoing = graph.edges.find(edge => edge.from === node.id && placed.has(edge.to));
+    const before = incoming && placed.get(incoming.from);
+    const after = outgoing && placed.get(outgoing.to);
+    const column = before?.x ?? after?.x ?? 32;
+    let x = column;
+    let y = 40;
+    if (before && after) y = Math.round((before.y + after.y) / 2);
+    else if (before) y = Math.min(24000, before.y + DIAGRAM_ROW_GAP);
+    else if (after) y = Math.max(0, after.y - DIAGRAM_ROW_GAP);
+    const occupied = [...placed.values()];
+    const columnStep = column + DIAGRAM_COLUMN_GAP <= 24000 ? DIAGRAM_COLUMN_GAP : -DIAGRAM_COLUMN_GAP;
+    while (occupied.some(point =>
+      Math.abs(point.x - x) < DIAGRAM_NODE_WIDTH + 12 && Math.abs(point.y - y) < DIAGRAM_NODE_HEIGHT + 12)) {
+      x += columnStep;
+      if (x < 0 || x > 24000) {
+        x = column;
+        y = y + DIAGRAM_ROW_GAP > 24000 ? 0 : y + DIAGRAM_ROW_GAP;
+      }
+    }
+    placed.set(node.id, { x, y });
+  }
+  return { ...graph, orientation: "vertical", nodes: graph.nodes.map(node => ({ ...node, ...placed.get(node.id)! })) };
+}
+
 // A saved vertical design already has author-selected positions. Only lay out older files.
 export function verticalDiagram(graph: WorkflowDiagram): WorkflowDiagram {
   if (graph.orientation === "vertical") return graph;
@@ -108,7 +148,7 @@ function crossesNode(a: Point, b: Point, nodes: DiagramNode[]) {
 }
 
 // All coordinates refer to the same plane as the cards, including during a drag.
-export function diagramWirePaths(nodes: DiagramNode[], edges: DiagramEdge[]) {
+export function diagramWirePaths(nodes: DiagramNode[], edges: DiagramEdge[], returnRouting?: "near-branch") {
   const paths = new Map<string, WirePath>();
   const byId = new Map(nodes.map(node => [node.id, node]));
   const gutters: { x: number; top: number; bottom: number }[] = [];
@@ -137,12 +177,17 @@ export function diagramWirePaths(nodes: DiagramNode[], edges: DiagramEdge[]) {
       const targetRight = { x: to.x + DIAGRAM_NODE_WIDTH + 2, y: to.y + DIAGRAM_NODE_HEIGHT / 2 };
       const top = Math.min(from.y, to.y);
       const bottom = Math.max(from.y, to.y) + DIAGRAM_NODE_HEIGHT;
-      const neighbors = nodes.filter(node => node.y < bottom && node.y + DIAGRAM_NODE_HEIGHT > top);
-      let gutter = Math.max(...neighbors.map(node => node.x + DIAGRAM_NODE_WIDTH)) + 24;
-      // Separate overlapping return paths so each arrow remains traceable.
-      while (gutters.some(used => used.x === gutter && used.top < bottom && used.bottom > top)) gutter += 24;
+      const gutterInUse = (x: number) => gutters.some(used => used.x === x && used.top < bottom && used.bottom > top);
+      const sidePath = (x: number) => [sourceRight, { x, y: sourceRight.y }, { x, y: targetRight.y }, targetRight];
+      let gutter = sourceRight.x + 24;
+      // Use the space next to this branch for a return within its column.
+      if (returnRouting !== "near-branch" || from.x !== to.x || from.y - to.y < 24 || gutterInUse(gutter) || !clear(sidePath(gutter))) {
+        const neighbors = nodes.filter(node => node.y < bottom && node.y + DIAGRAM_NODE_HEIGHT > top);
+        gutter = Math.max(...neighbors.map(node => node.x + DIAGRAM_NODE_WIDTH)) + 24;
+        while (gutterInUse(gutter)) gutter += 24;
+      }
       gutters.push({ x: gutter, top, bottom });
-      const sideRoute = [sourceRight, { x: gutter, y: sourceRight.y }, { x: gutter, y: targetRight.y }, targetRight];
+      const sideRoute = sidePath(gutter);
       if (from.id === to.id) {
         const gap = start.y + 22;
         points = [start, { x: start.x, y: gap }, { x: gutter, y: gap }, { x: gutter, y: targetRight.y }, targetRight];

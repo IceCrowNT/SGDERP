@@ -3,6 +3,11 @@ import type { PermissionLevel } from "@/lib/auth";
 
 // Only functions whose server guards are implemented belong in this matrix.
 export const ROLE_MODULES = [
+  { code: "PAYMENT_ACCOUNTANT", label: "Duyệt ĐNTT · Kế toán", description: "Duyệt hoặc trả bổ sung ở bước Kế toán", levels: ["NONE", "MANAGE"] },
+  { code: "PAYMENT_CHIEF", label: "Duyệt ĐNTT · Kế toán trưởng", description: "Duyệt hoặc trả bổ sung ở bước Kế toán trưởng", levels: ["NONE", "MANAGE"] },
+  { code: "PAYMENT_DIRECTOR", label: "Duyệt ĐNTT · Giám đốc", description: "Duyệt hoặc trả bổ sung ở bước Giám đốc", levels: ["NONE", "MANAGE"] },
+  { code: "ACCOUNTING_REQUEST", label: "Tiếp nhận đề nghị thanh toán", description: "Xem hồ sơ đã gửi đến kế toán trong công ty", levels: ["NONE", "VIEW"] },
+  { code: "ACCOUNTING_SOP", label: "SOP kế toán", description: "Bộ mẫu và danh mục chứng từ của Kế toán", levels: ["NONE", "VIEW", "MANAGE"] },
   { code: "DOCUMENT_COLLAB", label: "Cộng tác tài liệu phòng", description: "Kết hợp quyền Xem tài liệu để đăng và chỉnh sửa trong phòng hiện tại", levels: ["NONE", "MANAGE"] },
   { code: "DOCUMENTS", label: "Tài liệu", description: "Tra cứu thư viện công ty, phòng hiện tại và cá nhân", levels: ["NONE", "VIEW", "MANAGE"] },
   { code: "INVENTORY", label: "Vật tư và phụ kiện", description: "Mặt hàng, tồn kho, cấp phát và thu hồi toàn công ty", levels: ["NONE", "VIEW", "MANAGE"] },
@@ -21,7 +26,7 @@ export const ROLE_MODULES = [
   {
     code: "HR",
     label: "Nhân sự và phòng ban",
-    description: "Hồ sơ, cơ cấu, danh bạ và bản đồ 3D",
+    description: "Hồ sơ nhân sự, danh bạ và cơ cấu phòng ban",
     levels: ["NONE", "VIEW", "MANAGE"],
   },
   {
@@ -53,6 +58,23 @@ export type PermissionGrant = {
   hanh_dong: string;
   pham_vi: string;
 };
+export const ANNUAL_PLAN_ACTIONS = ["VIEW", "UPDATE", "MANAGE", "VIEW_ALL", "APPROVE"] as const;
+export type AnnualPlanAction = (typeof ANNUAL_PLAN_ACTIONS)[number];
+export const ANNUAL_PLAN_LABELS: Record<AnnualPlanAction, string> = {
+  VIEW: "Xem việc kế hoạch được giao",
+  UPDATE: "Chia việc và cập nhật kết quả",
+  MANAGE: "Quản lý kế hoạch phòng phụ trách",
+  VIEW_ALL: "Xem kế hoạch có hiệu lực của toàn công ty",
+  APPROVE: "Duyệt hoặc trả lại kế hoạch phòng",
+};
+export function annualPlanActions(grants: PermissionGrant[]): AnnualPlanAction[] {
+  return ANNUAL_PLAN_ACTIONS.filter(action => grants.some(grant =>
+    grant.phan_he === "ANNUAL_PLAN" && grant.pham_vi === "ALL" && grant.hanh_dong === action,
+  ));
+}
+export function canAnnualPlan(actions: readonly AnnualPlanAction[] | undefined, action: AnnualPlanAction = "VIEW") {
+  return Boolean(actions?.includes("VIEW") && actions.includes(action));
+}
 // Only implemented AI actions belong in the editable catalog.
 export const AI_ACTIONS = ["MANAGE_CONNECTIONS", "MANAGE_LIMITS", "VIEW_USAGE"] as const;
 export type AiAction = (typeof AI_ACTIONS)[number];
@@ -77,7 +99,7 @@ export function permissionLevels(grants: PermissionGrant[]) {
   const result: Record<string, PermissionLevel> = {};
   for (const p of grants) {
     // Scoped grants must never silently become company-wide access.
-    if (p.pham_vi !== "ALL") continue;
+    if (p.pham_vi !== "ALL" || p.phan_he === "ANNUAL_PLAN") continue;
     if (p.hanh_dong === "MANAGE") result[p.phan_he] = "MANAGE";
     else if (p.hanh_dong === "VIEW" && result[p.phan_he] !== "MANAGE")
       result[p.phan_he] = "VIEW";
@@ -118,7 +140,8 @@ export function canWorkflow(
 export function isEditableGrant(p: PermissionGrant) {
   return (
     p.pham_vi === "ALL" &&
-    ((p.phan_he === "SUPPORT_TASK" && TASK_ACTIONS.includes(p.hanh_dong as TaskAction)) ||
+    ((p.phan_he === "ANNUAL_PLAN" && ANNUAL_PLAN_ACTIONS.includes(p.hanh_dong as AnnualPlanAction)) ||
+      (p.phan_he === "SUPPORT_TASK" && TASK_ACTIONS.includes(p.hanh_dong as TaskAction)) ||
       (p.phan_he === "AI" && AI_ACTIONS.includes(p.hanh_dong as AiAction)) ||
       (p.phan_he === "WORKFLOW" &&
       WORKFLOW_ACTIONS.includes(p.hanh_dong as WorkflowAction)) ||

@@ -159,7 +159,7 @@ export function TaskProgress({
                   className={cn(
                     "absolute left-1/2 top-4 -z-10 w-full border-t-2",
                     state === "done"
-                      ? "border-accent/60"
+                      ? "border-control-border"
                       : "border-dashed border-muted-foreground/35",
                   )}
                 />
@@ -169,11 +169,14 @@ export function TaskProgress({
                 className={cn(
                   "grid size-8 place-items-center rounded-full border-2",
                   state === "done" &&
-                    "border-accent bg-accent text-accent-foreground",
+                    "border-border bg-muted text-muted-foreground",
                   state === "next" &&
                     "border-border bg-background text-muted-foreground",
                   state === "current" &&
-                    "border-primary bg-primary text-primary-foreground ring-4 ring-primary/15",
+                    "border-transparent bg-transfer text-on-action",
+                  state === "current" && stage === "supplement" && "bg-warning",
+                  state === "current" && stage === "finish" && "bg-positive",
+                  stage === "stopped" && (task.trang_thai === "TU_CHOI" ? "bg-negative" : "bg-secondary text-secondary-foreground"),
                 )}
               >
                 <Icon

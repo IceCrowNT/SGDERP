@@ -1,6 +1,6 @@
 # Phân nhóm bảng PostgreSQL theo namespace
 
-Cập nhật: **25/11/2026**. Trạng thái: **đã triển khai và kiểm chứng kỹ thuật**.
+Cập nhật: **08/12/2026**. Trạng thái: **đã triển khai và kiểm chứng kỹ thuật**.
 Đây là kế hoạch tổ chức DB liên phân hệ; không tạo tính năng ERP hay cơ chế phân quyền mới.
 Mục lục: [A. Yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Kỹ thuật](#b-thiết-kế-kỹ-thuật).
 
@@ -32,6 +32,7 @@ Công cụ quản trị có hỗ trợ schema (ví dụ DBeaver) sẽ hiển th�
 | `tai_san` | 2 | `loai_tai_san`, `tai_san` |
 | `vat_tu` | 4 | `loai_vat_tu`, `mat_hang_vat_tu`, `giao_dich_vat_tu`, `dong_vat_tu_quy_trinh` |
 | `khong_gian_3d` | 2 | `lien_ket_phong_3d`, `vat_the_3d` |
+| `ke_toan` | 4 | `sop_ke_toan`, `de_nghi_ke_toan`, `dong_chi_phi_de_nghi`, `tep_de_nghi_ke_toan`. [Từ điển Kế toán](../DATABASE-DICTIONARY.md#kế-toán) |
 
 Các quan hệ vẫn là FK hiện có giữa các bảng, kể cả khi khác namespace. Ví dụ `tai_san.tai_san.nguoi_su_dung_id` → `chung.nhan_su.id`; không thêm bảng nối, không đổi nullable/hành vi xóa. Sơ đồ và cột từng phân hệ tiếp tục theo [từ điển DB](../DATABASE-DICTIONARY.md).
 

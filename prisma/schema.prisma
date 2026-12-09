@@ -5,13 +5,18 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
-  schemas = ["public", "chung", "phan_quyen", "he_thong", "ai", "cong_viec", "quy_trinh", "tai_san", "vat_tu", "khong_gian_3d"]
+  schemas = ["public", "chung", "phan_quyen", "he_thong", "ai", "cong_viec", "quy_trinh", "tai_san", "vat_tu", "khong_gian_3d", "ke_toan"]
 }
 
 // -----------------------------------------------------------------------------
 // CORE & TENANT (Công ty thành viên / Chi nhánh trong Tập đoàn)
 // -----------------------------------------------------------------------------
 model cong_ty {
+  danh_sach_de_nghi_ke_toan de_nghi_ke_toan[]
+  danh_sach_dong_chi_phi_de_nghi dong_chi_phi_de_nghi[]
+  danh_sach_tep_de_nghi_ke_toan tep_de_nghi_ke_toan[]
+  danh_sach_sop_ke_toan sop_ke_toan[]
+  danh_sach_ke_hoach_nam ke_hoach_nam[]
   khu_vuc_tai_lieu khu_vuc_tai_lieu[]
   danh_sach_tai_lieu tai_lieu[]
   danh_sach_cong_viec_ho_tro_ct cong_viec_ho_tro[] @relation("cong_viec_ho_tro_ct")
@@ -52,6 +57,143 @@ model cong_ty {
   updated_at DateTime @updatedAt
 
   @@schema("chung")
+}
+
+model sop_ke_toan {
+  danh_sach_de_nghi de_nghi_ke_toan[]
+  id                    Int      @id @default(autoincrement())
+  company_id            Int
+  cong_ty               cong_ty  @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ma                    String   @db.VarChar(60)
+  ten                   String   @db.VarChar(255)
+  nhom                  String   @default("") @db.VarChar(150)
+  phien_ban             Int      @default(1)
+  trang_thai            String   @default("NHAP") @db.VarChar(20)
+  loai_nghiep_vu        String   @default("CHUA_PHAN_LOAI") @db.VarChar(24)
+  chung_tu_can_nop      Json     @default("[]") @db.JsonB
+  kiem_tra              String   @default("") @db.Text
+  luu_y                 String   @default("") @db.Text
+  tham_chieu_nguon      Json     @default("{}") @db.JsonB
+  cac_buoc_xu_ly        Json     @default("[]") @db.JsonB
+  cho_phep_hoan_tung_phan Boolean @default(false)
+  sop_hoan_ung_id       Int?
+  sop_thu_hoi_id        Int?
+  sop_chi_bo_sung_id    Int?
+  sop_hoan_ung          sop_ke_toan?  @relation("SopHoanUng", fields: [sop_hoan_ung_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  sop_thu_hoi           sop_ke_toan?  @relation("SopThuHoi", fields: [sop_thu_hoi_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  sop_chi_bo_sung       sop_ke_toan?  @relation("SopChiBoSung", fields: [sop_chi_bo_sung_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  danh_sach_sop_ung     sop_ke_toan[] @relation("SopHoanUng")
+  danh_sach_sop_thu     sop_ke_toan[] @relation("SopThuHoi")
+  danh_sach_sop_chi     sop_ke_toan[] @relation("SopChiBoSung")
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+
+  @@unique([id, company_id])
+  @@unique([company_id, ma, phien_ban])
+  @@schema("ke_toan")
+}
+
+model de_nghi_ke_toan {
+  so_tien_de_nghi Decimal? @db.Decimal(18,0)
+  phieu_de_xuat_id Int?
+  phieu_de_xuat ho_so_quy_trinh? @relation(fields: [phieu_de_xuat_id, company_id], references: [id, company_id], onUpdate: Restrict, onDelete: Restrict)
+  lich_su_duyet luot_duyet_de_nghi[]
+  id                    Int       @id @default(autoincrement())
+  company_id            Int
+  sop_id                Int
+  tai_khoan_lap_id      Int
+  department_id         Int?
+  ma_yeu_cau            String    @db.Uuid
+  ma                    String    @default(dbgenerated("('DNTT-'::text || (nextval('ke_toan.ma_dntt_seq'::regclass))::text)")) @db.VarChar(40)
+  ten_cong_ty           String    @db.VarChar(255)
+  ten_nguoi_lap         String    @db.VarChar(255)
+  ten_phong_ban         String?   @db.VarChar(255)
+  ngay_de_nghi          DateTime  @db.Date
+  du_an                 String?   @db.VarChar(255)
+  han_thanh_toan        DateTime? @db.Date
+  noi_dung              String    @default("") @db.Text
+  ten_ben_thu_huong     String?   @db.VarChar(255)
+  phuong_thuc_de_nghi   String?   @db.VarChar(20)
+  so_tk_thu_huong       String?   @db.VarChar(100)
+  ngan_hang_thu_huong   String?   @db.VarChar(255)
+  trang_thai            String    @default("NHAP") @db.VarChar(20)
+  phien_ban_ghi         Int       @default(1)
+  lan_trinh             Int       @default(0)
+  gui_luc               DateTime? @db.Timestamptz(3)
+  created_at            DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at            DateTime  @updatedAt @db.Timestamptz(3)
+
+  cong_ty        cong_ty       @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sop            sop_ke_toan   @relation(fields: [sop_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  tai_khoan_lap  tai_khoan     @relation(fields: [tai_khoan_lap_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  phong_ban      phong_ban?    @relation(fields: [department_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  danh_sach_dong dong_chi_phi_de_nghi[]
+  danh_sach_tep  tep_de_nghi_ke_toan[]
+  thong_bao      thong_bao_cong_viec[]
+
+  @@unique([id, company_id])
+  @@unique([company_id, ma])
+  @@unique([company_id, tai_khoan_lap_id, ma_yeu_cau], map: "dntt_tao_mot_lan")
+  @@index([company_id, tai_khoan_lap_id, updated_at, id], map: "dntt_ho_so_ca_nhan")
+  @@schema("ke_toan")
+}
+
+model luot_duyet_de_nghi {
+  id Int @id @default(autoincrement())
+  company_id Int
+  de_nghi_id Int
+  tai_khoan_id Int
+  nhan_su_id Int?
+  lan_trinh Int
+  buoc String @db.VarChar(20)
+  quyet_dinh String @db.VarChar(16)
+  ho_ten String @db.VarChar(255)
+  ly_do String @default("") @db.Text
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  de_nghi de_nghi_ke_toan @relation(fields: [de_nghi_id, company_id], references: [id, company_id], onUpdate: Restrict, onDelete: Restrict)
+  tai_khoan tai_khoan @relation(fields: [tai_khoan_id, company_id], references: [id, company_id], onUpdate: Restrict, onDelete: Restrict)
+  @@unique([de_nghi_id, lan_trinh, buoc])
+  @@schema("ke_toan")
+}
+
+model dong_chi_phi_de_nghi {
+  so_luong String? @db.VarChar(60)
+  don_gia String? @db.VarChar(60)
+  id              Int       @id @default(autoincrement())
+  company_id      Int
+  de_nghi_id      Int
+  thu_tu          Int
+  noi_dung        String    @db.Text
+  so_chung_tu     String?   @db.VarChar(150)
+  ngay_chung_tu   DateTime? @db.Date
+  so_tien_ke_khai Decimal   @db.Decimal(18, 0)
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime  @updatedAt @db.Timestamptz(3)
+  cong_ty         cong_ty           @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  de_nghi         de_nghi_ke_toan   @relation(fields: [de_nghi_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([de_nghi_id, thu_tu])
+  @@schema("ke_toan")
+}
+
+model tep_de_nghi_ke_toan {
+  id                Int      @id @default(autoincrement())
+  company_id        Int
+  de_nghi_id        Int
+  tai_khoan_tao_id  Int
+  ma_yeu_cau        String   @db.Uuid
+  khoa_luu_tru      String   @unique @db.Uuid
+  ten_tep_goc       String   @db.VarChar(255)
+  loai_mime         String   @db.VarChar(120)
+  kich_thuoc        Int
+  sha256            String   @db.Char(64)
+  created_at        DateTime @default(now()) @db.Timestamptz(3)
+  cong_ty           cong_ty          @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  de_nghi           de_nghi_ke_toan  @relation(fields: [de_nghi_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  tai_khoan_tao     tai_khoan        @relation(fields: [tai_khoan_tao_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([de_nghi_id, ma_yeu_cau])
+  @@schema("ke_toan")
 }
 
 // -----------------------------------------------------------------------------
@@ -132,6 +274,8 @@ model nhat_ky_goi_ai {
 // ORGANIZATION (Phòng ban / Ban QLDA / Bộ phận trực thuộc)
 // -----------------------------------------------------------------------------
 model phong_ban {
+  danh_sach_de_nghi_ke_toan de_nghi_ke_toan[]
+  danh_sach_ke_hoach_nam ke_hoach_nam[]
   khu_vuc_tai_lieu khu_vuc_tai_lieu[]
   danh_sach_cv_phong_nguoi_yeu_cau cong_viec_ho_tro[] @relation("cv_phong_nguoi_yeu_cau")
   danh_sach_cv_phong_ho_tro cong_viec_ho_tro[] @relation("cv_phong_ho_tro")
@@ -185,6 +329,7 @@ model phong_ban {
 // IDENTITY & HR PROFILE (Định danh tài khoản & Hồ sơ nhân sự)
 // -----------------------------------------------------------------------------
 model nhan_su {
+  danh_sach_muc_ke_hoach muc_ke_hoach[]
   quan_ly_truc_tiep_id Int?
   quan_ly_truc_tiep nhan_su? @relation("QuanLyTrucTiep", fields: [quan_ly_truc_tiep_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
   danh_sach_cap_duoi nhan_su[] @relation("QuanLyTrucTiep")
@@ -251,6 +396,12 @@ enum EmploymentStatus {
 }
 
 model tai_khoan {
+  luot_duyet_de_nghi luot_duyet_de_nghi[]
+  danh_sach_de_nghi_ke_toan de_nghi_ke_toan[]
+  danh_sach_tep_de_nghi_ke_toan tep_de_nghi_ke_toan[]
+  danh_sach_ke_hoach_trinh ke_hoach_nam[] @relation("KeHoachNguoiTrinh")
+  danh_sach_ke_hoach_duyet ke_hoach_nam[] @relation("KeHoachNguoiDuyet")
+  danh_sach_muc_ke_hoach_cap_nhat muc_ke_hoach[]
   phien_ban_tai_lieu phien_ban_tai_lieu[]
   khu_vuc_tai_lieu khu_vuc_tai_lieu[]
   danh_sach_tai_lieu_dang tai_lieu[] @relation("NguoiDangTaiLieu")
@@ -260,6 +411,7 @@ model tai_khoan {
   danh_sach_cv_uploader tep_cong_viec[] @relation("cv_uploader")
   danh_sach_cv_recipient thong_bao_cong_viec[] @relation("cv_recipient")
   danh_sach_tep_ai tep_dinh_kem_ai[]
+  danh_sach_tep_quy_trinh tep_quy_trinh[]
   han_muc_ai_thang Decimal? @db.Decimal(18, 6)
   danh_sach_lan_goi_ai nhat_ky_goi_ai[]
   danh_sach_giao_dich_vat_tu giao_dich_vat_tu[]
@@ -378,6 +530,8 @@ model tai_khoan_vai_tro {
 // AUDIT LOG - NHẬT KÝ KIỂM TOÁN VÀ LỊCH SỬ HOẠT ĐỘNG TOÀN HỆ THỐNG
 // -----------------------------------------------------------------------------
 model nhat_ky_hoat_dong {
+  danh_sach_thong_bao_ke_hoach thong_bao_cong_viec[]
+  @@unique([id, company_id], map: "kh_audit_company_key")
   id Int @id(map: "AuditLog_pkey") @default(autoincrement())
 
   // Định danh người thực hiện
@@ -464,6 +618,7 @@ model buoc_mau_quy_trinh {
 }
 
 model ho_so_quy_trinh {
+  de_nghi_thanh_toan de_nghi_ke_toan[]
   id         Int      @id(map: "ho_so_quy_trinh_pkey") @default(autoincrement())
   company_id Int
   cong_ty    cong_ty  @relation(fields: [company_id], references: [id], onDelete: Restrict, map: "ho_so_quy_trinh_dinh_danh_cong_ty_fkey")
@@ -475,6 +630,7 @@ model ho_so_quy_trinh {
   mau                     mau_quy_trinh          @relation(fields: [mau_quy_trinh_id, company_id], references: [id, company_id], onDelete: Restrict, map: "ho_so_quy_trinh_dinh_danh_mau_dinh_danh_cong_ty_fkey")
   tieu_de                 String                 @db.VarChar(255)
   noi_dung                String                 @db.Text
+  du_lieu_khoi_tao        Json?                  @db.JsonB
   nguoi_gui_id            Int
   nguoi_gui               nhan_su                @relation(fields: [nguoi_gui_id, company_id], references: [id, company_id], onDelete: Restrict, map: "ho_so_quy_trinh_dinh_danh_nguoi_gui_dinh_danh_cong_ty_fkey")
   phong_nguoi_gui_id      Int
@@ -490,6 +646,7 @@ model ho_so_quy_trinh {
   danh_sach_buoc          buoc_xu_ly_quy_trinh[]
   danh_sach_lich_su       lich_su_quy_trinh[]
   danh_sach_vat_tu dong_vat_tu_quy_trinh[]
+  danh_sach_tep tep_quy_trinh[]
 
   danh_sach_luot_song_song luot_song_song[]
   danh_sach_nhanh_song_song nhanh_song_song[]
@@ -521,15 +678,39 @@ model buoc_xu_ly_quy_trinh {
   thoi_diem_bat_dau     DateTime?
   thoi_diem_ket_thuc    DateTime?
   ly_do_tam_dung        String?               @db.Text
+  du_lieu_nhap          Json?                 @db.JsonB
   nhanh_song_song_id Int?
   nhanh_song_song nhanh_song_song? @relation(fields: [nhanh_song_song_id, ho_so_quy_trinh_id, company_id], references: [id, ho_so_quy_trinh_id, company_id], onDelete: Restrict, onUpdate: Restrict)
   danh_sach_lich_su     lich_su_quy_trinh[]
+  danh_sach_tep         tep_quy_trinh[]
 
   @@unique([id, company_id], map: "buoc_xu_ly_quy_trinh_dinh_danh_dinh_danh_cong_ty_key")
   @@unique([ho_so_quy_trinh_id, buoc_mau_quy_trinh_id], map: "buoc_xu_ly_ho_so_buoc_key")
   @@unique([id, ho_so_quy_trinh_id, company_id], map: "buoc_xu_ly_ho_so_cong_ty_key")
   @@index([company_id, nguoi_duoc_giao_id, trang_thai], map: "buoc_xu_ly_hop_viec_idx")
 
+  @@schema("quy_trinh")
+}
+
+model tep_quy_trinh {
+  id                      Int                   @id @default(autoincrement())
+  company_id              Int
+  ho_so_quy_trinh_id      Int
+  ho_so                   ho_so_quy_trinh       @relation(fields: [ho_so_quy_trinh_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  buoc_xu_ly_quy_trinh_id Int?
+  buoc_xu_ly              buoc_xu_ly_quy_trinh? @relation(fields: [buoc_xu_ly_quy_trinh_id, ho_so_quy_trinh_id, company_id], references: [id, ho_so_quy_trinh_id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  phien_ban_luc_them      DateTime
+  tai_khoan_tao_id        Int
+  tai_khoan_tao           tai_khoan             @relation(fields: [tai_khoan_tao_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  ma_yeu_cau              String                @db.Uuid
+  khoa_luu_tru            String                @unique @db.Uuid
+  ten_tep_goc             String                @db.VarChar(200)
+  loai_mime               String                @db.VarChar(150)
+  kich_thuoc              Int
+  sha256                  String                @db.Char(64)
+  created_at              DateTime              @default(now())
+
+  @@unique([ho_so_quy_trinh_id, ma_yeu_cau])
   @@schema("quy_trinh")
 }
 
@@ -646,6 +827,7 @@ model vi_tri {
   lien_ket_phong_3d lien_ket_phong_3d?
   danh_sach_xuat_vat_tu giao_dich_vat_tu[] @relation("XuatVatTu")
   danh_sach_nhap_vat_tu giao_dich_vat_tu[] @relation("NhapVatTu")
+  danh_sach_su_dung_phu_kien giao_dich_vat_tu[] @relation("SuDungPhuKien")
   vat_the_3d vat_the_3d? @relation("ViTriVatThe3D")
   danh_sach_vat_the_3d vat_the_3d[] @relation("PhongVatThe3D")
   danh_sach_tai_san tai_san[]
@@ -926,6 +1108,8 @@ model giao_dich_vat_tu {
   mat_hang_vat_tu mat_hang_vat_tu @relation(fields: [mat_hang_vat_tu_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
   loai_giao_dich LoaiGiaoDichVatTu
   so_luong Int
+  vi_tri_su_dung_id Int?
+  vi_tri_su_dung vi_tri? @relation("SuDungPhuKien", fields: [vi_tri_su_dung_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
   vi_tri_xuat_id Int?
   vi_tri_xuat vi_tri? @relation("XuatVatTu", fields: [vi_tri_xuat_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
   vi_tri_nhap_id Int?
@@ -1026,6 +1210,7 @@ model cong_viec_ho_tro {
   quan_ly_ben_ho_tro_id Int?
   che_do_nghiem_thu CheDoNghiemThuCongViec
   nghiem_thu_bat_buoc Boolean
+  yeu_cau_anh_ket_qua Boolean @default(false)
   nguoi_nghiem_thu_id Int?
   bat_dau_luc DateTime @db.Timestamptz(3)
   han_hoan_thanh DateTime? @db.Timestamptz(3)
@@ -1113,7 +1298,122 @@ model tep_cong_viec {
   @@schema("cong_viec")
 }
 
+enum LoaiMucKeHoach {
+  NHOM
+  CONG_VIEC
+
+  @@schema("cong_viec")
+}
+
+enum TrangThaiMucKeHoach {
+  CHUA_THUC_HIEN
+  DANG_THUC_HIEN
+  HOAN_THANH
+
+  @@schema("cong_viec")
+}
+
+enum TrangThaiKeHoachNam {
+  NHAP
+  CHO_DUYET
+  CO_HIEU_LUC
+
+  @@schema("cong_viec")
+}
+
+model ke_hoach_nam {
+  id               Int       @id @default(autoincrement())
+  company_id       Int
+  department_id    Int
+  nam              Int
+  tieu_de          String    @db.VarChar(255)
+  trang_thai       TrangThaiKeHoachNam @default(NHAP)
+  nguoi_trinh_id   Int?
+  trinh_luc        DateTime? @db.Timestamptz(3)
+  nguoi_duyet_id   Int?
+  duyet_luc        DateTime? @db.Timestamptz(3)
+  ly_do_tra_lai    String?
+  tai_lieu_nguon_id Int?
+  nguon            Json?     @db.JsonB
+  version          Int       @default(1)
+  ma_yeu_cau       String    @default(uuid()) @db.Uuid
+  created_at       DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at       DateTime  @updatedAt @db.Timestamptz(3)
+
+  cong_ty          cong_ty   @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  phong_ban        phong_ban @relation(fields: [department_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  tai_lieu_nguon   tai_lieu? @relation(fields: [tai_lieu_nguon_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  danh_sach_muc    muc_ke_hoach[]
+  nguoi_trinh      tai_khoan? @relation("KeHoachNguoiTrinh", fields: [nguoi_trinh_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  nguoi_duyet      tai_khoan? @relation("KeHoachNguoiDuyet", fields: [nguoi_duyet_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  danh_sach_thong_bao thong_bao_cong_viec[]
+
+  @@unique([company_id, department_id, nam])
+  @@unique([id, company_id])
+  @@unique([company_id, ma_yeu_cau])
+  @@index([company_id, nam])
+  @@schema("cong_viec")
+}
+
+model muc_ke_hoach {
+  id                     Int                  @id @default(autoincrement())
+  company_id             Int
+  ke_hoach_id            Int
+  parent_id              Int?
+  loai                   LoaiMucKeHoach
+  la_viec_trien_khai     Boolean              @default(false)
+  thu_tu                 Int                  @default(0)
+  tieu_de                String               @db.VarChar(255)
+  noi_dung               String?
+  ket_qua_can_dat        String?
+  giai_phap              String?
+  dieu_kien              String?
+  thoi_gian_nguon        String?
+  han_hoan_thanh         DateTime?            @db.Date
+  nguoi_thuc_hien_id     Int?
+  trang_thai             TrangThaiMucKeHoach?
+  ket_qua_thuc_te        String?
+  vuong_mac              String?
+  cap_nhat_ket_qua_luc   DateTime?            @db.Timestamptz(3)
+  tai_khoan_cap_nhat_id  Int?
+  hoan_thanh_luc         DateTime?            @db.Timestamptz(3)
+  diem_nguon             Decimal?             @db.Decimal(12,2)
+  diem_phan_bo           Decimal?             @db.Decimal(12,2)
+  nguon                  Json?                @db.JsonB
+  version                Int                  @default(1)
+  ma_yeu_cau             String               @default(uuid()) @db.Uuid
+  deleted_at             DateTime?            @db.Timestamptz(3)
+  created_at             DateTime             @default(now()) @db.Timestamptz(3)
+  updated_at             DateTime             @updatedAt @db.Timestamptz(3)
+
+  ke_hoach               ke_hoach_nam         @relation(fields: [ke_hoach_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  muc_cha                muc_ke_hoach?        @relation("CayMucKeHoach", fields: [parent_id, ke_hoach_id, company_id], references: [id, ke_hoach_id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  danh_sach_muc_con      muc_ke_hoach[]       @relation("CayMucKeHoach")
+  nguoi_thuc_hien        nhan_su?             @relation(fields: [nguoi_thuc_hien_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  tai_khoan_cap_nhat     tai_khoan?           @relation(fields: [tai_khoan_cap_nhat_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  danh_sach_thong_bao    thong_bao_cong_viec[]
+
+  @@unique([id, company_id])
+  @@unique([id, ke_hoach_id, company_id])
+  @@unique([company_id, ma_yeu_cau])
+  @@index([ke_hoach_id, parent_id, thu_tu, id], map: "kh_tree_idx")
+  @@index([company_id, nguoi_thuc_hien_id, trang_thai, han_hoan_thanh], map: "kh_assigned_idx")
+  @@schema("cong_viec")
+}
+
 model thong_bao_cong_viec {
+  de_nghi_ke_toan_id Int?
+  de_nghi_ke_toan de_nghi_ke_toan? @relation(fields: [de_nghi_ke_toan_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "dntt_thong_bao_fk")
+  @@unique([de_nghi_ke_toan_id, tai_khoan_nhan_id], map: "dntt_thong_bao_nguoi_nhan")
+  ke_hoach_nam_id Int?
+  ke_hoach_nam ke_hoach_nam? @relation(fields: [ke_hoach_nam_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  @@index([ke_hoach_nam_id, company_id], map: "kh_notification_plan_idx")
+  muc_ke_hoach_id Int?
+  lich_su_ke_hoach_id Int?
+  muc_ke_hoach muc_ke_hoach? @relation(fields: [muc_ke_hoach_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  su_kien_ke_hoach nhat_ky_hoat_dong? @relation(fields: [lich_su_ke_hoach_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([lich_su_ke_hoach_id, tai_khoan_nhan_id], map: "kh_notification_key")
+  @@index([muc_ke_hoach_id, company_id], map: "kh_notification_item_idx")
   id Int @id @default(autoincrement())
   company_id Int
   created_at DateTime @default(now()) @db.Timestamptz(3)
@@ -1204,6 +1504,15 @@ enum LoaiThongBaoCongViec {
   KET_QUA_QUY_TRINH
   QUY_TRINH_TAM_DUNG
 
+  KE_HOACH_TRINH_DUYET
+  KE_HOACH_TRA_LAI
+  KE_HOACH_DA_DUYET
+  KE_HOACH_GIAO_VIEC
+  KE_HOACH_CHO_PHAN_CONG
+  KE_HOACH_HOAN_THANH
+  KE_HOACH_MO_LAI
+  DE_NGHI_THANH_TOAN
+
   @@schema("cong_viec")
 }
 
@@ -1254,6 +1563,7 @@ model phien_ban_tai_lieu {
 }
 
 model tai_lieu {
+  danh_sach_ke_hoach_nam ke_hoach_nam[]
   phien_ban phien_ban_tai_lieu[]
   @@unique([id, company_id])
   khu_vuc String @default("chung") @db.VarChar(32)

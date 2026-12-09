@@ -375,13 +375,17 @@ test("role membership UI, effective preview, assignment guards and last-admin pr
 }) => {
   await signAccount(context, admin);
   await page.goto("/roles");
-  await page.getByRole("tab", { name: "Quyền của tài khoản" }).click();
+  await page.getByRole("tab", { name: "Gán vai trò" }).click();
   await page
     .getByRole("button", { name: `Vai trò của rbac-staff-${run}`, exact: true })
     .click();
   await page
     .getByRole("checkbox", { name: "ACCOUNTS_ONLY ACCOUNTS_ONLY", exact: true })
     .check();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Thêm: ACCOUNTS_ONLY")).toBeVisible();
+  await expect(dialog.getByText("Tài khoản đăng nhập: Quản lý", { exact: true })).toBeHidden();
+  await dialog.getByText("Xem quyền tổng hợp", { exact: true }).click();
   await expect(
     page
       .getByRole("dialog")
@@ -567,6 +571,23 @@ test("audit write failure rolls back the role and its grants", async ({
   }
 });
 
+test("account assignment tab lists roles and opens a read-only summary on demand", async ({ page, context }) => {
+  const member = await makeAccount("read-only-summary", staffRole);
+  await signAccount(context, viewer);
+  await page.goto("/roles");
+  await page.getByRole("tab", { name: "Gán vai trò", exact: true }).click();
+  const row = page.locator("section").filter({ has: page.getByRole("button", { name: `Vai trò của ${member.ten_dang_nhap}` }) });
+  await expect(row.getByText("STAFF_TEST", { exact: true })).toBeVisible();
+  await expect(row.getByText("Nhân sự và phòng ban: Xem", { exact: true })).toHaveCount(0);
+  await row.getByRole("button").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+  await expect(dialog.getByRole("checkbox")).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Lưu phân quyền" })).toHaveCount(0);
+  await dialog.getByText("Xem quyền tổng hợp").click();
+  await expect(dialog.getByText("Nhân sự và phòng ban: Xem", { exact: true })).toBeVisible();
+});
+
 test("guided deletion shows linked accounts, permits reassignment, then deletes the unused role", async ({ page, context }) => {
   const roleId = await makeRole("DELETE_GUIDED", [["HR", "VIEW"]]);
   const member = await makeAccount("delete-guided", roleId);
@@ -576,7 +597,18 @@ test("guided deletion shows linked accounts, permits reassignment, then deletes 
   await expect(page.getByRole("dialog").getByRole("list", { name: "Tài khoản đang dùng vai trò" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Xác nhận xóa", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: `Đổi vai trò của ${member.ten_dang_nhap}`, exact: true }).click();
-  await page.getByRole("checkbox", { name: "DELETE_GUIDED DELETE_GUIDED", exact: true }).uncheck();
+  const dialog = page.getByRole("dialog");
+  const preview = dialog.getByText("Xem quyền tổng hợp", { exact: true });
+  const hrView = dialog.getByText("Nhân sự và phòng ban: Xem", { exact: true });
+  await expect(hrView).toBeHidden();
+  await preview.click();
+  await expect(hrView).toBeVisible();
+  const secondRole = dialog.getByRole("checkbox", { name: "STAFF_TEST STAFF_TEST", exact: true });
+  await secondRole.check();
+  await dialog.getByRole("checkbox", { name: "DELETE_GUIDED DELETE_GUIDED", exact: true }).uncheck();
+  await expect(dialog.getByText("Thêm: STAFF_TEST", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Gỡ: DELETE_GUIDED", { exact: true })).toBeVisible();
+  await expect(hrView).toBeVisible();
   await page.getByRole("button", { name: "Lưu phân quyền", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => db.tai_khoan_vai_tro.count({ where: { role_id: roleId } })).toBe(0);

@@ -290,6 +290,13 @@
           "kind": "START",
           "name": "Mở yêu cầu mua",
           "instructions": "Ghi tên hàng, quy cách, số lượng, mục đích và ngày cần hàng. Thêm ngân sách dự kiến nếu đã biết.",
+          "formFields": [
+            { "key": "mat_hang", "label": "Mặt hàng và quy cách", "type": "textarea", "required": true },
+            { "key": "so_luong", "label": "Số lượng và đơn vị", "type": "text", "required": true },
+            { "key": "muc_dich", "label": "Mục đích sử dụng", "type": "textarea", "required": true },
+            { "key": "ngay_can", "label": "Ngày cần hàng", "type": "text", "required": true },
+            { "key": "ngan_sach", "label": "Ngân sách dự kiến", "type": "text", "required": false }
+          ],
           "output": "",
           "x": 24,
           "y": 52,
@@ -323,6 +330,11 @@
           "kind": "TASK",
           "name": "Thu mua lấy báo giá",
           "instructions": "Hỏi giá theo cùng quy cách. Ghi nhà cung cấp, mã hoặc ngày báo giá, tổng giá gồm thuế, thời hạn hiệu lực và thời gian giao.",
+          "formFields": [
+            { "key": "nha_cung_cap", "label": "Nhà cung cấp", "type": "text", "required": true },
+            { "key": "bao_gia", "label": "Mã hoặc ngày báo giá và tổng giá gồm thuế", "type": "textarea", "required": true },
+            { "key": "dieu_kien", "label": "Hiệu lực báo giá và thời gian giao", "type": "textarea", "required": true }
+          ],
           "output": "Các báo giá để trưởng phòng lựa chọn.",
           "x": 975,
           "y": 90,
@@ -402,8 +414,7 @@
           "id": "submit_quote",
           "from": "quote",
           "to": "quote_review",
-          "label": "Trình báo giá",
-          "requiredNoteLabel": "Nhà cung cấp, báo giá và điều kiện giao"
+          "label": "Trình báo giá"
         },
         {
           "id": "select_quote",
@@ -747,6 +758,183 @@
           "to": "end",
           "label": "Đã gửi hướng dẫn",
           "requiredNoteLabel": "Thời điểm và kênh đã gửi"
+        }
+      ]
+    }
+  },
+  {
+    "format": "sdg-workflow-diagram",
+    "version": 1,
+    "code": "QT_DE_NGHI_THANH_TOAN",
+    "name": "Đề nghị thanh toán",
+    "description": "Người đề nghị, trưởng phòng, kế toán trưởng và tổng giám đốc lần lượt ký xác nhận bằng QR nhân sự. Chọn kế toán trưởng và tổng giám đốc trước khi phát hành.",
+    "diagram": {
+      "orientation": "vertical",
+      "nodes": [
+        {
+          "id": "start",
+          "kind": "START",
+          "name": "Lập đề nghị thanh toán",
+          "x": 64,
+          "y": 36,
+          "instructions": "",
+          "output": "",
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "formFields": [
+            {
+              "key": "nguoi_thu_huong",
+              "label": "Bên thụ hưởng",
+              "type": "text",
+              "required": true
+            },
+            {
+              "key": "noi_dung",
+              "label": "Nội dung thanh toán",
+              "type": "textarea",
+              "required": true
+            },
+            {
+              "key": "so_tien",
+              "label": "Số tiền và loại tiền",
+              "type": "text",
+              "required": true
+            },
+            {
+              "key": "hinh_thuc",
+              "label": "Hình thức thanh toán",
+              "type": "text",
+              "required": true
+            },
+            {
+              "key": "tai_khoan",
+              "label": "Số tài khoản và ngân hàng (nếu chuyển khoản)",
+              "type": "text",
+              "required": false
+            }
+          ]
+        },
+        {
+          "id": "requester",
+          "kind": "TASK",
+          "name": "Người đề nghị",
+          "x": 64,
+          "y": 200,
+          "instructions": "Kiểm tra thông tin trên phiếu và ký xác nhận đề nghị của mình.",
+          "output": "",
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "qrSignature": true
+        },
+        {
+          "id": "head",
+          "kind": "APPROVAL",
+          "name": "Trưởng phòng",
+          "x": 64,
+          "y": 364,
+          "instructions": "",
+          "output": "",
+          "assignment": "REQUESTER_DEPARTMENT_HEAD",
+          "employeeId": null,
+          "qrSignature": true
+        },
+        {
+          "id": "accountant",
+          "kind": "APPROVAL",
+          "name": "Kế toán trưởng",
+          "x": 64,
+          "y": 528,
+          "instructions": "",
+          "output": "",
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null,
+          "qrSignature": true
+        },
+        {
+          "id": "director",
+          "kind": "APPROVAL",
+          "name": "Tổng giám đốc",
+          "x": 64,
+          "y": 692,
+          "instructions": "",
+          "output": "",
+          "assignment": "SPECIFIC_EMPLOYEE",
+          "employeeId": null,
+          "qrSignature": true
+        },
+        {
+          "id": "paid_approval",
+          "kind": "END",
+          "name": "Đề nghị đã được duyệt",
+          "x": 64,
+          "y": 856,
+          "instructions": "",
+          "output": "",
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "COMPLETED"
+        },
+        {
+          "id": "rejected",
+          "kind": "END",
+          "name": "Đề nghị bị từ chối",
+          "x": 456,
+          "y": 856,
+          "instructions": "",
+          "output": "",
+          "assignment": "REQUESTER",
+          "employeeId": null,
+          "endStatus": "REJECTED"
+        }
+      ],
+      "edges": [
+        {
+          "id": "start_requester",
+          "from": "start",
+          "to": "requester",
+          "label": ""
+        },
+        {
+          "id": "requester_head",
+          "from": "requester",
+          "to": "head",
+          "label": ""
+        },
+        {
+          "id": "head_accountant",
+          "from": "head",
+          "to": "accountant",
+          "label": "Ký xác nhận"
+        },
+        {
+          "id": "head_rejected",
+          "from": "head",
+          "to": "rejected",
+          "label": "Từ chối"
+        },
+        {
+          "id": "accountant_director",
+          "from": "accountant",
+          "to": "director",
+          "label": "Ký xác nhận"
+        },
+        {
+          "id": "accountant_rejected",
+          "from": "accountant",
+          "to": "rejected",
+          "label": "Từ chối"
+        },
+        {
+          "id": "director_paid_approval",
+          "from": "director",
+          "to": "paid_approval",
+          "label": "Ký xác nhận"
+        },
+        {
+          "id": "director_rejected",
+          "from": "director",
+          "to": "rejected",
+          "label": "Từ chối"
         }
       ]
     }

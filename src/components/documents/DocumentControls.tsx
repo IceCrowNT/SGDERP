@@ -91,7 +91,7 @@ export function RemoveDocument({ id, title, version }: { id: number; title: stri
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   return <Dialog open={open} onOpenChange={value => { if (!pending) { setOpen(value); setError(""); } }}>
-    <DialogTrigger asChild><Button variant="ghost" size="icon" aria-label={`Gỡ ${title}`}><Trash2 /></Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="ghost" tone="danger" size="icon" aria-label={`Gỡ ${title}`}><Trash2 /></Button></DialogTrigger>
     <DialogContent><DialogHeader><DialogTitle>Gỡ tài liệu khỏi thư viện?</DialogTitle>
       <DialogDescription>Bạn có thể tìm lại “{title}” trong mục Đã gỡ của khu vực này.</DialogDescription></DialogHeader>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

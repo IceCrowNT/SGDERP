@@ -10,3 +10,12 @@ export function inventoryDbMessage(error: unknown): string | null {
   const match = raw.match(/Vật tư: ([^\n\r"']{1,250}\.)/u);
   return match?.[1] ?? null;
 }
+
+export function inventorySources<T extends { id: number; active: boolean }>(
+  stock: { locationId: number | null; quantity: number }[],
+  locations: T[],
+  operation: InventoryTransactionInput["operation"],
+) {
+  const quantities = new Map(stock.map(row => [row.locationId, row.quantity]));
+  return locations.filter(location => (quantities.get(location.id) ?? 0) > 0 && (operation !== "CAP_PHAT" || location.active));
+}

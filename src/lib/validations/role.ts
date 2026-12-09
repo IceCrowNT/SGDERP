@@ -1,6 +1,6 @@
 import { TASK_ACTIONS } from "@/lib/support-task";
 import { z } from "zod";
-import { AI_ACTIONS } from "@/lib/role-catalog";
+import { AI_ACTIONS, ANNUAL_PLAN_ACTIONS } from "@/lib/role-catalog";
 const level = z.enum(["NONE", "VIEW", "MANAGE"], {
   required_error: "Chọn mức quyền",
   invalid_type_error: "Mức quyền không hợp lệ",
@@ -25,6 +25,7 @@ export const RoleSchema = z
       .max(255, "Tối đa 255 ký tự"),
     description: z.string().trim().max(2000, "Tối đa 2.000 ký tự"),
     taskActions: z.array(z.enum(TASK_ACTIONS)).max(TASK_ACTIONS.length).optional(),
+    annualPlanActions: z.array(z.enum(ANNUAL_PLAN_ACTIONS)).max(ANNUAL_PLAN_ACTIONS.length).optional(),
     workflowActions: z
       .array(z.enum(["VIEW", "CREATE", "APPROVE", "EXECUTE", "MANAGE"]))
       .max(5)
@@ -32,6 +33,11 @@ export const RoleSchema = z
     aiActions: z.array(z.enum(AI_ACTIONS)).max(AI_ACTIONS.length).optional(),
     permissions: z
       .object({
+        PAYMENT_ACCOUNTANT: z.enum(["NONE", "MANAGE"]).optional(),
+        PAYMENT_CHIEF: z.enum(["NONE", "MANAGE"]).optional(),
+        PAYMENT_DIRECTOR: z.enum(["NONE", "MANAGE"]).optional(),
+        ACCOUNTING_REQUEST: z.enum(["NONE", "VIEW"]).optional(),
+        ACCOUNTING_SOP: level.optional(),
         ASSETS: level.optional(),
         DOCUMENT_COLLAB: z.enum(["NONE", "MANAGE"]).optional(),
         DOCUMENTS: level.optional(),

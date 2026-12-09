@@ -57,6 +57,131 @@ before(async () => {
 });
 after(() => db.$disconnect());
 
+test('four QR slots require the actual assigned accounts to confirm each visit', async () => {
+  const signedGraph = structuredClone(graph);
+  signedGraph.nodes = ['start', 'B', 'C2', 'D', 'F', 'end'].map(id => signedGraph.nodes.find(n => n.id === id));
+  signedGraph.nodes.push({ ...signedGraph.nodes.at(-1), id: 'rejected', endStatus: 'REJECTED' });
+  for (const node of signedGraph.nodes) {
+    if (['B', 'C2', 'D', 'F'].includes(node.id)) node.qrSignature = true;
+    if (['D', 'F'].includes(node.id)) node.kind = 'APPROVAL';
+  }
+  signedGraph.edges = [
+    ['start', 'B'], ['B', 'C2'], ['C2', 'D'], ['C2', 'B'], ['C2', 'rejected'], ['D', 'F'], ['F', 'end'],
+  ].map(([from, to]) => ({ id: `${from}-${to}`, from, to, label: `Sang ${to}`,
+    ...(from === 'C2' && to === 'B' && { skipRequiredFields: true }) }));
+  const { id: templateId } = ok(await as(manager, () => A.saveWorkflowTemplate({
+    code: 'QR_SIGNATURES', name: 'Đề nghị thanh toán', description: '', diagram: signedGraph,
+  })));
+  const t = await db.mau_quy_trinh.findUniqueOrThrow({ where: { id: templateId } });
+  ok(await as(manager, () => A.changeWorkflowTemplate({ id: t.id, version: t.updated_at.toISOString(), command: 'PUBLISH' })));
+  async function submit() {
+    const { id } = ok(await as(requester, () => A.saveWorkflowDraft({ templateId, title: 'Thanh toán', content: 'Phiếu thử' })));
+    const r = await detail(id);
+    ok(await as(requester, () => A.actOnWorkflow({ id, version: r.version, command: 'SUBMIT', reason: '' })));
+    return id;
+  }
+  const signatures = async id => (await detail(id)).history.filter(event => event.details?.qrSignature === true);
+  const act = (person, command) => as(person, () => A.actOnWorkflow(command));
+  const sign = async (id, actor, node, edge) => ok(await act(actor, { ...await payload(id, node, edge), qrSignatureConfirmed: true }));
+  const id = await submit();
+  const first = await payload(id, 'B', 'B-C2');
+  assert.equal((await act(requester, first)).success, false);
+  assert.equal((await act(requester, { ...first, qrSignatureConfirmed: true, actorEmployeeId: c.employee_id })).success, false);
+  assert.equal((await act(requester, { ...first, qrSignatureConfirmed: true, employeeId: c.employee_id })).success, false);
+  assert.equal((await act(manager, { ...first, qrSignatureConfirmed: true })).success, false);
+  assert.deepEqual(await signatures(id), []);
+  const signedFirst = { ...first, qrSignatureConfirmed: true };
+  const attempts = await Promise.all([act(requester, signedFirst), act(requester, signedFirst)]);
+  assert.equal(attempts.filter(result => result.success).length, 1);
+  const back = await payload(id, 'C2', 'C2-B');
+  assert.equal((await act(c, { ...back, qrSignatureConfirmed: true })).success, false);
+  ok(await act(c, back));
+  assert.equal((await signatures(id)).length, 1);
+  assert.equal((await act(requester, signedFirst)).success, false);
+  await sign(id, requester, 'B', 'B-C2');
+  await sign(id, c, 'C2', 'C2-D');
+  await sign(id, d, 'D', 'D-F');
+  const r = await detail(id);
+  assert.equal(r.status, 'IN_PROGRESS');
+  const pending = r.steps.find(s => s.nodeId === 'F');
+  ok(await act(manager, { id, version: r.version, command: 'REASSIGN', stepId: pending.id, employeeId: c.employee_id, reason: 'Người ký thay' }));
+  const last = { ...await payload(id, 'F', 'F-end'), qrSignatureConfirmed: true };
+  assert.equal((await act(e, last)).success, false);
+  ok(await act(c, last));
+  assert.equal((await detail(id)).status, 'COMPLETED');
+  assert.deepEqual((await signatures(id)).map(event => [
+    event.action, event.details.nodeId, event.actorAccountId, event.actorEmployeeId, event.actor, Boolean(Date.parse(event.time)),
+  ]), [['B', requester], ['B', requester], ['C2', c], ['D', d], ['F', c]].map(([node, account]) =>
+    ['EDGE_FOLLOWED', node, account.id, account.employee_id, account.ten_hien_thi, true]));
+
+  const rejectedId = await submit();
+  await sign(rejectedId, requester, 'B', 'B-C2');
+  const rejection = { ...await payload(rejectedId, 'C2', 'C2-rejected'), reason: 'Hồ sơ chưa hợp lệ' };
+  assert.equal((await act(c, { ...rejection, qrSignatureConfirmed: true })).success, false);
+  ok(await act(c, rejection));
+  assert.equal((await detail(rejectedId)).status, 'REJECTED');
+  assert.deepEqual((await signatures(rejectedId)).map(s => s.details.nodeId), ['B']);
+});
+
+test('text forms keep immutable start values, independent branch drafts and a snapshot on each return', async () => {
+  const formGraph = structuredClone(graph);
+  formGraph.nodes.find(node => node.id === 'D').qrSignature = true;
+  const field = (key, label) => ({ key, label, type: 'text', required: true });
+  for (const id of ['start', 'C', 'D']) {
+    formGraph.nodes.find(node => node.id === id).formFields =
+      id === 'start' ? [field('phone', 'Điện thoại')] : [field('report', 'Kết quả')];
+  }
+  const saved = ok(await as(manager, () => A.saveWorkflowTemplate({
+    code: 'PARALLEL_FORM', name: 'Biểu mẫu theo lượt', description: '', diagram: formGraph,
+  })));
+  const t = await db.mau_quy_trinh.findUniqueOrThrow({ where: { id: saved.id } });
+  ok(await as(manager, () => A.changeWorkflowTemplate({ id: t.id, version: t.updated_at.toISOString(), command: 'PUBLISH' })));
+  const input = { templateId: t.id, title: 'Phiếu thử', content: '' };
+  const { id } = ok(await as(requester, () => A.saveWorkflowDraft(input)));
+  const submit = async () => {
+    const r = await detail(id, requester);
+    return as(requester, () => A.actOnWorkflow({ id, version: r.version, command: 'SUBMIT', reason: '' }));
+  };
+  assert.equal((await submit()).success, false);
+  const draft = await detail(id, requester);
+  const save = answers => as(requester, () => A.saveWorkflowDraft({ ...input, id, version: draft.version, formAnswers: answers }));
+  assert.equal((await save({ extra: 'unknown' })).success, false);
+  ok(await save({ phone: '0912345678' }));
+  ok(await submit());
+  assert.deepEqual((await detail(id)).formAnswers, { phone: '0912345678' });
+  await assert.rejects(() => db.ho_so_quy_trinh.update({ where: { id }, data: { du_lieu_khoi_tao: { phone: 'changed' } } }));
+  await move(id, requester, 'B', 'split');
+
+  const saveCommand = async (nodeId, value) => {
+    const r = await detail(id);
+    const step = r.steps.find(s => s.nodeId === nodeId);
+    return { id, version: r.version, stepId: step.id, stepVersion: step.version,
+      command: 'SAVE_STEP_DRAFT', reason: '', formAnswers: { report: value } };
+  };
+  const saveC = await saveCommand('C', 'Bản C lần đầu');
+  const saveD = await saveCommand('D', 'Bản D');
+  assert.equal((await as(d, () => A.actOnWorkflow(saveC))).success, false);
+  assert.equal((await as(c, async () => A.actOnWorkflow(await payload(id, 'C', 'C-C2')))).success, false);
+  (await Promise.all([as(c, () => A.actOnWorkflow(saveC)), as(d, () => A.actOnWorkflow(saveD))])).forEach(ok);
+  assert.equal((await as(c, () => A.actOnWorkflow(saveC))).success, false);
+  assert.deepEqual((await detail(id, c)).steps.find(s => s.nodeId === 'C').formAnswers, { report: 'Bản C lần đầu' });
+  assert.doesNotMatch(JSON.stringify(await detail(id, d)), /Bản C lần đầu/);
+  assert.equal((await detail(id)).history.some(h => h.details?.qrSignature), false);
+  ok(await as(d, async () => A.actOnWorkflow({ ...await payload(id, 'D', 'D-join'), qrSignatureConfirmed: true })));
+  const signed = (await detail(id)).history.filter(h => h.details?.qrSignature);
+  assert.deepEqual(signed.map(h => [h.actorAccountId, h.details.nodeId, h.details.formAnswers]), [[d.id, 'D', { report: 'Bản D' }]]);
+  await move(id, c, 'C', 'C2');
+  await move(id, c, 'C2', 'C');
+  const second = await detail(id, c);
+  const cStep = second.steps.find(s => s.nodeId === 'C');
+  assert.deepEqual(cStep.formAnswers, {});
+  ok(await as(c, async () => A.actOnWorkflow({
+    ...await payload(id, 'C', 'C-C2'), formAnswers: { report: 'Bản C bổ sung' },
+  })));
+  const events = (await detail(id)).history.filter(event => event.stepId === cStep.id && event.action === 'EDGE_FOLLOWED');
+  assert.deepEqual(events.map(event => event.details.formAnswers.report), ['Bản C lần đầu', 'Bản C bổ sung']);
+});
+
 test('SP-01/02/03/08: every completion order, local returns, duplicate decisions, independent versions, one join/notification', async () => {
   for (const order of [['C','D','E'],['C','E','D'],['D','C','E'],['D','E','C'],['E','C','D'],['E','D','C']]) {
     const id = await start();

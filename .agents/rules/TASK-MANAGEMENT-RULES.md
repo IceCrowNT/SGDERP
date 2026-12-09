@@ -2,6 +2,8 @@
 
 Phạm vi: yêu cầu hỗ trợ tạo từ dashboard, nhận việc cá nhân/phòng, báo xong và nghiệm thu. **Đã có bản thử nghiệm, chưa nghiệm thu vận hành.** Đặc tả, quyết định áp dụng, DB, quyền và tiến độ do [plan công việc](../../docs/plans/TASK-MANAGEMENT-CHECKLIST.md) sở hữu. Đọc cả phần A và B trước sửa mã.
 
+Mục **Công việc** mở tổng quan. Danh sách cá nhân và phòng ban cho chọn nguồn yêu cầu hỗ trợ hoặc việc từ kế hoạch theo quyền. Việc từ kế hoạch mở đúng hạng mục gốc. Cách tổ chức menu và Bàn làm việc nằm trong [plan điều hướng](../../docs/plans/INFORMATION-ARCHITECTURE-CHECKLIST.md).
+
 ## Trình bày trực quan
 
 Áp dụng cho mọi luồng Công việc khi lập hoặc sửa plan, thiết kế màn hình và tiêu chí nghiệm thu. Dùng cùng tên bước trong sơ đồ, giao diện và lịch sử. Khi trọng tâm là bàn giao giữa người yêu cầu, quản lý phòng, người thực hiện và người nghiệm thu, ưu tiên vẽ mỗi vai trò một làn trong plan.
@@ -26,6 +28,7 @@ Dùng nhãn tiếng Việt và đối chiếu với [chuẩn trực quan chung](
 - Công việc lưu người quản lý tại lúc tạo/giao/nhận; thay HR không tự cập nhật việc cũ. Khi nhận việc, xác định lại quản lý bên hỗ trợ theo cơ cấu hiện hành và ghi lịch sử. Chỉ head phòng gốc thực sự mới có thể không có cấp trên; chế độ Quản lý nghiệm thu luôn cần người cụ thể có ACCEPT. Người yêu cầu có ACCEPT được tự nghiệm thu việc giao đích danh cho mình ở chế độ Người yêu cầu nghiệm thu. Báo xong và nghiệm thu là hai thao tác riêng. Các việc khác cần người nghiệm thu độc lập với người làm. Khi đổi người nghiệm thu, chỉ chọn người yêu cầu hoặc quản lý hiệu lực bên yêu cầu và bảo toàn yêu cầu nghiệm thu bắt buộc. Chi tiết tại A.5/DB.9 của plan; chưa tự cấp grant pilot.
 - Sau khi giao, đóng form trên trang chi tiết và hiển thị người đang chờ nhận. Trong lúc chờ, trưởng phòng có thể chọn **Đổi người nhận** trong menu, chọn người khác cùng phòng và ghi lý do. Khi yêu cầu bị từ chối, **Phân công lại** là thao tác chính.
 - Điều phối có MANAGE trong phòng được bàn giao việc đang làm/cần bổ sung cho người đủ điều kiện cùng phòng, có lý do; người mới phải nhận lại. Giữ lịch sử/tệp/vòng báo xong. Chờ nhận lại vẫn cho người yêu cầu sửa nội dung có audit; không bàn giao khi đang chờ nghiệm thu hoặc đã đóng.
+- Người giao có thể chọn **Yêu cầu ảnh khi báo xong** cho việc cần nghiệm thu. Mỗi lần báo xong, kể cả sau khi trả bổ sung, người thực hiện phải chọn ít nhất một ảnh kết quả JPEG/PNG của mình chưa gửi. Cho phép chụp bằng camera hoặc chọn ảnh có sẵn. Tệp mô tả lúc giao việc và ảnh đã gửi ở vòng trước chỉ dùng tham khảo. Người nghiệm thu mở ảnh ngay trong hồ sơ theo quyền xem việc.
 - Khi đến lượt nhận việc, phân công, bổ sung hoặc nghiệm thu, báo cho tài khoản chịu trách nhiệm kể cả khi chính họ vừa thực hiện bước trước. Từ chối yêu cầu phải báo cho người phụ trách phòng hỗ trợ có quyền phân công lại. Người theo dõi nhận cập nhật trạng thái. Tệp bằng chứng được thông báo cùng lần báo xong.
 - Chuyển đích, bàn giao hoặc đổi người quản lý/nghiệm thu báo cả người mới và người vừa rời vai trò còn tài khoản hợp lệ. Chuông kiểm tra quyền xem việc trước khi hiển thị tiêu đề, người thao tác và hành động.
 

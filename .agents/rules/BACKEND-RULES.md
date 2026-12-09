@@ -9,6 +9,12 @@ Quy định kỹ thuật dùng chung, ổn định cho toàn dự án. Không gh
 - Đọc hướng dẫn Next.js cục bộ theo `AGENTS.md` trước khi đổi mã. Giữ page/layout là Server Component, tách tương tác sang Client Component theo [rule Frontend](FRONTEND-RULES.md).
 - Dùng tên Prisma theo [rule DB](DATABASE-RULES.md). Chuyển tường minh giữa hợp đồng form/session và trường DB; không tạo alias model hoặc đổi JWT/JSON lịch sử chỉ vì đổi tên schema.
 
+### 1.1. Chú thích mã nguồn bằng tiếng Việt
+
+- Khi viết mới hoặc sửa mã backend, phải thêm chú thích bằng tiếng Việt có dấu cho những đoạn mà người đọc khó biết vì sao hệ thống xử lý như vậy. Ưu tiên các điều kiện phân quyền, ngoại lệ nghiệp vụ và trường hợp nhiều người cùng sửa một dữ liệu.
+- Dùng cách nói phổ thông. Viết ngắn gọn ngay trước đoạn xử lý, nêu lý do hoặc tình huống thực tế. Với đoạn mã đã rõ qua tên hàm và tên biến, có thể bỏ qua chú thích.
+- Khi sửa logic, đọc lại chú thích đi kèm và cập nhật cho đúng hành vi mới. Nếu đoạn đang sửa có chú thích giải thích bằng tiếng Anh, chuyển phần giải thích đó sang tiếng Việt. Giữ nguyên tên hàm, trường dữ liệu và chỉ dẫn dành cho công cụ.
+
 ## 2. Phiên, quyền và phạm vi dữ liệu
 
 - Danh tính người thao tác và công ty lấy từ phiên server, không lấy từ payload. ID đối tượng cần sửa có thể đến từ client nhưng phải được xác minh quyền sở hữu, phạm vi công ty và quyền thao tác.

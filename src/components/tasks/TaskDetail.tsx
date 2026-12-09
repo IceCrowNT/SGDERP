@@ -5,7 +5,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
-  ArrowLeft, CheckCheck, CircleX, ClipboardCheck, FilePenLine, Inbox, MoreHorizontal,
+  ArrowLeft, Camera, CheckCheck, CircleX, ClipboardCheck, FilePenLine, Inbox, MoreHorizontal,
   Paperclip, RotateCcw, Send, UserRoundCog, UserRoundPlus, X, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,8 @@ import {
   TASK_STATUS,
   TASK_EVENTS,
   taskActionAvailability,
+  isTaskPhoto,
+  requiredPhotoMessage,
   TaskMutationSchema,
 } from "@/lib/support-task";
 import type { AiTaskCard } from "@/lib/ai-support-task";
@@ -147,7 +149,7 @@ const reasonLabels: Record<string, string> = {
 };
 type TaskButton = {
   label: string;
-  tone: ButtonTone;
+  tone?: ButtonTone;
   icon: LucideIcon;
 };
 const formActions: Record<string, TaskButton> = {
@@ -272,8 +274,10 @@ export function TaskDetail({
     [hasUploadBatch, setHasUploadBatch] = useState(false),
     [actionInstance, setActionInstance] = useState(0),
     [conflictReviewed, setConflictReviewed] = useState(false),
+    [photoPreview, setPhotoPreview] = useState<Data["files"][number] | null>(null),
     [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const uploads = useRef(new Map<File, PendingUpload>()),
+    cameraInput = useRef<HTMLInputElement>(null),
     fileInput = useRef<HTMLInputElement>(null),
     draftSnapshot = useRef<DetailDraft | null>(cached ?? null),
     uploadBatch = useRef<UploadBatch | null>(null),
@@ -746,6 +750,42 @@ export function TaskDetail({
       }
     });
   }
+  function uploadSelection(input: HTMLInputElement, version: number) {
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    if (!files.length) return;
+    if (
+      files.length > 5 ||
+      files.some(
+        (file) => !file.size || file.size > 10 * 1024 * 1024,
+      )
+    ) {
+      setFileError({
+        message:
+          "Chọn tối đa 5 tệp, mỗi tệp từ 1 byte đến 10 MiB.",
+        code: pendingUpload ? "UNKNOWN_RESULT" : "VALIDATION",
+        recovery: pendingUpload ? "retry" : "none",
+      });
+      return;
+    }
+    if (pendingUpload && files.length !== 1) {
+      setFileError({
+        message: `Chọn lại riêng tệp ${pendingUpload.name} để kiểm tra lần tải trước.`,
+        code: "UNKNOWN_RESULT",
+        recovery: "retry",
+      });
+      return;
+    }
+    const batch: UploadBatch = {
+      files,
+      index: 0,
+      version,
+      recovery: pendingUpload ?? undefined,
+    };
+    uploadBatch.current = batch;
+    setHasUploadBatch(true);
+    runUpload(batch);
+  }
   const title = (text: string) =>
     embedded ? (
       <>
@@ -821,6 +861,9 @@ export function TaskDetail({
   const reasonLabel = changingRecipient ? "Lý do đổi người nhận" : reasonLabels[effectiveAction ?? ""];
   const actionAllowed = effectiveAction ? allowed[effectiveAction] : true;
   const completion = b.work && !edit && !effectiveAction;
+  const missingPhoto = completion && t.yeu_cau_anh_ket_qua && !data.files.some(f =>
+    evidence.includes(f.id) && f.mine && f.loai_tep === "BANG_CHUNG" && !f.su_kien_bao_xong_id && isTaskPhoto(f.mime_type)
+  );
   const editId = `task-edit-${id}`,
     actionId = `task-action-${id}`;
   function discard() {
@@ -883,7 +926,7 @@ export function TaskDetail({
   const descriptionLong =
     t.noi_dung.length > 500 || t.noi_dung.split("\n").length > 6;
   function getPrimaryButton(): TaskButton | undefined {
-    if (edit) return b.edit ? { label: "Lưu thay đổi", tone: "info", icon: FilePenLine } : undefined;
+    if (edit) return b.edit ? { label: "Lưu thay đổi", icon: FilePenLine } : undefined;
     if (effectiveAction) return actionAllowed && formButton ? { ...formButton, label: formTitle } : undefined;
     if (b.receive) return { label: "Nhận việc", tone: "info", icon: Inbox };
     if (b.work) {
@@ -1220,16 +1263,26 @@ export function TaskDetail({
               Tệp và bằng chứng
               {data.files.length ? ` (${data.files.length})` : ""}
             </h2>
-            {canUpload && (
+            {canUpload && <div className="flex flex-wrap gap-2">
+              {completion && !pendingUpload && (
+                <Button variant="outline" disabled={uploadBlocked} onClick={() => cameraInput.current?.click()}>
+                  <Camera aria-hidden /> Chụp ảnh kết quả
+                </Button>
+              )}
               <Button
                 variant="outline"
                 disabled={uploadBlocked}
                 onClick={() => fileInput.current?.click()}
               >
-                {pendingUpload ? "Chọn lại tệp" : "Thêm tệp"}
+                {pendingUpload ? "Chọn lại tệp" : completion && t.yeu_cau_anh_ket_qua ? "Chọn ảnh hoặc tệp có sẵn" : "Thêm tệp"}
               </Button>
-            )}
+            </div>}
           </div>
+          {t.yeu_cau_anh_ket_qua && (
+            <p className="text-sm font-medium">Ảnh kết quả <span className="text-destructive" aria-hidden>*</span>
+              <span className="ml-1 text-muted-foreground">Bắt buộc khi báo xong</span>
+            </p>
+          )}
           {t.bao_xong_luc && (
             <p className="text-sm text-muted-foreground">
               Báo xong lúc {date(t.bao_xong_luc)}
@@ -1243,6 +1296,8 @@ export function TaskDetail({
                   f.loai_tep === "BANG_CHUNG" &&
                   !f.su_kien_bao_xong_id &&
                   f.mine;
+                const photo = isTaskPhoto(f.mime_type);
+                const url = `/media/task-files/${f.id}`;
                 return (
                   <li
                     key={f.id}
@@ -1264,16 +1319,29 @@ export function TaskDetail({
                         />
                       </label>
                     )}
+                    {photo && (
+                      <button type="button" onClick={() => setPhotoPreview(f)} aria-label={`Xem ảnh ${f.ten_goc}`}
+                        className="shrink-0 overflow-hidden rounded-md border focus-visible:ring-2 focus-visible:ring-ring">
+                        {/* Private evidence is served directly from the permission-checked media route. */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={`${url}?view=1`} alt="" loading="lazy" className="size-14 object-cover" />
+                      </button>
+                    )}
                     <div className="min-w-0 flex-1">
                       <a
-                        href={`/media/task-files/${f.id}`}
+                        href={photo ? `${url}?view=1` : url}
+                        onClick={photo ? event => {
+                          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                          event.preventDefault();
+                          setPhotoPreview(f);
+                        } : undefined}
                         className="inline-flex min-h-10 items-center break-words text-primary underline"
                       >
                         {f.ten_goc}
                       </a>
                       <p className="text-xs text-muted-foreground">
                         {f.su_kien_bao_xong_id
-                          ? "Đã gửi báo xong"
+                          ? `Đã gửi báo xong · Lần ${f.su_kien_bao_xong?.lan_bao_xong}`
                           : f.loai_tep === "MO_TA"
                             ? "Tệp mô tả"
                             : selectable
@@ -1283,14 +1351,13 @@ export function TaskDetail({
                               : "Chưa gửi báo xong"}
                       </p>
                     </div>
-                    {f.mime_type.startsWith("image/") && (
+                    {photo && (
                       <a
                         className="inline-flex min-h-10 items-center text-primary underline"
-                        target="_blank"
-                        rel="noreferrer"
-                        href={`/media/task-files/${f.id}?view=1`}
+                        download
+                        href={url}
                       >
-                        Xem ảnh
+                        Tải bản gốc
                       </a>
                     )}
                   </li>
@@ -1304,6 +1371,11 @@ export function TaskDetail({
           )}
           {canUpload && (
             <div className="space-y-2">
+              {completion && (
+                <Input ref={cameraInput} type="file" accept="image/jpeg,image/png" capture="environment"
+                  aria-label="Chụp bằng camera sau" className="hidden" disabled={uploadBlocked}
+                  onChange={event => uploadSelection(event.currentTarget, t.version)} />
+              )}
               <Label className="sr-only" htmlFor={`task-file-${id}`}>
                 {b.work ? "Thêm bằng chứng" : "Thêm tệp mô tả"}
               </Label>
@@ -1316,42 +1388,7 @@ export function TaskDetail({
                 accept=".png,.jpg,.jpeg,.pdf,.docx,.xlsx"
                 disabled={uploadBlocked}
                 className="hidden"
-                onChange={(event) => {
-                  const files = Array.from(event.target.files ?? []);
-                  if (!files.length) return;
-                  if (
-                    files.length > 5 ||
-                    files.some(
-                      (file) => !file.size || file.size > 10 * 1024 * 1024,
-                    )
-                  ) {
-                    setFileError({
-                      message:
-                        "Chọn tối đa 5 tệp, mỗi tệp từ 1 byte đến 10 MiB.",
-                      code: pendingUpload ? "UNKNOWN_RESULT" : "VALIDATION",
-                      recovery: pendingUpload ? "retry" : "none",
-                    });
-                    return;
-                  }
-                  if (pendingUpload && files.length !== 1) {
-                    setFileError({
-                      message: `Chọn lại riêng tệp ${pendingUpload.name} để kiểm tra lần tải trước.`,
-                      code: "UNKNOWN_RESULT",
-                      recovery: "retry",
-                    });
-                    return;
-                  }
-                  const batch: UploadBatch = {
-                    files,
-                    index: 0,
-                    version: t.version,
-                    recovery: pendingUpload ?? undefined,
-                  };
-                  uploadBatch.current = batch;
-                  setHasUploadBatch(true);
-                  runUpload(batch);
-                  event.target.value = "";
-                }}
+                onChange={event => uploadSelection(event.currentTarget, t.version)}
               />
               <p className="text-xs text-muted-foreground">
                 Ảnh, PDF, Word, Excel · tối đa 5 tệp/lần, 10 MiB/tệp.
@@ -1633,6 +1670,8 @@ export function TaskDetail({
           <span role="status" className="text-xs text-muted-foreground">
             {pending
               ? activity || "Đang xử lý…"
+              : missingPhoto
+                ? requiredPhotoMessage
               : dirty
                 ? "Chưa gửi"
                 : ""}
@@ -1650,7 +1689,7 @@ export function TaskDetail({
             )}
             {!edit && !effectiveAction && b.receive && (
               <Button
-                variant="outline"
+                variant="ghost"
                 tone="danger"
                 disabled={blocked}
                 onClick={() => openAction("TU_CHOI_YEU_CAU")}
@@ -1685,8 +1724,8 @@ export function TaskDetail({
                   type={edit || effectiveAction ? "submit" : "button"}
                   form={edit ? editId : effectiveAction ? actionId : undefined}
                   tone={primaryButton.tone}
-                  variant={effectiveAction === "HUY" ? "outline" : "default"}
-                  disabled={blocked || conflict || (edit && !b.edit)}
+                  variant={effectiveAction === "HUY" || primaryButton.tone === "warning" ? "outline" : "default"}
+                  disabled={blocked || conflict || missingPhoto || (edit && !b.edit)}
                   onClick={() => {
                     if (edit || effectiveAction) return;
                     if (b.receive) act("NHAN");
@@ -1708,6 +1747,18 @@ export function TaskDetail({
           </div>
         </div>
       </footer>}
+      <Dialog open={Boolean(photoPreview)} onOpenChange={open => { if (!open) setPhotoPreview(null); }}>
+        {photoPreview && <DialogContent className="w-[95vw] sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle className="break-all pr-6">{photoPreview.ten_goc}</DialogTitle>
+            <DialogDescription>{photoPreview.su_kien_bao_xong
+              ? `Ảnh kết quả · Lần báo xong ${photoPreview.su_kien_bao_xong.lan_bao_xong}`
+              : photoPreview.loai_tep === "MO_TA" ? "Ảnh mô tả công việc" : "Ảnh kết quả công việc"}</DialogDescription>
+          </DialogHeader>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/media/task-files/${photoPreview.id}?view=1`} alt={photoPreview.ten_goc} className="mx-auto max-h-[70dvh] max-w-full object-contain" />
+        </DialogContent>}
+      </Dialog>
       <Dialog open={cancelReason !== null && effectiveAction === "HUY" && actionAllowed} onOpenChange={open => {
         if (!open) setCancelReason(null);
       }}>
@@ -1720,7 +1771,7 @@ export function TaskDetail({
             <DialogDescription>Lịch sử và tệp của công việc sẽ được giữ.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <DialogClose asChild><Button type="button" variant="outline" tone="neutral">Quay lại</Button></DialogClose>
+            <DialogClose asChild><Button type="button" variant="ghost" tone="neutral">Quay lại</Button></DialogClose>
             <Button type="button" tone="danger" disabled={blocked} onClick={() => {
               if (cancelReason === null) return;
               act("HUY", { reason: cancelReason });

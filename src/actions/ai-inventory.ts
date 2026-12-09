@@ -9,7 +9,7 @@ import { getSession, hasPermission } from "@/lib/auth";
 import { canUseAiChat } from "@/lib/ai-pilot";
 import { getInventory, getInventoryDetail, getInventoryOptions } from "@/actions/inventory";
 import { InventoryItemSchema, InventoryTransactionSchema } from "@/lib/validations/inventory";
-import { INVENTORY_LABELS } from "@/lib/inventory";
+import { INVENTORY_LABELS, inventorySources } from "@/lib/inventory";
 import { normalizeSearchText } from "@/lib/search-text";
 import { AI_INVENTORY_TOOLS, InventoryDetailSchema, InventoryItemDraftSchema, InventoryLookupSchema, InventorySearchSchema, InventoryTransactionDraftSchema, type AiInventoryDraft } from "@/lib/ai-inventory-tools";
 import type { ChatTrace } from "@/lib/ai-chat";
@@ -94,10 +94,18 @@ export async function executeAiInventoryTool(name: string, input: unknown, reque
       detail = await getInventoryDetail(v.itemId, Math.floor(newer / 20) + 1);
       if (!detail.success) return fail(detail.message);
     }
+    const pooled = detail.row.loai_vat_tu.hang_muc === "TIEU_HAO";
+    const needFrom = ["CAP_PHAT", "CHUYEN_NOI_GIU", "DIEU_CHINH_GIAM"].includes(v.operation);
+    if (!pooled && needFrom && !v.fromId) {
+      const sources = inventorySources(detail.stock, options.locations, v.operation);
+      if (sources.length === 1) v.fromId = sources[0].id;
+    }
+    if (pooled && v.operation === "CAP_PHAT" && !v.employeeId && !v.departmentId) return fail("Chọn người hoặc phòng nhận vật tư tiêu hao.");
+    if (v.useLocationId && (pooled || !options.locations.some(l => l.active && l.id === v.useLocationId))) return fail("Vị trí sử dụng phụ kiện không hợp lệ.");
     const parsed = InventoryTransactionSchema.safeParse({ ...v, requestId, expected: detail.expected });
     if (!parsed.success) return { ...fail("Thông tin giao dịch chưa hợp lệ."), output: { error: "Thông tin giao dịch chưa hợp lệ.", fields: parsed.error.flatten().fieldErrors } };
-    const values = parsed.data, pooled = detail.row.loai_vat_tu.hang_muc === "TIEU_HAO";
-    const needFrom = ["CAP_PHAT", "CHUYEN_NOI_GIU", "DIEU_CHINH_GIAM"].includes(v.operation), needTo = ["TON_DAU", "NHAP", "THU_HOI", "CHUYEN_NOI_GIU", "DIEU_CHINH_TANG"].includes(v.operation);
+    const values = parsed.data;
+    const needTo = ["TON_DAU", "NHAP", "THU_HOI", "CHUYEN_NOI_GIU", "DIEU_CHINH_TANG"].includes(v.operation);
     if (pooled && (v.fromId || v.toId || ["THU_HOI", "CHUYEN_NOI_GIU", "GIAM_DANG_CAP"].includes(v.operation))) return fail("Tiêu hao dùng tồn chung; không chọn nơi giữ hoặc thu hồi.");
     if (!pooled && ((needFrom && !v.fromId) || (needTo && !v.toId))) return fail("Chọn nơi xuất/nhập cho phụ kiện.");
     if ((v.employeeId && !options.employees.some(r => r.id === v.employeeId)) || (v.departmentId && !options.departments.some(r => r.id === v.departmentId)) || [v.fromId, v.toId].some(id => id && !options.locations.some(r => r.id === id))) return fail("Người nhận, phòng hoặc nơi giữ không hợp lệ.");
@@ -110,7 +118,7 @@ export async function executeAiInventoryTool(name: string, input: unknown, reque
     if (needFrom) changes.push({ label: pooled ? "Tồn chung" : `Tồn nơi xuất: ${label(v.fromId, options.locations)}`, before: String(source), after: String(source - v.quantity) });
     if (needTo) changes.push({ label: pooled ? "Tồn chung" : `Tồn nơi nhập: ${label(v.toId, options.locations)}`, before: String(destination), after: String(destination + v.quantity) });
     if (issue) {
-      changes.push({ label: "Người/phòng đang giữ", before: "—", after: issue.nhan_su_nhan?.ho_ten ?? issue.phong_ban_nhan?.ten_phong_ban ?? "Chưa xác định" });
+      changes.push({ label: "Cấp cho", before: "—", after: [issue.nhan_su_nhan?.ho_ten ?? issue.phong_ban_nhan?.ten_phong_ban, issue.vi_tri_su_dung?.ten_vi_tri].filter(Boolean).join(" · ") || "Chưa xác định" });
       changes.push({ label: "Đang giữ của lần cấp", before: String(issue.remaining), after: String(issue.remaining - v.quantity) });
     }
     if (original) {
@@ -135,6 +143,7 @@ export async function executeAiInventoryTool(name: string, input: unknown, reque
       if (original.nhan_su_nhan || original.phong_ban_nhan) changes.push({ label: "Người/phòng nhận gốc", before: "—", after: original.nhan_su_nhan?.ho_ten ?? original.phong_ban_nhan!.ten_phong_ban });
     }
     if (v.employeeId || v.departmentId) changes.push({ label: "Người/phòng nhận", before: "—", after: v.employeeId ? label(v.employeeId, options.employees.map(r => ({ id: r.id, name: r.ho_ten }))) : label(v.departmentId, options.departments.map(r => ({ id: r.id, name: r.ten_phong_ban }))) });
+    if (v.useLocationId) changes.push({ label: "Vị trí sử dụng", before: "—", after: label(v.useLocationId, options.locations) });
     if (v.reason) changes.push({ label: "Lý do", before: "—", after: v.reason });
     ref("inventoryItems", [v.itemId]);
     return { output: { prepared: true, saved: false }, trace, draft: { kind: "inventory-transaction", row: detail.row, values, detail, options, changes } };

@@ -6,6 +6,11 @@ import {
   type WorkflowAction,
 } from "@/lib/role-catalog";
 export { canWorkflow } from "@/lib/role-catalog";
+export async function lockWorkflowChanges(tx: Prisma.TransactionClient, session: SessionUser) {
+  // Khóa theo cùng thứ tự với thao tác cập nhật nhân sự, quyền và các bước của hồ sơ.
+  await tx.$queryRaw`SELECT id FROM chung.cong_ty WHERE id=${session.companyId} FOR UPDATE`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(260126, ${session.companyId}::int)`;
+}
 export function canDesignWorkflowTemplates(permissions: SessionUser["permissions"], actions?: WorkflowAction[]) {
   return permissions.ACCOUNTS === "MANAGE" && permissions.ROLES === "MANAGE" && canWorkflow(actions, "MANAGE");
 }
@@ -99,11 +104,8 @@ export async function assigneeIssue(
   companyId: number,
   employeeId: number | null,
   kind: "APPROVAL" | "TASK",
-  requesterId?: number,
 ): Promise<string | null> {
   if (!employeeId) return "Chưa chọn người xử lý/người phụ trách phòng.";
-  if (kind === "APPROVAL" && employeeId === requesterId)
-    return "Người gửi không được tự duyệt hồ sơ của mình.";
   const person = await tx.nhan_su.findFirst({
     where: { id: employeeId, company_id: companyId },
     select: {

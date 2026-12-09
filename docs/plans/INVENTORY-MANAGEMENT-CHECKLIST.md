@@ -1,6 +1,6 @@
 # Vật tư tiêu hao và phụ kiện
 
-Cập nhật **01/12/2026**. **Bản thử đã triển khai, chờ nghiệm thu vận hành.** Phân hệ Vật tư ghi giao dịch trực tiếp theo quyền INVENTORY. Dữ liệu liên kết với hồ sơ trước khi gỡ tích hợp được giữ để đối chiếu. Người phụ trách cấp quyền qua ma trận. [Quy tắc vật tư](../../.agents/rules/INVENTORY-MANAGEMENT-RULES.md)
+Cập nhật **07/12/2026**. **Bản thử đã triển khai, chờ nghiệm thu vận hành.** Phân hệ Vật tư ghi giao dịch trực tiếp theo quyền INVENTORY. Dữ liệu liên kết với hồ sơ trước khi gỡ tích hợp được giữ để đối chiếu. Người phụ trách cấp quyền qua ma trận. [Quy tắc vật tư](../../.agents/rules/INVENTORY-MANAGEMENT-RULES.md)
 
 Đọc nhanh: [A. Đặc tả yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật) · [Checklist](#checklist-triển-khai).
 
@@ -25,10 +25,12 @@ Từ 01/12, người phụ trách ghi tiêu hao tại mặt hàng trong **Tài s
 1. Vào Tài sản & vật tư → tìm mã/tên tại ô tìm kiếm chung để mở thẳng mặt hàng, hoặc chọn card Tiêu hao/Phụ kiện để duyệt danh sách. Tìm kiếm tổng quan do [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md#tìm-kiếm-tổng-quan-phân-hệ) quản lý, áp dụng quyền INVENTORY riêng.
 2. Tạo loại/mặt hàng nếu chưa có; chọn đơn vị tính và phòng quản lý khi xác định được.
 3. Tiêu hao: nhập số ban đầu tùy chọn ngay khi tạo, hoặc nhập thêm sau; không chọn kho/vị trí. Phụ kiện: nhập tại nơi giữ có sẵn. Tồn được tính từ giao dịch, không sửa số tổng tự do.
-4. Cấp số lượng cho một người hoặc một phòng. Phụ kiện được đưa vào danh sách đang cấp; tiêu hao được tính là đã xuất dùng.
+4. Phụ kiện tự lấy nơi xuất khi chỉ còn hàng ở một nơi hợp lệ. Khi nhiều nơi còn hàng, chọn một nơi xuất. Có thể ghi vị trí sử dụng, người hoặc phòng nhận, chỉ ghi chú, hoặc để trống. Số lượng chuyển sang đang cấp. Với tiêu hao, chọn người hoặc phòng và ghi số đã dùng.
 5. Thu hồi phụ kiện từ một lần cấp cụ thể; nhập lại nơi giữ. Kiểm đếm chênh lệch hoặc ghi sai được xử lý có lý do và lịch sử.
 
 Ví dụ minh họa: nhập 20 chuột → cấp anh Nam 2 → thu hồi 1: kho còn 19, anh Nam giữ 1. Nhập 20 hộp mực → cấp HCNS 2: kho còn 18, đã xuất dùng 2; không tạo nghĩa vụ thu hồi cho phòng.
+
+- [x] Cấp phụ kiện cho không gian dùng chung. Nơi xuất lấy theo số dư hiện tại. Tab Đang cấp hiển thị nơi sử dụng và ghi chú. Đã kiểm tra 26 ca tích hợp trên bản phục hồi PostgreSQL, gồm cấp và thu hồi khi bỏ trống người/phòng. Đã thử trên Chrome luồng nhập 20, cấp 2 và xác nhận form tự lấy nơi xuất.
 
 ### Nhu cầu tồn chung và tiêu hao theo ticket — 17/11/2026
 
@@ -136,6 +138,7 @@ erDiagram
     giao_dich_vat_tu o|--o| giao_dich_vat_tu : "đảo giao dịch gốc"
     vi_tri o|--o{ giao_dich_vat_tu : "DÙNG LẠI: nơi xuất"
     vi_tri o|--o{ giao_dich_vat_tu : "DÙNG LẠI: nơi nhập"
+    vi_tri o|--o{ giao_dich_vat_tu : "vị trí sử dụng phụ kiện"
     nhan_su o|--o{ giao_dich_vat_tu : "DÙNG LẠI: người nhận"
     phong_ban o|--o{ giao_dich_vat_tu : "DÙNG LẠI: phòng nhận"
     phong_ban o|--o{ mat_hang_vat_tu : "DÙNG LẠI: phòng quản lý"
@@ -177,8 +180,9 @@ Có `id`, `company_id`, `created_at`, `updated_at`. Đổi loại chỉ trong c�
 | `loai_giao_dich` | Enum theo bảng hành vi phía dưới |
 | `so_luong` | Int > 0; riêng `TON_DAU` cho phép 0 để xác nhận đã kiểm kê không còn hàng, đảo bản mở đầu 0 giữ số 0; không dùng số âm để biểu diễn hướng |
 | `vi_tri_xuat_id`, `vi_tri_nhap_id` | Hai FK nullable; tiêu hao mới để null, phụ kiện bắt buộc theo thao tác |
+| `vi_tri_su_dung_id` | FK nullable tới vị trí cùng công ty, chỉ ghi trên lần cấp phụ kiện gốc. Số tồn vẫn tính theo nơi nhập và nơi xuất. |
 | `dong_vat_tu_id` | FK nullable/unique để truy xuất nguồn của các giao dịch workflow đã ghi trước đây |
-| `nhan_su_nhan_id`, `phong_ban_nhan_id` | Hai FK nullable, khi cấp chỉ chọn đúng một; không dùng cặp type/id không có FK |
+| `nhan_su_nhan_id`, `phong_ban_nhan_id` | Tiêu hao chọn một người hoặc một phòng. Phụ kiện được bỏ trống cả hai |
 | `cap_phat_goc_id` | Self-FK nullable; bắt buộc cho thu hồi/ghi giảm phụ kiện đang cấp |
 | `dao_giao_dich_id` | Self-FK nullable; chỉ cho giao dịch đảo, unique khi khác null |
 | `don_gia` | Decimal(18,0) nullable, VND không âm; chỉ nhập hàng, không dùng tính giá vốn |
@@ -198,14 +202,14 @@ Trong bảng dưới, nơi nhập/xuất chỉ bắt buộc với **phụ kiện
 | --- | --- | --- |
 | `TON_DAU` | Nơi nhập, số lượng, lý do | + tồn kho mở đầu; chỉ khi mặt hàng chưa có giao dịch tại nơi đó |
 | `NHAP` | Nơi nhập, số lượng | + tồn kho; giá tùy chọn |
-| `CAP_PHAT` | Nơi xuất, số lượng, đúng một người/phòng nhận | − tồn kho; với phụ kiện + đang cấp |
+| `CAP_PHAT` | Phụ kiện cần nơi xuất và số lượng. Tiêu hao cần số lượng và một người/phòng nhận | − tồn kho; với phụ kiện + đang cấp |
 | `THU_HOI` | Lần cấp gốc phụ kiện, nơi nhập, số lượng | + tồn kho; − đang cấp của lần gốc |
 | `CHUYEN_NOI_GIU` | Nơi xuất và nhập khác nhau, số lượng | − nơi xuất, + nơi nhập trong cùng một dòng/giao dịch nguyên tử |
 | `DIEU_CHINH_TANG` / `DIEU_CHINH_GIAM` | Nơi nhập/xuất tương ứng, số lượng, lý do | ± tồn kho sau kiểm đếm; không thay số đang cấp |
 | `GIAM_DANG_CAP` | Lần cấp gốc phụ kiện, số lượng, lý do mất/hỏng | − đang cấp; không tăng tồn kho |
 | `DAO_GIAO_DICH` | Bản gốc, lý do | Đảo toàn bộ tác động một lần; không phải thu hồi vật lý |
 
-- Mỗi giao dịch chỉ dùng các trường đúng với loại ở bảng trên; trường không áp dụng phải null. Thu hồi/ghi giảm sao chép đúng một đích nhận từ lần cấp; đảo sao chép nguyên các trường tác động và `cap_phat_goc_id` nếu có. Đảo không trỏ tới bản đảo. `TON_DAU` tiêu hao một lần trước lịch sử; phụ kiện unique theo mặt hàng/nơi nhập; số 0 chỉ được ghi nhận qua mở đầu hoặc bản đảo của mở đầu 0.
+- Mỗi giao dịch chỉ dùng các trường đúng với loại ở bảng trên; trường không áp dụng phải null. Thu hồi/ghi giảm giữ thông tin người/phòng nếu có từ lần cấp; đảo sao chép nguyên các trường tác động và `cap_phat_goc_id` nếu có. Đảo không trỏ tới bản đảo. `TON_DAU` tiêu hao một lần trước lịch sử; phụ kiện unique theo mặt hàng/nơi nhập; số 0 chỉ được ghi nhận qua mở đầu hoặc bản đảo của mở đầu 0.
 - `Tồn(tiêu hao chung/phụ kiện theo nơi giữ) = tổng tăng − tổng giảm`, tính cả tác động ngược của giao dịch đảo. `Đang cấp(lần cấp) = số cấp − tổng thu hồi − tổng ghi giảm`, có xét đảo. Các kết quả phải luôn ≥ 0. Tổng đang cấp của mặt hàng là tổng các lần còn dư, không cộng vào “có thể cấp ngay”.
 - Với tiêu hao, cấp phát coi là xuất dùng; không theo dõi nghĩa vụ hoàn trả. Hàng cấp nhầm/chưa dùng trả về xử lý bằng điều chỉnh tăng có lý do/tham chiếu ghi chú; không giả lập thu hồi phụ kiện.
 - Thu hồi/ghi giảm lấy người/phòng từ lần cấp gốc; không cho thay đích hoặc tham chiếu mặt hàng/hạng mục khác. Một lần cấp được thu hồi nhiều đợt nhưng tổng không vượt phần còn lại. Người đã nghỉ vẫn giữ khoản đang cấp và được thu hồi, không xóa nghĩa vụ.
@@ -245,6 +249,8 @@ Audit dùng `nhat_ky_hoat_dong` với phân hệ INVENTORY, đối tượng rõ 
 - [x] TypeScript, lint phạm vi sửa và diff-check đạt. Trên port 4000, kiểm tra desktop/mobile: mở mặt hàng có lịch sử, nhập đơn vị mới và hủy bản nháp; không lưu thử vào DB local. Đã xóa DB tạm; bằng chứng tại `outputs/inventory-unit-edit/`. Chưa chạy lại toàn bộ E2E.
 
 ### Checklist triển khai
+
+- [x] Sau migration vị trí sử dụng, nạp lại Prisma Client trong tiến trình ERP đang phục vụ. Đã xác minh Chrome nhận được hồ sơ phụ kiện `VT-000007` từ `localhost:4000` sau khi khởi động lại Next.js. Khi thay đổi schema, kiểm tra mở hồ sơ ngay trên phiên bản đang chạy.
 
 - [x] Gỡ nhập vật tư và xuất tiêu hao tự động khỏi Quy trình. Dòng dự kiến cũ và giao dịch đã ghi được bảo toàn. Phạm vi kiểm tra hồ sơ cũ và mới nằm trong [plan Quy trình](WORKFLOW-CHECKLIST.md).
 

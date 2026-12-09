@@ -3,11 +3,21 @@ import { analyzeParallelGroups } from "./workflow-parallel";
 import type { WorkflowStepSchema } from "./validations/workflow";
 import { DIAGRAM_COLUMN_GAP, DIAGRAM_ROW_GAP } from "./workflow-diagram-layout";
 
-type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
+type WorkflowStep = z.infer<typeof WorkflowStepSchema> & { qrSignature?: boolean };
 
 const identifier = z.string().min(1).max(100);
 const coordinate = z.number().finite().min(0).max(24000);
 export const workflowAssignmentSchema = z.enum(["REQUESTER", "REQUESTER_DEPARTMENT_HEAD", "SPECIFIC_EMPLOYEE"]);
+export const MAX_WORKFLOW_FORM_FIELDS = 32;
+export const workflowFormFieldKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "Mã trường không hợp lệ.")
+  .refine(key => key !== "constructor" && key !== "prototype", "Mã trường không hợp lệ.");
+const formFieldSchema = z.object({
+  key: workflowFormFieldKeySchema,
+  label: z.string().trim().min(1, "Nhập tên trường biểu mẫu.").max(160),
+  type: z.enum(["text", "textarea"]),
+  required: z.boolean(),
+}).strict();
+export type WorkflowFormField = z.infer<typeof formFieldSchema>;
 
 const nodeSchema = z.object({
   id: identifier,
@@ -16,6 +26,9 @@ const nodeSchema = z.object({
   name: z.string().max(255),
   instructions: z.string().max(2000),
   output: z.string().max(2000),
+  qrSignature: z.boolean().optional(),
+  formFields: z.array(formFieldSchema).max(MAX_WORKFLOW_FORM_FIELDS, "Mỗi biểu mẫu có tối đa 32 trường.")
+    .refine(fields => new Set(fields.map(field => field.key)).size === fields.length, "Có mã trường trùng trong biểu mẫu.").optional(),
   endStatus: z.enum(["COMPLETED", "REJECTED"]).optional(),
   x: coordinate,
   y: coordinate,
@@ -29,12 +42,14 @@ const edgeSchema = z.object({
   to: identifier,
   label: z.string().max(160),
   requiredNoteLabel: z.string().trim().min(1).max(160).optional(),
+  skipRequiredFields: z.boolean().optional(),
   isDefault: z.boolean().optional(),
 }).strict();
 
 // Drafts may be incomplete. A published graph must also pass execution checks.
 export const diagramSchema = z.object({
   orientation: z.literal("vertical").optional(),
+  returnRouting: z.literal("near-branch").optional(),
   nodes: z.array(nodeSchema).max(64),
   edges: z.array(edgeSchema).max(256),
 }).strict();
@@ -110,8 +125,8 @@ export function diagramFromSteps(steps: WorkflowStep[]): WorkflowDiagram {
 
   const nodes = [
     nodeAt("START", 0),
-    ...steps.map(({ kind, name, instructions, assignment, employeeId }, index) => ({
-      ...nodeAt(kind, index + 1), name, instructions, assignment, employeeId,
+    ...steps.map(({ kind, name, instructions, assignment, employeeId, qrSignature }, index) => ({
+      ...nodeAt(kind, index + 1), name, instructions, assignment, employeeId, ...(qrSignature && { qrSignature }),
     })),
     nodeAt("END", steps.length + 1),
   ];
@@ -188,7 +203,10 @@ function walk(roots: DiagramNode[], neighbors: Map<string, string[]>) {
 }
 
 export function validateDiagram(graph: WorkflowDiagram): string[] {
-  if (!diagramSchema.safeParse(graph).success) {
+  const parsed = diagramSchema.safeParse(graph);
+  if (!parsed.success) {
+    const fieldIssue = parsed.error.issues.find(issue => issue.path.includes("formFields"));
+    if (fieldIssue) return [`Biểu mẫu của “${graph.nodes[Number(fieldIssue.path[1])]?.name}”: ${fieldIssue.message}`];
     return ["Dữ liệu sơ đồ không hợp lệ hoặc vượt giới hạn 64 khối, 256 đường nối."];
   }
 
@@ -226,7 +244,12 @@ export function validateDiagram(graph: WorkflowDiagram): string[] {
   for (const node of graph.nodes) {
     const name = node.name.trim() || diagramKindLabels[node.kind];
     const outgoing = diagramChoices(graph, node.id);
-    if (node.kind !== "TASK" && node.kind !== "APPROVAL" && outgoing.some(edge => edge.requiredNoteLabel))
+    const humanStep = node.kind === "TASK" || node.kind === "APPROVAL";
+    if (!humanStep && node.qrSignature)
+      errors.add(`Chỉ bước Thực hiện hoặc Phê duyệt mới có người ký xác nhận bằng QR. Kiểm tra “${name}”.`);
+    if (node.kind !== "START" && !humanStep && node.formFields?.length)
+      errors.add(`Chỉ khối Bắt đầu, Thực hiện và Phê duyệt có thể chứa biểu mẫu. Kiểm tra “${name}”.`);
+    if (!humanStep && outgoing.some(edge => edge.requiredNoteLabel || edge.skipRequiredFields))
       errors.add(`Chỉ bước do người xử lý mới có thể yêu cầu nhập dữ liệu khi chuyển bước. Kiểm tra “${name}”.`);
     if (!node.name.trim()) errors.add(`Nhập tên cho khối ${diagramKindLabels[node.kind]}.`);
     if (!reachable.has(node.id)) errors.add(`“${name}” chưa nối với điểm bắt đầu.`);

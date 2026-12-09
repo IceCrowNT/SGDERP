@@ -6,19 +6,21 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import { confirmAiWorkflowProposal } from "@/actions/workflow";
 import { Button } from "@/components/ui/button";
 import { templateNodeSubtitle, WorkflowRunDiagram } from "@/components/workflows/WorkflowRunDiagram";
+import { workflowCommandTones } from "@/lib/workflow-labels";
+import { workflowDetailHref } from "@/lib/task-navigation";
 import type { AiWorkflowProposal } from "@/lib/ai-workflow";
 import type { ChatMessage } from "@/lib/ai-chat";
 
 type Result = NonNullable<ChatMessage["workflowResult"]>;
 
-function workflowHref(kind: "template" | "record", id: number) {
-  return kind === "template" ? `/workflows?template=${id}#workflow-template-${id}` : `/workflows/${id}`;
+function workflowHref(kind: "template" | "record", id: number, returnHref: string) {
+  return kind === "template" ? `/workflows?template=${id}#workflow-template-${id}` : workflowDetailHref(id, returnHref);
 }
 
-export function AiWorkflowLinks({ links }: { links: NonNullable<ChatMessage["workflowLinks"]> }) {
+export function AiWorkflowLinks({ links, returnHref }: { links: NonNullable<ChatMessage["workflowLinks"]>; returnHref: string }) {
   return <ul aria-label="Quy trình liên quan" className="mt-2 max-h-52 divide-y overflow-y-auto rounded-lg border bg-background px-3">
     {links.map(item => <li key={`${item.kind}-${item.id}`}>
-      <Link className="flex min-h-10 items-center gap-2 py-2 text-sm hover:underline" href={workflowHref(item.kind, item.id)}>
+      <Link className="flex min-h-10 items-center gap-2 py-2 text-sm hover:underline" href={workflowHref(item.kind, item.id, returnHref)}>
         <span className="shrink-0 text-xs text-muted-foreground">{item.kind === "record" ? "Hồ sơ" : "Mẫu"}</span>
         <span className="min-w-0 break-words">{item.label}</span>
       </Link>
@@ -35,13 +37,14 @@ export function workflowProposalLabel(proposal: AiWorkflowProposal) {
   }
 }
 
-export function AiWorkflowProposalPanel({ proposal, conversationId, requestId, result, archived, disabled, onBusy, onConfirmed }: {
+export function AiWorkflowProposalPanel({ proposal, conversationId, requestId, result, archived, disabled, returnHref, onBusy, onConfirmed }: {
   proposal: AiWorkflowProposal;
   conversationId: number;
   requestId: string;
   result?: Result;
   archived: boolean;
   disabled: boolean;
+  returnHref: string;
   onBusy: (value: boolean) => void;
   onConfirmed: (result: Result) => void;
 }) {
@@ -52,9 +55,9 @@ export function AiWorkflowProposalPanel({ proposal, conversationId, requestId, r
   const title = proposal.kind === "template" ? proposal.values.name
     : proposal.kind === "publish" ? proposal.templateName
     : proposal.kind === "record" ? proposal.values.title : proposal.recordTitle;
-  const reviewHref = proposal.kind === "action" ? workflowHref("record", proposal.values.id)
-    : proposal.kind === "record" ? (proposal.values.id ? workflowHref("record", proposal.values.id) : workflowHref("template", proposal.values.templateId))
-    : proposal.values.id ? workflowHref("template", proposal.values.id) : null;
+  const reviewHref = proposal.kind === "action" ? workflowHref("record", proposal.values.id, returnHref)
+    : proposal.kind === "record" ? (proposal.values.id ? workflowHref("record", proposal.values.id, returnHref) : workflowHref("template", proposal.values.templateId, returnHref))
+    : proposal.values.id ? workflowHref("template", proposal.values.id, returnHref) : null;
 
   async function confirm() {
     if (inFlight.current || result || archived || disabled) return;
@@ -96,7 +99,7 @@ export function AiWorkflowProposalPanel({ proposal, conversationId, requestId, r
     </>}
     {proposal.kind === "publish" && <div className="space-y-2 text-sm">
       {(proposal.code || proposal.revision) && <p className="break-words text-muted-foreground">{[proposal.code, proposal.revision && `Phiên bản ${proposal.revision}`].filter(Boolean).join(" · ")}</p>}
-      <Button asChild variant="outline" className="min-h-10"><Link href={workflowHref("template", proposal.values.id)}>Xem sơ đồ của phiên bản này</Link></Button>
+      <Button asChild variant="outline" className="min-h-10"><Link href={workflowHref("template", proposal.values.id, returnHref)}>Xem sơ đồ của phiên bản này</Link></Button>
       {!result && <p>Hồ sơ mới sẽ dùng phiên bản này.{proposal.replacesRevision
         ? ` Phiên bản ${proposal.replacesRevision} sẽ ngừng nhận hồ sơ mới.`
         : proposal.replacesRevision === undefined ? " Nếu có phiên bản cùng mã đang phát hành, hệ thống sẽ ngừng dùng phiên bản đó cho hồ sơ mới." : ""}</p>}
@@ -117,9 +120,10 @@ export function AiWorkflowProposalPanel({ proposal, conversationId, requestId, r
     <div className="space-y-2 border-t pt-3">
       {result ? <>
         <p role="status" className="flex items-start gap-2 text-sm font-medium"><CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true"/>{result.message}</p>
-        <Button asChild variant="outline" className="min-h-10"><Link href={workflowHref(template ? "template" : "record", result.id)}>{template ? "Mở mẫu quy trình" : "Mở hồ sơ quy trình"}</Link></Button>
+        <Button asChild variant="outline" className="min-h-10"><Link href={workflowHref(template ? "template" : "record", result.id, returnHref)}>{template ? "Mở mẫu quy trình" : "Mở hồ sơ quy trình"}</Link></Button>
       </> : archived ? <p className="text-sm text-muted-foreground">Khôi phục cuộc chat để xác nhận đề xuất này.</p> : <>
-        <Button type="button" disabled={pending || disabled} className="min-h-10" onClick={confirm}>
+        {proposal.kind === "action" && proposal.values.qrSignatureConfirmed && <p className="text-sm">Khi bạn xác nhận, phiếu sẽ ghi QR nhân sự, họ tên và thời điểm ký của bạn.</p>}
+        <Button type="button" tone={proposal.kind === "publish" || (proposal.kind === "action" && proposal.values.qrSignatureConfirmed) ? "positive" : proposal.kind === "action" ? workflowCommandTones[proposal.values.command] : undefined} disabled={pending || disabled} className="min-h-10" onClick={confirm}>
           {pending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
           {pending ? "Đang xử lý…" : workflowProposalLabel(proposal)}
         </Button>

@@ -4,7 +4,18 @@
 
 @theme inline {
   --color-action: var(--button-action);
-  --color-on-action: var(--action-foreground);
+  --color-action-fill: var(--button-fill);
+  --color-on-action: #ffffff;
+  --color-control-hover: var(--control-hover);
+  --color-control-border: var(--control-border);
+  --color-transfer: var(--action-info-fill);
+  --color-transfer-ink: var(--action-info);
+  --color-positive: var(--action-positive-fill);
+  --color-positive-ink: var(--action-positive);
+  --color-warning: var(--action-warning-fill);
+  --color-warning-ink: var(--action-warning);
+  --color-negative: var(--action-danger-fill);
+  --color-negative-ink: var(--action-danger);
 }
 
 @theme {
@@ -66,12 +77,18 @@
     --input: 214.3 31.8% 91.4%;
     --ring: 3 78% 48%; /* Red ring for focus */
     --radius: 0.5rem;
-    --action-positive: #166534;
-    --action-info: #1d4ed8;
-    --action-warning: #92400e;
-    --action-danger: #b42318;
-    --action-neutral: #475569;
-    --action-foreground: #ffffff;
+    --control-border: #b9c5d3;
+    --control-hover: #eff3f7;
+    --action-positive: #246148;
+    --action-positive-fill: #246148;
+    --action-info: #174c8f;
+    --action-info-fill: #00358a;
+    --action-warning: #8a570e;
+    --action-warning-fill: #8a570e;
+    --action-danger: #a6322d;
+    --action-danger-fill: #a6322d;
+    --action-neutral: hsl(var(--foreground));
+    --action-neutral-fill: #475569;
   }
 
   .dark {
@@ -98,12 +115,17 @@
     --border: 217.2 32.6% 17.5%;
     --input: 217.2 32.6% 17.5%;
     --ring: 3 78% 48%;
-    --action-positive: #86efac;
-    --action-info: #93c5fd;
-    --action-warning: #fcd34d;
-    --action-danger: #fda4af;
-    --action-neutral: #cbd5e1;
-    --action-foreground: #101827;
+    --control-border: #506077;
+    --control-hover: #233044;
+    --action-positive: #a4d5b9;
+    --action-positive-fill: #2b614e;
+    --action-info: #abccf6;
+    --action-info-fill: #294d82;
+    --action-warning: #ebbd76;
+    --action-warning-fill: #765018;
+    --action-danger: #f2aba4;
+    --action-danger-fill: #953c38;
+    --action-neutral: hsl(var(--foreground));
   }
 }
 

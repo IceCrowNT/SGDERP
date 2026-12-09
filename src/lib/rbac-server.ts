@@ -88,7 +88,8 @@ export function canAssignRoleGrants(
   if (actor.permissions.ROLES === "MANAGE") return true;
   return grants.every(({ quyen: permission }) => actor.grants.some(grant =>
     grant.phan_he === permission.phan_he && grant.pham_vi === permission.pham_vi &&
-    (grant.hanh_dong === permission.hanh_dong || (grant.hanh_dong === "MANAGE" && permission.hanh_dong === "VIEW")),
+    (grant.hanh_dong === permission.hanh_dong ||
+      (permission.phan_he !== "ANNUAL_PLAN" && grant.hanh_dong === "MANAGE" && permission.hanh_dong === "VIEW")),
   ));
 }
 

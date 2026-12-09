@@ -86,6 +86,7 @@ export async function executeAiSupportTaskTool(
       return {
         output: {
           ...taskSummary(task), description: task.noi_dung, priority: task.muc_do,
+          requirePhoto: task.yeu_cau_anh_ket_qua,
           availableActions: readOnly ? [] : Object.entries(available).filter(([, allowed]) => allowed).map(([action]) => action),
           historyPage: lookup.historyPage, historyPages: result.historyPages,
           history: result.history.map(e => ({

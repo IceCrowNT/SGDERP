@@ -24,11 +24,11 @@ Nghiệp vụ hiện hành; tiến độ và thiết kế DB tại [Plan cá nh�
 ## Dashboard và điều hướng cá nhân
 
 - Dashboard là bàn làm việc của người đăng nhập, không mặc định dùng thống kê HR toàn công ty. Số đếm và danh sách cùng phạm vi quyền, đếm trên toàn bộ tập phù hợp, độc lập giới hạn 200 dòng của workspace; danh sách cá nhân phân trang 10 hồ sơ.
-- Tổng quan công việc mở ở **Cần tôi xử lý**. Gộp ticket và hồ sơ quy trình theo lượt xử lý thực tế của nhân sự và quyền tài khoản. **Tôi đang theo dõi** hiện người/phòng và bước đang giữ yêu cầu mình gửi. **Đã kết thúc** hiện kết quả liên quan trong 30 ngày. Mỗi hồ sơ có một dòng trong mỗi góc nhìn, kể cả khi có nhiều bước song song.
+- **Đến lượt tôi** mở ở **Cần tôi xử lý**. Mỗi dòng dẫn đến một ticket, một hồ sơ có bước đến lượt hoặc một việc chưa xong của kế hoạch có hiệu lực được giao đúng nhân sự. Việc kế hoạch ở góc nhìn này yêu cầu tài khoản có quyền xem và cập nhật. **Tôi đang theo dõi** hiện người/phòng và bước đang giữ yêu cầu mình gửi. **Đã kết thúc** hiện kết quả liên quan trong 30 ngày. Mỗi hồ sơ có một dòng trong mỗi góc nhìn, kể cả khi có nhiều bước song song.
 - Giữ nháp quy trình riêng. **Điều phối** chỉ mở theo quyền quản lý và phạm vi của phân hệ. Mỗi dòng mở hồ sơ gốc. Quy tắc ưu tiên hạn và dữ liệu nguồn tại [thiết kế bàn làm việc](../../docs/THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md#5-dashboard-là-bàn-làm-việc-của-chính-người-dùng).
-- Trợ lý AI mở mặc định tại Bàn làm việc. Tổng quan giữ nút yêu cầu hỗ trợ theo quyền tạo ticket và công việc AI đã lưu. Chuông chung mở theo quyền xem Công việc hoặc Quy trình.
+- Trợ lý AI mở mặc định tại Bàn làm việc. Hộp việc giữ nút yêu cầu hỗ trợ theo quyền tạo ticket và công việc AI đã lưu. Chuông chung mở theo quyền xem Công việc, Quy trình, Kế hoạch năm hoặc tiếp nhận ĐNTT.
 - Đổi tab/bộ lọc/phân trang không unmount hội thoại, mất bản nhập hoặc bản nháp. Giữ tham số hội thoại, bộ lọc và trang trên URL; đọc dữ liệu workflow ở server theo quyền hiện hành. Không hiện tìm kiếm/chuông thông báo chưa có chức năng.
-- Bộ lọc **Cần bạn xử lý** trong chuông kiểm tra trạng thái việc, bước đang hoạt động và quyền hiện tại. Mỗi nhóm mở đúng công việc hoặc hồ sơ quy trình.
+- Bộ lọc **Cần bạn xử lý** trong chuông kiểm tra trạng thái việc, bước đang hoạt động và quyền hiện tại. Mỗi nhóm mở đúng ticket, hồ sơ quy trình, kế hoạch, mục kế hoạch hoặc phiếu ĐNTT.
 
 ## Thông báo theo tài khoản cho mọi phân hệ
 

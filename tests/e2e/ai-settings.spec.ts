@@ -50,13 +50,13 @@ test("settings navigation respects grants; configuration moved from chat and sav
   await signAccount(context, other);
   for (const path of ["/settings", "/settings/ai"]) {
     await page.goto(path); await expect(page.getByRole("heading", { name: "Chưa có quyền truy cập cài đặt" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Cài đặt chung", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Quản trị AI", exact: true })).toHaveCount(0);
   }
   await signAccount(context, manager); await page.goto("/"); await expect(chat(page)).toBeVisible();
   await expect(chat(page).getByRole("button", { name: "Cài đặt AI", exact: true })).toHaveCount(0);
-  await page.getByRole("link", { name: "Cài đặt chung", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Cài đặt chung", exact: true })).toBeVisible();
-  await page.locator('a[href="/settings/ai"]').last().click();
+  await page.goto("/system");
+  await page.getByRole("main").getByRole("link", { name: "Quản trị AI", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Quản trị AI", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Thêm kết nối", exact: true }).click();
   await form(page).getByLabel("Tên kết nối", { exact: true }).fill("Kết nối chính");
   await setModel(page, "test-model-one");
@@ -99,8 +99,8 @@ test("failed check keeps saved configuration; mobile light/dark form fits and di
   await form(page).getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
   await expect(form(page).getByLabel("API key mới", { exact: true })).toHaveValue(""); await expect(form(page)).toContainText("••••2222");
   await page.getByRole("button", { name: "Đóng", exact: true }).click();
-  await page.getByRole("combobox", { name: "Mục cài đặt" }).click(); await page.getByRole("option", { name: "Tổng quan cài đặt", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings$/);
+  await page.getByRole("main").getByRole("link", { name: "Quản trị hệ thống", exact: true }).click();
+  await expect(page).toHaveURL(/\/system$/);
 });
 
 test("two tabs detect stale data and explicit reload picks up the new configuration", async ({ page, context }) => {

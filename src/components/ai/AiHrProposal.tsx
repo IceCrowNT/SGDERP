@@ -145,7 +145,7 @@ export function AiHrProposalPanel({
       {proposal.warning && <p className="text-sm font-medium">{proposal.warning}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" tone={proposal.kind === "deleteDepartment" || endsEmployment ? "danger" : "positive"} className="min-h-10" disabled={disabled || pending} onClick={confirm}>
+        <Button type="button" tone={proposal.kind === "deleteDepartment" || endsEmployment ? "danger" : undefined} className="min-h-10" disabled={disabled || pending} onClick={confirm}>
           {pending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
           {pending ? "Đang xử lý…" : proposal.label}
         </Button>

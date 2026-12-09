@@ -65,11 +65,35 @@ test('accessory: receive 20, issue 2, return 1; stock 19, outstanding 1 and appe
  await assert.rejects(()=>db.giao_dich_vat_tu.delete({where:{id:issue.id}}),/chỉ được ghi thêm/);
 });
 
+test('accessory checkout uses available stock and can be traced or returned without an assignee',async()=>{
+ const item=await newItem();
+ const {inventorySources}=require('../../src/lib/inventory.ts');
+ const locations=[place,second].map(l=>({id:l.id,active:true}));
+ const sources=async()=>inventorySources((await detail(item.id)).stock,locations,'CAP_PHAT').map(l=>l.id);
+ assert.deepEqual(await sources(),[]);
+ ok(await record(item.id,'NHAP',{toId:place.id,quantity:2}));
+ assert.deepEqual(await sources(),[place.id]);
+ const issue=ok(await record(item.id,'CAP_PHAT',{fromId:place.id,useLocationId:second.id,notes:'Phòng họp'}));
+ const opened=(await detail(item.id)).issues.find(r=>r.id===issue.id);
+ assert.equal(opened.vi_tri_su_dung.ten_vi_tri,second.ten_vi_tri);
+ assert.equal(opened.ghi_chu,'Phòng họp');
+ assert.deepEqual(await sources(),[place.id]);
+ ok(await record(item.id,'THU_HOI',{toId:second.id,issueId:issue.id}));
+ assert.deepEqual(await sources(),[place.id,second.id]);
+ ok(await record(item.id,'CAP_PHAT',{fromId:place.id}));
+ assert.deepEqual(await sources(),[second.id]);
+ assert.equal(await outstanding(item.id),1);
+ const other=await db.vi_tri.create({data:{company_id:foreign.company_id,ten_vi_tri:'Other room',loai_vi_tri:'PHONG'}});
+ assert.equal((await record(item.id,'CAP_PHAT',{fromId:second.id,useLocationId:other.id})).success,false);
+ assert.equal(await stock(item.id),1);
+});
+
 test('consumables issue to department without return obligations; zero opening distinguishes unknown',async()=>{
  const item=await newItem('TIEU_HAO','Mực máy in');ok(await record(item.id,'TON_DAU',{quantity:0}));
  assert.equal((await detail(item.id)).recorded,true);assert.equal(await stock(item.id),0);
  assert.equal((await record(item.id,'TON_DAU',{quantity:10})).success,false);
  ok(await record(item.id,'NHAP',{quantity:20}));const issue=ok(await record(item.id,'CAP_PHAT',{quantity:2,departmentId:department.id}));
+ assert.equal((await record(item.id,'CAP_PHAT')).success,false);
  assert.equal(await stock(item.id),18);assert.equal(await outstanding(item.id),0);assert.equal((await record(item.id,'THU_HOI',{issueId:issue.id})).success,false);
  assert.equal((await record(item.id,'CAP_PHAT',{employeeId:person.id,departmentId:department.id})).success,false);
 });

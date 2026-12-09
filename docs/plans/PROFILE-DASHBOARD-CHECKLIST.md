@@ -33,11 +33,11 @@ Bố cục dashboard đã duyệt áp dụng ngày 17/11: [không gian làm vi�
 
 Đã sao lưu nhất quán DB cục bộ trước thay đổi: 73 nhân sự, 61 tài khoản; giữ dữ liệu người dùng vừa bổ sung. Migration `20261105120000_khong_gian_ca_nhan` đã thử toàn chuỗi trên DB tạm và áp dụng local; thêm cờ đổi mật khẩu/DEFAULT, không đổi tài khoản cũ. Đối chiếu sau kiểm thử: toàn bộ bản ghi cũ và grant cũ không đổi; dữ liệu kiểm thử đã dọn.
 
-## Tổng quan công việc cá nhân
+## Đến lượt tôi trên Bàn làm việc
 
-- [x] Hợp nhất ticket và hồ sơ quy trình trong ba góc nhìn cá nhân. Giữ riêng bản nháp và hàng đợi điều phối theo quyền. Có thể mở chi tiết từng dòng và tạo yêu cầu hỗ trợ ngay tại đây. [Thiết kế các góc nhìn](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md#5-dashboard-là-bàn-làm-việc-của-chính-người-dùng)
-- [x] Đọc bảng công việc, hồ sơ, bước xử lý, nhân sự và phòng ban hiện có. Ưu tiên các việc quá hạn hoặc đến hạn trong 72 giờ theo thứ tự hạn, sau đó theo lần cập nhật gần nhất. Mỗi trang 10 mục. Thao tác xem và lọc chỉ đọc dữ liệu.
-- [x] Kiểm thử trên Chrome với PostgreSQL riêng: cùng tài khoản có việc nghiệm thu quá hạn, hồ sơ đến lượt duyệt và hồ sơ đã gửi chờ người khác. Mở đúng chi tiết từ cả hai loại dòng. Đã kiểm tra phạm vi điều phối, tài khoản cùng nhân sự có quyền khác, phân trang 205 hồ sơ và hiển thị ở chiều rộng 390 px.
+- [x] Góc nhìn **Cần tôi xử lý** gom ticket, bước quy trình và việc kế hoạch được giao cho người có quyền cập nhật. Việc kế hoạch mở đúng hạng mục và giữ đường về bộ lọc, trang của Bàn làm việc. Giữ riêng bản nháp và hàng đợi điều phối theo quyền. Có thể mở chi tiết từng dòng và tạo yêu cầu hỗ trợ ngay tại đây. [Thiết kế các góc nhìn](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md#5-dashboard-là-bàn-làm-việc-của-chính-người-dùng)
+- [x] Đọc bảng công việc, hồ sơ, bước xử lý, nhân sự và phòng ban hiện có. Ưu tiên các việc quá hạn hoặc đến hạn trong 72 giờ theo thứ tự hạn, sau đó theo lần cập nhật gần nhất trong nhóm ticket/hồ sơ. Các việc kế hoạch nối tiếp theo hạn và có lối mở danh sách riêng. Mỗi trang tối đa 10 mục. Thao tác xem và lọc chỉ đọc dữ liệu.
+- [x] Kiểm thử trên Chrome với PostgreSQL riêng: cùng tài khoản có việc nghiệm thu quá hạn, hồ sơ đến lượt duyệt và hồ sơ đã gửi chờ người khác. Luồng Chrome ngày 08/12 trên dữ liệu thử riêng mở cả ticket, việc kế hoạch và hồ sơ quy trình từ Hộp việc. Nút về từ hạng mục kế hoạch mở đúng tab, từ hồ sơ đang theo dõi giữ đúng bộ lọc. Đã kiểm tra phạm vi điều phối, tài khoản cùng nhân sự có quyền khác, phân trang 205 hồ sơ và hiển thị ở chiều rộng 390 px.
 
 ## Duy trì đăng nhập trên trình duyệt
 
@@ -66,6 +66,9 @@ Nút con mắt ở hai form cấp tài khoản vẫn dùng được. Theo điề
 **Phương án quên mật khẩu đang xem xét, chưa duyệt triển khai:** ưu tiên OTP email, Zalo là kênh bổ sung. Nhập tên đăng nhập → gửi mã tới kênh khôi phục đã xác minh của tài khoản → xác minh OTP → tự đặt mật khẩu → đăng nhập lại; không buộc đổi lần nữa vì người dùng đã tự đặt. Không cho nhập một địa chỉ/số mới tại màn hình quên mật khẩu để nhận mã. Cần chốt nguồn email/số điện thoại, bước xác minh quyền sở hữu và nhà cung cấp gửi trước khi thiết kế DB/kết nối. Hiện chưa có tích hợp gửi OTP trong mã ứng dụng.
 
 ### B. Thiết kế kỹ thuật
+
+- [x] Chuông tiếp nhận ĐNTT mở đúng phiếu theo quyền Kế toán hiện hành. [Hồ sơ đề nghị kế toán](ACCOUNTING-REQUESTS-CHECKLIST.md#tiếp-nhận-đntt-đang-áp-dụng)
+
 
 Dùng cột và cơ chế phiên hiện có theo [Thiết kế DB cần giữ](#thiết-kế-db-cần-giữ); không cần migration hay thay ba rule kỹ thuật chung. `saveAccount`/`saveEmployee` đặt cờ `true` khi cấp mật khẩu; seed chỉ đổi nhánh `create`. `changeMyPassword` kiểm tra mật khẩu trong transaction, tắt cờ khi lưu thành công, tăng phiên bản phiên và cấp lại cookie. Guard ở session, middleware, actor và profile giữ nguyên.
 
@@ -106,7 +109,7 @@ Dùng cột và cơ chế phiên hiện có theo [Thiết kế DB cần giữ](#
 
 ## Hướng mở rộng cùng trình tạo quy trình
 
-- [x] Bố cục dashboard được thay bằng Bàn làm việc ngày 17/11: Trợ lý AI và Việc của tôi; ưu tiên việc đến lượt trong khu workflow. Nút tạo yêu cầu và số việc nằm trong tab **Tổng quan công việc**. Chuông trên thanh chung nhận sự kiện theo quyền của tài khoản từ Công việc và Quy trình.
+- [x] Bố cục dashboard được thay bằng Bàn làm việc ngày 17/11: Trợ lý AI và Việc của tôi; ưu tiên việc đến lượt trong khu workflow. Nút tạo yêu cầu và số việc nằm trong tab **Đến lượt tôi**. Chuông trên thanh chung nhận sự kiện theo quyền của tài khoản từ Công việc và Quy trình.
 - [x] Chốt số “đang đến lượt tôi” lấy từ bước PENDING và quyền hiện tại, không lấy từ thông báo.
 - [x] Đã đăng ký [quy tắc thông báo theo tài khoản cho mọi phân hệ](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ) trong bảng định tuyến của dự án.
 - [x] Dùng chung chuông, số chưa đọc và thao tác đánh dấu đã đọc theo tài khoản. Danh sách gộp theo từng việc hoặc hồ sơ. Bộ lọc **Cần bạn xử lý** kiểm tra trách nhiệm hiện tại. Bấm thông báo mở thẳng hồ sơ có quyền xem. Ma trận sự kiện và người nhận ở [Công việc](TASK-MANAGEMENT-CHECKLIST.md) và [Quy trình](WORKFLOW-CHECKLIST.md).
@@ -120,7 +123,7 @@ Dùng cột và cơ chế phiên hiện có theo [Thiết kế DB cần giữ](#
 - [x] DEFAULT vào được dashboard/profile, không đọc HR/người khác hoặc tự cấp quyền qua request sửa tay; HR-only vẫn tạo người không kèm tài khoản.
 - [x] Đổi mật khẩu/ảnh thành công; phiên cũ bị thu hồi, mật khẩu tài khoản khác không đổi; tài khoản hệ thống không cần hồ sơ giả.
 - [x] Số việc cá nhân đúng với DB và danh sách chi tiết, kể cả trên 200 hồ sơ; thu hồi quyền/nghỉ việc chặn cả UI lẫn server.
-- [x] Admin được cấp quyền điều phối dùng được màn hình workflow; người không có quyền không tự mở quyền, không tự duyệt hồ sơ của mình.
+- [x] Admin được cấp quyền điều phối dùng được màn hình Quy trình. Bàn làm việc đưa bước phê duyệt đến người được giao có đủ quyền xem và duyệt, kể cả hồ sơ do chính họ gửi.
 - [x] Giao diện desktop/mobile, lỗi form có dấu `*` và cảnh báo; hồi quy HR, tài khoản, phân quyền, workflow đạt.
 
 ## Kết quả kiểm tra
@@ -142,6 +145,6 @@ Bước vận hành còn lại: người quản lý rà quyền/role đang có t
 
 ### Điểm vào Công việc — 20/11/2026
 
-- [x] Tab **Tổng quan công việc** có nút **Yêu cầu hỗ trợ** và số việc **Cần tôi xử lý**. Chuông công việc dùng chung nằm cạnh tài khoản đăng nhập. Từ chi tiết mở qua form hoặc thông báo, **Về Bàn làm việc** trở lại đúng tab.
+- [x] Tab **Đến lượt tôi** có nút **Yêu cầu hỗ trợ** và số việc **Cần tôi xử lý**. Chuông công việc dùng chung nằm cạnh tài khoản đăng nhập. Từ chi tiết mở qua form hoặc thông báo, **Về Bàn làm việc** trở lại đúng tab.
 - [x] Tạo yêu cầu theo nhân sự đăng nhập; hạn mặc định trống, lỗi giữ nội dung. Backend/DB và kết quả kiểm chứng tại [plan Công việc](TASK-MANAGEMENT-CHECKLIST.md); không thêm bảng dashboard.
 - [ ] Cấp quyền pilot và dùng thử theo kế hoạch Công việc.

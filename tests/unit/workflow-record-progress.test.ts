@@ -23,11 +23,11 @@ type Event = WorkflowProgressRecord["history"][number];
 function event(action: string, props: Partial<Event> = {}): Event {
   return { action, time: "2026-11-28T01:00:00.000Z", actor: "Người lập", reason: null, details: null, stepId: null, ...props };
 }
-function edge(id: string, actor: string, reason: string | null = null) {
+function edge(id: string, actor: string, reason: string | null = null, formAnswers?: Record<string, string>) {
   const e = graph.edges.find(e => e.id === id)!;
   return event("EDGE_FOLLOWED", {
     actor, reason,
-    details: { edgeId: id, nodeId: e.from, toNodeId: e.to, edgeLabel: e.label, requiredNoteLabel: e.requiredNoteLabel },
+    details: { edgeId: id, nodeId: e.from, toNodeId: e.to, edgeLabel: e.label, requiredNoteLabel: e.requiredNoteLabel, formAnswers },
   });
 }
 function record(props: Partial<WorkflowProgressRecord> = {}): WorkflowProgressRecord {
@@ -39,7 +39,7 @@ test("a second visit is distinct from a handover and preserves the actual previo
     history: [
       edge("send", "Người lập"),
       event("STEP_ASSIGNED", { stepId: 1 }),
-      edge("submit", "Người lấy báo giá lần đầu"),
+      edge("submit", "Người lấy báo giá lần đầu", null, { ma_bao_gia: "BG-01" }),
       event("STEP_ASSIGNED", { stepId: 2 }),
       edge("return", "Trưởng phòng", "Hỏi lại thời hạn bảo hành"),
       event("BLOCKED", { stepId: 1 }),
@@ -59,6 +59,8 @@ test("a second visit is distinct from a handover and preserves the actual previo
   assert.equal(visits[2].decision, "Hỏi lại");
   assert.equal(visits[2].noteLabel, "Nội dung cần hỏi lại");
   assert.equal(visits[2].note, "Hỏi lại thời hạn bảo hành");
+  assert.deepEqual(visits[1].formAnswers, { ma_bao_gia: "BG-01" });
+  assert.equal(visits[3].formAnswers, undefined);
   assert.deepEqual([...followedEdgeIds], ["send", "submit", "return"]);
   const blocked = buildWorkflowRecordProgress({ ...r, issue: "Đã thu hồi quyền thực hiện" }).visits.at(-1)!;
   assert.equal(blocked.state, "blocked");

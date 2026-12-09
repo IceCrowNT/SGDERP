@@ -1,16 +1,16 @@
 "use client";
-import { useCallback, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlarmClock, ArrowRight, CalendarDays, Search, SlidersHorizontal, UsersRound, X } from "lucide-react";
+import { AlarmClock, CalendarDays, Search, SlidersHorizontal, UsersRound, X } from "lucide-react";
 import type { getSupportTasks } from "@/actions/support-task";
-import { taskListHref, type TaskFilters } from "@/lib/task-navigation";
-import { DEPARTMENT_LANES, TASK_STATUS, TASK_CATEGORIES, canTask } from "@/lib/support-task";
+import { annualListHref, taskListHref, type TaskFilters } from "@/lib/task-navigation";
+import { DEPARTMENT_LANES, TASK_STATUS, TASK_CATEGORIES } from "@/lib/support-task";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { TaskCreate, Choice } from "./TaskCreate";
+import { Choice } from "./TaskCreate";
 import { DepartmentKanban, DepartmentViewNav, DepartmentWorkload } from "./DepartmentTaskViews";
 import { TaskStatusBadge, TaskStatusOverview } from "./TaskStatusOverview";
 import { taskProgressOwner } from "./TaskProgress";
@@ -99,10 +99,12 @@ export function TaskBoard({
   initial,
   department = false,
   initialFilters,
+  canViewPlanWork,
 }: {
   initial: Data;
   department?: boolean;
   initialFilters: TaskFilters;
+  canViewPlanWork: boolean;
 }) {
   const data = initial,
     tab = initialFilters.tab;
@@ -117,6 +119,12 @@ export function TaskBoard({
     selected = Number(params.get("task"));
   const path = department ? "/tasks/department" : "/tasks";
   const listHref = taskListHref(path, initialFilters);
+  useEffect(() => {
+    // Old bookmarks used a fragment to scroll to the second list.
+    if (canViewPlanWork && window.location.hash === "#viec-tu-ke-hoach") {
+      router.replace(annualListHref(path), { scroll: false });
+    }
+  }, [canViewPlanWork, path, router]);
   const guard = useRef<() => boolean>(() => true);
   const registerGuard = useCallback((check: () => boolean) => {
     guard.current = check;
@@ -183,12 +191,6 @@ export function TaskBoard({
     Number(initialFilters.overdue);
   return (
     <div className="space-y-4 [&_[data-slot=button]]:min-h-10 [&_[data-slot=button]]:min-w-10">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">
-          {department ? "Việc phòng ban" : "Công việc của tôi"}
-        </h1>
-        {canTask(data.actions, "CREATE") && <TaskCreate returnHref={listHref} />}
-      </header>
       <div className="flex flex-wrap items-center justify-between gap-2">
         {department && <DepartmentViewNav filters={initialFilters} canSeeWorkload={data.canSeeWorkload} />}
         {!department && (
@@ -212,12 +214,6 @@ export function TaskBoard({
             ))}
           </nav>
         )}
-        <Button asChild variant="ghost" className="text-muted-foreground">
-          <Link href={department ? "/tasks" : "/tasks/department"}>
-            {department ? "Việc của tôi" : "Việc phòng ban"}
-            <ArrowRight aria-hidden="true" />
-          </Link>
-        </Button>
       </div>
       <form
         className="space-y-3"

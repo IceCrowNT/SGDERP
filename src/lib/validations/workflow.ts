@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { diagramSchema, workflowAssignmentSchema } from "../workflow-diagram";
+import { diagramSchema, MAX_WORKFLOW_FORM_FIELDS, workflowAssignmentSchema, workflowFormFieldKeySchema } from "../workflow-diagram";
 const id = z
   .number({
     required_error: "Chọn dữ liệu bắt buộc",
@@ -52,6 +52,11 @@ export const WorkflowTemplateCommandSchema = z
     command: z.enum(["PUBLISH", "RETIRE", "COPY"]),
   })
   .strict();
+export const WorkflowFormAnswersSchema = z.record(
+  workflowFormFieldKeySchema,
+  z.string().trim().max(4000, "Mỗi câu trả lời dài tối đa 4.000 ký tự"),
+).refine(answers => Object.keys(answers).length <= MAX_WORKFLOW_FORM_FIELDS, "Mỗi biểu mẫu có tối đa 32 trường");
+
 export const WorkflowDraftSchema = z
   .object({
     id: id.optional(),
@@ -61,8 +66,8 @@ export const WorkflowDraftSchema = z
     content: z
       .string()
       .trim()
-      .min(1, "Nhập nội dung yêu cầu")
       .max(20000, "Tối đa 20.000 ký tự"),
+    formAnswers: WorkflowFormAnswersSchema.optional(),
     previousId: id.optional(),
   })
   .strict();
@@ -74,12 +79,15 @@ export const WorkflowCommandSchema = z
     stepId: id.optional(),
     stepVersion: z.string().datetime().optional(),
     edgeId: z.string().min(1).max(100).optional(),
+    qrSignatureConfirmed: z.literal(true).optional(),
+    formAnswers: WorkflowFormAnswersSchema.optional(),
     command: z.enum([
       "SUBMIT",
       "APPROVE",
       "REJECT",
       "COMPLETE",
       "FOLLOW_EDGE",
+      "SAVE_STEP_DRAFT",
       "REASSIGN",
       "CANCEL",
     ]),
@@ -90,6 +98,14 @@ export const WorkflowCommandSchema = z
   .superRefine((v, ctx) => {
     if ((v.command === "FOLLOW_EDGE") !== (v.edgeId !== undefined))
       ctx.addIssue({ code: "custom", path: ["edgeId"], message: "Chọn đường đi của bước hiện tại." });
+    if (v.qrSignatureConfirmed && v.command !== "FOLLOW_EDGE")
+      ctx.addIssue({ code: "custom", path: ["qrSignatureConfirmed"], message: "Chỉ ký khi thực hiện bước được cấu hình chữ ký QR." });
+    if (v.qrSignatureConfirmed && v.employeeId !== undefined)
+      ctx.addIssue({ code: "custom", path: ["employeeId"], message: "Hệ thống lấy người ký từ tài khoản đang thực hiện." });
+    if (v.formAnswers !== undefined && v.command !== "SAVE_STEP_DRAFT" && v.command !== "FOLLOW_EDGE")
+      ctx.addIssue({ code: "custom", path: ["formAnswers"], message: "Thao tác này không nhận câu trả lời của bước." });
+    if (v.command === "SAVE_STEP_DRAFT" && (v.formAnswers === undefined || !v.stepVersion))
+      ctx.addIssue({ code: "custom", path: ["formAnswers"], message: "Cần biểu mẫu và phiên bản bước đang xử lý." });
     if (["REJECT", "REASSIGN", "CANCEL"].includes(v.command) && !v.reason)
       ctx.addIssue({ code: "custom", path: ["reason"], message: "Nhập lý do" });
     if (v.command === "REASSIGN" && !v.employeeId)
@@ -99,7 +115,7 @@ export const WorkflowCommandSchema = z
         message: "Chọn người nhận",
       });
     if (
-      ["APPROVE", "REJECT", "COMPLETE", "REASSIGN", "FOLLOW_EDGE"].includes(v.command) &&
+      ["APPROVE", "REJECT", "COMPLETE", "REASSIGN", "FOLLOW_EDGE", "SAVE_STEP_DRAFT"].includes(v.command) &&
       !v.stepId
     )
       ctx.addIssue({

@@ -17,11 +17,13 @@ Module._load = function (name, ...args) {
   return load.call(this, name, ...args);
 };
 const { db } = require("../../src/lib/db.ts");
+const { getSession } = require("../../src/lib/auth.ts");
+const { getDashboardInbox } = require("../../src/lib/dashboard-inbox.ts");
 const { createSessionToken } = require("../../src/lib/session-token.ts");
 const { storeAiSecret } = require("../../src/lib/ai-secret-store.ts");
 const { askAi } = require("../../src/actions/ai.ts");
 const { archiveAiChat, getAiChat } = require("../../src/actions/ai-chat.ts");
-const { changeWorkflowTemplate, confirmAiWorkflowProposal } = require("../../src/actions/workflow.ts");
+const { changeWorkflowTemplate, confirmAiWorkflowProposal, saveWorkflowTemplate } = require("../../src/actions/workflow.ts");
 const originalFetch = global.fetch;
 const originalStorage = process.env.AI_SECRET_STORAGE_DIR;
 const run = randomUUID().slice(0, 8);
@@ -253,11 +255,102 @@ test("archived proposals require restoration, and competing template edits prese
   assert.equal(row.trang_thai, "DRAFT");
 });
 
+test("AI edits retain hand-placed nodes in the preview and the saved draft", async () => {
+  const editor = await makeAccount("LAYOUT_EDITOR", designerGrants);
+  const input = { code: "CHAT_LAYOUT", name: "Xử lý công văn", description: "" };
+  const edge = (from, to) => ({ id: from + "-" + to, from, to, label: "" });
+  const diagram = {
+    nodes: [
+      { id: "start", kind: "START", name: "Bắt đầu" },
+      { id: "receive", kind: "TASK", name: "Tiếp nhận", assignment: "REQUESTER" },
+      { id: "end", kind: "END", name: "Hoàn tất" },
+    ],
+    edges: [edge("start", "receive"), edge("receive", "end")],
+  };
+  const { id } = ok(await confirm(editor, await nextTurn(editor, "prepare_workflow_template", { ...input, diagram })));
+  const stored = () => db.mau_quy_trinh.findUniqueOrThrow({ where: { id } });
+  const first = await stored();
+  assert.equal(first.so_do.orientation, "vertical");
+  assert(first.so_do.nodes[0].y < first.so_do.nodes[1].y);
+  const nodes = first.so_do.nodes.map((node, index) => ({ ...node, x: 750 + index * 11, y: 320 + index * 360 }));
+  const fields = [{ key: "so_van_ban", label: "Số văn bản", type: "text", required: true }];
+  nodes.find(node => node.id === "receive").formFields = fields;
+  nodes.find(node => node.id === "receive").qrSignature = true;
+  const positions = graph => graph.nodes.filter(node => node.id !== "check").map(({ id, x, y }) => ({ id, x, y }));
+  ok(await as(editor, () => saveWorkflowTemplate({ ...input, id, version: first.updated_at.toISOString(), diagram: { ...first.so_do, returnRouting: "near-branch", nodes } })));
+  async function edit(design) {
+    const version = (await stored()).updated_at.toISOString();
+    const turn = await nextTurn(editor, "prepare_workflow_template", { ...input, id, version, diagram: design });
+    const preview = ok(await history(editor, turn)).messages.at(-1).workflowProposal.values.diagram;
+    assert.equal(preview.returnRouting, "near-branch");
+    assert.deepEqual(positions(preview), positions({ nodes }));
+    assert.deepEqual(preview.nodes.find(node => node.id === "receive").formFields, fields);
+    assert.equal(preview.nodes.find(node => node.id === "receive").qrSignature, design.nodes.find(node => node.id === "receive").qrSignature ?? true);
+    ok(await confirm(editor, turn));
+    const saved = await stored();
+    assert.deepEqual(saved.so_do, preview);
+    return preview;
+  }
+  diagram.nodes[1].name = "Tiếp nhận công văn";
+  assert.equal((await edit(diagram)).nodes[1].name, diagram.nodes[1].name);
+  diagram.nodes.push({ id: "check", kind: "TASK", name: "Đối chiếu", assignment: "REQUESTER" });
+  diagram.edges = [edge("start", "receive"), edge("receive", "check"), edge("check", "end")];
+  const inserted = (await edit(diagram)).nodes.find(node => node.id === "check");
+  assert(inserted.y > nodes[1].y && inserted.y < nodes[2].y);
+  diagram.nodes[1].qrSignature = false;
+  assert.equal((await edit(diagram)).nodes[1].qrSignature, false);
+});
+
+test("an assigned requester sees their approval on the dashboard and explicitly signs the QR decision in chat", async () => {
+  const designer = await makeAccount("SELF_APPROVAL_DESIGNER", designerGrants);
+  const approver = await makeAccount("REQUESTER_APPROVER", [
+    ["WORKFLOW", "VIEW"], ["WORKFLOW", "CREATE"], ["WORKFLOW", "APPROVE"],
+  ]);
+  const input = templateInput("REQUESTER_APPROVER");
+  input.steps[0].assignment = "REQUESTER";
+  input.steps[0].qrSignature = true;
+  const { id: templateId } = ok(await confirm(designer, await nextTurn(designer, "prepare_workflow_template", input)));
+  ok(await confirm(designer, await nextTurn(designer, "prepare_workflow_publication", { id: templateId })));
+  const { id } = ok(await confirm(approver, await nextTurn(approver, "prepare_workflow_record", {
+    templateId, title: "Đề xuất đi công tác", content: "Xác nhận theo mẫu",
+  })));
+  ok(await confirm(approver, await nextTurn(approver, "prepare_workflow_action", { id, command: "SUBMIT" })));
+  const actionable = () => as(approver, async () => getDashboardInbox(await getSession(), "actionable"));
+  const inbox = await actionable();
+  assert.equal(inbox.total, 1);
+  const ownRow = inbox.rows.find(row => row.kind === "workflow" && row.id === id);
+  assert.deepEqual(ownRow?.steps, ["Tôi cần duyệt · Duyệt chuyến đi"]);
+  let decision;
+  await nextTurn(approver, "get_workflow_record", { id }, { inspect: result => {
+    decision = result.availableActions.find(option => option.label === "Ký xác nhận · Duyệt");
+    assert(decision);
+  } });
+  const proposal = await nextTurn(approver, "prepare_workflow_action", {
+    id, command: decision.command, stepId: decision.stepId, edgeId: decision.edgeId,
+  });
+  const record = () => db.ho_so_quy_trinh.findUniqueOrThrow({ where: { id } });
+  const signatures = () => db.lich_su_quy_trinh.findMany({ where: { ho_so_quy_trinh_id: id,
+    hanh_dong: "EDGE_FOLLOWED", chi_tiet: { path: ["qrSignature"], equals: true } } });
+  const card = ok(await history(approver, proposal)).messages.at(-1).workflowProposal;
+  assert.equal(card.actionLabel, decision.label);
+  assert.equal(card.values.qrSignatureConfirmed, true);
+  assert.equal((await record()).trang_thai, "IN_PROGRESS");
+  assert.deepEqual(await signatures(), []);
+  (await Promise.all([confirm(approver, proposal), confirm(approver, proposal)])).forEach(ok);
+  assert.deepEqual((await signatures()).map(e => [e.nhan_su_thao_tac_id, e.tai_khoan_thao_tac_id]), [[approver.employee_id, approver.id]]);
+  await nextTurn(approver, "get_workflow_record", { id }, { job: "LOOKUP", inspect: result => {
+    assert.deepEqual(result.history.filter(e => e.qrSignature).map(e => [e.actor, e.stepName]),
+      [[approver.ten_hien_thi, input.steps[0].name]]);
+  } });
+  assert.equal((await record()).trang_thai, "COMPLETED");
+  assert.equal((await actionable()).total, 0);
+});
+
 test("invalid assignments and graphs never produce a confirmable proposal", async () => {
   const designer = await makeAccount("INVALID_DESIGN", designerGrants);
   const input = templateInput("INVALID");
   for (const invalid of [
-    { ...input, steps: [{ name: "Tự duyệt", kind: "APPROVAL", assignment: "REQUESTER" }] },
+    { ...input, steps: [{ name: "Thiếu người duyệt", kind: "APPROVAL", assignment: "SPECIFIC_EMPLOYEE" }] },
     { ...input, steps: [{ name: "Đích khác công ty", kind: "TASK", assignment: "SPECIFIC_EMPLOYEE", employeeId: other.employee_id }] },
     { code: input.code, name: input.name, diagram: { nodes: [
       { id: "start", kind: "START", name: "Bắt đầu" },

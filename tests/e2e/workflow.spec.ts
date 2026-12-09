@@ -1,9 +1,12 @@
 import { test, expect, type Locator, type Page, type Request } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
+import { PDFDocument } from "pdf-lib";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
+import path from "node:path";
 import { signAccount } from "../helpers/account-fixture";
 import { diagramFromSteps, diagramSchema } from "../../src/lib/workflow-diagram";
+import designs from "../../src/lib/workflow-samples.json";
 const db = new PrismaClient();
 const run = randomUUID().slice(0, 8);
 test.describe.configure({ mode: "serial" });
@@ -214,6 +217,14 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => {
   // Only isolated fixture tenants; local transaction disables immutable-history triggers for cleanup.
+  if (company) {
+    const files = await db.tep_quy_trinh.findMany({ where: { company_id: company }, select: { khoa_luu_tru: true } });
+    const directory = path.join(process.env.WORKFLOW_DOCUMENT_STORAGE_DIR || "var/workflow-documents", String(company));
+    for (const file of files) {
+      await rm(path.join(directory, "attachments", file.khoa_luu_tru), { force: true });
+      await rm(path.join(directory, "attachment-prints", file.khoa_luu_tru), { recursive: true, force: true });
+    }
+  }
   if (company)
     await db.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(
@@ -228,6 +239,7 @@ test.afterAll(async () => {
       await tx.lich_su_quy_trinh.deleteMany({
         where: { company_id: { in: [company, foreignCompany] } },
       });
+      await tx.tep_quy_trinh.deleteMany({ where: { company_id: company } });
       await tx.buoc_xu_ly_quy_trinh.deleteMany({
         where: { company_id: { in: [company, foreignCompany] } },
       });
@@ -278,7 +290,7 @@ test.afterAll(async () => {
 test("điều phối hồ sơ không có công cụ thiết kế mẫu của quản trị hệ thống", async ({ page }) => {
   await as(page, coordinator);
   await page.goto("/workflows");
-  await expect(page.getByRole("tab", { name: "Điều phối", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Điều phối", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Mẫu quy trình", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Tạo mẫu/ })).toHaveCount(0);
 });
@@ -331,6 +343,17 @@ test("di chuyển node, mô phỏng và nhập lại đầu ra từ tệp thiế
   await page.getByRole("button", { name: "Xóa bước đang chọn" }).click();
   await page.getByRole("button", { name: "Chọn bước Duyệt yêu cầu" }).click();
   await page.getByLabel("Đầu ra", { exact: true }).fill("Biên bản đã ký");
+  const formEditor = page.getByRole("region", { name: "Biểu mẫu tại bước" });
+  for (const label of ["Số phiếu", "Nhận xét"]) {
+    await formEditor.getByLabel("Tên trường mới").fill(label);
+    await formEditor.getByRole("button", { name: "Thêm trường", exact: true }).click();
+  }
+  const comments = formEditor.getByRole("group", { name: "Nhận xét", exact: true });
+  await comments.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Văn bản nhiều dòng" }).click();
+  await comments.getByRole("checkbox", { name: "Bắt buộc nhập" }).check();
+  await comments.getByRole("button", { name: "Đưa Nhận xét lên" }).click();
+  await comments.getByLabel("Tên trường", { exact: true }).fill("Ý kiến duyệt");
   await page.getByRole("button", { name: "Kiểm tra", exact: true }).click();
   await expect(page.getByText("Sơ đồ hợp lệ.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Mô phỏng", exact: true }).click();
@@ -345,6 +368,11 @@ test("di chuyển node, mô phỏng và nhập lại đầu ra từ tệp thiế
   await page.getByRole("menuitem", { name: "Xuất thiết kế" }).click();
   const file = await download;
   const buffer = await readFile((await file.path())!);
+  const exported = diagramSchema.parse(JSON.parse(buffer.toString()).diagram);
+  expect(exported.nodes.find(node => node.kind === "APPROVAL")?.formFields).toEqual([
+    { key: "nhan_xet", label: "Ý kiến duyệt", type: "textarea", required: true },
+    { key: "so_phieu", label: "Số phiếu", type: "text", required: false },
+  ]);
   await page.getByLabel("Tên mẫu", { exact: true }).fill("Đổi tên khi chưa nhập");
   page.once("dialog", dialog => dialog.accept());
   await page.locator('input[type="file"]').setInputFiles({
@@ -353,11 +381,202 @@ test("di chuyển node, mô phỏng và nhập lại đầu ra từ tệp thiế
   await expect(page.getByLabel("Tên mẫu", { exact: true })).toHaveValue("Bàn giao thiết bị");
   await page.getByRole("button", { name: "Chọn bước Duyệt yêu cầu" }).click();
   await expect(page.getByLabel("Đầu ra", { exact: true })).toHaveValue("Biên bản đã ký");
+  await expect(formEditor.getByRole("group", { name: "Ý kiến duyệt" }).getByRole("checkbox")).toBeChecked();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: "Lưu mẫu nháp" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await db.mau_quy_trinh.count({ where: { company_id: company, ma: "VISUAL_QA" } })).toBe(1);
+});
+
+test("bốn ô chữ ký QR của đề nghị thanh toán ghi nhận từng tài khoản sau xác nhận", async ({ page }) => {
+  test.setTimeout(180000);
+  const sample = designs.find(design => design.code === "QT_DE_NGHI_THANH_TOAN")!;
+  const diagram = diagramSchema.parse(sample.diagram);
+  const accountant = outsider;
+  const director = await account("DIRECTOR_QR", ["VIEW", "APPROVE"], (await person("Giám đốc thử nghiệm")).id);
+  diagram.nodes.find(node => node.id === "accountant")!.employeeId = accountant.employee_id;
+  diagram.nodes.find(node => node.id === "director")!.employeeId = director.employee_id;
+  const template = await db.mau_quy_trinh.create({ data: {
+    ma: sample.code, ten: sample.name, so_do: diagram, company_id: company, tai_khoan_tao_id: manager.id,
+  } });
+  await as(page, manager);
+  await page.goto(`/workflows?template=${template.id}`);
+  await page.locator(`#workflow-template-${template.id}`).getByRole("button", { name: "Phát hành v1", exact: true }).click();
+  await page.getByRole("button", { name: "Xác nhận", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const record = await db.ho_so_quy_trinh.create({ data: {
+    company_id: company, mau_quy_trinh_id: template.id, tieu_de: "Thanh toán tiền xe", noi_dung: "",
+    tai_khoan_tao_id: requester.id, nguoi_gui_id: requester.employee_id!, phong_nguoi_gui_id: department,
+    du_lieu_khoi_tao: { nguoi_thu_huong: "Đơn vị vận tải", noi_dung: "Tiền xe", so_tien: "500.000 VND", hinh_thuc: "Tiền mặt" },
+  } });
+  const url = `/workflows/${record.id}`;
+  const signatures = page.getByRole("region", { name: "Chữ ký xác nhận" });
+  const confirm = page.getByRole("region", { name: "Xác nhận thao tác" });
+  await as(page, requester);
+  await page.goto(url);
+  await expect(signatures.getByText("Chưa ký", { exact: true })).toHaveCount(4);
+  await page.getByRole("button", { name: "Gửi hồ sơ", exact: true }).click();
+  await confirm.getByRole("button", { name: "Gửi hồ sơ", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Ký xác nhận", exact: true })).toBeVisible();
+  const accounts = [requester, head, accountant, director];
+  for (const [index, actor] of accounts.entries()) {
+    await as(page, actor);
+    await page.goto(url);
+    const sign = page.getByRole("button", { name: "Ký xác nhận", exact: true });
+    await sign.click();
+    await expect(confirm.getByText(/phiếu sẽ ghi QR nhân sự/)).toBeVisible();
+    await expect(signatures.getByText(`Đã ký ${index}/4`)).toBeVisible();
+    await confirm.getByRole("button", { name: "Ký xác nhận", exact: true }).click();
+    await expect(signatures.getByText(`Đã ký ${index + 1}/4`)).toBeVisible();
+    const slot = signatures.getByRole("listitem").nth(index);
+    await expect(slot.getByRole("link")).toHaveAttribute("href", `/employees?employeeId=${actor.employee_id}`);
+    await expect(slot.getByRole("img")).toBeVisible();
+  }
+  await expect(page.getByRole("heading", { name: "Đề nghị đã được duyệt" }).first()).toBeVisible();
+  const events = await db.lich_su_quy_trinh.findMany({
+    where: { ho_so_quy_trinh_id: record.id, chi_tiet: { path: ["qrSignature"], equals: true } }, orderBy: { id: "asc" },
+  });
+  expect(events.map(event => event.tai_khoan_thao_tac_id)).toEqual(accounts.map(actor => actor.id));
+});
+
+test("đính kèm ở hồ sơ nháp và đúng lượt, mở bản PDF có QR và tải bản gốc", async ({ page }) => {
+  test.setTimeout(120000);
+  const template = await db.mau_quy_trinh.create({ data: {
+    ma: "QR_TEP", ten: "Thử tài liệu có QR", company_id: company, tai_khoan_tao_id: manager.id,
+    danh_sach_buoc: { create: {
+      thu_tu: 1, ten: "Trưởng phòng kiểm tra", loai_buoc: "APPROVAL", cach_chon_nguoi: "REQUESTER_DEPARTMENT_HEAD",
+    } },
+  } });
+  await db.mau_quy_trinh.update({ where: { id: template.id }, data: { trang_thai: "PUBLISHED", thoi_diem_phat_hanh: new Date() } });
+  const record = await db.ho_so_quy_trinh.create({ data: {
+    company_id: company, mau_quy_trinh_id: template.id, tieu_de: "Phiếu thử tài liệu", noi_dung: "Đính kèm biên bản",
+    tai_khoan_tao_id: requester.id, nguoi_gui_id: requester.employee_id!, phong_nguoi_gui_id: department,
+  } });
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText("Trang 1");
+  pdf.addPage().drawText("Trang 2");
+  const buffer = Buffer.from(await pdf.save());
+  const url = `/workflows/${record.id}`;
+  await as(page, requester);
+  await page.goto(url);
+  const form = page.getByRole("form", { name: "Đính kèm tài liệu" });
+  const upload = async (label: string, name: string) => {
+    await form.getByLabel(label).setInputFiles({ name, mimeType: "application/pdf", buffer });
+    await form.getByRole("button", { name: "Đính kèm", exact: true }).click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible({ timeout: 30000 });
+  };
+  await upload("Đính kèm vào hồ sơ nháp", "chung-tu.pdf");
+  const preview = await page.getByRole("link", { name: /Xem bản in có QR/ }).getAttribute("href");
+  const print = await page.request.get(preview!);
+  expect(print.headers()["content-disposition"]).toContain("inline");
+  expect((await PDFDocument.load(await print.body())).getPageCount()).toBe(2);
+  const copy = await page.request.get(`${preview}?download=1`);
+  expect(copy.headers()["content-disposition"]).toContain("attachment");
+  expect(await copy.body()).toEqual(await print.body());
+  const original = await page.request.get(`${preview}?original=1`);
+  expect(await original.body()).toEqual(buffer);
+  expect(await print.body()).not.toEqual(buffer);
+  await page.getByRole("button", { name: "Gửi hồ sơ", exact: true }).click();
+  await page.getByRole("region", { name: "Xác nhận thao tác" }).getByRole("button", { name: "Gửi hồ sơ" }).click();
+  await expect(form).toHaveCount(0);
+  await as(page, head);
+  await page.goto(url);
+  await upload("Đính kèm vào bước “Trưởng phòng kiểm tra”", "xac-nhan.pdf");
+  const attached = await db.tep_quy_trinh.findMany({ where: { ho_so_quy_trinh_id: record.id }, orderBy: { id: "asc" } });
+  expect(attached.map(row => row.buoc_xu_ly_quy_trinh_id)).toEqual([null, expect.any(Number)]);
+  await as(page, foreign);
+  expect((await page.request.get(preview!)).ok()).toBe(false);
+  expect((await page.request.get(`${preview}?original=1`)).ok()).toBe(false);
+});
+
+test("biểu mẫu văn bản lưu dở, kiểm tra khi nộp và giữ kết quả từng lượt", async ({ page }) => {
+  test.setTimeout(120000);
+  const diagram = diagramFromSteps([
+    { kind: "TASK", name: "Đặt xe", instructions: "", assignment: "REQUESTER", employeeId: null },
+    { kind: "APPROVAL", name: "Xác nhận chuyến", instructions: "", assignment: "REQUESTER_DEPARTMENT_HEAD", employeeId: null },
+  ]);
+  const [start, task, approval] = diagram.nodes;
+  start.formFields = [
+    { key: "diem_don", label: "Điểm đón", type: "text", required: true },
+    { key: "dien_thoai", label: "Điện thoại liên hệ", type: "text", required: false },
+  ];
+  task.formFields = [{ key: "ma_chuyen", label: "Mã chuyến", type: "text", required: true }];
+  approval.formFields = [{ key: "ket_qua", label: "Kết quả kiểm tra", type: "textarea", required: true }];
+  diagram.edges.push({ id: "bo_sung", from: approval.id, to: task.id, label: "Trả bổ sung",
+    skipRequiredFields: true, requiredNoteLabel: "Lý do bổ sung" });
+  const template = await db.mau_quy_trinh.create({ data: {
+    ma: "FORM_TAXI", ten: "Đặt xe theo biểu mẫu", so_do: diagram, tai_khoan_tao_id: manager.id, company_id: company,
+  } });
+  await as(page, manager);
+  await page.goto(`/workflows?template=${template.id}`);
+  await page.locator(`#workflow-template-${template.id}`).getByRole("button", { name: "Phát hành v1", exact: true }).click();
+  await page.getByRole("button", { name: "Xác nhận", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await as(page, requester);
+  await page.goto("/workflows");
+  await page.getByRole("button", { name: "Tạo hồ sơ", exact: true }).click();
+  await choose(page, "Mẫu quy trình", template.ten);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Tiêu đề yêu cầu", { exact: true }).fill("Đặt xe hai chiều");
+  await dialog.getByLabel("Điện thoại liên hệ", { exact: true }).fill("0900000001");
+  await dialog.getByRole("button", { name: "Lưu hồ sơ nháp" }).click();
+  await expect(page).toHaveURL(/\/workflows\/\d+$/, { timeout: 60000 });
+  const url = page.url();
+  const id = Number(url.split("/").at(-1));
+  const work = page.getByRole("region", { name: "Xử lý hồ sơ", exact: true });
+  const confirmation = work.getByRole("region", { name: "Xác nhận thao tác" });
+  async function finish(label: string, note?: string) {
+    await work.getByRole("button", { name: label, exact: true }).click();
+    if (note) await confirmation.getByRole("textbox").fill(note);
+    await confirmation.getByRole("button", { name: label, exact: true }).click();
+    await expect(confirmation).toHaveCount(0);
+  }
+  await page.reload();
+  await work.getByRole("button", { name: "Gửi hồ sơ", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Sửa hồ sơ nháp" })).toBeVisible();
+  await expect(dialog.getByLabel("Điện thoại liên hệ", { exact: true })).toHaveValue("0900000001");
+  await dialog.getByLabel("Điểm đón", { exact: true }).fill("Trụ sở Sao Đỏ");
+  await dialog.getByRole("button", { name: "Lưu hồ sơ nháp" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Trụ sở Sao Đỏ", { exact: true })).toBeVisible();
+  await finish("Gửi hồ sơ");
+
+  const form = work.getByRole("form", { name: "Biểu mẫu của bước" });
+  const trip = form.getByLabel("Mã chuyến", { exact: true });
+  await work.getByRole("button", { name: "Hoàn tất công việc", exact: true }).click();
+  await expect(form.getByText("Vui lòng nhập “Mã chuyến”.")).toBeVisible();
+  await trip.fill("ML-0285");
+  await form.getByRole("button", { name: "Lưu dở" }).click();
+  const currentStep = () => db.buoc_xu_ly_quy_trinh.findFirstOrThrow({ where: { ho_so_quy_trinh_id: id, trang_thai: "PENDING" } });
+  await expect.poll(async () => (await currentStep()).du_lieu_nhap).toEqual({ ma_chuyen: "ML-0285" });
+  await page.reload();
+  await expect(trip).toHaveValue("ML-0285");
+  await finish("Hoàn tất công việc");
+  await as(page, head);
+  await page.goto(url);
+  await expect(work.getByText("ML-0285", { exact: true })).toBeVisible();
+  await finish("Trả bổ sung", "Đổi mã chuyến đi");
+  await as(page, requester);
+  await page.goto(url);
+  await expect(trip).toHaveValue("");
+  await trip.fill("ML-0310");
+  await finish("Hoàn tất công việc");
+  await as(page, head);
+  await page.goto(url);
+  await form.getByLabel("Kết quả kiểm tra", { exact: true }).fill("Đã kiểm tra\nĐủ thông tin.");
+  await finish("Duyệt");
+  await expect.poll(async () => (await db.ho_so_quy_trinh.findUniqueOrThrow({ where: { id } })).trang_thai).toBe("COMPLETED");
+  const progress = page.getByRole("region", { name: "Tiến trình hồ sơ" });
+  await progress.getByRole("tab", { name: "Lịch sử từng lượt", exact: true }).click();
+  const taskVisits = progress.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Đặt xe", exact: true }) });
+  await expect(taskVisits).toHaveCount(2);
+  for (const [index, result] of ["ML-0285", "ML-0310"].entries()) {
+    const visit = taskVisits.nth(index);
+    await visit.getByText("Kết quả biểu mẫu", { exact: true }).click();
+    await expect(visit.getByText(result, { exact: true })).toBeVisible();
+  }
 });
 
 test("chọn một trong ba cách phân công khi mở nháp và nhập thiết kế từng ghi tên nhân sự", async ({ page }) => {
@@ -414,6 +633,42 @@ test("chọn một trong ba cách phân công khi mở nháp và nhập thiết 
   const step = diagramSchema.parse(saved.so_do).nodes.find(node => node.kind === "TASK");
   expect(step).toMatchObject({ assignment: "SPECIFIC_EMPLOYEE", employeeId: it.employee_id });
   expect(step).not.toHaveProperty("assignmentField");
+});
+
+test("bật ký QR riêng từng bước và mở lại mẫu đã lưu", async ({ page }) => {
+  const diagram = diagramFromSteps([
+    { name: "Lập phiếu", instructions: "", kind: "TASK", assignment: "REQUESTER", employeeId: null },
+    { name: "Kiểm tra phiếu", instructions: "", kind: "APPROVAL", assignment: "REQUESTER_DEPARTMENT_HEAD", employeeId: null },
+  ]);
+  const template = await db.mau_quy_trinh.create({ data: {
+    company_id: company, ma: "QR_CONFIG", ten: "Mẫu ký QR", tai_khoan_tao_id: manager.id, so_do: diagram,
+  } });
+  await as(page, manager);
+  const edit = async () => {
+    await page.goto("/workflows");
+    await page.getByRole("tab", { name: "Mẫu quy trình", exact: true }).click();
+    await page.getByRole("button", { name: template.ten, exact: true }).click();
+    await page.locator(`#workflow-template-${template.id}`).getByRole("button", { name: "Sửa bản nháp", exact: true }).click();
+  };
+  const select = (name: string) => page.getByRole("button", { name: "Chọn bước " + name, exact: true }).click();
+  const signature = page.getByRole("checkbox", { name: "Ký xác nhận bằng QR nhân sự", exact: true });
+  await edit();
+  await select("Bắt đầu");
+  await expect(signature).toHaveCount(0);
+  for (const name of ["Lập phiếu", "Kiểm tra phiếu"]) {
+    await select(name);
+    await expect(signature).not.toBeChecked();
+    await signature.check();
+  }
+  await select("Lập phiếu");
+  await signature.uncheck();
+  await page.getByRole("button", { name: "Lưu mẫu nháp", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await edit();
+  await select("Lập phiếu");
+  await expect(signature).not.toBeChecked();
+  await select("Kiểm tra phiếu");
+  await expect(signature).toBeChecked();
 });
 
 test("căn giữa cả sơ đồ mua sắm và giữ chỗ của khối khi mở thuộc tính", async ({ page }) => {
@@ -798,34 +1053,35 @@ test("server chặn khác công ty, sai người, MANAGE duyệt thay, payload t
     }),
   ).toBe(1);
 });
-test("không tự duyệt qua tài khoản thứ hai; thiếu head chặn gửi", async ({
+test("trưởng phòng duyệt hồ sơ của mình bằng tài khoản có quyền; thiếu người phụ trách chặn gửi", async ({
   page,
 }) => {
-  const r = await draft(page, "Tự duyệt");
-  await db.phong_ban.update({
-    where: { id: department },
-    data: { nguoi_phu_trach_id: requester.employee_id },
-  });
-  await as(page, sibling);
-  expect(await command(page, r.id, "SUBMIT")).toContain(
-    "không được tự duyệt",
-  );
+  const r = await draft(page, "Trưởng phòng gửi đề xuất");
   await db.phong_ban.update({
     where: { id: department },
     data: { nguoi_phu_trach_id: null },
   });
-  expect(await command(page, r.id, "SUBMIT")).toContain(
-    "Chưa chọn người xử lý",
-  );
-  expect(
-    await db.buoc_xu_ly_quy_trinh.count({
-      where: { ho_so_quy_trinh_id: r.id },
-    }),
-  ).toBe(0);
-  await db.phong_ban.update({
-    where: { id: department },
-    data: { nguoi_phu_trach_id: head.employee_id },
-  });
+  try {
+    expect(await command(page, r.id, "SUBMIT")).toContain("Chưa chọn người xử lý");
+    expect(await db.buoc_xu_ly_quy_trinh.count({ where: { ho_so_quy_trinh_id: r.id } })).toBe(0);
+    await db.phong_ban.update({ where: { id: department }, data: { nguoi_phu_trach_id: requester.employee_id } });
+    expect(await command(page, r.id, "SUBMIT")).toContain('"success":true');
+    const step = await db.buoc_xu_ly_quy_trinh.findFirstOrThrow({ where: { ho_so_quy_trinh_id: r.id, trang_thai: "PENDING" } });
+    expect(step.nguoi_duoc_giao_id).toBe(requester.employee_id);
+    await page.goto(`/workflows/${r.id}`);
+    const approve = page.getByRole("button", { name: "Duyệt", exact: true });
+    await expect(approve).toHaveCount(0);
+    await as(page, sibling);
+    await page.reload();
+    await approve.click();
+    await page.getByRole("region", { name: "Xác nhận thao tác" }).getByRole("button", { name: "Duyệt", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "IT xử lý", exact: true })).toBeVisible();
+    const decision = await db.lich_su_quy_trinh.findFirstOrThrow({ where: { ho_so_quy_trinh_id: r.id, hanh_dong: "APPROVED" } });
+    expect(decision.nhan_su_thao_tac_id).toBe(requester.employee_id);
+    expect(decision.tai_khoan_thao_tac_id).toBe(sibling.id);
+  } finally {
+    await db.phong_ban.update({ where: { id: department }, data: { nguoi_phu_trach_id: head.employee_id } });
+  }
 });
 test("đổi head không đổi người đang duyệt; chốt phòng, mất quyền thì chuyển giao có lịch sử", async ({
   page,
@@ -1355,9 +1611,13 @@ test("danh mục gộp phiên bản, mở đúng nháp và dùng đúng bản ph
   await draftForm.getByLabel("Tiêu đề yêu cầu", { exact: true }).fill("Mua thiết bị từ danh mục");
   await draftForm.getByLabel("Nội dung yêu cầu", { exact: true }).fill("Dùng phiên bản được phát hành.");
   await draftForm.getByRole("button", { name: "Lưu hồ sơ nháp", exact: true }).click();
-  await expect(page).toHaveURL(/\/workflows\/\d+$/);
-  const record = await db.ho_so_quy_trinh.findUniqueOrThrow({ where: { id: Number(page.url().split("/").at(-1)) } });
+  await expect(page).toHaveURL(/\/workflows\/\d+\?returnTo=/);
+  const record = await db.ho_so_quy_trinh.findUniqueOrThrow({ where: { id: Number(new URL(page.url()).pathname.split("/").at(-1)) } });
   expect(record.mau_quy_trinh_id).toBe(versions[1].id);
+  await page.getByRole("link", { name: "Về Mẫu quy trình" }).click();
+  await expect(catalog).toHaveAttribute("aria-selected", "true");
+  await expect(search).toHaveValue(code);
+  await expect(page.locator(`#workflow-template-${versions[1].id}`)).toBeVisible();
 });
 
 test("danh mục giới hạn thao tác theo quyền và xác nhận đúng phiên bản khi sao chép hoặc ngừng dùng", async ({ page }) => {

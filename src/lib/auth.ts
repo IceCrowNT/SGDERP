@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 export type PermissionLevel = "NONE" | "VIEW" | "MANAGE";
 
 export interface SessionUser {
+  annualPlanActions?: import("@/lib/role-catalog").AnnualPlanAction[];
   taskActions?: import("@/lib/support-task").TaskAction[];
   aiActions?: import("@/lib/role-catalog").AiAction[];
   workflowActions?: import("@/lib/role-catalog").WorkflowAction[];

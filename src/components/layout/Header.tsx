@@ -8,8 +8,6 @@ import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { logoutAction } from "@/actions/auth";
 import type { SessionUser } from "@/lib/auth";
-import { canTask } from "@/lib/support-task";
-import { canWorkflow } from "@/lib/role-catalog";
 import { taskNotificationReturnHref } from "@/lib/task-navigation";
 import { AccountNotifications } from "@/components/tasks/TaskNotifications";
 import { Button } from "@/components/ui/button";
@@ -148,8 +146,6 @@ export function Header({ session, collapsed, onToggleSidebar }: {
         )}
 
         {session && !session.mustChangePassword && (
-          (session.isActiveEmployee && canTask(session.taskActions)) || canWorkflow(session.workflowActions)
-        ) && (
           <HeaderNotifications
             key={`${session.userId}:${session.sessionVersion ?? 0}`}
             accountId={session.userId}

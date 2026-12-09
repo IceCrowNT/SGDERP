@@ -167,7 +167,7 @@ export function LoginForm({ returnTo }: { returnTo?: string | null }) {
           <CardFooter className="pb-8 pt-2">
             <Button
               type="submit"
-              className="w-full h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-md shadow-primary/25 hover:shadow-lg hover:shadow-primary/30 transition-all duration-200 cursor-pointer"
+              className="w-full h-11 font-semibold"
               disabled={!isHydrated || isPending}
             >
               {isPending ? (

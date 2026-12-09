@@ -2,10 +2,11 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { canManageAccounts } from "@/lib/account-access";
 import { getAccounts } from "@/actions/account";
+import { systemAccess } from "@/lib/system-access";
 import { db } from "@/lib/db";
 import { AccountManager } from "@/components/accounts/AccountManager";
 export const metadata = { title: "Tài khoản đăng nhập | SDG ERP" };
-export default async function AccountsPage() {
+export default async function AccountsPage({ searchParams }: PageProps<"/accounts">) {
   const session = await getSession();
   if (!session) redirect("/login");
   if (!canManageAccounts(session))
@@ -24,8 +25,13 @@ export default async function AccountsPage() {
     }),
   ]);
   if (!result.success) return <p>{result.message}</p>;
+  const { search } = await searchParams;
+  const initialSearch = typeof search === "string" ? search.trim() : "";
   return (
     <AccountManager
+      key={initialSearch}
+      initialSearch={initialSearch}
+      canViewRoles={systemAccess(session).roles}
       accounts={result.data}
       employees={employees}
       roles={roles}

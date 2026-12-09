@@ -119,7 +119,7 @@ export function WorkflowDiagramCanvas({ diagram, selectedId, runningId, progress
     const position = moving?.id === node.id ? moving : node;
     return { ...node, x: position.x - offsetX, y: position.y - offsetY };
   });
-  const wires = diagramWirePaths(nodes, diagram.edges);
+  const wires = diagramWirePaths(nodes, diagram.edges, diagram.returnRouting);
   const wireBounds = Array.from(wires.values());
   const width = Math.max(WIDTH + 40, ...nodes.map(node => node.x + WIDTH + (framing ? 20 : 96)),
     ...wireBounds.map(line => line.right + 20));
@@ -356,7 +356,7 @@ export function WorkflowDiagramCanvas({ diagram, selectedId, runningId, progress
         <svg width="100%" height="100%" className="pointer-events-none absolute inset-0 text-muted-foreground" aria-hidden={disabled || undefined}>
           <defs>
             {[marker, marker + "-taken"].map(id => <marker key={id} id={id} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-              <path d="M0,0 L7,3.5 L0,7 Z" className={id === marker ? "fill-muted-foreground" : "fill-primary"} />
+              <path d="M0,0 L7,3.5 L0,7 Z" className={id === marker ? "fill-muted-foreground" : progress ? "fill-transfer-ink" : "fill-primary"} />
             </marker>)}
           </defs>
           {diagram.edges.map(edge => {
@@ -371,7 +371,7 @@ export function WorkflowDiagramCanvas({ diagram, selectedId, runningId, progress
               onClick={disabled ? undefined : () => onSelectEdge?.(edge.id)}
               onKeyDown={event => {
                 if (!disabled && (event.key === " " || event.key === "Enter")) { event.preventDefault(); onSelectEdge?.(edge.id); }
-              }} key={edge.id} data-workflow-edge={edge.id} data-followed={followed} className={active || followed ? "text-primary" : undefined}>
+              }} key={edge.id} data-workflow-edge={edge.id} data-followed={followed} className={followed ? "text-transfer-ink" : active ? "text-primary" : undefined}>
               <path d={line.path} fill="none" stroke="currentColor" strokeWidth={active || followed ? 2.75 : 1.75}
                 strokeDasharray={followed === false ? "4 4" : undefined} markerEnd={`url(#${active || followed ? marker + "-taken" : marker})`}/>
               {!disabled && <path d={line.path} fill="none" stroke="transparent" strokeWidth="18" className="cursor-pointer pointer-events-auto" />}
@@ -407,9 +407,13 @@ export function WorkflowDiagramCanvas({ diagram, selectedId, runningId, progress
           const glyph = <Icon data-workflow-symbol={node.kind} className={cn(
               symbol ? "absolute left-1/2 top-1/2 size-12 -translate-x-1/2 -translate-y-1/2 fill-card text-foreground" : "size-4 shrink-0 text-primary",
               unused && "text-muted-foreground", symbol && (unused || target) && "[&>:first-child]:[stroke-dasharray:2_1]",
-              (highlighted || target || mark?.state === "current" || outcome) && "text-primary",
+              (highlighted || target) && "text-primary",
+              mark?.state === "current" && "text-transfer-ink",
+              outcome && mark.state === "done" && "text-positive-ink",
+              mark?.state === "cancelled" && "text-muted-foreground",
               symbol && highlighted && "fill-secondary drop-shadow-sm",
-              (mark?.state === "blocked" || mark?.state === "rejected") && "text-destructive"
+              mark?.state === "blocked" && "text-warning-ink",
+              mark?.state === "rejected" && "text-negative-ink"
             )} style={symbol ? { width: DIAGRAM_SYMBOL_SIZE, height: DIAGRAM_SYMBOL_SIZE } : undefined} aria-hidden="true"/>;
           const showGrip = !disabled && !connectFrom;
           const contents = <>
@@ -431,7 +435,8 @@ export function WorkflowDiagramCanvas({ diagram, selectedId, runningId, progress
             !symbol && "border bg-card shadow-sm",
             unused && "text-muted-foreground", unused && !symbol && "border-dashed bg-muted shadow-none",
             !symbol && highlighted && "border-primary ring-2 ring-primary/35",
-            !symbol && mark?.state === "blocked" && "ring-2 ring-destructive",
+            !symbol && mark?.state === "current" && "border-transfer-ink ring-2 ring-transfer-ink/35",
+            !symbol && mark?.state === "blocked" && "ring-2 ring-warning-ink",
             !symbol && target && "border-dashed border-primary",
             moving?.id === node.id && "z-20"
           )} style={{ left: node.x, top: node.y, width: WIDTH, height: HEIGHT }}>

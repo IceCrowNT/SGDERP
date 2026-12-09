@@ -22,7 +22,7 @@ const taskSelect = {
   phong_ho_tro: { select: { ten_phong_ban: true } },
 } satisfies Prisma.cong_viec_ho_troSelect;
 const flowSelect = {
-  id: true, nguoi_gui_id: true, ma: true, tieu_de: true, trang_thai: true, updated_at: true,
+  id: true, ma: true, tieu_de: true, trang_thai: true, updated_at: true,
   danh_sach_buoc: {
     where: { trang_thai: { in: ["PENDING", "BLOCKED"] } },
     orderBy: { id: "asc" },
@@ -57,7 +57,7 @@ function inboxScopes(session: SessionUser, actor: TaskActor | null, cutoff: Date
     const mine = { nguoi_duoc_giao_id: personId, trang_thai: "PENDING" } as const;
     const actions: Prisma.ho_so_quy_trinhWhereInput[] = [];
     if (session.isActiveEmployee && canWorkflow(session.workflowActions, "APPROVE")) {
-      actions.push({ nguoi_gui_id: { not: personId }, danh_sach_buoc: { some: { ...mine, buoc_mau: { loai_buoc: "APPROVAL" } } } });
+      actions.push({ danh_sach_buoc: { some: { ...mine, buoc_mau: { loai_buoc: "APPROVAL" } } } });
     }
     if (session.isActiveEmployee && canWorkflow(session.workflowActions, "EXECUTE")) {
       actions.push({ danh_sach_buoc: { some: { ...mine, buoc_mau: { loai_buoc: "TASK" } } } });
@@ -89,7 +89,7 @@ function flowSteps(flow: Flow, session: SessionUser, view: View) {
     const approve = step.buoc_mau.loai_buoc === "APPROVAL";
     const blocked = step.trang_thai === "BLOCKED";
     const mine = !blocked && session.isActiveEmployee && step.nguoi_duoc_giao_id === session.employeeId &&
-      canWorkflow(session.workflowActions, approve ? "APPROVE" : "EXECUTE") && !(approve && flow.nguoi_gui_id === session.employeeId);
+      canWorkflow(session.workflowActions, approve ? "APPROVE" : "EXECUTE");
     if ((view === "actionable" && !mine) || (view === "coordination" && !blocked)) return [];
     const who = blocked ? "Chờ điều phối" : mine ? (approve ? "Tôi cần duyệt" : "Tôi cần thực hiện")
       : `Chờ ${step.nguoi_duoc_giao?.ho_ten ?? "phân công"}`;

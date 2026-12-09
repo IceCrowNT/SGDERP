@@ -116,6 +116,7 @@ export const AI_SUPPORT_TASK_TOOLS = [
         type: "string",
         enum: ["NGUOI_YEU_CAU", "QUAN_LY", "KHONG_CAN"],
       },
+      requirePhoto: { type: "boolean", description: "Bật khi người giao yêu cầu ảnh kết quả để nghiệm thu. Ghi nội dung cần chụp trong description." },
       startAt: { type: ["string", "null"] },
       deadline: { type: ["string", "null"] },
     },

@@ -61,8 +61,8 @@ export function AiInventoryReceiptCard({ work, onChange }: { work: InventoryRece
     {editable && !work.snapshot.ready && <p className="text-sm text-muted-foreground">Bổ sung thông tin còn thiếu bằng nút Chỉnh sửa bảng trước khi xác nhận.</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {editing && editable ? <ReceiptEditor key={work.version} work={work} onSaved={next => { onChange(next); setEditing(false); }} onCancel={() => setEditing(false)} /> : <div className="flex flex-wrap gap-2">
-      {editable && <>{work.status === "CHO_DUYET" ? <Button disabled={pending || uncertain || !work.snapshot.ready} onClick={() => run("approve")}>{pending && <Loader2 className="size-4 animate-spin" />}Xác nhận nhập hàng</Button> : <Button disabled={pending || uncertain} onClick={() => run("refresh")}>Làm mới bảng</Button>}
-        <Button variant="outline" disabled={pending || uncertain} onClick={() => setEditing(true)}>Chỉnh sửa bảng</Button><Button variant="ghost" disabled={pending || uncertain} onClick={() => run("cancel")}>Hủy công việc</Button></>}
+      {editable && <>{work.status === "CHO_DUYET" ? <Button tone="positive" disabled={pending || uncertain || !work.snapshot.ready} onClick={() => run("approve")}>{pending && <Loader2 className="size-4 animate-spin" />}Xác nhận nhập hàng</Button> : <Button disabled={pending || uncertain} onClick={() => run("refresh")}>Làm mới bảng</Button>}
+        <Button variant="outline" disabled={pending || uncertain} onClick={() => setEditing(true)}>Chỉnh sửa bảng</Button><Button variant="ghost" tone="danger" disabled={pending || uncertain} onClick={() => run("cancel")}>Hủy công việc</Button></>}
       <Button variant="ghost" disabled={pending} onClick={() => run("status")}>Tải trạng thái</Button>
     </div>}
   </article>;

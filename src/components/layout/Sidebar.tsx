@@ -4,23 +4,26 @@ import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
+import { demoModules } from "@/lib/demo-modules"
 import { canViewSystemOverview } from "@/lib/system-access"
 import { canManageAccounts } from "@/lib/account-access"
 import type { SessionUser } from "@/lib/auth"
 import { canTask } from "@/lib/support-task"
-import { canAdministerAi } from "@/lib/role-catalog"
+import { canAdministerAi, canAnnualPlan } from "@/lib/role-catalog"
 import {
   LayoutDashboard,
   Users,
   Building2,
   ListTodo,
   FolderKanban,
+  CalendarDays,
+  BookOpenCheck,
   ShieldCheck,
   History,
-  Settings,
+  Bot,
   ChevronDown,
-  Map,
-  GitBranch,
+  Cuboid,
+  Settings,
   MapPin,
   Package,
   type LucideIcon,
@@ -37,7 +40,24 @@ export interface SubMenuItem {
   requiredModule?: string
 }
 
+const navigationTones = {
+  slate: "text-slate-600 dark:text-slate-300",
+  teal: "text-teal-700 dark:text-teal-300",
+  indigo: "text-indigo-700 dark:text-indigo-300",
+  ochre: "text-amber-800 dark:text-amber-300",
+} as const
+
+type NavigationTone = keyof typeof navigationTones
+
+function NavigationIcon({ icon: Icon, tone, active, collapsed = false }: {
+  icon: LucideIcon; tone: NavigationTone; active: boolean; collapsed?: boolean
+}) {
+  return <Icon aria-hidden="true" strokeWidth={2} className={cn("shrink-0", collapsed ? "size-[22px]" : "size-5",
+    active ? "text-primary" : navigationTones[tone])} />
+}
+
 export interface MenuGroup {
+  tone: NavigationTone
   id: string
   title: string
   href?: string
@@ -58,11 +78,11 @@ export const mainOverviewItem: SubMenuItem = {
 // 2. Các nhóm Sub-menu theo từng Phân hệ nghiệp vụ
 export const menuGroups: MenuGroup[] = [
   {
-    id: "building", title: "Bản đồ 3D", icon: Map, requiredModule: "LOCATIONS",
-    items: [{ label: "Bản đồ 3D", href: "/office-3d", icon: Map }],
+    id: "building", tone: "teal", title: "Bản đồ 3D", icon: Cuboid, requiredModule: "LOCATIONS",
+    items: [{ label: "Bản đồ 3D", href: "/office-3d", icon: Cuboid }],
   },
   {
-    id: "hr",
+    id: "hr", tone: "indigo",
     title: "Nhân sự",
     href: "/hr",
     icon: Users,
@@ -74,16 +94,23 @@ export const menuGroups: MenuGroup[] = [
       { label: "Cơ cấu phòng ban", href: "/departments", icon: Building2 },
     ],
   },
+  ...demoModules.map((module): MenuGroup => {
+    const href = `/demo/${module.slug}`
+    return {
+      tone: ({ "kinh-doanh": "indigo", "ke-toan": "teal", bql: "ochre" } as const)[module.slug],
+      id: module.slug, title: module.title, href, icon: module.icon,
+      items: [
+        { label: `Tổng quan ${module.title}`, href, icon: LayoutDashboard, badge: module.slug === "ke-toan" ? undefined : "Mẫu" },
+        ...(module.slug === "ke-toan" ? [{ label: "Quản lý SOP", href: "/accounting/sops", icon: BookOpenCheck, requiredModule: "ACCOUNTING_SOP" }] : []),
+        ...module.sections.map(item => ({ label: item.title, href: "href" in item ? item.href : `${href}/${item.slug}`, icon: item.icon })),
+      ],
+    }
+  }),
   {
-    id: "workflow", title: "Quy trình", icon: GitBranch, requiredModule: "WORKFLOW", defaultOpen: true,
-    items: [{label: "Quy trình", href: "/workflows", icon: GitBranch, badge: "Thử"}],
-  },
-  {
-    id: "tasks",
+    id: "tasks", tone: "indigo",
     title: "Công việc",
     href: "/tasks/overview",
     icon: ListTodo,
-    requiredModule: "SUPPORT_TASK",
     defaultOpen: false,
     items: [
       { label: "Tổng quan công việc", href: "/tasks/overview", icon: LayoutDashboard },
@@ -92,37 +119,47 @@ export const menuGroups: MenuGroup[] = [
     ],
   },
   {
-    id: "system",
+    id: "annual-plans", tone: "ochre", title: "Kế hoạch năm", icon: CalendarDays,
+    items: [{ label: "Kế hoạch năm", href: "/plans", icon: CalendarDays }],
+  },
+  {
+    id: "workflow", tone: "indigo", title: "Quy trình", icon: FolderKanban, requiredModule: "WORKFLOW", defaultOpen: true,
+    items: [{label: "Quy trình", href: "/workflows", icon: FolderKanban, badge: "Thử"}],
+  },
+  {
+    id: "system", tone: "slate",
     href: "/system",
     title: "Quản trị hệ thống",
     shortLabel: "Quản trị",
-    icon: ShieldCheck,
+    icon: Settings,
     defaultOpen: true,
     items: [
       { label: "Tổng quan quản trị", href: "/system", icon: LayoutDashboard },
       { label: "Tài khoản đăng nhập", href: "/accounts", icon: Users },
-      { label: "Phân quyền vai trò", href: "/roles", icon: ShieldCheck, requiredModule: "ROLES" },
+      { label: "Vai trò và phân quyền", href: "/roles", icon: ShieldCheck, requiredModule: "ROLES" },
       { label: "Vị trí & không gian", href: "/locations", icon: MapPin, requiredModule: "LOCATIONS" },
+      { label: "Quản trị AI", href: "/settings/ai", icon: Bot },
       { label: "Nhật ký hoạt động", href: "/audit-logs", icon: History, requiredModule: "AUDIT" },
-      { label: "Cài đặt chung", href: "/settings", icon: Settings },
     ],
   },
 ]
 
 export function getVisibleMenuGroups(session?: SessionUser | null) {
+  const plan = canAnnualPlan(session?.annualPlanActions)
+  const ticket = canTask(session?.taskActions)
   return menuGroups.map(group => ({ ...group, items: group.items.filter(item => {
-    if (session?.mustChangePassword) return false;
-    if (group.id === "tasks") return canTask(session?.taskActions);
+    if (!session || session.mustChangePassword) return false;
+    if (group.id === "tasks") return ticket || plan;
+    if (group.id === "annual-plans") return plan;
     if (item.href === "/system") return canViewSystemOverview(session);
     if (item.href === "/accounts") return canManageAccounts(session);
-    if (item.href === "/settings") return canAdministerAi(session);
+    if (item.href === "/settings/ai") return canAdministerAi(session);
     const moduleCode = item.requiredModule ?? group.requiredModule;
     return !moduleCode || ["VIEW", "MANAGE"].includes(session?.permissions[moduleCode] ?? "");
   }) })).filter(group => group.items.length > 0);
 }
 
 const selectedNavigation = "bg-primary/10 text-primary font-semibold hover:bg-primary/15 hover:text-primary before:absolute before:left-0 before:top-1/2 before:h-5 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-primary";
-const railIcon = "size-6 shrink-0 stroke-[1.75]";
 
 interface NavigationLinksProps {
   session?: SessionUser | null
@@ -147,14 +184,14 @@ export function NavigationLinks({ session, onNavigate, collapsed = false }: Navi
   const canViewAssets = !session?.mustChangePassword && ["ASSETS", "INVENTORY", "DOCUMENTS"].some(module => ["VIEW", "MANAGE"].includes(session?.permissions[module] ?? ""));
   const assetAreaActive = ["/asset-management", "/assets", "/inventory", "/documents"].some(path => pathname === path || pathname.startsWith(path + "/"));
 
-  const itemLink = (item: SubMenuItem, active: boolean) => {
+  const itemLink = (item: SubMenuItem, active: boolean, tone: NavigationTone) => {
     const link = (
       <Link href={item.href} onClick={onNavigate}
         aria-current={active ? "page" : undefined} aria-label={collapsed ? item.label : undefined}
         className={cn("relative flex min-h-10 items-center gap-3 rounded-lg py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          collapsed ? "min-h-16 flex-col justify-center gap-1 px-1" : "px-3",
+          collapsed ? "min-h-14 flex-col justify-center gap-1 px-1" : "px-3",
           active ? selectedNavigation : "text-foreground/85 hover:bg-muted hover:text-foreground")}>
-        <item.icon aria-hidden="true" className={cn("shrink-0", collapsed ? railIcon : "size-4")} />
+        <NavigationIcon icon={item.icon} tone={tone} active={active} collapsed={collapsed} />
         {collapsed && <span className="w-full text-center text-[11px] leading-tight">{item.shortLabel ?? item.label}</span>}
         {!collapsed && <span className="min-w-0 flex-1">{item.label}</span>}
         {!collapsed && item.badge && <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground">{item.badge}</span>}
@@ -165,13 +202,13 @@ export function NavigationLinks({ session, onNavigate, collapsed = false }: Navi
 
   return (
     <nav aria-label="Điều hướng chính" className={cn("flex-1 space-y-1 overflow-y-auto", collapsed ? "p-2" : "p-3")}>
-      {itemLink(mainOverviewItem, isMainActive)}
-      {visibleGroups.find(group => group.id === "building")?.items.map(item => itemLink(item, matchesRoute(pathname, item.href)))}
-      {canViewAssets && itemLink({ label: "Tài sản & vật tư", shortLabel: "Tài sản", href: "/asset-management", icon: Package }, assetAreaActive)}
+      {itemLink(mainOverviewItem, isMainActive, "slate")}
+      {visibleGroups.filter(group => group.id === "building").map(group => itemLink(group.items[0], matchesRoute(pathname, group.items[0].href), group.tone))}
+      {canViewAssets && itemLink({ label: "Tài sản & vật tư", shortLabel: "Tài sản", href: "/asset-management", icon: Package }, assetAreaActive, "teal")}
       {visibleGroups.filter(group => group.id !== "building").map(group => {
         const active = group.items.some(item => matchesRoute(pathname, item.href))
         // Single-destination groups do not require a redundant expand/collapse step.
-        if (group.items.length === 1) return <div key={group.id}>{itemLink(group.items[0], active)}</div>
+        if (group.items.length === 1) return <div key={group.id}>{itemLink(group.items[0], active, group.tone)}</div>
         if (collapsed) return <RailGroup key={`${group.id}-${pathname}`} group={group} active={active} pathname={pathname}
           open={flyout === group.id} onOpenChange={open => setFlyout(current => open ? group.id : current === group.id ? null : current)} onNavigate={onNavigate} />
         const isOpen = openGroups[group.id] ?? (active || Boolean(group.defaultOpen))
@@ -180,7 +217,7 @@ export function NavigationLinks({ session, onNavigate, collapsed = false }: Navi
             {group.href ? <div className="flex items-center rounded-lg">
               <Link href={group.href} onClick={onNavigate} aria-current={pathname === group.href ? "page" : undefined}
                 className={cn("flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring", pathname === group.href && "bg-primary/10 text-primary")}>
-                <group.icon aria-hidden="true" className="size-4 shrink-0" /><span>{group.title}</span>
+                <NavigationIcon icon={group.icon} tone={group.tone} active={pathname === group.href} /><span>{group.title}</span>
               </Link>
               <Button variant="ghost" size="icon" aria-label={`Mở/đóng nhóm ${group.title}`} aria-expanded={isOpen} aria-controls={`${navigationId}-${group.id}`} onClick={() => toggleGroup(group.id, isOpen)} className="size-10 shrink-0 hover:bg-muted hover:text-foreground">
                 <ChevronDown aria-hidden="true" className={cn("size-4 text-muted-foreground", !isOpen && "-rotate-90")} />
@@ -189,13 +226,13 @@ export function NavigationLinks({ session, onNavigate, collapsed = false }: Navi
             <Button variant="ghost" onClick={() => toggleGroup(group.id, isOpen)}
               aria-expanded={isOpen} aria-controls={`${navigationId}-${group.id}`}
               className="min-h-10 h-auto w-full justify-between gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted">
-              <group.icon aria-hidden="true" className="size-4 shrink-0" />
+              <NavigationIcon icon={group.icon} tone={group.tone} active={active} />
               <span className="flex-1 text-left">{group.title}</span>
               <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !isOpen && "-rotate-90")} />
             </Button>
             </>}
             <div id={`${navigationId}-${group.id}`} hidden={!isOpen} className="ml-3 space-y-0.5 border-l border-border pl-2">
-              {group.items.map(item => itemLink(item, matchesRoute(pathname, item.href) && !group.items.some(other => other.href.length > item.href.length && matchesRoute(pathname, other.href))))}
+              {group.items.map(item => itemLink(item, matchesRoute(pathname, item.href) && !group.items.some(other => other.href.length > item.href.length && matchesRoute(pathname, other.href)), group.tone))}
             </div>
           </div>
         )
@@ -238,13 +275,13 @@ function RailGroup({ group, active, pathname, open, onOpenChange, onNavigate }: 
         {group.href ? <PopoverAnchor asChild>
           <Link ref={node => { trigger.current = node }} href={group.href} aria-label={group.title} aria-current={pathname === group.href ? "page" : undefined}
             aria-haspopup="dialog" aria-expanded={open} onClick={() => { clearTimers(); onOpenChange(false); onNavigate?.() }}
-            className={cn("relative flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-sm font-medium hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring", active ? selectedNavigation : "text-foreground")}>
-            <group.icon aria-hidden="true" className={railIcon} /><span className="w-full text-center text-[11px] leading-tight">{group.shortLabel ?? group.title}</span>
+            className={cn("relative flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-sm font-medium hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring", active ? selectedNavigation : "text-foreground")}>
+            <NavigationIcon icon={group.icon} tone={group.tone} active={active} collapsed /><span className="w-full text-center text-[11px] leading-tight">{group.shortLabel ?? group.title}</span>
           </Link>
         </PopoverAnchor> : <PopoverTrigger asChild>
           <Button ref={node => { trigger.current = node }} variant="ghost" aria-label={group.title}
-            className={cn("relative h-auto min-h-16 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-2 hover:bg-muted hover:text-foreground dark:hover:bg-muted", active ? selectedNavigation : "text-foreground")}>
-            <group.icon aria-hidden="true" className={railIcon} /><span className="w-full text-center text-[11px] leading-tight">{group.shortLabel ?? group.title}</span>
+            className={cn("relative h-auto min-h-14 w-full flex-col justify-center gap-1 whitespace-normal rounded-lg px-1 py-2 hover:bg-muted hover:text-foreground dark:hover:bg-muted", active ? selectedNavigation : "text-foreground")}>
+            <NavigationIcon icon={group.icon} tone={group.tone} active={active} collapsed /><span className="w-full text-center text-[11px] leading-tight">{group.shortLabel ?? group.title}</span>
           </Button>
         </PopoverTrigger>}
       </div>
@@ -267,7 +304,7 @@ function RailGroup({ group, active, pathname, open, onOpenChange, onNavigate }: 
         {group.items.map(item => {
           const selected = matchesRoute(pathname, item.href) && !group.items.some(other => other.href.length > item.href.length && matchesRoute(pathname, other.href))
           return <Link key={item.href} className={cn("m-1 flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:outline-2 focus-visible:outline-ring", selected && "bg-primary/10 text-primary")} href={item.href} onClick={() => { clearTimers(); onOpenChange(false); onNavigate?.() }} aria-current={selected ? "page" : undefined}>
-              <item.icon aria-hidden="true" className="size-4" /><span className="flex-1">{item.label}</span>
+              <NavigationIcon icon={item.icon} tone={group.tone} active={selected} /><span className="flex-1">{item.label}</span>
               {item.badge && <span className="text-xs text-muted-foreground">{item.badge}</span>}
             </Link>
         })}

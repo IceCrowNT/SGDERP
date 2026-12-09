@@ -243,6 +243,7 @@ Một dòng là một đề nghị/hồ sơ thực tế sử dụng mẫu.
 | mau_quy_trinh_id | Int FK mau_quy_trinh | Khóa vào đúng phiên bản mẫu |
 | tieu_de | VarChar(255) | Tiêu đề hồ sơ |
 | noi_dung | Text | Nội dung do người gửi nhập |
+| du_lieu_khoi_tao | JSONB? | Các câu trả lời của khối Bắt đầu, chốt khi gửi hồ sơ. [Thiết kế biểu mẫu](plans/WORKFLOW-CHECKLIST.md#lưu-câu-trả-lời-của-biểu-mẫu-động) |
 | nguoi_gui_id | Int FK nhan_su | Người đề nghị, lấy từ tài khoản đang đăng nhập |
 | phong_nguoi_gui_id | Int FK phong_ban | Phòng của người gửi, chốt tại lúc gửi |
 | tai_khoan_tao_id | Int FK tai_khoan | Tài khoản tạo hồ sơ |
@@ -269,6 +270,7 @@ Không thêm `currentStepId` để tránh hai nơi xác định bước hiện t
 | thoi_diem_bat_dau | DateTime? | Bắt đầu chờ xử lý hoặc bị vướng phân công |
 | thoi_diem_ket_thuc | DateTime? | Thời điểm kết thúc bước |
 | ly_do_tam_dung | Text? | Ví dụ chưa có head hoặc tài khoản đủ quyền |
+| du_lieu_nhap | JSONB? | Các câu trả lời đang soạn của lượt hiện tại. Khi nộp, lưu bản đã nộp vào lịch sử và đóng lượt. |
 
 Unique `(ho_so_quy_trinh_id, buoc_mau_quy_trinh_id)`; index `(company_id, nguoi_duoc_giao_id, trang_thai)`. Partial unique index trên ho_so_quy_trinh_id khi trang_thai thuộc PENDING/BLOCKED ngăn có hai bước đang xử lý. PENDING phải có nguoi_duoc_giao_id và thoi_diem_bat_dau; WAITING chưa có người/thời điểm bắt đầu.
 
@@ -327,11 +329,11 @@ Giới hạn bản đầu dựa trên quan hệ người gửi/người được
 ## 8. Luồng chạy và các trường hợp cần xử lý
 
 1. **Cấu hình:** tạo mẫu DRAFT, xếp bước, chọn người hoặc quy tắc head. Phát hành kiểm tra đủ bước, người cụ thể đang làm việc và có ít nhất một tài khoản hoạt động đủ quyền cho bước.
-2. **Gửi hồ sơ:** khóa hồ sơ nháp, xác minh chủ sở hữu, mẫu còn phát hành, chốt phòng nguồn. Kiểm tra trước khả năng tìm người cho các bước; nếu thiếu head, quyền/tài khoản hoặc bước APPROVAL tự duyệt thì báo để chỉnh cấu hình, chưa nhận gửi. Tạo các bước WAITING, chuyển hồ sơ IN_PROGRESS, kích hoạt bước đầu và ghi lịch sử trong một transaction.
+2. **Gửi hồ sơ:** khóa hồ sơ nháp, xác minh chủ sở hữu, mẫu còn phát hành, chốt phòng nguồn. Kiểm tra trước khả năng tìm người cho các bước; nếu mẫu tuần tự thiếu người phụ trách phòng hoặc người được giao thiếu tài khoản đủ quyền thì báo để chỉnh cấu hình trước khi gửi. Tạo các bước WAITING, chuyển hồ sơ IN_PROGRESS, kích hoạt bước đầu và ghi lịch sử trong một transaction.
 3. **Kích hoạt bước:** đọc quy tắc của phiên bản mẫu. Người cụ thể lấy nhan_su đã chỉ định; head lấy từ phòng nguồn chốt ở hồ sơ. Chốt nguoi_duoc_giao_id, ghi STEP_ASSIGNED và chuyển PENDING. Việc kiểm tra trước lúc gửi không đóng băng người của bước chưa bắt đầu.
 4. **Dữ liệu thay đổi sau khi gửi:** nếu đến bước mà không còn người hợp lệ/tài khoản đủ quyền, bước thành BLOCKED, hồ sơ vẫn IN_PROGRESS. Không bỏ qua bước, tự phê duyệt hoặc tự đẩy lên phòng cha. MANAGE có thể chuyển giao cho người đủ điều kiện cùng công ty, có lý do; dùng cho cả PENDING/BLOCKED. Không tạo màn hình sửa kết quả đã duyệt.
 5. **Xử lý:** APPROVAL nhận APPROVED/REJECTED; TASK nhận COMPLETED. Từ chối yêu cầu lý do, hồ sơ REJECTED và các bước còn lại CANCELLED. Duyệt/hoàn tất kích hoạt bước tiếp; hết bước thì hồ sơ COMPLETED. Trạng thái hoàn tất quy trình không tự tạo giao dịch thanh toán/mua hàng.
-6. **Tự duyệt:** bản đầu chặn APPROVAL nếu nguoi_duoc_giao_id = nguoi_gui_id, dù đăng nhập tài khoản thứ hai. TASK tự thực hiện được phép. Với head cũng là người gửi, cần cấu hình người cụ thể khác hoặc chuyển giao có ghi nhận; không mặc định bỏ bước.
+6. **Người gửi được giao phê duyệt.** Khi bước giao cho người tạo đơn, cho người phụ trách phòng cũng là người gửi hoặc chỉ định đích danh người gửi, ERP mở bước và chờ người đó quyết định. Tài khoản đang dùng phải có quyền xem và APPROVE trong công ty. Lịch sử ghi nhận người thao tác và kết quả.
 7. **Đổi head/chuyển phòng:** head mới chỉ ảnh hưởng bước chưa kích hoạt; bước PENDING giữ nguyên người đã giao. Phòng nguồn của hồ sơ không đổi khi nhân sự chuyển phòng. Nếu người đang xử lý nghỉ việc/mất quyền, thao tác bị chặn và cần chuyển giao; UI hiển thị tình trạng vướng từ dữ liệu hiện tại, không cần job nền để phát hiện.
 8. **Hủy/lập lại:** chủ hồ sơ được hủy DRAFT; MANAGE có thể hủy hồ sơ IN_PROGRESS có lý do, hủy bước còn mở/chưa chạy. Hồ sơ đã kết thúc không sửa. Hồ sơ REJECTED có thể sao chép thành nháp mới với ho_so_truoc_id, chọn mẫu còn phát hành và duyệt lại từ đầu.
 
@@ -351,7 +353,7 @@ Mọi hành động thay trạng thái khóa hàng công ty → advisory RBAC �
 | Tình huống | Kết quả cần đạt |
 | --- | --- |
 | Nhân sự có 0 tài khoản | Không tự tạo tài khoản; phát hiện không thể giao bước trực tuyến |
-| Một người có 2 tài khoản | Quyền tách theo tài khoản; lịch sử ghi đúng tài khoản và người; không tự duyệt qua tài khoản thứ hai |
+| Một người có 2 tài khoản | Mỗi tài khoản phải tự có đủ quyền. Lịch sử ghi đúng tài khoản và nhân sự đã xử lý. |
 | Người có APPROVE nhưng không được giao | Không duyệt được; biết ID không mở quyền đọc hồ sơ |
 | Người được giao mất quyền, bị khóa hoặc nghỉ việc | Request tiếp theo bị chặn; điều phối chuyển giao rõ ràng |
 | Ghép người/phòng/mẫu/bước/hồ sơ khác công ty hoặc khác mẫu | FK và action từ chối, không ghi một phần |

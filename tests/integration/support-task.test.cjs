@@ -814,6 +814,37 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
     ok(await as(recipient, () => A.readTaskNotification(inbox.rows[1].id, recipient.id, "inbox")));
     assert.equal((await poll()).unread, inbox.unread - 2);
   });
+  await t.test("required result photo belongs to this worker, ticket and completion round", async () => {
+    bad(await createRaw({ requirePhoto: true, acceptance: "KHONG_CAN" }));
+    const { id } = await create({ requirePhoto: true });
+    const image = new File([await require("sharp")({
+      create: { width: 4, height: 4, channels: 3, background: "#334455" },
+    }).jpeg().toBuffer()], "result.jpg", { type: "image/jpeg" });
+    const attach = async (who, file) => {
+      const row = await db.cong_viec_ho_tro.findUniqueOrThrow({ where: { id } });
+      return ok(await upload(who, id, row.version, file)).fileId;
+    };
+    const submit = (...evidenceIds) => mutation("worker", id, "BAO_XONG", { evidenceIds });
+    const description = await attach("requester", image);
+    ok(await mutation("worker", id, "NHAN"));
+    bad(await submit());
+    bad(await submit(description));
+    const pdf = await require("pdf-lib").PDFDocument.create();
+    pdf.addPage();
+    const document = await attach("worker", new File([await pdf.save()], "report.pdf", { type: "application/pdf" }));
+    bad(await submit(document));
+    const first = await attach("worker", image);
+    ok(await submit(document, first));
+    ok(await mutation("requester", id, "YEU_CAU_BO_SUNG", { reason: "Chụp thêm chi tiết" }));
+    bad(await submit(first));
+    bad(await submit());
+    const second = await attach("worker", image);
+    ok(await submit(second));
+    const detail = ok(await as(accounts.requester, () => A.getSupportTask(id)));
+    assert.deepEqual(detail.files.filter(f => [first, second].includes(f.id))
+      .map(f => f.su_kien_bao_xong.lan_bao_xong).sort(), [1, 2]);
+    ok(await mutation("requester", id, "NGHIEM_THU"));
+  });
   // Test-only identities for browser verification; never grant roles to operating accounts.
   fs.writeFileSync(
     process.env.TASK_TEST_FIXTURES || "outputs/task-implementation-20261120/browser-fixtures.json",

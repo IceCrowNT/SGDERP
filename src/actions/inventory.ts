@@ -28,6 +28,7 @@ const transactionSelect = {
   id: true, mat_hang_vat_tu_id: true, loai_giao_dich: true, so_luong: true, vi_tri_xuat_id: true, vi_tri_nhap_id: true,
   nhan_su_nhan_id: true, phong_ban_nhan_id: true, cap_phat_goc_id: true, dao_giao_dich_id: true, don_gia: true, ly_do: true, ghi_chu: true, created_at: true,
   vi_tri_xuat: { select: { ten_vi_tri: true } }, vi_tri_nhap: { select: { ten_vi_tri: true } },
+  vi_tri_su_dung: { select: { ten_vi_tri: true } },
   nhan_su_nhan: { select: { ho_ten: true } }, phong_ban_nhan: { select: { ten_phong_ban: true } },
   tai_khoan: { select: { ten_hien_thi: true } }, danh_sach_dao: { select: { id: true } },
 } as const;
@@ -171,6 +172,8 @@ export async function recordInventoryTransaction(input: unknown) {
       if (!item) throw new InventoryError("Không tìm thấy mặt hàng trong công ty.");
       if (v.operation !== "DAO_GIAO_DICH") {
         if (item.loai_vat_tu.hang_muc === "TIEU_HAO") {
+          if (v.useLocationId) throw new InventoryError("Vị trí sử dụng chỉ áp dụng cho phụ kiện.");
+          if (v.operation === "CAP_PHAT" && !v.employeeId && !v.departmentId) throw new InventoryError("Chọn người hoặc phòng nhận vật tư tiêu hao.");
           if (v.fromId || v.toId || ["CHUYEN_NOI_GIU", "THU_HOI", "GIAM_DANG_CAP"].includes(v.operation)) throw new InventoryError("Tiêu hao dùng tồn chung, không chọn nơi giữ hoặc thu hồi.");
         } else if ((["TON_DAU", "NHAP", "THU_HOI", "CHUYEN_NOI_GIU", "DIEU_CHINH_TANG"].includes(v.operation) && !v.toId) || (["CAP_PHAT", "CHUYEN_NOI_GIU", "DIEU_CHINH_GIAM"].includes(v.operation) && !v.fromId)) throw new InventoryError("Chọn nơi nhập hoặc nơi xuất cho phụ kiện.");
       }
@@ -181,7 +184,7 @@ export async function recordInventoryTransaction(input: unknown) {
         if (v.reversalId) effect = { so_luong: original.so_luong, vi_tri_xuat_id: original.vi_tri_xuat_id, vi_tri_nhap_id: original.vi_tri_nhap_id, nhan_su_nhan_id: original.nhan_su_nhan_id, phong_ban_nhan_id: original.phong_ban_nhan_id, cap_phat_goc_id: original.cap_phat_goc_id, don_gia: original.don_gia?.toFixed(0) ?? null };
         else { effect.nhan_su_nhan_id = original.nhan_su_nhan_id; effect.phong_ban_nhan_id = original.phong_ban_nhan_id; }
       }
-      const data = { ...effect, company_id: s.companyId, mat_hang_vat_tu_id: v.itemId, loai_giao_dich: v.operation, dao_giao_dich_id: v.reversalId, ly_do: v.reason || null, ghi_chu: v.notes || null, request_id: v.requestId, account_id: s.userId };
+      const data = { ...effect, vi_tri_su_dung_id: v.useLocationId ?? null, company_id: s.companyId, mat_hang_vat_tu_id: v.itemId, loai_giao_dich: v.operation, dao_giao_dich_id: v.reversalId, ly_do: v.reason || null, ghi_chu: v.notes || null, request_id: v.requestId, account_id: s.userId };
       const prior = await tx.giao_dich_vat_tu.findUnique({ where: { company_id_request_id: { company_id: s.companyId, request_id: v.requestId } } });
       if (prior) {
         const normalized = { ...prior, don_gia: prior.don_gia?.toFixed(0) ?? null };
@@ -189,6 +192,10 @@ export async function recordInventoryTransaction(input: unknown) {
         return prior.id;
       }
       if (await snapshot(tx, item) !== v.expected) throw new InventoryError("Số dư hoặc mặt hàng đã thay đổi. Bấm Cập nhật số dư, kiểm tra lại rồi xác nhận.");
+      if (v.useLocationId) {
+        const [location] = await tx.$queryRaw<{ active: boolean }[]>`SELECT noi_giu_vat_tu_hop_le(${v.useLocationId}::int, ${s.companyId}::int) AS active`;
+        if (!location.active) throw new InventoryError("Chọn vị trí sử dụng đang hoạt động trong công ty.");
+      }
       const row = await tx.giao_dich_vat_tu.create({ data });
       await audit(tx, s, "giao_dich_vat_tu", row.id, item.ten_mat_hang, null, row);
       return row.id;

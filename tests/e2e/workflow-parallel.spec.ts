@@ -70,8 +70,11 @@ test('independent assignments, waiting progress, mobile layout and final F', asy
   await act(page,'Gửi hồ sơ');await act(page,'Sang split');
   await expect(page.getByLabel('Các bước đang chạy song song')).toContainText('3 bước');
   await signAccount(page.context(),accounts.D);await page.goto('/workflows');
-  await page.getByRole('tab',{name:'Việc chờ tôi xử lý',exact:true}).click();
+  await page.getByRole('button',{name:'Chờ tôi xử lý',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Hồ sơ ba nhánh',exact:true})).toBeVisible();
+  await page.getByRole('link',{name:/Hồ sơ ba nhánh/}).click();
+  await page.getByRole('link',{name:'Về hồ sơ chờ tôi xử lý'}).click();
+  await expect(page.getByRole('button',{name:'Chờ tôi xử lý',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.goto(url);
   await expect(page.getByRole('region',{name:'Xử lý bước hiện tại'}).getByRole('heading',{name:'D',exact:true})).toBeVisible();
   await act(page,'Sang join');

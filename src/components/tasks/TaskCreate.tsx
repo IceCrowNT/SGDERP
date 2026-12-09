@@ -11,6 +11,7 @@ import { useTaskDraft } from "./TaskDraftProvider";
 import { TaskFields, TASK_CATEGORIES, acceptanceLabels, availableAcceptanceModes, canTask } from "@/lib/support-task";
 import { taskDetailHref } from "@/lib/task-navigation";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -439,11 +440,26 @@ export function TaskCreate({
             <div className="flex flex-wrap gap-2">
               {acceptanceModes.map(mode => (
                 <label key={mode} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm has-checked:border-primary">
-                  <input type="radio" value={mode} {...form.register("acceptance")} />
+                  <input type="radio" value={mode} {...form.register("acceptance", {
+                    onChange: event => {
+                      if (event.target.value === "KHONG_CAN") form.setValue("requirePhoto", false);
+                    },
+                  })} />
                   {acceptanceLabels[mode]}
                 </label>
               ))}
             </div>
+            {validAcceptance && watched.acceptance !== "KHONG_CAN" && (
+              <FormField control={form.control} name="requirePhoto" render={({ field }) => (
+                <FormItem>
+                  <div className="flex min-h-10 items-center gap-2">
+                    <FormControl><Checkbox checked={field.value ?? false} onCheckedChange={v => field.onChange(v === true)} /></FormControl>
+                    <FormLabel>Yêu cầu ảnh khi báo xong</FormLabel>
+                  </div>
+                  {field.value && <p className="text-sm text-muted-foreground">Bạn có thể ghi rõ ảnh cần chụp trong nội dung công việc.</p>}
+                </FormItem>
+              )} />
+            )}
             {options && !validAcceptance && <p role="status" className="text-sm text-destructive">Chọn cách nghiệm thu phù hợp với người nhận.</p>}
           </fieldset>
           {dateField("deadline", "Hạn hoàn thành")}
@@ -514,7 +530,6 @@ export function TaskCreate({
     <>
       <Button
         className="min-h-10 min-w-10"
-        tone="info"
         onClick={() => {
           setError("");
           setOpen(true);

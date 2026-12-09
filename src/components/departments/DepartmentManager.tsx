@@ -200,7 +200,7 @@ export function DepartmentManager({
             aria-label={`Sửa phòng ban ${department.ten_phong_ban}`} onClick={() => openForm(department)}>
             <Pencil className="size-4" />
           </Button>}
-          {canManage && <Button variant="ghost" size="icon" className="size-10 text-destructive"
+          {canManage && <Button variant="ghost" tone="danger" size="icon" className="size-10"
             aria-label={`Xóa phòng ban ${department.ten_phong_ban}`} onClick={() => setDeletingDepartment(department)}>
             <Trash2 className="size-4" />
           </Button>}

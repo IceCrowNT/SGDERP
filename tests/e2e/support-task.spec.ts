@@ -29,13 +29,13 @@ test("dashboard request, department assignment, evidence and acceptance across a
   await signAccount(context, fixture.accounts.requester);
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Hộp việc cá nhân" })).toBeHidden();
-  await page.getByRole("tab", { name: "Tổng quan công việc" }).click();
+  await page.getByRole("tab", { name: "Đến lượt tôi" }).click();
   const overview = page.getByRole("region", { name: "Hộp việc cá nhân" });
   await expect(overview.getByRole("link", { name: /^Cần tôi xử lý/ })).toHaveAttribute("aria-current", "page");
   await overview.getByRole("link", { name: /^Tôi đang theo dõi/ }).click();
   await expect(overview.getByRole("link", { name: /^Tôi đang theo dõi/ })).toHaveAttribute("aria-current", "page");
   await page.goBack();
-  await expect(page.getByRole("tab", { name: "Tổng quan công việc" }))
+  await expect(page.getByRole("tab", { name: "Đến lượt tôi" }))
     .toHaveAttribute("aria-selected", "true");
   await page
     .getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true })
@@ -59,6 +59,9 @@ test("dashboard request, department assignment, evidence and acceptance across a
   await expect(
     dialog.getByLabel("Hạn hoàn thành", { exact: true }),
   ).toHaveValue("");
+  const photoRequired = dialog.getByRole("checkbox", { name: "Yêu cầu ảnh khi báo xong" });
+  await expect(photoRequired).not.toBeChecked();
+  await photoRequired.check();
   await dialog
     .getByRole("button", { name: "Gửi yêu cầu", exact: true })
     .click();
@@ -72,7 +75,7 @@ test("dashboard request, department assignment, evidence and acceptance across a
   const url = page.url();
   await page.reload();
   await page.getByRole("link", { name: "Về Bàn làm việc" }).click();
-  await expect(page.getByRole("tab", { name: "Tổng quan công việc" }))
+  await expect(page.getByRole("tab", { name: "Đến lượt tôi" }))
     .toHaveAttribute("aria-selected", "true");
   await signAccount(context, fixture.accounts.worker);
   await page.goto("/?desk=work");
@@ -81,7 +84,7 @@ test("dashboard request, department assignment, evidence and acceptance across a
   await expect(page.getByRole("link", { name: "Về Bàn làm việc" })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(new URL(url).pathname);
   await page.getByRole("link", { name: "Về Bàn làm việc" }).click();
-  await expect(page.getByRole("tab", { name: "Tổng quan công việc" }))
+  await expect(page.getByRole("tab", { name: "Đến lượt tôi" }))
     .toHaveAttribute("aria-selected", "true");
   await page.goto(new URL(url).pathname);
   await expect(page.getByRole("link", { name: "Quay lại danh sách" })).toHaveAttribute("href", "/tasks");
@@ -137,7 +140,10 @@ test("dashboard request, department assignment, evidence and acceptance across a
   ).toBeVisible();
   await expect(current).toContainText(/Đang (thực hiện|làm)/);
   await progress.screenshot({ path: `${out}/progress-active-desktop.png` });
-  await page.getByLabel(/Thêm bằng chứng/).setInputFiles({
+  await expect(page.getByRole("button", { name: "Gửi nghiệm thu", exact: true })).toBeDisabled();
+  const camera = page.getByLabel("Chụp bằng camera sau");
+  await expect(camera).toHaveAttribute("capture", "environment");
+  await camera.setInputFiles({
     name: "evidence.png",
     mimeType: "image/png",
     buffer: await sharp({
@@ -163,6 +169,13 @@ test("dashboard request, department assignment, evidence and acceptance across a
   await page.setViewportSize({ width: 1280, height: 800 });
   await signAccount(context, fixture.accounts.requester);
   await page.goto(url);
+  await page.getByRole("link", { name: "evidence.png", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "evidence.png" });
+  const previewImage = preview.getByRole("img", { name: "evidence.png" });
+  await expect(previewImage).toBeVisible();
+  await expect(previewImage).toHaveJSProperty("naturalWidth", 20);
+  await expect(preview).toContainText("Lần báo xong 1");
+  await page.keyboard.press("Escape");
   await page
     .getByRole("button", { name: "Nghiệm thu và đóng", exact: true })
     .click();
@@ -225,7 +238,7 @@ test("unauthorized account has no task access, form errors preserve content, not
   await expect(page.getByRole("button", { name: /^Thông báo/ })).toHaveCount(0);
   await expect(page.getByRole("alert").filter({hasText:/quyền|Phiên/})).toContainText(/quyền|Phiên/);
   await page.goto("/");
-  await page.getByRole("tab", { name: "Tổng quan công việc" }).click();
+  await page.getByRole("tab", { name: "Đến lượt tôi" }).click();
   await expect(
     page.getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true }),
   ).toHaveCount(0);

@@ -1,12 +1,24 @@
 # TÀI LIỆU KIẾN TRÚC TỔNG THỂ & SỔ BỘ THƯ VIỆN
 
+Các trang minh họa Kinh doanh, Kế toán và BQL dùng chung route `src/app/(dashboard)/demo/[...path]/page.tsx`. Menu và trang tra cùng danh mục tại `src/lib/demo-modules.ts`. [Phạm vi bản mẫu](plans/DEPARTMENT-DEMO-CHECKLIST.md)
+
+Quản lý SOP của Kế toán mở tại `/accounting/sops` từ menu và tổng quan Kế toán theo quyền. Trang gọi `src/actions/accounting-sop.ts`, lưu phiên bản trong schema PostgreSQL `ke_toan`. Công cụ `scripts/import-accounting-sops.ts` đọc workbook cục bộ để nạp hoặc đối chiếu danh mục lần đầu. [Thiết kế và phạm vi dữ liệu](plans/ACCOUNTING-REQUESTS-CHECKLIST.md#kt-sop)
+
+ĐNTT ở `/accounting/requests`. Route `/api/accounting/requests/[id]/document` điền các trường đánh dấu trong hai mẫu Word ứng dụng tại `src/lib/templates/`. Bản rà soát hiển thị dữ liệu hồ sơ trên web. PDF.js vẽ từng trang chứng từ khi cuộn tới. Khi người có quyền đọc in hồ sơ đã duyệt, LibreOffice tạo phiếu từ Word và pdf-lib ghép chứng từ theo thứ tự. Bản chuyển Office và PDF cuối được dùng lại trong bộ nhớ tiến trình (tối đa 32 MiB), sau khi kiểm tra quyền. Next đóng gói các mẫu trống. Chứng từ riêng ở `var/accounting-requests/` cần sao lưu cùng PostgreSQL. [Dữ liệu, quyền và luồng ĐNTT](plans/ACCOUNTING-REQUESTS-CHECKLIST.md)
+
+Tệp mẫu Omega của Kế toán nằm trong `var/accounting-omega-templates/<company-id>/`. Trên máy chạy ứng dụng, cài bộ gốc bằng `npx tsx scripts/install-accounting-omega-templates.ts <company-id> <workbook.xlsx>` hoặc phục hồi thư mục riêng này từ bản sao lưu. Route `/api/accounting/omega-templates/[code]` phục vụ tệp theo công ty và quyền xem SOP. [Công cụ cài đặt](../scripts/install-accounting-omega-templates.ts)
+
+## Kế hoạch năm của phòng ban
+
+Hai trang trong `src/app/(dashboard)/plans/` dùng các thành phần ở `src/components/annual-plans/`. Server Actions ở `src/actions/annual-plan.ts`, kiểm quyền và cập nhật giao dịch ở `src/lib/annual-plan*.ts`. Hai bảng cùng namespace `cong_viec`. Các trang công việc, chuông và Vai trò dùng hạ tầng sẵn có. [Thiết kế và kiểm chứng](plans/ANNUAL-PLANNING-CHECKLIST.md)
+
 ## Thư viện chung
 
 Trợ lý đăng ký các công cụ thư viện tại `src/lib/ai-library.ts`. `src/actions/ai-library.ts` tìm tài liệu trong phạm vi tài khoản, đọc bản XLSX đã lưu và xác nhận tạo bản mới. `src/lib/weekly-workbook.ts` chỉnh các ô kỳ trong gói Excel bằng thư viện OOXML/ZIP hiện có. Dùng lại kho tệp, bảng tài liệu, audit và metadata cuộc chat. [Luồng tạo báo cáo tuần](plans/DOCUMENT-MANAGEMENT-CHECKLIST.md#tạo-báo-cáo-tuần-từ-chat)
 
 Khi xem và in phiếu Quy trình, máy chủ dùng LibreOffice cục bộ để tạo PDF từ DOCX đã lưu. Trong kho riêng của công ty, thư mục `previews/` giữ bản PDF theo ID hồ sơ và mã băm của DOCX. Các bản PDF này có thể tạo lại từ bản Word tương ứng. [Thiết kế xem và in phiếu](plans/WORKFLOW-DOCUMENT-QR-CHECKLIST.md#b1-hiện-trạng-và-tái-sử-dụng)
 
-Kho biểu mẫu và phiếu đầu ra của Quy trình nằm tại `var/workflow-documents/`, có thể đặt `WORKFLOW_DOCUMENT_STORAGE_DIR` tới ổ lưu trữ bền vững dùng chung giữa các tiến trình ERP. Mỗi công ty có thư mục mẫu và thư mục phiếu theo ID hồ sơ. Sao lưu cả kho này, kho Tài liệu chung và PostgreSQL cùng mốc. Quản trị viên cài bản sao từ Tài liệu chung bằng `npx tsx scripts/install-workflow-output-template.ts <company-id> <document-id>`. Lặp lại cùng nguồn giữ nguyên bản đã cài. [Plan tài liệu Quy trình](plans/WORKFLOW-DOCUMENT-QR-CHECKLIST.md)
+Kho biểu mẫu và phiếu đầu ra của Quy trình nằm tại `var/workflow-documents/`, có thể đặt `WORKFLOW_DOCUMENT_STORAGE_DIR` tới ổ lưu trữ bền vững dùng chung giữa các tiến trình ERP. Mỗi công ty có thư mục mẫu và thư mục phiếu theo ID hồ sơ. Tệp nguồn đính kèm nằm trong `attachments/`, bản in có QR theo từng địa chỉ hồ sơ nằm trong `attachment-prints/`. Sao lưu cả kho này, kho Tài liệu chung và PostgreSQL cùng mốc. Quản trị viên cài bản sao từ Tài liệu chung bằng `npx tsx scripts/install-workflow-output-template.ts <company-id> <document-id>`. Lặp lại cùng nguồn giữ nguyên bản đã cài. [Plan tài liệu Quy trình](plans/WORKFLOW-DOCUMENT-QR-CHECKLIST.md)
 
 Trang `/documents`, Server Actions tại `src/actions/documents.ts` và route tải riêng `/media/documents/[id]` dùng nhóm bảng tài liệu trong schema `chung`. Trang `/documents/[id]` dùng ONLYOFFICE đã cấu hình cho ERP, với nguồn và callback riêng tại `/api/office/library/`. Tệp ở `var/documents/` hoặc đường dẫn bền vững cấu hình qua `DOCUMENT_STORAGE_DIR`. Sao lưu tệp cùng DB. Các giới hạn và phân quyền nằm trong [plan thư viện](plans/DOCUMENT-MANAGEMENT-CHECKLIST.md).
 
@@ -298,6 +310,7 @@ Ngày 20/11 bổ sung [plan Công việc và ticket hỗ trợ](plans/TASK-MANAG
 
 ```
 SGDERP/
+├── .codex/agents/                    # Agent Codex riêng của dự án, gồm erp_visual_designer
 ├── .agents/                          # Quy tắc & Kỹ năng dành cho AI Agent
 │   └── rules/                        # 3 rule kỹ thuật chung + rule nghiệp vụ từng phân hệ
 ├── docs/                             # Tài liệu nghiệp vụ & Kế hoạch
@@ -473,7 +486,7 @@ Route thật trong `src/app/(dashboard)` là nguồn xác định chức năng �
 
 ## Vật tư tiêu hao và phụ kiện — 17/11/2026
 
-- `/inventory?kind=consumable|accessory` dùng `src/components/inventory/` (bảng/panel, form danh mục, giao dịch và breadcrumb về `/asset-management`). Server page kiểm tra phiên/quyền, tương tác qua `src/actions/inventory.ts`, Zod tại `src/lib/validations/inventory.ts`; không thêm dependency hoặc biến môi trường.
+- `/inventory?kind=consumable|accessory` dùng `src/components/inventory/` (bảng/panel, form danh mục, giao dịch và breadcrumb về `/asset-management`). Server page kiểm tra phiên/quyền, tương tác qua `src/actions/inventory.ts`, Zod tại `src/lib/validations/inventory.ts`. Migration `20261207090000_vi_tri_su_dung_phu_kien` liên kết lần cấp với vị trí sử dụng tùy chọn. Phép tính tồn vẫn dựa trên nơi xuất/nhập; không thêm dependency hoặc biến môi trường.
 - Prisma thêm `loai_vat_tu`, `mat_hang_vat_tu`, `giao_dich_vat_tu`; migration có hàm SQL tính tồn/đang cấp và trigger kiểm tra sổ chỉ ghi thêm. Không có bảng tồn riêng, repository/service hoặc API song song. Thiết kế, tiến độ migration và kiểm chứng tại [plan vật tư](plans/INVENTORY-MANAGEMENT-CHECKLIST.md).
 - Quyền `INVENTORY VIEW/MANAGE` độc lập; catalog/ma trận dùng lại vai trò, options chỉ trả dữ liệu đủ chọn. Vị trí/phòng ban giữ FK lịch sử. Không thay gán thiết bị/người ở 3D và không thêm license.
 
@@ -485,7 +498,7 @@ Migration `20261118090000_ton_chung_tieu_hao` ngày 18/11 đưa vật tư tiêu 
 
 `AssetOverviewSearch.tsx` tại tổng quan dùng `src/actions/asset-overview-search.ts` để tìm liên phân mục tài sản/vật tư theo quyền và công ty; giới hạn gợi ý, giữ từ khóa trên URL, mở panel hồ sơ hiện có. [Đặc tả tìm kiếm](plans/ASSET-MANAGEMENT-CHECKLIST.md#tìm-kiếm-tổng-quan-phân-hệ).
 
-`/asset-management` là trang tổng quan server: đếm hồ sơ/mặt hàng đang dùng, phân bố loại, nhóm cần rà soát và năm tài sản vừa cập nhật trong cùng snapshot RepeatableRead sau kiểm tra quyền ASSETS/INVENTORY độc lập. Bấm số liệu mở bộ lọc/panel hiện có; thiết kế và kiểm chứng tại [plan tài sản](plans/ASSET-MANAGEMENT-CHECKLIST.md#tổng-quan-khi-mở-phân-hệ--19112026). Sidebar dùng một liên kết cho cả khu vực; `ManagementBreadcrumb.tsx` thay `ManagementTabs.tsx` trên `/assets` và `/inventory`. `AssetCategoryFilters.tsx` cung cấp lựa chọn loại gọn và tìm kiếm; `asset-list-navigation.ts` đọc/ghi truy vấn danh sách vào URL bằng History API tích hợp Next. Giữ URL QR/hồ sơ hiện có, Tailwind/shadcn, không thêm dependency/env/schema. Trạng thái triển khai và kiểm chứng theo [plan IA](plans/INFORMATION-ARCHITECTURE-CHECKLIST.md).
+Trang tổng quan `/asset-management` đếm tài sản, vật tư và tài liệu theo quyền trong cùng snapshot RepeatableRead. Route con `[preview]/page.tsx` hiển thị hai danh sách mẫu Hợp đồng và License từ `previews.ts`, dùng cùng điều kiện truy cập tổng quan. [Plan tài sản](plans/ASSET-MANAGEMENT-CHECKLIST.md#tổng-quan-khi-mở-phân-hệ). Sidebar dùng một liên kết cho cả khu vực; `ManagementBreadcrumb.tsx` thay `ManagementTabs.tsx` trên `/assets` và `/inventory`. `AssetCategoryFilters.tsx` cung cấp lựa chọn loại gọn và tìm kiếm; `asset-list-navigation.ts` đọc/ghi truy vấn danh sách vào URL bằng History API tích hợp Next. Giữ URL QR/hồ sơ hiện có, Tailwind/shadcn, không thêm dependency/env/schema. Trạng thái triển khai và kiểm chứng theo [plan IA](plans/INFORMATION-ARCHITECTURE-CHECKLIST.md).
 
 ### Đính kèm AI — 18/11/2026
 

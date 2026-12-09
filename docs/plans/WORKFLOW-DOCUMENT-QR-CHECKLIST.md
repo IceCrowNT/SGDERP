@@ -1,6 +1,6 @@
 # Tài liệu quy trình và QR hồ sơ
 
-Cập nhật **30/11/2026**. Bản thử có kho biểu mẫu, phiếu Word theo hồ sơ và bản PDF chỉ đọc để xem và in phiếu ngay trên trình duyệt. Bản in cho các tệp đính kèm khác, quản lý chứng từ theo từng bước và QR độc lập còn trong kế hoạch.
+Cập nhật **03/12/2026**. Phiếu đầu ra và bản in tài liệu đính kèm dùng QR hồ sơ ở góc dưới bên phải mỗi trang. Thay phiên bản nguồn, gỡ mềm, bổ sung chứng từ sau hoàn tất, gắn tệp từ chat và tải riêng QR còn trong kế hoạch.
 
 [Rule Quy trình](../../.agents/rules/WORKFLOW-RULES.md#qr-hồ-sơ-và-tài-liệu) · [Plan Quy trình](WORKFLOW-CHECKLIST.md) · [A. Yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Kỹ thuật](#b-thiết-kế-kỹ-thuật).
 
@@ -13,13 +13,14 @@ Cập nhật **30/11/2026**. Bản thử có kho biểu mẫu, phiếu Word theo
 | Mở **Quy trình → Kho tài liệu** | Tải bản mẫu Word mặc định của công ty và tìm lại hồ sơ đã hoàn tất trong phạm vi được xem. |
 | Hoàn tất bất kỳ mẫu quy trình nào trong công ty đã có biểu mẫu | ERP điền một phiếu cho hồ sơ đó. Bảng xử lý ghi từng lượt thực tế, người thực hiện, thời điểm, quyết định và ý kiến. |
 | Mở **Kết quả xử lý → Tải phiếu Word** | Tải bản phiếu đã lưu. Hồ sơ hoàn tất trước khi có kho được lập phiếu ở lần tải đầu. |
+| Mẫu có [biểu mẫu văn bản](WORKFLOW-CHECKLIST.md#phiếu-khởi-tạo-và-nội-dung-làm-việc-tại-bước) | Phiếu Word ghi câu trả lời của khối Bắt đầu trong phần nội dung và câu trả lời đã nộp từng lượt trong bảng xử lý. Bản PDF được tạo từ phiếu Word đó. |
 | Mở **Kết quả xử lý → Xem và in phiếu** | Xem phiếu đã điền trong thẻ PDF mới. Dùng nút máy in của trình duyệt để chọn máy in, trang và số bản. |
 
 Business Central cũng cho xem báo cáo trước khi in. Sao Đỏ dùng trình đọc PDF của trình duyệt để người dùng xem đúng trang sắp in và quay về hồ sơ bằng cách đóng thẻ. [Hướng dẫn xem và in báo cáo của Microsoft](https://learn.microsoft.com/en-us/dynamics365/business-central/ui-work-report)
 
 Sử dụng một mẫu Word cấp tổ chức giúp quản trị viên duy trì thể thức chung và từng hồ sơ giữ được kết quả riêng. Dynamics 365 cũng cho áp dụng mẫu Word lên dữ liệu của một bản ghi. Sao Đỏ chọn thời điểm sinh phiếu ngay khi hoàn tất. [Microsoft Learn – Mẫu Word trong Dynamics 365](https://learn.microsoft.com/en-us/power-platform/admin/using-word-templates-dynamics-365)
 
-Mỗi hồ sơ đang tồn tại có QR mở đúng hồ sơ theo quyền. Tài liệu tải lên và tài liệu được sinh cho hồ sơ tự có bản PDF để in với QR ở góc dưới bên trái. Giữ nguồn để chỉnh sửa/đối chiếu; bản in có QR là đầu ra riêng.
+Mỗi hồ sơ đang tồn tại có QR mở đúng hồ sơ theo quyền. Tài liệu tải lên và tài liệu được sinh cho hồ sơ tự có bản PDF để in với QR ở góc dưới bên phải. Giữ nguồn để chỉnh sửa/đối chiếu; bản in có QR là đầu ra riêng.
 
 | Nội dung | Trạng thái và phương án |
 | --- | --- |
@@ -27,15 +28,15 @@ Mỗi hồ sơ đang tồn tại có QR mở đúng hồ sơ theo quyền. Tài 
 | Đích quét | ID của một hồ sơ `/workflows/{id}`; không phải ID mẫu. Người quét đăng nhập và cần quyền đọc hồ sơ. |
 | Nguồn tài liệu | Tải lên trong hồ sơ, sinh từ mẫu trong ngữ cảnh hồ sơ, hoặc chủ tệp chủ động gắn kết quả AI vào hồ sơ. Tệp chat riêng không tự chia sẻ. |
 | Bản gốc/bản in | Đề xuất giữ nguyên nguồn; tự tạo bản PDF có QR sau khi gắn tệp thành công. Tải bản gốc và tải/in bản QR là hai thao tác có nhãn rõ. |
-| Trang áp dụng | Đề xuất mọi trang, QR 22 mm gồm vùng trắng, cách mép trái và dưới tối thiểu 8 mm; mã hồ sơ bên cạnh. Kiểm chứng bằng bản in thật. |
+| Trang áp dụng | Mọi trang có QR 22 mm ở góc dưới bên phải. Với tệp đính kèm, dành chân trang 38 mm và đặt QR cách mép phải, mép dưới 8 mm. Chờ thử máy in vật lý. |
 | Tài liệu sau hoàn thành | Đề xuất cho người lập bổ sung chứng từ như hóa đơn taxi, ghi rõ “Bổ sung sau hoàn thành”; không đổi nội dung đã duyệt hoặc chạy lại quy trình. |
 | Đổi địa chỉ truy cập | QR mới theo địa chỉ mới. Bản đã tải/in giữ nguyên URL; không tự chuyển dữ liệu local sang VPS hoặc sửa giấy đã in. |
 
-Tham chiếu: [Location.origin](https://developer.mozilla.org/en-US/docs/Web/API/Location/origin) cung cấp địa chỉ gốc của trang, phù hợp khả năng đang dùng tại tài sản. [SharePoint Document IDs](https://support.microsoft.com/en-us/sharepoint/admin/enable-and-configure-unique-document-ids) là dịch vụ phải bật, sau đó tự cấp ID để theo dõi tài liệu; không đồng nghĩa tự chèn QR. [Acrobat watermark](https://helpx.adobe.com/acrobat/desktop/edit-documents/add-backgrounds-and-watermarks/add-watermarks.html) hỗ trợ tùy chọn vị trí, kích thước và phạm vi trang. Không có chuẩn bắt buộc QR góc trái dưới trong các nguồn này. Sao Đỏ chọn dùng lại địa chỉ hiện hành và bộ xuất PDF chung để giảm cấu hình; đánh đổi là bản in gắn với môi trường lúc xuất và một số nguồn phải thu nhỏ để có chỗ đặt QR.
+Tham chiếu: [Location.origin](https://developer.mozilla.org/en-US/docs/Web/API/Location/origin) cung cấp địa chỉ gốc của trang, phù hợp khả năng đang dùng tại tài sản. [SharePoint Document IDs](https://support.microsoft.com/en-us/sharepoint/admin/enable-and-configure-unique-document-ids) là dịch vụ phải bật, sau đó tự cấp ID để theo dõi tài liệu; không đồng nghĩa tự chèn QR. [Acrobat watermark](https://helpx.adobe.com/acrobat/desktop/edit-documents/add-backgrounds-and-watermarks/add-watermarks.html) hỗ trợ tùy chọn vị trí, kích thước và phạm vi trang. Vị trí góc dưới bên phải là lựa chọn của Sao Đỏ. Sao Đỏ chọn dùng lại địa chỉ hiện hành và bộ xuất PDF chung để giảm cấu hình; đánh đổi là bản in gắn với môi trường lúc xuất và một số nguồn phải thu nhỏ để có chỗ đặt QR.
 
 ### A.2. Luồng sử dụng và giao diện
 
-**Sơ đồ thiết kế đề xuất; chưa triển khai.** Hồ sơ cần lưu thành công, có ID trước khi gắn tài liệu hoặc sinh QR.
+**Sơ đồ mục tiêu.** Bản thử đã có tải nguồn và in theo từng hồ sơ. Gắn tệp từ chat và tải QR riêng là các bước mở rộng. Hồ sơ cần lưu thành công, có ID trước khi gắn tài liệu hoặc sinh QR.
 
 ```mermaid
 flowchart TD
@@ -83,7 +84,7 @@ Gửi/duyệt/chuyển bước ghi danh sách ID phiên bản tài liệu đang 
 
 Đề xuất giới hạn đầu: mỗi nguồn tối đa 10 MiB, 100 trang sau chuyển đổi; kết quả tối đa 25 MiB. Kiểm tra tính đọc được ở bản thu nhỏ; tệp bất thường hoặc vượt giới hạn giữ thông báo rõ, không trả bản thiếu trang. Với bản nhỏ hơn vùng in cần thiết, từ chối xuất thay vì cắt nội dung. Giới hạn được quản lý một nơi trong mã khi triển khai, không nhân bản cấu hình rải rác.
 
-Không gồm sửa QR trực tiếp trong file DOCX/XLSX gốc, ký số, OCR xác thực chứng từ, in hàng loạt, dịch vụ in tự động, tạo QR nhân sự hoặc xây lại QR tài sản. Kết nối tài liệu sinh chỉ gắn kết quả thật đã lưu; chưa xây trình thiết kế biểu mẫu động mới trong hạng mục này.
+Phạm vi QR chân trang là tra cứu hồ sơ quy trình. Ô ký trong phiếu Word/PDF của ERP dùng QR riêng theo [cấu hình ký tại từng bước](WORKFLOW-CHECKLIST.md#đề-nghị-thanh-toán-có-bốn-ô-xác-nhận-bằng-qr-nhân-sự). Sửa file DOCX/XLSX gốc tải lên, chữ ký số bằng chứng thư, OCR xác thực chứng từ và in hàng loạt thuộc phạm vi khác.
 
 ### A.5. Tiêu chí nghiệm thu
 
@@ -92,7 +93,7 @@ Không gồm sửa QR trực tiếp trong file DOCX/XLSX gốc, ký số, OCR x�
 | QR-01 | Local, LAN và VPS tạo QR theo đúng địa chỉ trang đang mở, không cần env; tài sản vẫn hoạt động như trước. |
 | QR-02 | Quét tới đúng hồ sơ, giữ đích qua đăng nhập/đổi mật khẩu; thiếu quyền hoặc khác công ty không đọc được hồ sơ/tệp. |
 | QR-03 | Tải lên và gắn tài liệu sinh đều có nguồn bất biến, phiên bản và bản in tự tạo; reload vẫn thấy trạng thái thực. |
-| QR-04 | Mọi trang hỗ trợ có QR góc dưới trái, quét được, không cắt/che nội dung; xem trước và bản in giống nhau. |
+| QR-04 | Mọi trang hỗ trợ có QR góc dưới phải, quét được, không cắt/che nội dung; xem trước và bản in giống nhau. |
 | QR-05 | Quyền thêm/thay/gỡ, snapshot tài liệu theo lượt duyệt và chứng từ sau hoàn thành đúng A.3; bản cũ tra được. |
 | QR-06 | Thử lại/nhấp đôi không tạo phiên bản thừa hoặc chèn hai QR; đổi địa chỉ tạo bản xuất đúng địa chỉ mới, giữ bản cũ. |
 | QR-07 | Tệp lỗi/vượt giới hạn/không hỗ trợ, mất quyền, worker dừng hoặc thiếu LibreOffice có thông báo và cách thử lại; không mất nguồn. |
@@ -106,8 +107,8 @@ Không gồm sửa QR trực tiếp trong file DOCX/XLSX gốc, ký số, OCR x�
 - **Xem và in phiếu đã phát hành.** Route `/api/workflows/[id]/output/preview` kiểm tra quyền và trạng thái như lượt tải Word, kể cả khi đã có bản PDF. Lần xem đầu chuyển chính DOCX của hồ sơ sang PDF bằng LibreOffice trên máy chủ. QR trong bản Word đi theo bản in. Trả `application/pdf` dạng `inline`, với `Cache-Control: private, no-store`. Máy chủ lưu bản dẫn xuất riêng theo công ty, ID hồ sơ và SHA-256 của tệp Word. Các lượt xem đồng thời cùng phiếu trong một tiến trình dùng chung lần chuyển đổi. Nếu chuyển đổi lỗi, người dùng có thể tải lại để thử hoặc lấy bản Word ở hồ sơ.
 
 - **Phiếu Word đã triển khai.** Kho riêng theo công ty giữ bản sao nguồn cố định, mã tài liệu và phiên bản nguồn (nếu có), dung lượng, SHA-256 và ngày sao chép. Tải mẫu cần quyền xem Quy trình. Tải phiếu cần cùng phạm vi quyền với trang chi tiết và trạng thái `COMPLETED`.
-- Server sinh phiếu sau khi giao dịch hoàn tất, dùng phiên bản mẫu quy trình và lịch sử quyết định đã lưu. Dấu thời gian xuất thuộc lần lập phiếu. Phần chân trang hiển thị QR về hồ sơ khi địa chỉ trang ERP khớp với host của yêu cầu. Khi thiếu địa chỉ xác thực được, chân trang dùng mã hồ sơ. Các lượt tải lại dùng cùng bản Word. Nếu ghi tệp thất bại, người dùng vẫn giữ kết quả duyệt và có thể tạo lại qua nút tải.
-- Tệp nguồn và kết quả được công bố nguyên tử trên ổ đĩa riêng theo công ty và ID hồ sơ. Khi triển khai hoặc khôi phục, quản trị viên sao lưu kho cùng PostgreSQL. Lệnh chép mẫu và đường dẫn lưu tại [Kiến trúc hệ thống](../ARCHITECTURE.md#thư-viện-chung). Hai bảng ở B.3 là đề xuất cho giai đoạn tài liệu nhiều phiên bản và bản in PDF.
+- Server sinh phiếu sau khi giao dịch hoàn tất, dùng phiên bản mẫu quy trình và lịch sử quyết định đã lưu. Dấu thời gian xuất thuộc lần lập phiếu. Phần chân trang hiển thị QR về hồ sơ khi địa chỉ trang ERP khớp với host của yêu cầu. Khi thiếu địa chỉ ERP xác thực được, người dùng có thể mở lại phiếu từ hồ sơ. Với phiếu cũ hoặc khi đổi origin, ERP tạo bản dùng để in từ nội dung đã lưu và cập nhật chân trang. Nếu ghi tệp thất bại, người dùng vẫn giữ kết quả duyệt và có thể tạo lại qua nút tải.
+- Tệp nguồn và kết quả được công bố nguyên tử trên ổ đĩa riêng theo công ty và ID hồ sơ. Khi triển khai hoặc khôi phục, quản trị viên sao lưu kho cùng PostgreSQL. Lệnh chép mẫu và đường dẫn lưu tại [Kiến trúc hệ thống](../ARCHITECTURE.md#thư-viện-chung). Phạm vi bảng nguồn và dự kiến cho phiên bản, hàng đợi nằm ở B.3.
 
 - Đã đọc `AssetQrCard.tsx`: `new URL(assetPath(id), window.location.origin)` và `qrcode`; không lưu ảnh QR vào DB. Giữ nguyên hành vi tài sản, dùng lại thư viện/cách tạo URL cho workflow.
 - Đã có `/workflows/[id]`, `ho_so_quy_trinh.id`/`ma`, phạm vi đọc tại `workflow-access.ts`, lịch sử và chuông chung. Route workflow hiện redirect `/login` khi thiếu phiên; cần bổ sung đích trở lại và kiểm tra bộ lọc redirect an toàn, không coi có route là đã đạt QR-02.
@@ -122,9 +123,11 @@ Không gồm sửa QR trực tiếp trong file DOCX/XLSX gốc, ký số, OCR x�
 4. Retry cùng bản xuất giữ origin ban đầu. Khi người dùng mở bằng địa chỉ khác và yêu cầu bản in, khóa tìm bản xuất gồm origin nên tạo bản mới; không trả nhầm PDF cache của môi trường khác. Hiển thị địa chỉ đích trong phần xem trước QR khi cần đối chiếu.
 5. Luồng sinh tệp trực tiếp giữ origin từ yêu cầu bắt đầu sinh; gắn kết quả AI có sẵn dùng origin lúc gắn vào hồ sơ. Tác vụ tương lai không có request/origin phải đợi ngữ cảnh xuất, không âm thầm thêm fallback env.
 
-### B.3. Thiết kế DB cần giữ — dự kiến
+### B.3. Thiết kế DB cần giữ
 
-Thêm hai bảng trong schema `quy_trinh`, không đổi ID hồ sơ hoặc bảng thư viện/AI. Mỗi hàng nguồn là một phiên bản bất biến; bản in là dẫn xuất của đúng hàng đó. Dùng `id`, `company_id`, `created_at`, `updated_at` theo chuẩn chung.
+**Bản triển khai.** Bảng `quy_trinh.tep_quy_trinh` lưu nguồn đã tải lên theo công ty, hồ sơ, tài khoản, bước (nếu có) và phiên bản của hồ sơ hoặc bước lúc gắn. Mỗi lần thêm có khóa chống lặp theo hồ sơ, tên gốc, MIME, kích thước, SHA-256 và khóa tệp. Bản nguồn và bản PDF có QR ở kho riêng theo công ty. Khóa lưu bản in phụ thuộc nguồn, địa chỉ hồ sơ và phiên bản bố trí. Máy chủ tạo bản in ngay sau khi lưu nguồn, thử lại lúc mở nếu lần đầu lỗi và kiểm tra quyền mỗi lần tải. Người lập có CREATE được thêm vào hồ sơ nháp của mình. Ở bước đang chờ, chỉ người được giao có quyền xử lý mới được thêm tệp vào lượt đó. Việc đính kèm ghi audit và phản hồi trực tiếp trên form, không phát sinh lượt giao việc hay chuông mới.
+
+**Thiết kế mở rộng** dưới đây dành cho thay phiên bản, hậu kiểm và hàng đợi nếu có nhu cầu. Chỉ bảng nguồn và các cột nêu trên đã có trong migration.
 
 ```mermaid
 erDiagram
@@ -137,7 +140,7 @@ erDiagram
     lich_su_quy_trinh ||--o{ thong_bao_cong_viec : "chuông dùng lại"
 ```
 
-`tep_quy_trinh`, `ban_in_quy_trinh` là bảng **mới**; các bảng còn lại **dùng lại**. Snapshot ID tệp trong JSON lịch sử là dữ liệu truy nguyên, **không phải FK**; nguồn AI cũng được tham chiếu qua metadata truy nguyên, không dùng để tải thay cho quyền nguồn.
+`tep_quy_trinh` là bảng nguồn đã có. `ban_in_quy_trinh` là bảng hàng đợi dự kiến. Những bảng khác trong sơ đồ được dùng lại. Snapshot ID tệp trong JSON lịch sử là dữ liệu truy nguyên, **không phải FK**; nguồn AI cũng được tham chiếu qua metadata truy nguyên, không dùng để tải thay cho quyền nguồn.
 
 | Bảng | Trường/nhóm dự kiến và ràng buộc |
 | --- | --- |
@@ -148,13 +151,13 @@ erDiagram
 - Unique nguồn `(company_id, tai_khoan_tao_id, ma_yeu_cau)` chống upload lặp; gửi cùng khóa khác nội dung bị từ chối. `khoa_xuat` bao gồm source ID/hash, origin chuẩn hóa, bố trí và phiên bản bộ xuất; unique `(company_id, tai_khoan_yeu_cau_id, khoa_xuat)` để retry/reload không nhân bản và thông báo đúng người yêu cầu.
 - CHECK dung lượng/trạng thái/metadata kết quả: READY mới có đủ khóa tệp, hash và số trang; lease chỉ dùng PROCESSING. Nguồn byte/hash, quan hệ hồ sơ/công ty và origin của một bản xuất không sửa sau tạo; bản mới cần hàng mới. Không xóa cứng nguồn/phiên bản/lịch sử trong UI.
 - Index danh sách nguồn theo hồ sơ/công ty/thời điểm, hàng xuất theo nguồn/người yêu cầu, hàng đợi theo trạng thái/lease. Không lưu ảnh QR riêng hoặc nội dung file vào JSONB.
-- Khi tích hợp nhánh song song, snapshot/bằng chứng tại bước phải giữ `stepId`, `nhanh_song_song_id` và lượt nhóm tương ứng; không suy nhánh từ bước hiện tại đầu tiên của hồ sơ. Nguồn thiết kế nhánh tại [plan workflow](WORKFLOW-CHECKLIST.md#nhánh-song-song-và-chờ-đủ-nhánh--triển-khai-30112026); đây là ràng buộc cho triển khai tài liệu sau này, chưa có chức năng tệp mới.
+- Khi tích hợp nhánh song song, snapshot/bằng chứng tại bước phải giữ `stepId`, `nhanh_song_song_id` và lượt nhóm tương ứng; không suy nhánh từ bước hiện tại đầu tiên của hồ sơ. Nguồn thiết kế nhánh tại [plan workflow](WORKFLOW-CHECKLIST.md#nhánh-song-song-và-chờ-đủ-nhánh--triển-khai-30112026); bản hiện tại giữ ID và phiên bản bước khi thêm tệp. Snapshot các tài liệu tại lúc duyệt thuộc phần mở rộng.
 - Dùng lại `lich_su_quy_trinh`: bổ sung loại sự kiện thêm/thay/gỡ tệp và bản in hoàn tất/thất bại; metadata chỉ có ID/nhãn/hash/phiên bản cần truy nguyên. Khi chuyển bước lưu danh sách phiên bản hiệu lực trong metadata sự kiện hiện có, không thay cấu trúc đồ thị.
 - Dùng lại `thong_bao_cong_viec` với FK lịch sử workflow và unique sự kiện/người nhận hiện có; thêm loại hiển thị cho tài liệu. Rà trigger CHECK/enum, truy vấn lịch sử, dựng tiến trình và đếm dashboard để sự kiện tệp không bị hiểu là chuyển bước hay cấp quyền xem qua lịch sử.
 
 ### B.4. Tệp, quyền và giao dịch
 
-Mutation qua Server Actions trong phạm vi workflow, trực tiếp Prisma; GET tài nguyên dự kiến `/media/workflows/[fileId]` cho nguồn và `/media/workflows/prints/[printId]` cho PDF. Mọi lần xem trước/tải kiểm tra phiên, công ty, phạm vi hồ sơ và trạng thái gỡ; cache private/no-store, tên file và Content-Disposition an toàn. Không tạo URL tải công khai. Chia sẻ liên kết hồ sơ không cấp quyền; chia sẻ bản tải ra ngoài hệ thống không thuộc kiểm soát truy cập của ERP.
+Server Action thêm nguồn qua Prisma. Route `/api/workflows/[id]/attachments/[fileId]` mặc định mở bản PDF có QR. Dùng `?download=1` để tải PDF hoặc `?original=1` để lấy nguồn. Mọi lần xem trước/tải kiểm tra phiên, công ty, phạm vi hồ sơ và trạng thái gỡ; cache private/no-store, tên file và Content-Disposition an toàn. Không tạo URL tải công khai. Chia sẻ liên kết hồ sơ không cấp quyền; chia sẻ bản tải ra ngoài hệ thống không thuộc kiểm soát truy cập của ERP.
 
 Tải lên: kiểm tra quyền A.3 và loại/dung lượng thực → ghi nguồn tạm theo UUID → transaction khóa công ty/quyền/hồ sơ, kiểm lại actor/trạng thái/phiên bản → tạo nguồn + lịch sử + hàng xuất QUEUED + thông báo liên quan → commit → xử lý xuất. File rollback dọn sau khi xác định commit; trường hợp kết quả commit chưa rõ phải tra mã yêu cầu trước khi xóa. Không giữ transaction lúc chuyển đổi/chèn QR.
 
@@ -178,6 +181,13 @@ Sao lưu DB và kho nguồn/dẫn xuất cùng mốc; diễn tập khôi phục 
 
 ### B.6. Thứ tự triển khai và kiểm chứng
 
+**Mặc định QR góc dưới bên phải, kiểm tra ngày 03/12/2026**
+
+- [x] Schema đã được áp dụng trên bản khôi phục PostgreSQL riêng trước khi áp dụng ở local. Có bản sao lưu trước thay đổi trong `outputs/workflow-document-qr/`. Đối chiếu schema trên bản khôi phục cho kết quả rỗng. Local giữ đủ 9 hồ sơ, 19 bước và 73 sự kiện cũ.
+- [x] Đã giải mã QR ở góc dưới bên phải cả hai trang của phiếu QT-00000629 chuyển từ Word qua LibreOffice. Mẫu thiếu chân trang được bổ sung tự động. Với phiếu cũ, tạo bản đã cập nhật chân trang cho địa chỉ đang truy cập từ byte lưu trữ.
+- [x] Kiểm tra PDF với bốn hướng xoay, vùng cắt và trang trắng. Đã tạo bản in từ DOCX, XLSX nhiều trang, PNG và JPEG trên macOS. Kiểm thử PostgreSQL xác nhận nguồn khớp byte, tệp gửi lại cùng yêu cầu chỉ lưu một lần và các QR theo hai origin giải mã đúng. Tệp không xuất được vẫn tải được bản gốc sau khi đã lưu thành công.
+- [x] Kiểm thử Chrome trên DB riêng cho hồ sơ nháp và bước đang xử lý. Đính kèm PDF hai trang, mở và tải bản có QR, tải đúng bản gốc, chuyển bước và từ chối đọc ngoài công ty. Thử trên VPS và in ra giấy còn chờ môi trường thực tế.
+
 | Đợt | Công việc | Tiêu chí |
 | --- | --- | --- |
 | 1 | QR độc lập trên hồ sơ theo origin, nối returnTo qua login/đổi mật khẩu | QR-01–02; chưa cần bảng tệp |
@@ -189,7 +199,7 @@ Sao lưu DB và kho nguồn/dẫn xuất cùng mốc; diễn tập khôi phục 
 - [x] Đọc mã/rule hiện hành và nguồn chính thức; ghi nguyên tắc chủ động đề xuất kỹ thuật phù hợp hơn vào AGENTS.md theo yêu cầu.
 - [x] Ghi quyết định origin vào rule workflow, bỏ phương án setting/env; hoàn thiện đặc tả A, thiết kế B, quyền, dữ liệu, thông báo và thứ tự triển khai. Các lựa chọn chưa được chốt riêng được ghi là đề xuất, không đánh dấu tính năng đã làm.
 - [x] Kiểm tra bố cục A/B, bốn liên kết/anchor nội bộ của plan, chín mã tiêu chí nghiệm thu, tham chiếu từ router/rule/plan tổng và loại bỏ đề xuất base URL cũ; `git diff --check` các tài liệu đã theo dõi đạt. Không chạy kiểm thử ứng dụng vì chỉ sửa tài liệu.
-- [ ] Trước khi thêm tải chứng từ hoặc chạy migration ở giai đoạn PDF, rà giới hạn upload/reverse proxy và báo trước thay đổi bảng/cột/enum/trigger theo rule Quy trình.
+- [ ] Khi triển khai VPS, kiểm tra giới hạn upload của reverse proxy với giới hạn ứng dụng và bộ chuyển đổi Office trong môi trường Linux.
 - [ ] QR-01–02: kiểm thử giải mã URL với localhost/cổng, IP LAN và HTTPS; E2E giữ đích qua login/đổi mật khẩu, chặn redirect ngoài, khác công ty, thu hồi quyền; hồi quy QR tài sản.
 - [ ] QR-03/05/08: tích hợp PostgreSQL cho ma trận A.3, tệp AI của người khác, phiên bản đồng thời, upload trùng, gỡ và chuyển bước tranh chấp, snapshot trước/sau duyệt; thử hóa đơn bổ sung sau khi taxi hoàn thành.
 - [ ] QR-04/07: bộ mẫu PDF scan/chữ, dọc/ngang/xoay, nhiều trang/khổ, nội dung sát mép, DOCX dài, XLSX nhiều sheet/vùng in, ảnh, ký số/mã hóa/form và tệp quá giới hạn. Render xem từng trang, giải mã QR, so nội dung trước/sau; bản không hỗ trợ phải hiện lý do, không mất gốc.
@@ -200,4 +210,4 @@ Sao lưu DB và kho nguồn/dẫn xuất cùng mốc; diễn tập khôi phục 
 - [ ] QR-09: backup trước migration, thử trên DB riêng/khôi phục; so số lượng/trạng thái hồ sơ cũ, FK/trigger/schema diff; bổ sung từ điển DB và hướng dẫn worker/kho tệp vào ARCHITECTURE khi triển khai thật. Không reset hoặc xóa dữ liệu để thử.
 - [ ] TypeScript/lint/build phần thay đổi, tích hợp/E2E tương ứng; xem mobile/desktop, trạng thái trống/lỗi, bàn phím và bản in. Thử camera/máy in vật lý, ghi rõ giới hạn nếu chưa có thiết bị. Chỉ nghiệm thu sau bằng chứng thực tế.
 
-Lượt lập plan chỉ sửa tài liệu; chưa tạo migration, sửa env/runtime, chạy worker hoặc kiểm thử chức năng. Chưa xác minh hostname VPS, thiết bị in hoặc nguồn ký số thực tế. Không cần những dữ liệu này để hoàn thành thiết kế và không tự truy cập dịch vụ khác.
+Thử trên VPS và máy in vật lý còn chờ môi trường triển khai.

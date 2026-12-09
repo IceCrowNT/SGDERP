@@ -5,13 +5,13 @@ import { cn } from "@/lib/utils";
 
 type Status = keyof typeof TASK_STATUS;
 const appearance = {
-  CHO_NHAN: { icon: Inbox, dot: "bg-slate-500", badge: "bg-muted text-muted-foreground" },
-  DANG_THUC_HIEN: { icon: Play, dot: "bg-blue-600", badge: "bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-200" },
-  CAN_BO_SUNG: { icon: RotateCcw, dot: "bg-amber-500", badge: "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200" },
-  CHO_NGHIEM_THU: { icon: ClipboardCheck, dot: "bg-violet-600", badge: "bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200" },
-  HOAN_THANH: { icon: CheckCheck, dot: "bg-emerald-600", badge: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" },
-  TU_CHOI: { icon: XCircle, dot: "bg-rose-600", badge: "bg-rose-50 text-rose-800 dark:bg-rose-950 dark:text-rose-200" },
-  DA_HUY: { icon: Ban, dot: "bg-zinc-400", badge: "bg-muted text-muted-foreground" },
+  CHO_NHAN: { icon: Inbox, dot: "bg-muted-foreground", badge: "bg-muted text-muted-foreground" },
+  DANG_THUC_HIEN: { icon: Play, dot: "bg-transfer", badge: "bg-transfer-ink/10 text-transfer-ink" },
+  CAN_BO_SUNG: { icon: RotateCcw, dot: "bg-warning", badge: "bg-warning-ink/10 text-warning-ink" },
+  CHO_NGHIEM_THU: { icon: ClipboardCheck, dot: "bg-transfer-ink/55", badge: "bg-transfer-ink/10 text-transfer-ink" },
+  HOAN_THANH: { icon: CheckCheck, dot: "bg-positive", badge: "bg-positive-ink/10 text-positive-ink" },
+  TU_CHOI: { icon: XCircle, dot: "bg-negative", badge: "bg-negative-ink/10 text-negative-ink" },
+  DA_HUY: { icon: Ban, dot: "bg-muted-foreground/45", badge: "bg-muted text-muted-foreground" },
 } as const;
 
 export function TaskStatusBadge({ status, queued = false }: { status: Status; queued?: boolean }) {
@@ -40,7 +40,7 @@ export function TaskStatusOverview({ counts, selected, disabled, onSelect }: {
         const Icon = status === "CHO_NHAN" ? Clock3 : appearance[status].icon;
         return <Button key={status} variant={selected === status ? "secondary" : "ghost"} size="sm" disabled={disabled}
           className="gap-2 px-2 text-xs" aria-pressed={selected === status} onClick={() => onSelect(selected === status ? "ALL" : status)}>
-          <span className={cn("grid size-5 place-items-center rounded-full text-white", appearance[status].dot)} aria-hidden="true">
+          <span className={cn("grid size-5 place-items-center rounded-full", appearance[status].badge)} aria-hidden="true">
             <Icon className="size-3" />
           </span>
           {status === "CHO_NHAN" ? "Chờ nhận / phân công" : TASK_STATUS[status]}

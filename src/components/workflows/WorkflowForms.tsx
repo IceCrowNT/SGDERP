@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   useForm,
   useWatch,
@@ -31,7 +31,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { diagramForLegacyTemplate } from "@/lib/workflow-diagram";
+import { diagramForLegacyTemplate, type WorkflowFormField } from "@/lib/workflow-diagram";
 import type { getWorkflowWorkspace } from "@/actions/workflow";
 import { templateNodeSubtitle, WorkflowRunDiagram } from "./WorkflowRunDiagram";
 import {
@@ -59,6 +59,7 @@ export function TextField({
   required = false,
   multiline = false,
   readOnly = false,
+  maxLength,
 }: {
   name: string;
   label: string;
@@ -66,12 +67,14 @@ export function TextField({
   required?: boolean;
   multiline?: boolean;
   readOnly?: boolean;
+  maxLength?: number;
 }) {
   const { control } = useFormContext();
   return (
     <FormField
       control={control}
       name={name}
+      defaultValue=""
       render={({ field }) => (
         <FormItem>
           <FormLabel required={required}>{label}</FormLabel>
@@ -80,12 +83,14 @@ export function TextField({
             {multiline ? (
               <Textarea
                 {...field}
+                value={field.value ?? ""}
                 aria-required={required}
                 readOnly={readOnly}
+                maxLength={maxLength}
                 rows={4}
               />
             ) : (
-              <Input {...field} aria-required={required} readOnly={readOnly} />
+              <Input {...field} value={field.value ?? ""} aria-required={required} readOnly={readOnly} maxLength={maxLength} />
             )}
           </FormControl>
           <FormMessage />
@@ -101,6 +106,7 @@ export function ChoiceField({
   numeric = false,
   required = true,
   searchable = false,
+  onChange,
 }: {
   name: string;
   label: string;
@@ -108,6 +114,7 @@ export function ChoiceField({
   numeric?: boolean;
   required?: boolean;
   searchable?: boolean;
+  onChange?: () => void;
 }) {
   const { control } = useFormContext();
   return (
@@ -117,9 +124,15 @@ export function ChoiceField({
       render={({ field }) => (
         <FormItem>
           <FormLabel required={required}>{label}</FormLabel>
-          {searchable ? <FormControl><SearchableSelect label={label} ref={field.ref} onBlur={field.onBlur} aria-required={required} value={field.value == null ? "" : String(field.value)} onValueChange={v => field.onChange(numeric ? Number(v) : v)} options={options} /></FormControl> : (<Select
+          {searchable ? <FormControl><SearchableSelect label={label} ref={field.ref} onBlur={field.onBlur} aria-required={required} value={field.value == null ? "" : String(field.value)} onValueChange={v => {
+            if (String(field.value) !== v) onChange?.();
+            field.onChange(numeric ? Number(v) : v);
+          }} options={options} /></FormControl> : (<Select
             value={field.value == null ? "" : String(field.value)}
-            onValueChange={(v) => field.onChange(numeric ? Number(v) : v)}
+            onValueChange={(v) => {
+              if (String(field.value) !== v) onChange?.();
+              field.onChange(numeric ? Number(v) : v);
+            }}
           >
             <FormControl>
               <SelectTrigger
@@ -145,7 +158,7 @@ export function ChoiceField({
     />
   );
 }
-function applyErrors<T extends FieldValues>(
+export function applyErrors<T extends FieldValues>(
   form: ReturnType<typeof useForm<T>>,
   r: { message: string; fieldErrors?: Record<string, string[] | undefined> },
 ) {
@@ -153,16 +166,39 @@ function applyErrors<T extends FieldValues>(
     if (errors?.[0]) form.setError(key as Path<T>, { message: errors[0] });
   toast.error(r.message);
 }
+
+export function WorkflowAnswerFields({ fields }: { fields: WorkflowFormField[] }) {
+  return fields.map(field => (
+    <TextField key={field.key} name={`formAnswers.${field.key}`} label={field.label}
+      required={field.required} multiline={field.type === "textarea"} maxLength={4000} />
+  ));
+}
+
+export function WorkflowAnswerList({ fields, answers }: { fields: WorkflowFormField[]; answers: unknown }) {
+  if (!fields.length || !answers || typeof answers !== "object" || Array.isArray(answers)) return null;
+  const values = answers as Record<string, unknown>;
+  return <dl className="grid min-w-0 gap-3 text-sm sm:grid-cols-2">
+    {fields.map(field => {
+      const value = values[field.key];
+      return <div key={field.key} className={field.type === "textarea" ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+        <dt className="break-words font-medium">{field.label}</dt>
+        <dd className="mt-0.5 whitespace-pre-wrap break-words">{typeof value === "string" && value.trim() ? value : "—"}</dd>
+      </div>;
+    })}
+  </dl>;
+}
 export function DraftDialogContent({
   title,
   initial,
   templates,
   done,
+  missingFields,
 }: {
   title: string;
   initial?: WorkflowDraftInput;
   templates: Extract<Awaited<ReturnType<typeof getWorkflowWorkspace>>, { success: true }>["templates"];
   done: (id: number) => void;
+  missingFields?: WorkflowFormField[];
 }) {
   const form = useForm<WorkflowDraftInput>({
     resolver: zodResolver(WorkflowDraftSchema),
@@ -174,9 +210,14 @@ export function DraftDialogContent({
   });
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
+  useEffect(() => {
+    missingFields?.forEach((field, index) => form.setError(`formAnswers.${field.key}`,
+      { message: `Vui lòng nhập “${field.label}”.` }, { shouldFocus: index === 0 }));
+  }, [form, missingFields]);
   const templateId = useWatch({ control: form.control, name: "templateId" });
   const selected = templates.find((t) => t.id === templateId);
-  const contentInstructions = selected?.diagram?.nodes.find(node => node.kind === "START")?.instructions.trim();
+  const startNode = selected?.diagram?.nodes.find(node => node.kind === "START");
+  const startFields = startNode?.formFields ?? [];
   return (
     <DialogContent showCloseButton={false} className="h-dvh w-full max-w-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)] sm:max-w-none sm:rounded-xl sm:border">
       <DialogHeader className="border-b px-4 py-4 pr-14 text-left sm:px-6 sm:pr-14">
@@ -188,10 +229,15 @@ export function DraftDialogContent({
           noValidate
           className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]"
           onSubmit={form.handleSubmit(
-            (v) =>
+            (v) => {
+              if (!startFields.length && !v.content.trim()) {
+                form.setError("content", { message: "Nhập nội dung yêu cầu" }, { shouldFocus: true });
+                return;
+              }
               start(async () => {
                 setError("");
-                const r = await saveWorkflowDraft(v);
+                const formAnswers = Object.fromEntries(startFields.map(field => [field.key, v.formAnswers?.[field.key] ?? ""]));
+                const r = await saveWorkflowDraft({ ...v, formAnswers });
                 if (!r.success) {
                   setError(r.message);
                   applyErrors(form, r);
@@ -199,12 +245,13 @@ export function DraftDialogContent({
                 }
                 toast.success(r.message);
                 done(r.id);
-              }),
+              });
+            },
             () => toast.error("Kiểm tra các trường bắt buộc."),
           )}
         >
           <div className="min-h-0 overflow-y-auto overscroll-contain">
-            <div className="grid min-w-0 items-start gap-6 p-4 sm:px-6 lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
+            <div className={`grid min-w-0 items-start gap-6 p-4 sm:px-6 ${startFields.length ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]"}`}>
               <div className="min-w-0 space-y-4">
                 <FormRequiredHint />
                 <ChoiceField
@@ -212,13 +259,22 @@ export function DraftDialogContent({
                   label="Mẫu quy trình"
                   numeric
                   searchable
+                  onChange={() => {
+                    form.setValue("formAnswers", {});
+                    form.clearErrors(["content", "formAnswers"]);
+                  }}
                   options={templates.map((t) => ({
                     value: String(t.id),
                     label: `${t.name} · v${t.revision}`,
                   }))}
                 />
                 <TextField name="title" label="Tiêu đề yêu cầu" required />
-                <TextField name="content" label="Nội dung yêu cầu" description={contentInstructions} multiline required />
+                {startFields.length > 0 && <fieldset className="space-y-4">
+                  <legend className="font-semibold">Phiếu khởi tạo</legend>
+                  {startNode?.instructions && <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{startNode.instructions}</p>}
+                  <WorkflowAnswerFields fields={startFields} />
+                </fieldset>}
+                <TextField name="content" label="Nội dung yêu cầu" description={startFields.length ? undefined : startNode?.instructions.trim()} multiline required={!startFields.length} />
               </div>
               {selected && (
                 <section className="min-w-0 space-y-3">
@@ -256,6 +312,7 @@ export function CommandForm({
   reasonRequired = false,
   submitLabel,
   tone,
+  formAnswers,
 }: {
   initial: WorkflowCommandInput;
   people: PersonOption[];
@@ -267,6 +324,7 @@ export function CommandForm({
   reasonRequired?: boolean;
   submitLabel: string;
   tone: ButtonTone;
+  formAnswers?: Record<string, string>;
 }) {
   const form = useForm<WorkflowCommandInput>({
     resolver: zodResolver(WorkflowCommandSchema),
@@ -289,7 +347,7 @@ export function CommandForm({
                 return;
               }
               setError("");
-              const r = await actOnWorkflow(v);
+              const r = await actOnWorkflow(formAnswers ? { ...v, formAnswers } : v);
               if (!r.success) {
                 setError(r.message);
                 applyErrors(form, r);
@@ -330,7 +388,7 @@ export function CommandForm({
           <Button className="h-auto min-h-10 max-w-full whitespace-normal" type="submit" tone={tone} disabled={blocked || pending}>
             {pending ? "Đang xử lý…" : submitLabel}
           </Button>
-          <Button className="min-h-10" type="button" variant="outline" tone="neutral" disabled={pending} onClick={onCancel}>Quay lại</Button>
+          <Button className="min-h-10" type="button" variant="ghost" tone="neutral" disabled={pending} onClick={onCancel}>Quay lại</Button>
         </div>
       </form>
     </Form>

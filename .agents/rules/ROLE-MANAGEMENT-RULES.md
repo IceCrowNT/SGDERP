@@ -14,12 +14,17 @@ Nghiệp vụ hiện hành; thiết kế DB, phạm vi còn kế hoạch và k�
 
 ## Vai trò mẫu và mở rộng quyền
 
+- Quyền tiếp nhận cũ áp dụng cho ĐNTT gửi trực tiếp đến kế toán. Ba quyền `PAYMENT_ACCOUNTANT`, `PAYMENT_CHIEF`, `PAYMENT_DIRECTOR` mức `MANAGE` cho xử lý đúng cấp tương ứng. Trưởng phòng xác định theo phòng của người lập. [Hồ sơ kế toán](ACCOUNTING-REQUESTS-RULES.md)
+- `ACCOUNTING_SOP VIEW` cho tra cứu bộ mẫu kế toán trong công ty. `MANAGE` cho tạo và chỉnh mẫu. Bấm Lưu phát hành phiên bản đang dùng. Quản trị cấp qua ma trận tại `/roles`. [Quy tắc Kế toán](ACCOUNTING-REQUESTS-RULES.md)
+
 - `AI MANAGE_CONNECTIONS` quản lý kết nối/model/tác vụ/ngân sách kết nối; `AI MANAGE_LIMITS` sửa hạn mức tài khoản; `AI VIEW_USAGE` xem metadata sử dụng tại `/settings/ai`. Đối chiếu khoản chưa rõ cần cả MANAGE_LIMITS và VIEW_USAGE. Các quyền này độc lập quyền chat và tài sản/vị trí. Ma trận chỉ có hành động AI đã triển khai; payload cũ thiếu `aiActions` giữ grant, mảng rỗng thu hồi. Điều hướng theo [rule cài đặt](SYSTEM-SETTINGS-RULES.md).
 
 - Chỉ khởi tạo ADMIN, DEFAULT và một role HCNS (`HR_MANAGER`, nhãn Quản lý hành chính nhân sự). HCNS là role tùy chỉnh; ADMIN/DEFAULT là role hệ thống. Không sinh sẵn role theo mọi chức danh/phòng ban hoặc tái tạo role nghiệp vụ đã bị xóa.
 - Quản trị viên tùy chỉnh role bằng quyền đã có tại `/roles`. Quyền cho tính năng mới phải có kiểm tra server/phạm vi, catalog, validation và migration tương ứng trước khi đưa vào ma trận; quy trình mở rộng tại plan. Không tự gán quyền mới cho các role đang dùng.
 
 ## Giao diện quản lý
+
+- Bên dưới mỗi lựa chọn quyền, ghi bằng tiếng Việt thao tác được phép, phạm vi dữ liệu và quyền cần có kèm theo. Tab Gán vai trò hiển thị thông tin tài khoản và tên vai trò hiện có. Form đánh dấu vai trò thêm/gỡ so với lần lưu trước. Quyền tổng hợp theo lựa chọn nằm trong mục thu gọn, mô tả chi tiết thuộc tab Danh sách vai trò. Cập nhật chú thích cùng lúc với thay đổi cách máy chủ kiểm tra quyền.
 
 - Danh sách vai trò ưu tiên thẻ, nhãn quyền, số tài khoản và biểu tượng; hướng dẫn/mô tả dài chỉ mở khi cần. Không dùng thống kê mẫu.
 - Nút xóa role tùy chỉnh mở xác nhận hoặc danh sách tài khoản cần gỡ; có lối vào đổi vai trò từng tài khoản. Chặn xác nhận khi còn gán, không tự gỡ quyền. Role hệ thống ghi rõ lý do không xóa; người có ROLES MANAGE được chỉnh quyền của DEFAULT. Khi tạo tài khoản, kiểm tra quyền được phép cấp cả khi ERP tự chọn DEFAULT.

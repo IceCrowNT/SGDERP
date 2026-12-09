@@ -91,6 +91,9 @@ before(async () => {
 
   const steps = [{ name: "Xác nhận bàn giao", instructions: "", kind: "TASK", assignment: "SPECIFIC_EMPLOYEE", employeeId: processor.employee_id }];
   const diagram = diagramFromSteps(steps);
+  diagram.nodes[1].qrSignature = true;
+  diagram.nodes[0].formFields = [{ key: "receiver", label: "Đơn vị nhận", type: "text", required: true }];
+  diagram.nodes[1].formFields = [{ key: "equipment", label: "Thiết bị thực giao", type: "textarea", required: true }];
   diagram.nodes[2].name = "Hồ sơ đã bàn giao";
   diagram.nodes[2].output = "Đơn vị nhận đã xác nhận.";
   diagram.edges[1].label = "Xác nhận giao";
@@ -125,6 +128,7 @@ const preview = (id, actor) => as(actor, () =>
 async function begin(templateId) {
   const draft = ok(await as(requester, () => workflow.saveWorkflowDraft({
     templateId, title: "Đề nghị xuất phiếu", content: "Giao vào thứ Sáu",
+    ...(templateId === graphId && { formAnswers: { receiver: "Văn phòng HCNS" } }),
   })));
   assert.equal((await download(draft.id, requester)).status, 409);
   assert.equal((await preview(draft.id, requester)).status, 409);
@@ -139,7 +143,8 @@ async function finish(id, graph) {
   const r = await record(id);
   return ok(await as(processor, () => workflow.actOnWorkflow({
     id, version: r.version, stepId: r.steps[0].id, reason: "BIEN-NHAN-104",
-    ...(graph ? { command: "FOLLOW_EDGE", edgeId: "edge-1" } : { command: "COMPLETE" }),
+    ...(graph ? { command: "FOLLOW_EDGE", edgeId: "edge-1", stepVersion: r.steps[0].version, qrSignatureConfirmed: true,
+      formAnswers: { equipment: "Máy in hai mặt" } } : { command: "COMPLETE" }),
   })));
 }
 
@@ -153,24 +158,20 @@ test("completing either a diagram or a legacy template already stores a populate
     assert.equal(r.status, "COMPLETED");
     const archive = await JSZip.loadAsync(saved);
     const xml = await archive.file("word/document.xml").async("string");
-    if (process.env.WORKFLOW_TEST_FORM_PATH) {
-      const sharp = require("sharp");
-      const jsQR = require("jsqr");
-      let destination;
-      for (const file of archive.file(/^word\/media\/.*\.png$/)) {
-        const image = await file.async("nodebuffer");
-        const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-        destination = jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data;
-        if (destination) break;
-      }
-      assert.equal(destination, origin + "/workflows/" + id);
-    }
+    const sharp = require("sharp");
+    const jsQR = require("jsqr");
+    const qr = archive.file(/^word\/media\/workflow-qr-right-.*\.png$/);
+    assert.equal(qr.length, 1);
+    const { data, info } = await sharp(await qr[0].async("nodebuffer")).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.equal(jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data, origin + "/workflows/" + id);
     for (const text of [r.code, "Đề nghị xuất phiếu", "Giao vào thứ Sáu", "Xác nhận bàn giao", "BIEN-NHAN-104", "processor"]) {
       assert.ok(xml.includes(text), text);
     }
     if (template === graphId) {
       assert.ok(xml.includes("Đơn vị nhận đã xác nhận."));
       assert.ok(xml.includes("Biên nhận"));
+      assert.ok(xml.includes("Đơn vị nhận: Văn phòng HCNS"));
+      assert.ok(xml.includes("Thiết bị thực giao: Máy in hai mặt"));
     }
     for (const account of [requester, processor, manager]) {
       const response = await download(id, account);
@@ -178,6 +179,28 @@ test("completing either a diagram or a legacy template already stores a populate
       assert.equal(response.headers.get("Cache-Control"), "private, no-store");
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), saved);
     }
+    const otherOrigin = "http://localhost:4000";
+    const localUrl = otherOrigin + "/api/workflows/" + id + "/output";
+    const local = () => as(requester, () => GET(new Request(localUrl, { headers: { host: "localhost:4000" } }),
+      { params: Promise.resolve({ id: String(id) }) }));
+    const localResponse = await local();
+    assert.equal(localResponse.status, 200);
+    const localBytes = Buffer.from(await localResponse.arrayBuffer());
+    assert.deepEqual(Buffer.from(await (await local()).arrayBuffer()), localBytes);
+    const localDoc = await JSZip.loadAsync(localBytes);
+    for (const [doc, base] of [[archive, origin], [localDoc, otherOrigin]]) {
+      const signerImages = doc.file(/^word\/media\/workflow-signer-\d+\.png$/);
+      assert.equal(signerImages.length, template === graphId ? 1 : 0);
+      if (!signerImages.length) continue;
+      const image = await sharp(await signerImages[0].async("nodebuffer")).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      assert.equal(jsQR(new Uint8ClampedArray(image.data), image.info.width, image.info.height)?.data,
+        base + "/employees?employeeId=" + processor.employee_id);
+    }
+    const { hasCurrentWorkflowFooter } = require("../../src/lib/workflow-output-footer.ts");
+    assert.ok(await hasCurrentWorkflowFooter(localBytes, otherOrigin + "/workflows/" + id));
+    const visible = await localDoc.file("word/footer1.xml").async("string");
+    assert.equal((visible.match(/<w:drawing>/g) || []).length, 1);
+    assert.deepEqual(await storage.readWorkflowOutput(company.id, id), saved);
     for (const account of [null, outsider, foreign]) {
       const denied = await download(id, account);
       assert.equal(denied.status, 404);
@@ -218,6 +241,7 @@ test("the private inline PDF prints the archived Word and rechecks access on cac
       const printed = text.join("").replace(/\s+/g, "");
       assert.ok(printed.includes(code));
       assert.ok(printed.includes("BIEN-NHAN-104"));
+      assert.ok(printed.includes("XácnhậnbằngQR"));
     } finally {
       await task.destroy();
     }
@@ -299,4 +323,101 @@ test("installer validates the form fields before publishing and accepts a rename
   assert.deepEqual(await storage.readWorkflowOutputTemplate(companyId), compatible);
   await install(renamed.id);
   assert.deepEqual(await storage.getWorkflowOutputTemplate(companyId), template);
+});
+
+const { uploadWorkflowAttachment } = require("../../src/actions/workflow-attachments.ts");
+const { GET: getAttachment } = require("../../src/app/api/workflows/[id]/attachments/[fileId]/route.ts");
+
+function attach(actor, target, requestId, bytes, name = "Chứng từ.pdf") {
+  const data = new FormData();
+  for (const [key, value] of Object.entries({ ...target, requestId })) data.set(key, String(value));
+  data.set("file", new File([bytes], name, { type: "application/pdf" }));
+  return as(actor, () => uploadWorkflowAttachment(data));
+}
+function readAttachment(recordId, fileId, actor, query = "", base = origin) {
+  const request = new Request(base + "/api/workflows/" + recordId + "/attachments/" + fileId + query, {
+    headers: { host: new URL(base).host, referer: base + "/workflows/" + recordId },
+  });
+  return as(actor, () => getAttachment(request, { params: Promise.resolve({ id: String(recordId), fileId }) }));
+}
+async function attachmentPdf(interactive = false) {
+  const { PDFDocument } = require("pdf-lib");
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([420, 600]);
+  if (interactive) doc.getForm().createTextField("Ghi chú").addToPage(page);
+  else page.drawText("De nghi thanh toan 27");
+  return Buffer.from(await doc.save());
+}
+async function printedDestination(bytes) {
+  const jsQR = require("jsqr");
+  const { createCanvas } = require("@napi-rs/canvas");
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const standardFontDataUrl = path.join(path.dirname(require.resolve("pdfjs-dist/package.json")), "standard_fonts") + path.sep;
+  const task = getDocument({ data: new Uint8Array(bytes), standardFontDataUrl });
+  try {
+    const source = await task.promise;
+    const page = await source.getPage(1);
+    const viewport = page.getViewport({ scale: 2 });
+    const canvas = createCanvas(viewport.width, viewport.height);
+    await page.render({ canvas, viewport }).promise;
+    const ctx = canvas.getContext("2d");
+    const pixels = ctx.getImageData(canvas.width / 2, canvas.height / 2, canvas.width / 2, canvas.height / 2);
+    return jsQR(new Uint8ClampedArray(pixels.data), pixels.width, pixels.height)?.data;
+  } finally {
+    await task.destroy();
+  }
+}
+
+test("workflow attachment retries, permissions, origin-specific QR and the original stay consistent through a full workflow", async () => {
+  const { id } = ok(await as(requester, () => workflow.saveWorkflowDraft({
+    templateId: graphId, title: "Đề nghị thanh toán", content: "Chứng từ riêng", formAnswers: { receiver: "Kế toán" },
+  })));
+  const draft = await record(id);
+  const target = { recordId: id, version: draft.version };
+  const fileId = randomUUID(), bytes = await attachmentPdf();
+  assert.deepEqual(await Promise.all([attach(requester, target, fileId, bytes), attach(requester, target, fileId, bytes)]), [
+    { ok: true }, { ok: true },
+  ]);
+  assert.deepEqual((await record(id)).attachments, [{ id: fileId, name: "Chứng từ.pdf" }]);
+  assert.ok((await attach(requester, target, fileId, bytes, "Khác.pdf")).error);
+  for (const actor of [manager, outsider, foreign, processor, null]) {
+    assert.ok((await attach(actor, target, randomUUID(), bytes)).error);
+  }
+  const getOriginal = await readAttachment(id, fileId, requester, "?original=1");
+  assert.equal(getOriginal.status, 200);
+  assert.deepEqual(Buffer.from(await getOriginal.arrayBuffer()), bytes);
+  assert.match(getOriginal.headers.get("content-disposition"), /^attachment/);
+  for (const base of [origin, "http://localhost:4000"]) {
+    const pdf = await readAttachment(id, fileId, manager, "", base);
+    assert.equal(pdf.status, 200);
+    assert.equal(pdf.headers.get("cache-control"), "private, no-store");
+    assert.match(pdf.headers.get("content-disposition"), /^inline/);
+    const printed = Buffer.from(await pdf.arrayBuffer());
+    assert.notDeepEqual(printed, bytes);
+    assert.equal(await printedDestination(printed), base + "/workflows/" + id);
+    const download = await readAttachment(id, fileId, manager, "?download=1", base);
+    assert.match(download.headers.get("content-disposition"), /^attachment/);
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), printed);
+  }
+  for (const actor of [outsider, foreign, null]) {
+    for (const query of ["", "?original=1"]) assert.equal((await readAttachment(id, fileId, actor, query)).status, 404);
+  }
+  ok(await as(requester, () => workflow.actOnWorkflow({ id, version: draft.version, command: "SUBMIT", reason: "" })));
+  const running = await record(id);
+  const current = { recordId: id, stepId: running.steps[0].id, version: running.steps[0].version };
+  assert.ok((await attach(requester, target, randomUUID(), bytes)).error);
+  for (const actor of [requester, manager, outsider, foreign]) assert.ok((await attach(actor, current, randomUUID(), bytes)).error);
+  assert.ok((await attach(processor, { ...current, version: "2000-01-01T00:00:00.000Z" }, randomUUID(), bytes)).error);
+  const stepFile = randomUUID(), formBytes = await attachmentPdf(true);
+  const stored = await attach(processor, current, stepFile, formBytes);
+  assert.equal(stored.ok, true);
+  assert.match(stored.printError, /PDF phẳng/);
+  assert.equal((await readAttachment(id, stepFile, requester)).status, 422);
+  assert.deepEqual(Buffer.from(await (await readAttachment(id, stepFile, requester, "?original=1")).arrayBuffer()), formBytes);
+  await finish(id, true);
+  assert.ok((await attach(processor, current, randomUUID(), bytes)).error);
+  assert.deepEqual(await attach(processor, current, stepFile, formBytes), stored);
+  assert.ok((await attach(processor, current, stepFile, bytes)).error);
+  assert.equal((await record(id)).attachments.length, 2);
+  assert.equal((await readAttachment(id, fileId, processor)).status, 200);
 });

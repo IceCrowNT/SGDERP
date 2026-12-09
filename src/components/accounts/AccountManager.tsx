@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { KeyRound, LockKeyhole, UserCheck, Users, Plus } from "lucide-react";
 import { FeatureOverview, FeatureHelp, PersonInitials, EmptyPanel } from "@/components/ui/feature-overview";
@@ -44,6 +45,8 @@ type Account = NonNullable<
   Awaited<ReturnType<typeof getAccounts>>["data"]
 >[number];
 type Props = {
+  initialSearch: string;
+  canViewRoles: boolean;
   accounts: Account[];
   employees: {
     id: number;
@@ -53,9 +56,9 @@ type Props = {
   }[];
   roles: { id: number; ten_vai_tro: string }[];
 };
-export function AccountManager({ accounts, employees, roles }: Props) {
+export function AccountManager({ accounts, employees, roles, initialSearch, canViewRoles }: Props) {
   const [editing, setEditing] = useState<Account | null | undefined>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const rows = accounts.filter((a) =>
     `${a.ten_dang_nhap} ${a.nhan_su?.ho_ten ?? a.ten_hien_thi}`
       .toLocaleLowerCase("vi")
@@ -124,13 +127,16 @@ export function AccountManager({ accounts, employees, roles }: Props) {
                   <Badge variant={a.cho_phep_dang_nhap ? "secondary" : "outline"}>{a.cho_phep_dang_nhap ? "Đang mở" : "Đã khóa"}</Badge>
                 </TableCell>
                 <TableCell>
-                  <Button
-                    variant="outline"
-                    className="h-10"
-                    onClick={() => setEditing(a)}
-                  >
-                    Sửa tài khoản
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    {canViewRoles && <Button asChild variant="ghost"><Link href={`/roles?account=${a.id}`}>Xem quyền</Link></Button>}
+                    <Button
+                      variant="outline"
+                      className="h-10"
+                      onClick={() => setEditing(a)}
+                    >
+                      Sửa tài khoản
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -173,7 +179,7 @@ function AccountForm({
   employees,
   roles,
   done,
-}: Omit<Props, "accounts"> & { account: Account | null; done: () => void }) {
+}: Pick<Props, "employees" | "roles"> & { account: Account | null; done: () => void }) {
   const [pending, start] = useTransition();
   const router = useRouter();
   const [credentials, setCredentials] = useState<{

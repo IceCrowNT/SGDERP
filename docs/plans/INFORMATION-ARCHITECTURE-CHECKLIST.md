@@ -1,6 +1,6 @@
 # Kiến trúc thông tin và điều hướng SDG ERP
 
-Cập nhật: **23/11/2026**. **Đã triển khai khung điều hướng chung và đợt đầu Tài sản & vật tư; chờ người dùng dùng thử.** Đây là plan điều phối thiết kế nhiều phân hệ, không phải phân hệ nghiệp vụ mới. Chuẩn kỹ thuật/UX tiếp tục theo [Frontend](../../.agents/rules/FRONTEND-RULES.md); nghiệp vụ và kiểm thử riêng thuộc plan từng phân hệ.
+Cập nhật **09/12/2026**. **Đã triển khai khung điều hướng chung và đợt đầu Tài sản & vật tư; chờ người dùng dùng thử.** Đây là plan điều phối thiết kế nhiều phân hệ, không phải phân hệ nghiệp vụ mới. Chuẩn kỹ thuật/UX tiếp tục theo [Frontend](../../.agents/rules/FRONTEND-RULES.md); nghiệp vụ và kiểm thử riêng thuộc plan từng phân hệ.
 
 Đọc nhanh: [A. Tổng quan](#a-tổng-quan) · [B. Trình tự áp dụng](#b-trình-tự-áp-dụng) · [Kiểm chứng](#kiểm-chứng).
 
@@ -38,11 +38,12 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 
 | Khu vực | Hiện trạng trong mã | Việc tiếp theo |
 | --- | --- | --- |
-| Tài sản | Một menu Tài sản & vật tư, ba card hạng mục; bên trong bảng có lọc loại gọn | Dùng thử mẫu đầu trước khi mở rộng |
+| Tài sản | Một menu Tài sản & vật tư, thẻ hạng mục theo [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md); bên trong bảng có lọc loại gọn | Dùng thử mẫu đầu trước khi mở rộng |
 | Quy trình | Điểm vào trực tiếp, bỏ nhóm trùng tên | Giữ nguyên route và quyền workflow |
+| Kinh doanh, Tài chính, BQL | Ba mục menu mở tổng quan; Tài chính có hồ sơ ĐNTT cá nhân, SOP theo quyền và danh bạ nhà cung cấp mẫu | [Phạm vi bản mẫu](DEPARTMENT-DEMO-CHECKLIST.md) |
 | Nhân sự và 3D | Nhân sự chứa hồ sơ/cơ cấu; Bản đồ 3D là điểm vào cấp cao nhất, ngay sau Bàn làm việc | Bỏ nhóm Không gian làm việc; giữ LOCATIONS độc lập HR |
-| Quản trị hệ thống | `/system` tổng quan theo quyền; tài khoản, vai trò, vị trí, audit và cài đặt. Bấm tên nhóm vào tổng quan, hover mở tác vụ; [plan sở hữu](SYSTEM-SETTINGS-CHECKLIST.md#dashboard-quản-trị--19112026) | Vị trí là danh mục nền; chỉ cần LOCATIONS, không yêu cầu quyền admin |
-| Dashboard / Bàn làm việc | Đã bỏ banner/card/biểu đồ/lối tắt lặp, đổi điểm vào thành Bàn làm việc | AI làm vùng chính, bảng công việc theo ngữ cảnh; workflow nằm trong tab Tổng quan công việc. [Bố cục và lộ trình](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026) đã kiểm chứng đợt 1 |
+| Quản trị hệ thống | `/system` tổng quan theo quyền; tài khoản, vai trò, vị trí, Quản trị AI và nhật ký. Bấm tên nhóm vào tổng quan, hover mở tác vụ; [plan sở hữu](SYSTEM-SETTINGS-CHECKLIST.md#dashboard-quản-trị) | Vị trí là danh mục nền; chỉ cần LOCATIONS, không yêu cầu quyền admin |
+| Dashboard / Bàn làm việc | Đã bỏ banner/card/biểu đồ/lối tắt lặp, đổi điểm vào thành Bàn làm việc | Trợ lý AI mở mặc định. Tab **Đến lượt tôi** tập hợp các mục cá nhân có thể xử lý từ ba phân hệ. [Bố cục và lộ trình](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026) đã kiểm chứng đợt 1 |
 | Công việc | Bấm tên phân hệ mở tổng quan. Menu con dẫn thẳng tới việc cá nhân và việc phòng ban. | [Quyền và cách đọc số liệu](TASK-MANAGEMENT-CHECKLIST.md#a3-giao-diện-và-form) |
 
 Đợt 18/11 áp dụng đánh giá khung chung đã được người phụ trách duyệt. Chưa phải kiểm toán UX toàn ứng dụng hoặc nghiệm thu bố cục riêng từng phân hệ.
@@ -51,6 +52,8 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 
 ### 1. Xác lập nền thiết kế
 
+- [x] Áp dụng bộ nút sáng/tối đã duyệt qua component Button và theme dùng chung. Lưu và tạo dùng đỏ Sao Đỏ, gửi hoặc bàn giao dùng xanh navy, duyệt hoặc hoàn tất dùng xanh lục trầm, yêu cầu bổ sung dùng viền hổ phách. Từ chối và hủy dùng chữ đỏ gạch, xác nhận cuối dùng nền đỏ gạch. Nút phụ và trạng thái rê chuột trong menu dùng nền trung tính. Đã kiểm tra 108 tổ hợp màu, kiểu nút, theme và tương tác trên Chrome.
+
 - [x] Ghi rõ vai trò Carbon/Fiori và nền UI hiện tại; phân biệt nguồn tham chiếu với lựa chọn của dự án.
 - [x] Đọc sidebar, quy chuẩn Frontend, cấu hình shadcn và plan tài sản/vật tư; ghi các điểm chưa nhất quán.
 - [x] Đăng ký plan điều phối trong router và tổng quan; không thay ba rule kỹ thuật chung.
@@ -58,6 +61,7 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 ### 2. Hoàn thiện bản đồ điều hướng
 
 - [x] Chốt bản đồ điểm vào, cấp nội dung và quyền theo bảng dưới; giữ toàn bộ URL.
+- [x] Menu đặt **Công việc → Kế hoạch năm → Quy trình** ngang cấp. Dùng Bàn làm việc để vào theo lượt cá nhân. Danh sách theo nguồn mở đúng hồ sơ gốc và giữ bộ lọc khi quay lại. Đã kiểm tra 24 ca điều hướng và phân trang, cùng menu Chrome ở chiều rộng 1440 và 390 px.
 - [x] Nhóm nhiều mục có nút mở/đóng riêng; nhóm chỉ có một mục được hiển thị thành liên kết trực tiếp.
 - [x] Ghi trước/sau tại bảng hiện trạng; đưa Bản đồ 3D lên cấp cao nhất, vị trí về Quản trị hệ thống; bỏ nhóm Không gian làm việc và tầng lặp Quy trình.
 - [ ] Rà mẫu bố cục các trang ngoài tài sản: nhân sự/phòng ban, tài khoản/vai trò, workflow, cài đặt và không gian 3D. Giữ mẫu phù hợp tác vụ, không ép thành card → bảng ở mọi nơi.
@@ -70,9 +74,10 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 | Tài sản & vật tư | `/asset-management` → `/assets`, `/inventory` | ASSETS hoặc INVENTORY VIEW/MANAGE |
 | Nhân sự | Tổng quan `/hr` → hồ sơ `/employees`, cơ cấu `/departments` | HR VIEW/MANAGE |
 | Bản đồ 3D | Trực tiếp `/office-3d`, ngay sau Bàn làm việc | LOCATIONS VIEW/MANAGE |
-| Quy trình | Trực tiếp `/workflows` | WORKFLOW VIEW/MANAGE theo session hiện có |
-| Công việc | Tổng quan `/tasks/overview`, cá nhân `/tasks`, phòng ban `/tasks/department` | SUPPORT_TASK VIEW. Khu điều phối có thêm điều kiện MANAGE và phòng được phụ trách. |
-| Quản trị hệ thống | `/accounts`, `/roles`, `/locations`, `/audit-logs`, `/settings` | LOCATIONS VIEW/MANAGE cho vị trí; ACCOUNTS MANAGE; ROLES/AUDIT theo quyền đọc; cài đặt theo quyền quản trị AI hiện có |
+| Công việc | Tổng quan `/tasks/overview`, danh sách cá nhân `/tasks` và hàng đợi phòng `/tasks/department`. Chọn nguồn phiếu hoặc việc từ kế hoạch. | SUPPORT_TASK VIEW hoặc ANNUAL_PLAN VIEW. Mỗi nguồn và lối vào phòng ban theo quyền riêng. |
+| Kế hoạch năm | `/plans` → kế hoạch phòng → hạng mục. Quay về danh sách giữ năm đang xem. | ANNUAL_PLAN VIEW |
+| Quy trình | `/workflows` → Hồ sơ, Mẫu quy trình, Kho tài liệu. Trong Hồ sơ có các góc nhìn theo người gửi, người xử lý, điều phối. | Quyền WORKFLOW hiện hành của từng chức năng |
+| Quản trị hệ thống | `/accounts`, `/roles`, `/locations`, `/settings/ai`, `/audit-logs` | LOCATIONS VIEW/MANAGE cho vị trí; ACCOUNTS MANAGE; ROLES/AUDIT theo quyền đọc; cài đặt theo quyền quản trị AI hiện có |
 
 - [x] Sidebar dùng chữ rõ ở trạng thái thường, nhóm chữ thường dễ đọc, nhãn xuống dòng nếu dài; liên kết/nút nhóm tối thiểu 40px, khoảng cách giữa các mục 4px, bỏ padding cộng thêm trước nhóm, có focus, `aria-current` và `aria-expanded`. ID nhóm riêng cho sidebar/menu mobile; nhóm rỗng ẩn theo quyền. Hover nhóm dùng cùng cặp nền `muted`/chữ `foreground` ở sáng và tối; ghi đè cả màu chữ của Button ghost, tránh chữ trắng trên nền sáng.
 - [x] Nhóm menu nhiều mục có icon riêng. Desktop có nút thu gọn/mở rộng trên header: sidebar 256px → 88px, giữ icon kèm tên ngắn; nhóm nhiều tác vụ mở flyout bằng hover/click/bàn phím, Escape đóng. Dùng lại lọc quyền và trạng thái trang hiện tại. Giữ trạng thái thu gọn khi điều hướng nội bộ trong layout; reload trở về thu gọn. Mobile tiếp tục dùng Sheet với nhãn đầy đủ. Không chạy hiệu ứng thay đổi chiều rộng liên tục để tránh resize Canvas 3D nhiều lần.
@@ -83,7 +88,7 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 
 ### Navigation rail có nhãn và flyout — 18/11
 
-- [x] Khi thu gọn, hiện icon 24px và tên ngắn 11px phía dưới: Bàn làm việc, Bản đồ 3D, Tài sản, Nhân sự, Quy trình, Công việc, Quản trị. Giữ tên đầy đủ cho trợ năng và tiêu đề menu con; bỏ tooltip trùng. Rail 88px, không đổi trang hoặc tự mở rộng sidebar khi hover.
+- [x] Khi thu gọn, hiện icon 22px và tên ngắn 11px phía dưới: Bàn làm việc, Bản đồ 3D, Tài sản, Nhân sự, Công việc, Kế hoạch năm, Quy trình, Quản trị. Giữ tên đầy đủ cho trợ năng và tiêu đề menu con; bỏ tooltip trùng. Rail 88px, không đổi trang hoặc tự mở rộng sidebar khi hover.
 - [x] Nhóm nhiều tác vụ mở sau 200ms rê chuột, rời cả trigger/nội dung sau 300ms mới đóng; đi qua khe giữa hai vùng không mất menu. Chỉ một flyout được mở; dọn timer khi unmount/điều hướng. Mục một đích vẫn bấm để điều hướng, hover không tự chuyển trang.
 - [x] Tái sử dụng Popover không modal với Link theo quyền, không giành focus khi mở bằng hover. Click/Enter/ArrowDown mở, phím mũi tên/Home/End chọn liên kết, Tab theo focus tự nhiên, Escape đóng và trả focus. Menu mở bằng bàn phím/click không tự đóng chỉ vì chuột rời vùng.
 - [x] Mobile giữ Sheet với tên đầy đủ và thao tác chạm; nhãn thu gọn chỉ áp dụng desktop. Không thay DB, quyền, route, dependency hoặc ba rule kỹ thuật chung.
@@ -91,11 +96,21 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 
 - [x] Nhân sự có trang đích `/hr`: click/Enter tên nhóm vào tổng quan, hover/ArrowDown vẫn mở flyout. Khi sidebar mở rộng/mobile, tên nhóm là link và chevron là nút mở/đóng riêng. Menu con có Tổng quan; không thay hành vi nhóm chưa có trang đích. Số liệu/kiểm chứng do [plan HR](HR-CHECKLIST.md#tổng-quan-phân-hệ-nhân-sự--18112026) sở hữu.
 
+### Agent thiết kế giao diện
+
+- [x] Khai báo [erp_visual_designer](../../.codex/agents/erp_visual_designer.toml) cho dự án. Đã kiểm tra cú pháp TOML và xác nhận Codex CLI nạp đúng tên, mô tả của agent qua `codex debug prompt-input`. Trong chat Codex đang mở SGDERP, gọi tên agent và nêu màn hình, tác vụ, kết quả mong muốn. Agent chính giao phần việc và tổng hợp kết quả trong cùng cuộc trò chuyện.
+- Đánh giá: “Gọi erp_visual_designer đánh giá menu thu gọn của SGDERP ở giao diện sáng và tối. Nêu ba điểm khó nhận biết nhất, kèm ảnh. Chỉ đánh giá.”
+- So sánh: “Gọi erp_visual_designer dựng hai mẫu màu icon trên cùng ảnh menu. Giải thích phương án nào giúp nhận ra phân hệ nhanh hơn.”
+- Triển khai: “Giao erp_visual_designer áp dụng phương án B đã chốt cho menu, kiểm tra trên desktop và điện thoại, gửi ảnh trước và sau.”
+- Khi rà soát rule frontend, yêu cầu agent trình nội dung và tác động để người phụ trách duyệt theo [AGENTS.md](../../AGENTS.md). [Tài liệu Codex về custom agents](https://developers.openai.com/codex/subagents#custom-agents)
+
 ### Nhận diện menu và logo — 19/11
 
+- [x] Đối chiếu màu menu theo [nguyên tắc tham chiếu](../../AGENTS.md#doi-chieu-logic-nghiep-vu). Carbon dùng token theo vai trò giao diện, Fiori quy định ý nghĩa màu của trạng thái nghiệp vụ, WCAG 2.2 mục 1.4.1 yêu cầu thêm dấu hiệu ngoài màu khi truyền đạt thông tin. Các tài liệu này không ấn định màu cho từng phân hệ ERP. [IBM Carbon](https://www.carbondesignsystem.com/building-blocks/foundations/color/guidelines) · [SAP Fiori](https://www.sap.com/design-system/fiori-design-web/v1-120/foundations/best-practices/ui-elements/how-to-use-semantic-colors) · [W3C](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)
+- [ ] Chờ chốt bảng màu icon theo nhóm. Đề xuất xám xanh cho Bàn làm việc và Quản trị, xanh cổ vịt cho Bản đồ 3D và Tài sản, chàm cho Nhân sự, Kinh doanh, Kế toán và BQL, xanh dương cho Công việc, Quy trình và Kế hoạch năm. Mục con kế thừa màu nhóm. Mục đang mở dùng đỏ Sao Đỏ và vạch cạnh trái.
 - [x] Logo đầy đủ và tên Sao Đỏ đặt cạnh nút menu trên header, giữ nguyên khi sidebar thu/mở. Bấm logo về Bàn làm việc, có focus bàn phím. Tái sử dụng ảnh hiện có, không thêm thư viện hoặc ảnh tải ngoài.
-- [x] Nút thu gọn/mở rộng đặt góc trên trái của header, luôn tách khỏi vùng menu cuộn. Rail 88px giữ tên ngắn; icon bản đồ cho 3D, kiện hàng cho tài sản, nhánh quy trình cho workflow, nhóm người cho HR, checklist cho công việc và khiên cho quản trị.
-- [x] Icon rail 24px, nét đồng nhất; mục chọn có nền đỏ nhạt, chữ/icon đỏ và vạch cạnh trái. Hover mục thường giữ nền trung tính/chữ rõ, mục đang chọn vẫn giữ màu nhận diện. Giữ flyout, quyền và điều hướng hiện có.
+- [x] Nút thu gọn/mở rộng đặt góc trên trái của header, luôn tách khỏi vùng menu cuộn. Rail 88px giữ tên ngắn; icon khối cho 3D, kiện hàng cho tài sản, thư mục cho quy trình, nhóm người cho HR, checklist cho công việc và bánh răng cho quản trị.
+- [x] Icon Lucide nét 2, rail 22 px trong ô tối thiểu 56 px, menu mở rộng, flyout và mobile 20 px. Icon con dùng màu của phân hệ, với sắc riêng cho giao diện sáng và tối; mục chọn có nền đỏ nhạt, chữ/icon đỏ và vạch cạnh trái. Hover mục thường giữ nền trung tính/chữ rõ, mục đang chọn vẫn giữ màu nhận diện. Giữ flyout, quyền và điều hướng hiện có. Đã đối chiếu màu và kích thước trên Chrome ở rail, flyout, menu mở rộng và Sheet 390 px, gồm giao diện sáng/tối. 12 kiểm thử điều hướng đạt.
 - [x] TypeScript, ESLint và 8 unit điều hướng/quyền đạt. Chrome 1366×768: logo về Bàn làm việc, thu/mở, hover/flyout, ArrowDown/Escape và giữ trạng thái qua điều hướng đạt; đã xem ảnh sáng/tối. Mobile giả lập 390×844: Sheet đóng sau chọn, không tràn ngang; không lỗi JavaScript. Bằng chứng `outputs/nav-rail/brand-*` chỉ lưu cục bộ. Huy hiệu Next.js Dev Tools ở góc dưới trái che nút chân menu trong môi trường dev; kiểm chứng click/ảnh đã ẩn riêng overlay qua trình duyệt kiểm thử, không sửa cấu hình hoặc ẩn lỗi trong ứng dụng. Production không có huy hiệu này; chưa thử điện thoại thật.
 
 ### Header cố định và menu mặc định thu gọn — 23/11
@@ -131,14 +146,14 @@ flowchart TD
     P --> PL["Bảng mặt hàng phụ kiện"]
 ```
 
-- [x] Menu chung là một điểm vào; ba card chỉ nằm ở trang chọn hạng mục. Trong mỗi hạng mục dùng breadcrumb để quay lại; không giữ thêm hàng ba card lớn ở trên bảng.
+- [x] Menu chung là một điểm vào; các thẻ hạng mục chỉ nằm ở trang chọn hạng mục. Trong mỗi hạng mục dùng breadcrumb để quay lại; không giữ thêm hàng thẻ lớn ở trên bảng.
 - [x] Thay card loại tài sản bằng bộ lọc nhỏ giống tab, có Tất cả; danh mục dài có ô Chọn loại kèm tìm kiếm, không trải nhiều hàng hoặc buộc cuộn dài. Tìm kiếm ghi rõ phạm vi loại hiện tại.
 - [x] Card đếm đúng đơn vị: tài sản theo hồ sơ, tiêu hao/phụ kiện theo mặt hàng; không cộng số lượng khác đơn vị. Quyền và số đếm cùng phạm vi công ty.
 - [x] Giữ bảng/panel, tự lưu tài sản, lịch sử, QR và giao dịch vật tư; không tự mở rộng autosave cho nhập/cấp/thu hồi cần xác nhận.
 - [x] Menu/card theo quyền ASSETS hoặc INVENTORY độc lập; không mặc định cần ASSETS để vào khu vực chung, không tự cấp grant. Tài khoản chỉ có một hạng mục vẫn truy cập được.
 - [x] Trang tổng quan dùng `/asset-management`; giữ URL hồ sơ `/assets?asset=<id>` và liên kết vật tư hiện có. Loại/bộ lọc/trang được khôi phục qua Back/Forward và reload; giữ cuộn khi đóng panel trong phiên trang, bảo vệ bản nháp theo hành vi đã có.
 
-Từ 19/11, trang `/asset-management` được bổ sung tổng quan phân bố/nhóm cần rà soát/hồ sơ vừa cập nhật, giữ ba lối vào hạng mục. Thiết kế số liệu và kiểm chứng tại [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md#tổng-quan-khi-mở-phân-hệ--19112026).
+Tổng quan hiển thị ô tìm kiếm và tối đa bốn thẻ mỗi hàng trên máy tính. Phạm vi từng thẻ và các trang minh họa thuộc [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md#tổng-quan-khi-mở-phân-hệ).
 
 **Triển khai 30/11:** card Tài liệu mở ba khu vực Dùng chung, Phòng ban và Cá nhân theo quyền hiện tại, có thư mục cha–con. [Plan Tài liệu](DOCUMENT-MANAGEMENT-CHECKLIST.md)
 

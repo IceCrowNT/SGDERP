@@ -1,19 +1,22 @@
 # Cài đặt hệ thống
 
-Cập nhật: **19/11/2026**. Trạng thái: **đã triển khai theo yêu cầu “Hãy thực hiện”**. Rule: [SYSTEM-SETTINGS-RULES](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
+Cập nhật: **02/12/2026**. Trạng thái: **đã triển khai**. Rule: [SYSTEM-SETTINGS-RULES](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
 
-Mục lục: [A. Phạm vi](#a-phạm-vi) · [B. Triển khai](#b-triển-khai) · [Thiết kế DB cần giữ](#thiết-kế-db-cần-giữ) · [Kiểm chứng](#kiểm-chứng).
+Mục lục: [A. Đặc tả yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật) · [Thiết kế DB cần giữ](#thiết-kế-db-cần-giữ) · [Kiểm chứng](#kiểm-chứng).
 
-## A. Phạm vi
+## A. Đặc tả yêu cầu
 
-**Tổng quan quản trị:** `/system` là dashboard phân hệ. Bấm tên Quản trị mở tổng quan; hover menu thu gọn mở tác vụ con. Thẻ tài khoản (cho phép đăng nhập/khóa), vai trò (tùy chỉnh/hệ thống), vị trí (đang/ngừng dùng), nhật ký 7 ngày và cài đặt chỉ hiện theo quyền tương ứng. `/settings` tiếp tục là khu cấu hình.
+Bấm tên Quản trị để mở `/system`. Menu con cho phép vào thẳng chức năng. Tổng quan chỉ hiện các vùng mà tài khoản được phép sử dụng.
 
-
-Thay trang chờ `/settings` bằng khu cài đặt có các mục đã hoạt động và được cấp quyền. Đợt này có **Quản trị AI → Kết nối & model**, chuyển form từ dashboard sang `/settings/ai`; chat và nghiệp vụ tài sản/vị trí giữ nguyên.
-
-| Tác vụ | Kết quả |
+| Vùng | Tác vụ |
 | --- | --- |
-| Mở Cài đặt chung | Thấy mục Quản trị AI khi có quyền quản lý kết nối |
+| Tài khoản và quyền truy cập | Tìm theo tên đăng nhập hoặc người sở hữu tại tổng quan, mở kết quả ở Tài khoản; từ một dòng mở quyền của đúng tài khoản tại Vai trò và phân quyền. |
+| Danh mục dùng chung | Mở Vị trí & không gian. |
+| Cấu hình hệ thống | Mở thẳng Quản trị AI. Liên kết cũ `/settings` chuyển đến `/settings/ai`. |
+| Theo dõi hoạt động | Mở nhật ký 7 ngày qua. Tìm, lọc phân hệ, chuyển trang trong cùng khoảng thời gian. Menu Nhật ký mở mọi thời điểm. |
+
+| Tác vụ AI | Kết quả |
+| --- | --- |
 | Sửa key/model | Dùng dữ liệu, kho mã hóa và action AI hiện có; kiểm tra/lưu/tạm dừng tại trang riêng |
 | Cấp/gỡ quyền | Checkbox Quản lý kết nối & model AI tại `/roles`; kiểm tra menu, URL và action theo DB |
 | Các nhóm khác | Thông tin chung, tích hợp, thông báo, bảo mật, lưu trữ theo [định hướng](../THIET-KE-QUAN-TRI-AI.md#đề-xuất-đưa-ai-vào-khu-cài-đặt-hệ-thống--16112026); chưa tạo form hoặc menu trống |
@@ -23,8 +26,7 @@ Thay trang chờ `/settings` bằng khu cài đặt có các mục đã hoạt �
 ```mermaid
 flowchart LR
     R["Phân quyền vai trò"] --> P["Quyền DB hiện hành"]
-    P --> S["Cài đặt chung"]
-    S --> A["Quản trị AI: Kết nối & model"]
+    P --> A["Quản trị AI"]
     A --> G["Kiểm tra quyền, công ty, phiên bản"]
     G --> C["Lưu cấu hình và audit"]
     C --> D["Chat đọc cấu hình mới"]
@@ -32,14 +34,15 @@ flowchart LR
 
 Quyền quản trị kết nối độc lập quyền dùng chat và tài sản/vị trí; không mở chat cho mọi người quản trị AI. Đợt chuyển tiếp giữ quyền quản trị kết nối cho đúng tài khoản pilot đã được người phụ trách yêu cầu dùng; kiểm tra role chỉ gán tài khoản đó trước khi cấp riêng, có audit. Migration/seed chỉ thêm catalog, không cấp hàng loạt.
 
-## B. Triển khai
+## B. Thiết kế kỹ thuật
 
-### Dashboard quản trị — 19/11/2026
+### Dashboard quản trị
 
 - [x] Tạo `/system` và skeleton; menu dùng cùng điều kiện hợp quyền với page. ACCOUNTS cần MANAGE; ROLES/LOCATIONS/AUDIT cần VIEW hoặc MANAGE; cấu hình dùng hợp quyền quản trị AI hiện có. Không thêm quyền SYSTEM hoặc tự cấp quyền.
 - [x] Dữ liệu: chỉ group/count `tai_khoan`, `vai_tro`, `vi_tri`, `nhat_ky_hoat_dong` trong công ty và mảng được cấp quyền, một snapshot đọc. Không truy vấn khóa AI, mật khẩu hoặc payload audit; không thêm bảng/cột. Số tài khoản cho phép đăng nhập không biểu thị online hay số nhân sự.
-- [x] Card và thanh tỷ lệ dùng dữ liệu thực; thiếu quyền ẩn cả thẻ lẫn truy vấn. Zero hiện 0. Link thẻ mở chức năng đầy đủ, nhật ký 7 ngày là số tổng quan, trang nhật ký giữ bộ lọc riêng. Trang không lưu cache dữ liệu chung; mutation vị trí/3D revalidate tổng quan, tài khoản/vai trò dùng revalidate layout hiện có.
-- [x] TypeScript/lint và 8 unit điều hướng/quyền đạt. Chrome chỉ đọc DB: số tài khoản/vai trò/vị trí khớp, hover mở menu/click vào tổng quan, ArrowDown/Escape, link vị trí/Back, mobile mở menu/đóng sau chọn, không tràn ngang, sáng/tối và chưa đăng nhập chuyển login đều đạt; không lỗi JavaScript. Đã xem ảnh tại `outputs/nav-rail/system-*.png`. Không có tài khoản vận hành thiếu toàn bộ quyền phù hợp để kiểm tra browser từ chối; ca này kiểm tra chính sách bằng unit, không tự đổi quyền/tạo tài khoản thật.
+- [x] Tìm tài khoản bằng GET `/accounts?search=…`, dùng lại bộ lọc danh sách. `/roles?account=…` mở tab Gán vai trò và tra ID trong dữ liệu đã lọc theo công ty. Form gán vai trò tiếp tục kiểm tra quyền quản lý.
+- [x] Thống kê và danh sách nhật ký dùng cùng cách tính 7 ngày gần nhất từ `created_at`. Tham số `period=7d` áp dụng cho cả đếm và phân trang; liên kết quay về `/system`. Lượt tra cứu không phát sinh thông báo.
+- [x] Quản trị AI có đường vào trực tiếp, dùng các tab theo quyền hiện hành. Trang tổng quan, tìm kiếm và tra quyền dùng giao diện ERP, không gọi AI.
 
 ### Thiết kế DB cần giữ
 
@@ -57,7 +60,7 @@ Theo yêu cầu người phụ trách: mặc định ô Model là danh sách tì
 
 ### Checklist
 
-- [x] Đọc rule/plan và hướng dẫn Next.js. `/settings` là trang chờ, form AI ở dashboard; ADMIN hiện chỉ gán tài khoản pilot, các role khác có người dùng chung.
+- [x] Đã chuyển form quản trị kết nối từ dashboard cá nhân sang trang quản trị AI.
 - [x] Backup/khôi phục thử đạt; trên bản khôi phục sạch, migration chỉ thêm một quyền, toàn bộ dữ liệu cũ của 19 bảng và các grant không đổi. Đã áp dụng migration local, schema diff rỗng; không sửa kết nối/khóa/model.
 - [x] Đã tạo khu cài đặt, trang AI và điều hướng, chuyển form khỏi chat; có tải lại/bỏ thay đổi và trạng thái kết nối. Đã kiểm chứng desktop/mobile sáng/tối, URL riêng và tải lại/bỏ thay đổi.
 - [x] Đã tích hợp quyền riêng vào session/catalog/action/ma trận; guard kiểm tra lại khi lưu/kiểm tra key, tách fallback môi trường theo công ty pilot. TypeScript/lint bước đầu đạt.
@@ -84,6 +87,8 @@ Thiết kế DB đợt này: mở rộng `ket_noi_ai` với `ten_ket_noi` và `l
 - [x] Đồng bộ rule/thiết kế/kiến trúc/từ điển DB/router; 231 liên kết/anchor và `git diff --check` đạt. Đã dừng app thử 4135 và dọn đúng DB tạm, giữ app local 4000. Bằng chứng/backup/ảnh tại `outputs/ai-multiple-keys/`; không đổi `.env`, không tạo/revoke key ở OpenAI hoặc gọi tạo nội dung thật.
 
 ### Kiểm chứng
+
+- [x] Tổng quan quản trị (02/12/2026): Chrome trên DB thử riêng. Tìm tài khoản và mở đúng hộp quyền ở chế độ chỉ đọc. Tài khoản chỉ xem nhật ký thấy một vùng và bị chặn khi vào cài đặt AI. Tài khoản có quyền xem mức sử dụng AI vào được qua cả hai đường dẫn. Nhật ký của công ty thử có 27 sự kiện khớp trong tuần, 28 ở mọi thời điểm; tìm, lọc phân hệ và chuyển trang giữ đúng phạm vi công ty. Trang tổng quan vừa chiều rộng 390 px. TypeScript, lint và 15 kiểm thử điều hướng đạt.
 
 Bộ kiểm chứng đợt chuyển trang đã đạt như checklist phía trên. TypeScript và lint các file thay đổi đạt. Dùng DB/app/kho khóa riêng và API mô phỏng; không gọi API thật hoặc thay khóa/model vận hành để kiểm thử. Bằng chứng và backup tại `outputs/system-settings/`.
 

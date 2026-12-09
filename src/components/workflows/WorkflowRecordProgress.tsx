@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { diagramForLegacyTemplate, type WorkflowDiagram } from "@/lib/workflow-diagram";
 import { buildWorkflowRecordProgress, type WorkflowVisit } from "@/lib/workflow-record-progress";
 import { cn } from "@/lib/utils";
+import { WorkflowAnswerList } from "./WorkflowForms";
 import { templateNodeSubtitle, WorkflowRunDiagram, type DiagramProgress } from "./WorkflowRunDiagram";
 
 type RunRecord = Extract<Awaited<ReturnType<typeof getWorkflowDetail>>, { success: true }>["record"];
@@ -16,9 +17,9 @@ type MarkState = WorkflowVisit["state"] | "unvisited";
 
 const marks = {
   done: { icon: Check, label: "Đã qua", style: "bg-secondary text-foreground" },
-  current: { icon: Circle, label: "Đến lượt", style: "border-primary bg-primary text-primary-foreground ring-2 ring-primary/20" },
-  blocked: { icon: CirclePause, label: "Tạm dừng", style: "border-destructive text-destructive" },
-  rejected: { icon: CircleX, label: "Từ chối", style: "border-destructive text-destructive" },
+  current: { icon: Circle, label: "Đến lượt", style: "border-transparent bg-transfer text-on-action" },
+  blocked: { icon: CirclePause, label: "Tạm dừng", style: "border-warning-ink text-warning-ink" },
+  rejected: { icon: CircleX, label: "Từ chối", style: "border-negative-ink text-negative-ink" },
   cancelled: { icon: CircleX, label: "Đã hủy", style: "text-muted-foreground" },
   unvisited: { icon: Circle, label: "Chưa đến", style: "border-dashed bg-background text-muted-foreground" },
 } as const;
@@ -30,13 +31,13 @@ const localTime = new Intl.DateTimeFormat("vi-VN", {
 function StepMark({ state, finished = false }: { state: MarkState; finished?: boolean }) {
   const Icon = finished ? Flag : marks[state].icon;
   return (
-    <span aria-hidden="true" className={cn("relative grid size-7 shrink-0 place-items-center rounded-full border bg-card", finished ? "border-accent bg-accent text-accent-foreground" : marks[state].style)}>
+    <span aria-hidden="true" className={cn("relative grid size-7 shrink-0 place-items-center rounded-full border bg-card", finished ? "border-transparent bg-positive text-on-action" : marks[state].style)}>
       <Icon className="size-3.5" />
     </span>
   );
 }
 
-function VisitList({ visits, finished }: { visits: WorkflowVisit[]; finished: boolean }) {
+function VisitList({ visits, finished, graph }: { visits: WorkflowVisit[]; finished: boolean; graph: WorkflowDiagram }) {
   return (
     <ol className="space-y-0" aria-label="Các lượt xử lý">
       {visits.map((visit, index) => {
@@ -60,6 +61,12 @@ function VisitList({ visits, finished }: { visits: WorkflowVisit[]; finished: bo
                 <details className="mt-1 text-xs">
                   <summary className="w-fit cursor-pointer rounded-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">{visit.noteLabel || "Ý kiến xử lý"}</summary>
                   <p className="mt-1 whitespace-pre-wrap break-words">{visit.note}</p>
+                </details>
+              )}
+              {visit.formAnswers && (
+                <details className="mt-1">
+                  <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">Kết quả biểu mẫu</summary>
+                  <div className="mt-2"><WorkflowAnswerList fields={graph.nodes.find(node => node.id === visit.nodeId)?.formFields ?? []} answers={visit.formAnswers} /></div>
                 </details>
               )}
               {visit.time && <time className="text-xs text-muted-foreground" dateTime={visit.time}>{localTime.format(new Date(visit.time))}</time>}
@@ -134,9 +141,9 @@ export function WorkflowRecordProgress({ record }: { record: RunRecord }) {
         <TabsContent value="trace">
           {olderCount > 0 && <details className="mb-3">
             <summary className="w-fit cursor-pointer rounded-sm py-2 text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">Xem {olderCount} lượt trước</summary>
-            <VisitList visits={visits.slice(0, olderCount)} finished={false} />
+            <VisitList visits={visits.slice(0, olderCount)} finished={false} graph={graph} />
           </details>}
-          {visits.length ? <VisitList visits={visits.slice(olderCount)} finished={record.status === "COMPLETED"} /> :
+          {visits.length ? <VisitList visits={visits.slice(olderCount)} finished={record.status === "COMPLETED"} graph={graph} /> :
             <p className="text-sm text-muted-foreground">{record.status === "DRAFT" ? "Hồ sơ nháp chưa được gửi." : "Chưa có bước xử lý được ghi nhận."}</p>}
           {nextEdges.length > 0 && <div className="ml-3.5 mt-2 border-l border-dashed pl-4 text-xs text-muted-foreground">
             <p className="mb-1 font-medium">{nextEdges.length === 1 ? "Bước tiếp theo" : "Các hướng tiếp theo"}</p>

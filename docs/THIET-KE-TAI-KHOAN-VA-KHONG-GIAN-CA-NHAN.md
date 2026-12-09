@@ -75,17 +75,17 @@ Truy cập từ menu người dùng ở góc phải và nút **Hồ sơ của t�
 
 ## 5. Dashboard là bàn làm việc của chính người dùng
 
-Trợ lý AI mở mặc định. Tab **Tổng quan công việc** đặt hộp việc cá nhân lên đầu, tiếp đến là công việc AI đã lưu. Chuyển góc nhìn giữ hội thoại và bản nhập.
+Trợ lý AI mở mặc định. Tab **Đến lượt tôi** đặt hộp việc cá nhân lên đầu, tiếp đến là công việc AI đã lưu. Chuyển góc nhìn giữ hội thoại và bản nhập.
 
 | Góc nhìn | Nội dung |
 | --- | --- |
-| Cần tôi xử lý | Ticket đến lượt nhận, thực hiện, bổ sung, nghiệm thu và bước quy trình đang giao đúng người, đủ quyền. Ưu tiên hạn đã qua và hạn trong 72 giờ tới. |
+| Cần tôi xử lý | Ticket đến lượt nhận, thực hiện, bổ sung, nghiệm thu và bước quy trình đang giao đúng người, đủ quyền. Trong nhóm này, ticket quá hạn hoặc đến hạn trong 72 giờ được ưu tiên. Tiếp đến là việc kế hoạch chưa xong được giao cho nhân sự có quyền cập nhật, sắp theo hạn. Có liên kết mở riêng toàn bộ việc kế hoạch. |
 | Tôi đang theo dõi | Ticket hoặc hồ sơ đang mở do mình gửi, kèm người hoặc phòng đang giữ việc. Hồ sơ song song liệt kê các bước đang chờ. |
 | Đã kết thúc | Kết quả trong 30 ngày của hồ sơ mình gửi hoặc tham gia. Ticket bị từ chối có thể được quản lý phân công lại và đổi nhóm. |
 | Điều phối | Theo quyền quản lý, các ticket chờ nhận hoặc bị từ chối thuộc phòng mình phụ trách và hồ sơ quy trình có bước tạm dừng thuộc công ty. |
 | Bản nháp của tôi | Hồ sơ quy trình do mình soạn và chưa gửi. |
 
-Số đếm truy vấn riêng trên toàn bộ dữ liệu được phép xem, không đếm từ danh sách workflow đang giới hạn 200 dòng. Mỗi bộ lọc và danh sách khi bấm vào dùng cùng điều kiện lọc; danh sách phân trang 10 hồ sơ, truy vấn số đếm độc lập. Hai tài khoản của cùng nhân sự có thể xem cùng hồ sơ cá nhân nếu đủ quyền, nhưng không kế thừa quyền của nhau.
+Số đếm truy vấn riêng trên toàn bộ dữ liệu được phép xem, không đếm từ danh sách workflow đang giới hạn 200 dòng. Mỗi bộ lọc và danh sách khi bấm vào dùng cùng điều kiện lọc; mỗi trang giữ tối đa 10 dòng, kể cả trang có nhiều nguồn. Hai tài khoản của cùng nhân sự có thể xem cùng hồ sơ cá nhân nếu đủ quyền, nhưng không kế thừa quyền của nhau.
 
 Bỏ các thống kê HR toàn công ty khỏi trang chủ cá nhân, khối công nghệ, thanh tiến độ không có tiêu chí và nhãn “nhân sự tiêu biểu” không có căn cứ. Dấu thông báo chỉ đưa lại cùng dữ liệu thông báo thật; số chưa đọc không được suy từ dữ liệu mẫu hoặc dùng thay điều kiện quyền. Ô tìm kiếm chỉ đưa lại khi có chức năng thật.
 

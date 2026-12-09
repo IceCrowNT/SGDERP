@@ -85,8 +85,8 @@ export function DepartmentWorkloadBars({ people, filters }: { people: Results["w
           <Link href={taskListHref(path, list)} className="min-h-10 min-w-36 flex-1 space-y-1 rounded-md p-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
             <span className="flex justify-between gap-3 text-sm"><span className="break-words font-medium">{person.name}</span><span className="shrink-0">{person.total} việc</span></span>
             <span aria-hidden="true" className="block h-2 overflow-hidden rounded-full bg-muted">
-              <span className="flex h-full overflow-hidden rounded-full bg-accent" style={{ width: (100 * person.total / maximum) + "%" }}>
-                <span className="bg-(--action-danger)" style={{ width: (100 * person.late / person.total) + "%" }} />
+              <span className="flex h-full overflow-hidden rounded-full bg-transfer" style={{ width: (100 * person.total / maximum) + "%" }}>
+                <span className="bg-negative" style={{ width: (100 * person.late / person.total) + "%" }} />
               </span>
             </span>
           </Link>

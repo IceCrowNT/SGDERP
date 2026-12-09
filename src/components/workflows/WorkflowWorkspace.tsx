@@ -1,15 +1,16 @@
 "use client";
 import { useState, useTransition, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { GitBranch, Plus, FileText, Inbox, Clock, ListChecks, FolderOpen, ChevronRight } from "lucide-react";
+import { GitBranch, Plus, FileText, FolderOpen, ChevronRight } from "lucide-react";
 import {
   getWorkflowWorkspace,
   changeWorkflowTemplate,
 } from "@/actions/workflow";
 import { canWorkflow } from "@/lib/role-catalog";
-import { FeatureOverview, EmptyPanel } from "@/components/ui/feature-overview";
+import { EmptyPanel } from "@/components/ui/feature-overview";
+import { workflowDetailHref, workflowWorkspaceHref, workflowWorkspaceState } from "@/lib/task-navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -30,54 +31,72 @@ type Data = Extract<
   { success: true }
 >;
 type Template = Data["templates"][number];
+const recordFilters = [
+  { value: "mine", label: "Hồ sơ tôi gửi" },
+  { value: "inbox", label: "Chờ tôi xử lý" },
+  { value: "all", label: "Điều phối" },
+] as const;
 const subscribe = () => () => {};
-export function WorkflowWorkspace({ data, initialTemplateId }: { data: Data; initialTemplateId?: number }) {
+export function WorkflowWorkspace({ data }: { data: Data }) {
   const ready = useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
   const router = useRouter();
+  const search = useSearchParams();
   const [editing, setEditing] = useState<Template | null | undefined>();
   const [designerSaving, setDesignerSaving] = useState(false);
   const [designerDirty, setDesignerDirty] = useState(false);
-  // null opens the general form, a version ID opens it from the catalog.
-  const [draftTemplateId, setDraftTemplateId] = useState<number | null | undefined>();
+  const [draft, setDraft] = useState<{ templateId?: number; returnHref: string } | null>(null);
   const [pending, start] = useTransition();
   const [confirmation, setConfirmation] = useState<{
     template: Template;
     command: "PUBLISH" | "RETIRE" | "COPY";
   } | null>(null);
   const manage = canWorkflow(data.actions, "MANAGE");
+  const { tab, templateId, catalog } = workflowWorkspaceState(search);
+  const defaultTab = templateId || (data.canDesign && !data.templates.length) ? "templates" : "mine";
+  const selected = tab === "all" && !manage ? "mine" : tab ?? defaultTab;
+  const area = selected === "templates" || selected === "documents" ? selected : "records";
+  const returnHref = workflowWorkspaceHref(selected === "mine" && !tab ? undefined : selected, templateId, catalog);
+  const selectTab = (next: typeof selected) => {
+    window.history.pushState(null, "", workflowWorkspaceHref(next));
+  };
   const completedRecords = data.records.filter(record => record.status === "COMPLETED");
   const publishedTemplates = data.templates.filter(template => template.status === "PUBLISHED");
   const openTemplateVersion = (id: number) => router.replace(`/workflows?template=${id}#workflow-template-${id}`, { scroll: false });
   const records = (mode: "mine" | "inbox" | "all") => {
-    const rows = data.records.filter(
-      (r) =>
-        mode === "all" ||
-        (mode === "mine" && r.requesterId === data.employeeId) ||
-        (mode === "inbox" &&
-          data.employeeId !== null && r.assigneeIds.includes(data.employeeId) &&
-          r.status === "IN_PROGRESS"),
-    );
+    const inProgress = data.records.filter(record => record.status === "IN_PROGRESS");
+    const inbox = inProgress.filter(record => data.employeeId !== null && record.assigneeIds.includes(data.employeeId));
+    const rows = mode === "all" ? data.records : mode === "inbox" ? inbox : data.records.filter(record => record.requesterId === data.employeeId);
     return (
       <div className="space-y-3 mt-4">
-        {data.canCreate && (
-          <div className="flex justify-end">
-            <Button disabled={!ready || !publishedTemplates.length} onClick={() => setDraftTemplateId(null)}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div role="group" aria-label="Lọc hồ sơ" className="flex flex-wrap gap-2">
+            {recordFilters.filter(filter => filter.value !== "all" || manage).map(({ value, label }) => (
+              <Button key={value} type="button" className="min-h-10" variant={mode === value ? "secondary" : "outline"}
+                aria-pressed={mode === value} disabled={!ready} onClick={() => { if (value !== mode) selectTab(value); }}>
+                {label}
+              </Button>
+            ))}
+          </div>
+          {data.canCreate && (
+            <Button className="min-h-10" disabled={!ready || !publishedTemplates.length} onClick={() => setDraft({ returnHref })}>
               <Plus aria-hidden="true" />
               Tạo hồ sơ
             </Button>
-          </div>
-        )}
-        <FeatureOverview items={[
-          { label: "Hồ sơ trong danh sách", value: data.records.length, icon: FileText },
-          { label: "Được giao · đang xử lý", value: data.records.filter((r) => data.employeeId !== null && r.assigneeIds.includes(data.employeeId) && r.status === "IN_PROGRESS").length, icon: Inbox },
-          { label: "Đang xử lý trong danh sách", value: data.records.filter((r) => r.status === "IN_PROGRESS").length, icon: Clock },
-          { label: "Mẫu đã phát hành", value: publishedTemplates.length, icon: ListChecks },
-        ]} />
-        <p className="text-xs text-muted-foreground">Số hồ sơ tính trong tối đa 200 bản ghi được tải theo quyền của bạn; các nhóm có thể trùng nhau.</p>
+          )}
+        </div>
+        <details className="text-sm text-muted-foreground">
+          <summary className="w-fit cursor-pointer">{rows.length} hồ sơ · Trong tối đa 200 hồ sơ gần nhất</summary>
+          <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+            <div className="flex gap-1.5"><dt>Hồ sơ được xem</dt><dd>{data.records.length}</dd></div>
+            <div className="flex gap-1.5"><dt>Đang xử lý</dt><dd>{inProgress.length}</dd></div>
+            <div className="flex gap-1.5"><dt>Chờ tôi xử lý</dt><dd>{inbox.length}</dd></div>
+            <div className="flex gap-1.5"><dt>Mẫu đã phát hành</dt><dd>{publishedTemplates.length}</dd></div>
+          </dl>
+        </details>
         {!publishedTemplates.length && (
           <p className="rounded-xl border bg-muted/30 p-4 text-sm">
             Chưa có mẫu được phát hành. Quản trị hệ thống cần tạo mẫu, chọn
@@ -90,7 +109,7 @@ export function WorkflowWorkspace({ data, initialTemplateId }: { data: Data; ini
         {rows.map((r) => (
           <Link
             key={r.id}
-            href={`/workflows/${r.id}`}
+            href={workflowDetailHref(r.id, returnHref)}
             className="block rounded-xl border bg-card p-4 hover:border-primary/40 transition-all duration-200"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -113,26 +132,19 @@ export function WorkflowWorkspace({ data, initialTemplateId }: { data: Data; ini
       <header>
         <h1 className="text-2xl font-bold flex gap-2 items-center">
           <GitBranch aria-hidden="true" className="text-primary" />
-          Quy trình và duyệt công việc
+          Quy trình
         </h1>
         <p className="text-muted-foreground mt-2 text-sm">Bản thử nghiệm</p>
       </header>
       <Tabs
-        key={initialTemplateId}
-        defaultValue={initialTemplateId || (data.canDesign && !data.templates.length) ? "templates" : "mine"}
+        value={area}
+        activationMode="manual"
+        onValueChange={value => selectTab(value === "templates" || value === "documents" ? value : "mine")}
       >
         <TabsList className="flex max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto [&_[role=tab]]:h-10">
-          <TabsTrigger disabled={!ready} value="mine">
-            Hồ sơ tôi gửi
+          <TabsTrigger disabled={!ready} value="records">
+            Hồ sơ
           </TabsTrigger>
-          <TabsTrigger disabled={!ready} value="inbox">
-            Việc chờ tôi xử lý
-          </TabsTrigger>
-          {manage && (
-            <TabsTrigger disabled={!ready} value="all">
-              Điều phối
-            </TabsTrigger>
-          )}
           <TabsTrigger disabled={!ready} value="templates">
             Mẫu quy trình
           </TabsTrigger>
@@ -140,11 +152,10 @@ export function WorkflowWorkspace({ data, initialTemplateId }: { data: Data; ini
             <FolderOpen aria-hidden="true" /> Kho tài liệu
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="mine">{records("mine")}</TabsContent>
-        <TabsContent value="inbox">{records("inbox")}</TabsContent>
-        {manage && <TabsContent value="all">{records("all")}</TabsContent>}
+        <TabsContent value="records">{area === "records" && records(selected === "inbox" || selected === "all" ? selected : "mine")}</TabsContent>
         <TabsContent value="documents" className="mt-4 space-y-3">
           <h2 className="font-semibold">Biểu mẫu đầu ra</h2>
+          <p className="text-sm text-muted-foreground">QR hồ sơ nằm ở góc dưới bên phải trên mỗi trang của phiếu và bản in tài liệu đính kèm.</p>
           {data.outputTemplate ? (
             <section className="flex flex-col gap-4 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-start gap-3">
@@ -166,7 +177,7 @@ export function WorkflowWorkspace({ data, initialTemplateId }: { data: Data; ini
           {completedRecords.length ? (
             <ul className="max-h-96 divide-y overflow-y-auto rounded-xl border bg-card">
               {completedRecords.map(record => <li key={record.id}>
-                <Link href={`/workflows/${record.id}`} className="flex min-h-12 items-center gap-3 px-4 py-2 hover:bg-accent focus-visible:outline-ring focus-visible:-outline-offset-2">
+                <Link href={workflowDetailHref(record.id, returnHref)} className="flex min-h-12 items-center gap-3 px-4 py-2 hover:bg-control-hover focus-visible:outline-ring focus-visible:-outline-offset-2">
                   <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{record.title}</span>
                     <span className="text-xs text-muted-foreground">{record.code}</span></span>
@@ -178,15 +189,17 @@ export function WorkflowWorkspace({ data, initialTemplateId }: { data: Data; ini
         </TabsContent>
         <TabsContent value="templates" className="mt-4">
           <WorkflowTemplateCatalog
-            key={data.canDesign ? "management" : "published"}
+            key={`${data.canDesign}-${templateId ?? ""}`}
             templates={data.templates}
             people={data.people}
             canDesign={data.canDesign}
             canCreate={data.canCreate}
             ready={ready}
-            initialTemplateId={initialTemplateId}
+            initialTemplateId={templateId}
+            initialFilter={catalog}
+            onFilterChange={filters => window.history.replaceState(null, "", workflowWorkspaceHref("templates", templateId, filters))}
             onCreateTemplate={() => setEditing(null)}
-            onUseTemplate={setDraftTemplateId}
+            onUseTemplate={(id, filters) => setDraft({ templateId: id, returnHref: workflowWorkspaceHref("templates", id, filters) })}
             onEdit={setEditing}
             onCommand={(template, command) => setConfirmation({ template, command })}
           />
@@ -255,15 +268,15 @@ export function WorkflowWorkspace({ data, initialTemplateId }: { data: Data; ini
           )}
         </DialogContent>
       </Dialog>
-      <Dialog open={draftTemplateId !== undefined} onOpenChange={open => { if (!open) setDraftTemplateId(undefined); }}>
-        {draftTemplateId !== undefined && (
+      <Dialog open={draft !== null} onOpenChange={open => { if (!open) setDraft(null); }}>
+        {draft && (
           <DraftDialogContent
             title="Tạo hồ sơ quy trình"
             templates={publishedTemplates}
-            initial={draftTemplateId === null ? undefined : { templateId: draftTemplateId, title: "", content: "" }}
+            initial={draft.templateId ? { templateId: draft.templateId, title: "", content: "" } : undefined}
             done={(id) => {
-              setDraftTemplateId(undefined);
-              router.push(`/workflows/${id}`);
+              setDraft(null);
+              router.push(workflowDetailHref(id, draft.returnHref));
             }}
           />
         )}
@@ -288,7 +301,7 @@ export function WorkflowWorkspace({ data, initialTemplateId }: { data: Data; ini
             </DialogDescription>
           </DialogHeader>
           <Button
-            tone={confirmation?.command === "RETIRE" ? "danger" : confirmation?.command === "PUBLISH" ? "positive" : "neutral"}
+            tone={confirmation?.command === "RETIRE" ? "danger" : confirmation?.command === "PUBLISH" ? "positive" : undefined}
             disabled={pending}
             onClick={() =>
               start(async () => {

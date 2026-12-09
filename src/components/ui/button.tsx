@@ -4,31 +4,31 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 const actionTones = {
-  positive: "[--button-action:var(--action-positive)]",
-  info: "[--button-action:var(--action-info)]",
-  warning: "[--button-action:var(--action-warning)]",
-  danger: "[--button-action:var(--action-danger)]",
-  neutral: "[--button-action:var(--action-neutral)]",
+  positive: "[--button-action:var(--action-positive)] [--button-fill:var(--action-positive-fill)]",
+  info: "[--button-action:var(--action-info)] [--button-fill:var(--action-info-fill)]",
+  warning: "[--button-action:var(--action-warning)] [--button-fill:var(--action-warning-fill)]",
+  danger: "[--button-action:var(--action-danger)] [--button-fill:var(--action-danger-fill)]",
+  neutral: "[--button-action:var(--action-neutral)] [--button-fill:var(--action-neutral-fill)]",
 } as const
 
 export type ButtonTone = keyof typeof actionTones
 const tones = Object.keys(actionTones) as ButtonTone[]
 const actionFocus = "focus-visible:border-action focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-const actionFill = "bg-action text-on-action hover:bg-action/90"
+const actionFill = "bg-action-fill text-on-action hover:brightness-95"
 
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default: "bg-primary text-primary-foreground hover:brightness-95",
         destructive: [actionTones.danger, actionFill, actionFocus],
         outline:
-          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border border-control-border bg-transparent text-foreground hover:bg-control-hover",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:
-          "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+          "hover:bg-control-hover",
         link: "text-primary underline-offset-4 hover:underline",
       },
       tone: actionTones,
@@ -46,9 +46,11 @@ const buttonVariants = cva(
     compoundVariants: [
       { tone: tones, class: actionFocus },
       { tone: tones, variant: "default", class: actionFill },
-      { tone: tones, variant: "outline", class: "border-action bg-transparent text-action hover:bg-action/10 hover:text-action dark:border-action dark:bg-transparent dark:hover:bg-action/10" },
-      { tone: tones, variant: "ghost", class: "text-action hover:bg-action/10 hover:text-action dark:hover:bg-action/10" },
+      { tone: tones, variant: "outline", class: "border-action/55 text-action hover:bg-action/10" },
+      { tone: tones, variant: "ghost", class: "text-action hover:bg-action/10" },
       { tone: tones, variant: "secondary", class: "bg-action/10 text-action hover:bg-action/15" },
+      { tone: "neutral", variant: "outline", class: "border-control-border hover:bg-control-hover" },
+      { tone: "neutral", variant: "ghost", class: "hover:bg-control-hover" },
       { tone: tones, variant: "link", class: "text-action" },
     ],
     defaultVariants: {

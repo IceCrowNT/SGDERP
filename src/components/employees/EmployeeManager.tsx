@@ -1235,7 +1235,7 @@ export function EmployeeForm({
           </div>
           <div className="flex justify-end gap-2">
             <Button variant="outline" disabled={pending} onClick={() => setMoveValues(null)}>Hủy</Button>
-            <Button disabled={pending} onClick={() => { if (moveValues) { submitValues({ ...moveValues, confirmLocationMove: true }); setMoveValues(null); } }}>Chuyển vị trí và lưu</Button>
+            <Button tone="info" disabled={pending} onClick={() => { if (moveValues) { submitValues({ ...moveValues, confirmLocationMove: true }); setMoveValues(null); } }}>Chuyển vị trí và lưu</Button>
           </div>
         </DialogContent>
       </Dialog>

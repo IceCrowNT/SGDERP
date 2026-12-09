@@ -1,6 +1,6 @@
 # Kế hoạch quản lý vai trò và phân quyền
 
-Cập nhật: **01/12/2026**. **Bản đầu đã triển khai; đã kiểm chứng kỹ thuật trước đây, chưa nghiệm thu vận hành trên nhóm người dùng thực tế.**
+Cập nhật ngày **07/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ.
 
 Rule nghiệp vụ: [ROLE-MANAGEMENT-RULES](../../.agents/rules/ROLE-MANAGEMENT-RULES.md).
 
@@ -61,6 +61,7 @@ Quyền mới chỉ xuất hiện trong ma trận sau khi chức năng đã có 
 | Vị trí và không gian 3D | Không truy cập / Xem / Quản lý | Tách khỏi quyền xem hồ sơ nhân sự |
 | Tài sản | Không truy cập / Xem / Quản lý | Dùng quyền `ASSETS` riêng |
 | Vật tư và phụ kiện | Không truy cập / Xem / Quản lý | Dùng quyền `INVENTORY` riêng; chưa tự cấp cho vai trò nào |
+| SOP kế toán | Không truy cập / Xem / Quản lý | `ACCOUNTING_SOP` áp dụng cho danh mục mẫu trong công ty. Quản trị chọn vai trò được cấp tại `/roles`. [Plan Kế toán](ACCOUNTING-REQUESTS-CHECKLIST.md) |
 | Tài khoản đăng nhập | Không truy cập / Quản lý | Không được gán quyền vượt quá quyền người thao tác |
 | Vai trò và phân quyền | Không truy cập / Xem / Quản lý | Quyền quản lý có thể cấp các quyền trong công ty |
 | Nhật ký hoạt động | Không truy cập / Xem | Không có quyền sửa hoặc xóa lịch sử |
@@ -116,7 +117,7 @@ Mỗi vai trò thuộc một công ty; hệ thống kiểm tra tài khoản và 
 | Kiểm soát vượt quyền, khác công ty và quản trị cuối cùng | Đã triển khai, đã kiểm chứng kỹ thuật trước đây | Cần tiếp tục giữ trong mọi thay đổi sau này |
 | Quyền Workflow, Vị trí, Tài sản, AI và Vật tư | Đã đưa vào ma trận | Không tự động cấp quyền vận hành |
 | Phân quyền tổng quát theo phòng ban | Chờ nhu cầu nghiệp vụ cụ thể | Chưa mở tùy chọn phạm vi phòng trên giao diện |
-| Mô tả HR còn nhắc “bản đồ 3D” | Cần sửa | Chỉ là nhãn giải thích; không thay đổi quyền |
+| Chú thích quyền xem bản đồ 3D | Đã tách | Mở bản đồ bằng quyền vị trí, xem người và thiết bị theo quyền tương ứng |
 | Dùng thử với nhóm tài khoản thực tế | Chưa thực hiện | Là điều kiện trước khi nghiệm thu vận hành |
 
 Không có đề xuất thay schema hoặc thay chính sách quyền trong lần chuẩn hóa tài liệu này.
@@ -163,6 +164,9 @@ Chỉ nghiệm thu khi người có quyền và người không có quyền đ�
 ---
 
 ## B. Chi tiết triển khai
+
+- [x] Danh mục có quyền **Tiếp nhận đề nghị thanh toán** (mức Xem). Người quản lý vai trò cấp quyền này tại `/roles`. [Phạm vi tiếp nhận và chứng từ](ACCOUNTING-REQUESTS-CHECKLIST.md#tiếp-nhận-đntt-đang-áp-dụng)
+
 
 ### Phạm vi sở hữu và nguồn chính
 
@@ -243,18 +247,22 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 - Xóa vai trò tùy chỉnh hiển thị các tài khoản đang sử dụng và có lối sang đổi vai trò; chỉ cho xác nhận khi đã hết gán.
 - Ô chọn nhân sự khi tạo hoặc sửa tài khoản hỗ trợ tìm không dấu, lưu đúng ID và không nhận chữ nhập tự do.
 - Desktop và mobile không được tràn ngang; thông tin kỹ thuật như ID, version và metadata không cần thiết không hiển thị cho người dùng.
-- Nhãn HR trong catalog hiện còn cụm “bản đồ 3D”; cần sửa để phản ánh quyền 3D được kiểm soát riêng qua HR và LOCATIONS.
+- Trang cấu hình vai trò giải thích từng quyền. Tab Gán vai trò hiển thị danh tính, trạng thái và vai trò hiện có. Trong form, thay đổi được tóm tắt theo vai trò thêm/gỡ. Mở Xem quyền tổng hợp để tra quyền từ các vai trò đang chọn.
 
 ### Checklist triển khai và kiểm chứng
 
 #### Đã hoàn thành
+
+- [x] Trang Vai trò có ba quyền duyệt ĐNTT độc lập cho kế toán, kế toán trưởng và giám đốc. Quản trị viên gán tài khoản theo [plan ĐNTT](ACCOUNTING-REQUESTS-CHECKLIST.md).
+
+- [x] Hiển thị chú thích từng quyền trong trang cấu hình vai trò. Rút gọn tab Gán vai trò và form chọn vai trò, hiển thị thay đổi trước khi lưu và cho mở quyền tổng hợp theo nhu cầu. Hai ca Chrome đạt cho chế độ chỉ xem và cho luồng đổi vai trò, kiểm tra quyền trùng rồi xóa vai trò đã hết người dùng.
 
 - [x] Triển khai bốn bảng RBAC, khóa ghép, ràng buộc cùng công ty và tối đa một vai trò chính.
 - [x] Triển khai `/roles`: tạo/sửa vai trò, ma trận, số tài khoản chịu ảnh hưởng, gán/gỡ và xóa có bảo vệ.
 - [x] Bỏ đặc quyền ngầm theo mã `ADMIN`/`IT_ADMIN`; quyền hiệu lực lấy từ DB.
 - [x] Tách quyền HR, ACCOUNTS, ROLES và AUDIT; menu, trang và action dùng cùng chính sách.
 - [x] Thêm các hành động Workflow; giới hạn người gửi, người được giao và người điều phối theo nghiệp vụ Workflow.
-- [x] Thêm quyền LOCATIONS, ASSETS, AI `MANAGE_CONNECTIONS` và INVENTORY vào catalog, validation và ma trận; không tự cấp quyền vận hành.
+- [x] Đã thêm LOCATIONS, ASSETS, AI `MANAGE_CONNECTIONS`, INVENTORY và `ACCOUNTING_SOP` vào danh mục, kiểm tra dữ liệu và ma trận. Với SOP, đã kiểm tra các mức Xem/Quản lý và biểu mẫu vai trò cũ, đồng thời xác minh migration đăng ký hai quyền trên DB phục hồi và giữ nguyên các quyền đã gán.
 - [x] Chặn sửa vượt quyền, gán khác công ty, mất quản trị cuối cùng và ghi đè phiên bản cũ; mutation và audit cùng transaction.
 - [x] Mở chỉnh quyền DEFAULT qua giao diện, Server Action và PostgreSQL. Giữ mã hệ thống, chặn xóa và ghi lịch sử sửa quyền. Đã kiểm thử trên Chrome việc sửa vai trò, cấp tài khoản có tên trùng và đăng nhập lần đầu. Kiểm thử tích hợp xác nhận quyền của người cấp được kiểm tra cả khi bỏ trống vai trò.
 - [x] Thu gọn bộ khởi tạo còn `ADMIN`, `DEFAULT`, `HR_MANAGER`; seed không phục hồi vai trò hoặc grant đã bị xóa.
@@ -264,7 +272,6 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 #### Còn lại
 
-- [ ] **18/11/2026:** Sửa mô tả HR trong `src/lib/role-catalog.ts` để bỏ cách diễn đạt HR tự bao gồm “bản đồ 3D”; không thay grant hoặc guard.
 - [ ] **19–20/11/2026:** Rà danh sách tài khoản, vai trò và quyền cần dùng với người phụ trách từng bộ phận.
 - [ ] **23–25/11/2026:** Dùng thử cấp và thu hồi quyền trên nhóm tài khoản pilot, gồm cả trường hợp không có quyền và truy cập URL trực tiếp.
 - [ ] **26/11/2026:** Khắc phục điểm phát hiện trong phạm vi bản đầu và kiểm tra lại các ca bị ảnh hưởng.
@@ -291,6 +298,10 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 Catalog/ma trận/guard bổ sung AI MANAGE_LIMITS và VIEW_USAGE; kết nối vẫn MANAGE_CONNECTIONS. Menu cài đặt hiện theo hợp ba quyền, mỗi action kiểm tra lại quyền/công ty. Migration chỉ thêm catalog, không tự cấp grant. AI USE mở rộng nhiều tài khoản chưa triển khai, quyền pilot giữ nguyên. Thiết kế và kiểm chứng tại [plan AI](AI-ASSISTANT-CHECKLIST.md#quản-trị-api-openai-mở-rộng--17112026).
 
+
+### Quyền Kế hoạch năm
+
+- [x] Ma trận và tóm tắt quyền có nhóm Kế hoạch năm. Quyền lập, cập nhật, xem toàn công ty và duyệt sử dụng cùng quyền nền VIEW. Form cũ giữ các grant kế hoạch, không tự cấp khi migration. [Phạm vi và kiểm chứng](ANNUAL-PLANNING-CHECKLIST.md#b3-quyền-và-phạm-vi)
 
 ### Quyền Công việc — 20/11/2026
 

@@ -17,6 +17,7 @@ const commands = ["SUBMIT", "APPROVE", "REJECT", "COMPLETE", "FOLLOW_EDGE", "REA
 const toolStep = z.object({
   name, kind: stepKind, assignment, employeeId: id.nullable().default(null),
   instructions: z.string().trim().max(2000).default(""),
+  qrSignature: z.boolean().optional(),
 }).strict();
 // Coordinates and non-business defaults come from the ERP diagram layout, not the model.
 const node = diagramSchema.shape.nodes.element.omit({ x: true, y: true }).extend({
@@ -46,8 +47,6 @@ export const AiWorkflowDesign = WorkflowDiagramTemplateSchema.omit({ diagram: tr
       ctx.addIssue({ code: "custom", message: `Chọn cách phân công cho bước “${step.name}”.` });
     if ((step.assignment === "SPECIFIC_EMPLOYEE") !== (step.employeeId !== null))
       ctx.addIssue({ code: "custom", message: `Kiểm tra nhân sự chỉ định của bước “${step.name}”.` });
-    if (step.kind === "APPROVAL" && step.assignment === "REQUESTER")
-      ctx.addIssue({ code: "custom", message: "Người lập hồ sơ không được tự phê duyệt." });
   }
 });
 export const AiWorkflowRecordDraft = WorkflowDraftSchema.pick({ templateId: true, title: true, content: true }).extend({
@@ -80,9 +79,14 @@ const paging = { search: { type: "string", maxLength: 120 }, page: { type: "inte
 const enumProperty = (values: readonly string[]) => ({ type: "string", enum: values });
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
 const tool = (name: string, description: string, parameters: ReturnType<typeof object>) => ({ type: "function", name, description, parameters, strict: false });
-const stepProperties = { name: text, kind: enumProperty(stepKind.options), assignment: enumProperty(assignment.options), employeeId: { type: ["integer", "null"], minimum: 1 }, instructions: text };
-const nodeProperties = { ...stepProperties, id: text, kind: enumProperty(diagramSchema.shape.nodes.element.shape.kind.options), joinId: text, output: text, endStatus: enumProperty(["COMPLETED", "REJECTED"]) };
-const edgeProperties = { id: text, from: text, to: text, label: text, requiredNoteLabel: text, isDefault: { type: "boolean" } };
+const stepProperties = { name: text, kind: enumProperty(stepKind.options), assignment: enumProperty(assignment.options), employeeId: { type: ["integer", "null"], minimum: 1 }, instructions: text,
+  qrSignature: { type: "boolean", description: "Bật trên bước TASK hoặc APPROVAL khi mẫu cần người xử lý ký xác nhận bằng QR nhân sự." } };
+const formFields = { type: "array", maxItems: 32, items: object({
+  key: text, label: text, type: enumProperty(["text", "textarea"]), required: { type: "boolean" },
+}, ["key", "label", "type", "required"]) };
+const nodeProperties = { ...stepProperties, id: text, kind: enumProperty(diagramSchema.shape.nodes.element.shape.kind.options), joinId: text, output: text, endStatus: enumProperty(["COMPLETED", "REJECTED"]), formFields };
+const edgeProperties = { id: text, from: text, to: text, label: text, requiredNoteLabel: text, isDefault: { type: "boolean" },
+  skipRequiredFields: { type: "boolean", description: "Miễn nhập đủ biểu mẫu và miễn ký QR trên nhánh này khi trả lại để bổ sung." } };
 
 export const AI_WORKFLOW_TOOLS = [
   tool("search_workflow_templates", "Tìm mẫu quy trình theo tên hoặc mã trong các phiên bản được xem. Tìm mẫu đang phát hành trước khi lập hồ sơ.", object({ ...paging, status: enumProperty(templateStatus.options) })),
@@ -90,7 +94,7 @@ export const AI_WORKFLOW_TOOLS = [
   tool("lookup_workflow_assignees", "Tìm người đủ quyền nhận bước TASK hoặc APPROVAL theo tên, mã nhân sự hoặc tên/mã/viết tắt phòng (ví dụ HCNS). Khi cần trưởng phòng cụ thể, truyền tên phòng vào search và departmentHeadOnly=true. managedDepartments là các phòng người đó được phân công phụ trách. Nếu thiếu người phù hợp hoặc có nhiều lựa chọn, hỏi lại ngay trong quy trình. Không dùng danh sách tiếp nhận ticket để gán người cho bước.", object({ ...paging, kind: enumProperty(stepKind.options), departmentHeadOnly: { type: "boolean" } }, ["kind"])),
   tool("search_workflow_records", "Tìm hồ sơ quy trình theo mã/tiêu đề/tên mẫu, trạng thái. scope=assigned cho bước đến lượt tôi, requested cho hồ sơ tôi lập, visible cho phạm vi được xem. stepKind=APPROVAL lọc bước chờ duyệt.", object({ ...paging, scope: enumProperty(scope.options), status: enumProperty(recordStatus.options), stepKind: enumProperty(stepKind.options) })),
   tool("get_workflow_record", "Xem nội dung, bước đang chờ, người phụ trách, lịch sử và availableActions cho một hồ sơ. historyPage=1 là 20 sự kiện gần nhất; nextHistoryPage lấy sự kiện cũ hơn.", object({ id: identifier, historyPage: paging.page }, ["id"])),
-  tool("prepare_workflow_template", "Soạn mẫu quy trình để người dùng xem và xác nhận lưu nháp. Dùng steps cho luồng tuần tự. Dùng diagram.nodes/edges cho rẽ nhánh, trả bổ sung, tách/hợp song song. Các bước TASK/APPROVAL cần assignment. REQUESTER là người tạo đơn. REQUESTER_DEPARTMENT_HEAD là quản lý người tạo đơn, lấy người phụ trách phòng của người tạo đơn. SPECIFIC_EMPLOYEE là nhân sự cụ thể, dùng ID đã tra từ danh bạ. Khi sửa, đọc mẫu nháp lấy id và version, truyền đủ thiết kế. Không tự phát hành.", object({
+  tool("prepare_workflow_template", "Soạn mẫu quy trình để người dùng xem và xác nhận lưu nháp. Dùng steps cho mẫu tuần tự mới. Dùng diagram.nodes/edges cho rẽ nhánh, trả bổ sung, tách/hợp song song. Các bước TASK/APPROVAL cần assignment. REQUESTER là người tạo đơn. REQUESTER_DEPARTMENT_HEAD là quản lý người tạo đơn, lấy người phụ trách phòng của người tạo đơn. SPECIFIC_EMPLOYEE là nhân sự cụ thể, dùng ID đã tra từ danh bạ. Khi sửa, đọc get_workflow_template lấy id và version. Nếu mẫu đã có diagram, gửi đủ sơ đồ, giữ nguyên ID của khối và đường nối hiện có, kể cả khi đổi tên. Chỉ cấp ID mới cho phần thêm. ERP tự đặt vị trí. Không tự phát hành.", object({
     code: text, name: text, description: text, id: identifier, version: text,
     steps: { type: "array", minItems: 1, maxItems: 20, items: object(stepProperties, ["name", "kind", "assignment"]) },
     diagram: object({ nodes: { type: "array", maxItems: 64, items: object(nodeProperties, ["id", "kind", "name"]) },

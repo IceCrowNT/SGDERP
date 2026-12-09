@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { CheckCircle2, CornerDownRight, Link2, Merge, PanelLeftClose, PanelLeftOpen, Play, Plus, Redo2, Split, Trash2, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/workflow-diagram";
 import { diagramForStorage, DIAGRAM_COLUMN_GAP, DIAGRAM_NODE_HEIGHT, DIAGRAM_NODE_WIDTH, DIAGRAM_ROW_GAP } from "@/lib/workflow-diagram-layout";
 import { diagramIcons, paletteMime, WorkflowDiagramCanvas } from "./WorkflowDiagramCanvas";
+import { WorkflowFormFieldEditor } from "./WorkflowFormFieldEditor";
 
 import { advanceParallelPreview, analyzeParallelGroups, type ParallelPreview } from "@/lib/workflow-parallel";
 
@@ -239,6 +241,19 @@ export function WorkflowDiagramEditor({ diagram, people, onChange, templateField
     }) });
   }
 
+  function requiredFieldsOption(source: DiagramNode, edge: DiagramEdge) {
+    const requiresFields = source.formFields?.some(field => field.required);
+    if (!edge.skipRequiredFields && !requiresFields && !source.qrSignature) return null;
+    if (diagram.nodes.some(node => node.id === edge.to && node.kind === "END" && node.endStatus === "REJECTED")) return null;
+    return <Label className="flex min-h-9 items-center gap-2 text-sm font-normal">
+      <Checkbox disabled={disabled} checked={Boolean(edge.skipRequiredFields)}
+        onCheckedChange={checked => patchEdge(edge, { skipRequiredFields: checked === true })}/>
+      {source.qrSignature
+        ? (requiresFields ? "Bỏ qua ký QR và các trường bắt buộc cho nhánh này" : "Bỏ qua ký QR cho nhánh này")
+        : "Cho chuyển khi chưa điền đủ biểu mẫu"}
+    </Label>;
+  }
+
   function preview() {
     setConnectFrom(null);
     setNotice("");
@@ -265,6 +280,7 @@ export function WorkflowDiagramEditor({ diagram, people, onChange, templateField
       <Label htmlFor={fieldId + "-edge-note"}>Tên thông tin bắt buộc khi chuyển bước</Label>
       <Input id={fieldId + "-edge-note"} placeholder="Ví dụ: Mã vận đơn" maxLength={160} value={selectedEdge.requiredNoteLabel ?? ""} disabled={disabled}
         onChange={e => patchEdge(selectedEdge, { requiredNoteLabel: e.target.value.trim() ? e.target.value : undefined })}/>
+      {requiredFieldsOption(edgeSource, selectedEdge)}
     </div>}
     {edgeSource.kind === "CONDITION" && <Button type="button" aria-pressed={Boolean(selectedEdge.isDefault)} variant="outline" disabled={disabled}
       onClick={() => patchEdge(selectedEdge, { isDefault: true })}>Nhánh mặc định</Button>}
@@ -300,6 +316,17 @@ export function WorkflowDiagramEditor({ diagram, people, onChange, templateField
         {selected.assignment === "SPECIFIC_EMPLOYEE" && <SearchableSelect label="Nhân sự cụ thể" placeholder="Chọn nhân sự" options={peopleOptions}
           value={selected.employeeId ? String(selected.employeeId) : ""} disabled={disabled}
           onValueChange={value => patchNode(selected, { employeeId: Number(value) })}/>}
+        <div className="space-y-1">
+          <Label htmlFor={fieldId + "-qr-signature"} className="flex min-h-10 items-center gap-2">
+            <Checkbox id={fieldId + "-qr-signature"} checked={Boolean(selected.qrSignature)} disabled={disabled}
+              aria-describedby={fieldId + "-qr-hint"}
+              onCheckedChange={checked => patchNode(selected, { qrSignature: checked === true })} />
+            Ký xác nhận bằng QR nhân sự
+          </Label>
+          <p id={fieldId + "-qr-hint"} className="text-xs text-muted-foreground">
+            Phiếu ghi QR, họ tên và thời điểm của người thực sự ký tại bước này.
+          </p>
+        </div>
       </div>}
       <div className="space-y-1">
         <Label htmlFor={fieldId + "-instructions"}>{selected.kind === "CONDITION" ? "Điều kiện xét" : "Hướng dẫn"}</Label>
@@ -317,6 +344,9 @@ export function WorkflowDiagramEditor({ diagram, people, onChange, templateField
         <Textarea id={fieldId + "-output"} rows={2} maxLength={2000} value={selected.output} disabled={disabled}
           onChange={e => patchNode(selected, { output: e.target.value })}/>
       </div>}
+      {(selected.kind === "START" || isPersonStep) && <WorkflowFormFieldEditor key={selected.id}
+        title={selected.kind === "START" ? "Phiếu khởi tạo" : "Biểu mẫu tại bước"} fields={selected.formFields ?? []}
+        disabled={disabled} onChange={formFields => patchNode(selected, { formFields })} />}
       {selected.kind !== "END" && <div className="space-y-2 border-t pt-3">
         <div className="flex items-center justify-between gap-1">
           <span className="text-sm font-medium">Bước tiếp theo</span>
@@ -336,6 +366,7 @@ export function WorkflowDiagramEditor({ diagram, people, onChange, templateField
             <Input id={fieldId + edge.id} className="mt-1" placeholder="Ví dụ: Mã vận đơn" maxLength={160}
               value={edge.requiredNoteLabel ?? ""} disabled={disabled}
               onChange={e => patchEdge(edge, { requiredNoteLabel: e.target.value.trim() ? e.target.value : undefined })}/>
+            {requiredFieldsOption(selected, edge)}
           </details>}
           {selected.kind === "CONDITION" && <Button type="button" aria-pressed={Boolean(edge.isDefault)} variant={edge.isDefault ? "secondary" : "outline"} size="sm"
             disabled={disabled} onClick={() => patchEdge(edge, { isDefault: true })}>{edge.isDefault ? <CheckCircle2/> : <Plus/>}Nhánh mặc định</Button>}

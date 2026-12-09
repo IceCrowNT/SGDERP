@@ -1,6 +1,6 @@
 # Kế hoạch quản lý tài sản
 
-Cập nhật: **23/11/2026**. **Chức năng hiện hành đã triển khai và có kiểm chứng kỹ thuật; chưa nghiệm thu vận hành.** Lần chuẩn hóa A/B này chỉ sửa tài liệu, không thay đổi chức năng, DB hoặc quyền.
+Cập nhật: **07/12/2026**. **Chức năng hiện hành đã triển khai và có kiểm chứng kỹ thuật; chưa nghiệm thu vận hành.**
 
 [Rule nghiệp vụ](../../.agents/rules/ASSET-MANAGEMENT-RULES.md) · [A. Đặc tả yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật) · [Chi tiết kỹ thuật](../THIET-KE-QUAN-LY-TAI-SAN.md) · [Quy chuẩn plan](README.md#quy-chuẩn-lập-và-cập-nhật-plan).
 
@@ -26,7 +26,7 @@ Quyền hiện hành áp dụng toàn công ty, chưa giới hạn theo phòng. 
 
 | Mã | Nơi thao tác | Yêu cầu và hành vi quan sát được |
 | --- | --- | --- |
-| TS-01 | Tổng quan Tài sản & vật tư | Một ô tìm kiếm chung ngay trên ba card: nhập mã/tên, chọn gợi ý mở thẳng tài sản, vật tư tiêu hao hoặc phụ kiện theo quyền. Để trống không hiện gợi ý. Giữ phân bố loại, thiết bị cần rà soát và vừa cập nhật. |
+| TS-01 | Tổng quan Tài sản & vật tư | Tìm tài sản hoặc vật tư theo mã/tên. Bốn thẻ Tài sản, Vật tư tiêu hao, Phụ kiện, Tài liệu mở hạng mục theo quyền. Trên máy tính, mỗi hàng có tối đa bốn thẻ cùng kiểu. Hợp đồng và License ở sau Tài liệu, có nhãn “Sắp có · Xem minh họa”. Bấm vào mỗi thẻ để xem danh sách mẫu và quay lại bằng đường dẫn Tài sản & vật tư. |
 | TS-02 | Danh sách tài sản | Bảng và bộ lọc loại nhỏ, tìm tên/mã/serial/model, xem nhóm người/vị trí. Giữ tìm/lọc và trang khi mở rồi đóng hồ sơ. |
 | TS-03 | Thêm hồ sơ, quản lý loại | Nhập tên, chọn loại; mã thiết bị tự sinh và không sửa. Cá nhân phải chọn người; Dùng chung/Chưa phân bổ/Chưa xác định không gắn người. Ngừng dùng giữ hồ sơ và lịch sử. |
 | TS-04 | Sửa trong bảng/panel | Người có quyền bấm trực tiếp giá trị, kể cả Chưa rõ. Chọn để tự lưu; chữ/số/ngày lưu khi rời ô hoặc Enter. Lỗi giữ nội dung và cho thử lại, không âm thầm mất thay đổi. Tạo mới vẫn bấm xác nhận. |
@@ -182,31 +182,11 @@ MANAGE nhấp giá trị để sửa; mã và kết quả tính toán chỉ đ�
 
 Tài sản chỉ tham chiếu `vi_tri`; không tự chuyển theo người. [Action gán/khóa/lịch sử](../THIET-KE-QUAN-LY-TAI-SAN.md#liên-kết-với-vị-trí-và-3d); cây thuộc [plan vị trí](LOCATION-MANAGEMENT-CHECKLIST.md), tương tác/phòng/bố trí thuộc [plan 3D](OFFICE-3D-CHECKLIST.md). Bảng AI duyệt khấu hao mặc định loại thuộc [plan AI](AI-ASSISTANT-CHECKLIST.md#bảng-công-việc-ai-và-duyệt-thực-hiện--16112026), không đổi khấu hao tài sản cũ.
 
-### Tổng quan khi mở phân hệ — 19/11/2026
+### Tổng quan khi mở phân hệ
 
-- [x] Người dùng yêu cầu trang tổng quan khi bấm phân hệ. Nâng cấp `/asset-management` hiện có: giữ ba card hạng mục, thêm phân bố sáu loại nhiều tài sản nhất, nhóm cần rà soát và năm hồ sơ vừa cập nhật. Mỗi số liệu/liên kết mở đúng bảng lọc hoặc panel hiện có.
-- [x] Truy vấn cùng snapshot RepeatableRead, giới hạn công ty và ASSETS/INVENTORY độc lập; không truy vấn/hiện chi tiết thiết bị khi chỉ có INVENTORY. Tổng tài sản gồm ngừng sử dụng; vật tư/phụ kiện đếm mặt hàng đang dùng, khớp danh sách mặc định, không cộng số lượng khác đơn vị. Các nhóm rà soát có thể trùng nhau, không cộng thành một tổng.
-- [x] Giữ menu và các URL danh sách/QR; không thêm DB, quyền hoặc thư viện. Số liệu rỗng hiển thị đúng 0/chưa có dữ liệu; lỗi tải không giả số 0.
-- [x] 4 integration trên DB khôi phục riêng đạt: phiên/quyền độc lập, phạm vi công ty, tổng số/ranking sáu loại/năm hồ sơ, loại rỗng và số mặt hàng đang dùng. Kiểm tra chỉ đọc port 4000: 92 hồ sơ, 73 chưa rõ vị trí tại thời điểm kiểm tra; bấm loại/nhóm cần rà soát mở đúng bộ lọc, hồ sơ gần nhất mở đúng panel; bàn phím/Back, desktop/mobile sáng/tối không tràn trang hoặc lỗi JS. TypeScript, ESLint và diff-check đạt; đã xem ảnh, dọn DB tạm, không đổi dữ liệu/grant local. Bằng chứng `outputs/asset-overview/`; chưa chạy lại toàn bộ E2E.
-
-### Rà soát tổng quan — 23/11/2026
-
-**Phạm vi:** đọc mã, SELECT trong transaction READ ONLY và xem giao diện local cổng 4000 bằng tài khoản admin hiện có; không sửa chức năng, dữ liệu hoặc quyền. Đã xem ảnh desktop 1440 px và mobile 390 px, đối chiếu tổng và các trang đích. Chưa kiểm thử lại ma trận quyền đa tài khoản hoặc lỗi server bằng fault injection.
-
-Kết quả tại thời điểm rà soát: **92 tài sản/11 loại, 4 mặt hàng tiêu hao, 4 mặt hàng phụ kiện; 66 tài sản thiếu vị trí**, khớp các số hiển thị. Tất cả 92 đang Bình thường theo dữ liệu hiện có. Đích lọc thiếu vị trí trả 66 hồ sơ, lọc Hỏng trả 0, danh sách tất cả trả 92. Không gặp lỗi JS hay tràn ngang mobile trong lượt xem này; không coi các kết quả đó là nghiệm thu toàn bộ UI.
-
-| Mã | Phát hiện và ảnh hưởng | Hướng đề xuất, chưa triển khai |
-| --- | --- | --- |
-| TQ-01 | Trang tổng quan chung chỉ phân tích thiết bị. Danh sách tiêu hao có 1 mặt hàng Sắp hết; phụ kiện có 3 (trong đó một còn 0), nhưng tổng quan chỉ hiện số mặt hàng 4/4, không báo nhu cầu bổ sung. | Giữ ba lối vào; thêm tín hiệu cần xử lý theo từng hạng mục và đúng quyền; không cộng tồn khác đơn vị. |
-| TQ-02 | Biểu đồ ghi 11 loại nhưng chỉ vẽ 6, tổng sáu nhóm là 87/92. Năm nhóm còn lại không được giải thích tại biểu đồ; thanh dài nhất bằng 100% chiều rộng do chuẩn hóa theo loại lớn nhất, không phải tỷ trọng tổng. | Ghi rõ Top 6/theo số lượng hoặc thêm nhóm Khác (5); nếu biểu diễn tỷ trọng thì dùng tổng 92 và nhãn phần trăm. Đây là vấn đề diễn giải, chưa thấy sai số đếm. |
-| TQ-03 | “Xem đủ 11 loại tài sản” dẫn `/assets`, thực tế mở 92 hồ sơ, không mở danh sách 11 loại. Muốn xem đủ loại phải mở thêm bộ chọn. | Đổi nhãn thành Xem tất cả tài sản hoặc mở đúng danh sách/bộ chọn loại. |
-| TQ-04 | Cần rà soát dành ba dòng cho số 0; không cho biết 36 hồ sơ chưa xác định hình thức sử dụng. Ngoài ra 84 hồ sơ chưa có phòng quản lý, là trường tùy chọn nên không mặc định coi là lỗi. | Ưu tiên mục có việc cần xử lý; thông tin thiếu để thành nhóm bổ sung dữ liệu, không bắt nhập mọi trường tùy chọn. |
-| TQ-05 | Mobile xếp ba card lớn rồi sáu dòng biểu đồ; Cần rà soát nằm dưới cả hai khối. Nội dung main cao khoảng 2.236 px ở viewport 390×844, dù không tràn ngang. | Thu gọn card trên mobile; đưa việc cần xử lý lên trước biểu đồ; phần phân bố/lịch sử mở sau khi cần. |
-
-**Điểm cần tái hiện riêng:** `saveAssetCategory` chỉ revalidate `/assets`, chưa chỉ định `/asset-management` dù tổng quan dùng tên loại. Đây là điểm cần kiểm tra làm mới khi đổi tên loại rồi quay lại, chưa kết luận có lỗi cache vì lượt này không thử ghi dữ liệu.
-
-- [x] Hoàn tất rà soát chỉ đọc và đối chiếu ảnh/số liệu; bằng chứng tại `outputs/asset-overview-review-20261123/` (script, JSON, ảnh).
-- [ ] Chốt hướng chỉnh tổng quan và thực hiện khi có yêu cầu; không đánh dấu các đề xuất TQ-01–05 đã được duyệt.
+- [x] TS-01. Giữ ô tìm kiếm và các thẻ hạng mục. Bỏ ba khối Tài sản theo loại, Cần rà soát và Tài sản vừa cập nhật cùng các truy vấn phục vụ riêng cho chúng.
+- [x] Các thẻ đang hoạt động đếm hồ sơ theo công ty, quyền và khu vực tài liệu của người xem. Vật tư và phụ kiện đếm mặt hàng đang dùng. Hai thẻ dự kiến đếm số dòng mẫu, ghi rõ đơn vị mẫu. Các trang con `/asset-management/contracts` và `/asset-management/licenses` chỉ hiển thị dữ liệu minh họa cố định cho người có quyền vào tổng quan.
+- [x] NT-01/NT-04. Mười ca tích hợp đạt trên PostgreSQL thử nghiệm, gồm kiểm tra quyền cả khi mở trực tiếp URL minh họa. Chrome kiểm tra bố cục 4+2 ở 1440 px, mở đủ hai danh sách mẫu và quay lại tổng quan trên desktop và mobile 390 px.
 
 ### Checklist triển khai
 

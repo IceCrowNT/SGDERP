@@ -63,10 +63,10 @@ function CategoryWorkCard({ work, onChange, onAdjust, canAdjust }: {
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap gap-2">
       {editable && <>
-        {work.status === "CHO_DUYET" ? <Button className="min-h-10" disabled={pending || uncertain} onClick={() => run("approve")}>{pending && <Loader2 className="size-4 animate-spin" />}Duyệt và thực hiện ({changed})</Button>
+        {work.status === "CHO_DUYET" ? <Button tone="positive" className="min-h-10" disabled={pending || uncertain} onClick={() => run("approve")}>{pending && <Loader2 className="size-4 animate-spin" />}Duyệt và thực hiện ({changed})</Button>
           : <Button className="min-h-10" disabled={pending || uncertain} onClick={() => run("refresh")}>Làm mới bảng để duyệt lại</Button>}
         <Button variant="outline" className="min-h-10" disabled={pending || uncertain || !canAdjust} onClick={() => run("adjust")}>Điều chỉnh yêu cầu</Button>
-        <Button variant="outline" className="min-h-10" disabled={pending || uncertain} onClick={() => run("cancel")}>Hủy công việc</Button>
+        <Button variant="ghost" tone="danger" className="min-h-10" disabled={pending || uncertain} onClick={() => run("cancel")}>Hủy công việc</Button>
       </>}
       <Button variant="ghost" className="min-h-10" disabled={pending} onClick={() => run("status")}>Tải trạng thái</Button>
     </div>

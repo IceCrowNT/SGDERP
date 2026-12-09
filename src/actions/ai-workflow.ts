@@ -13,9 +13,10 @@ import {
   canUseWorkflowTool, type AiWorkflowProposal,
 } from "@/lib/ai-workflow";
 import { canDesignWorkflowTemplates, assigneeIssue, canWorkflow, workflowAccountWhere, workflowRecordScope } from "@/lib/workflow-access";
-import { diagramChoices, diagramForLegacyTemplate, diagramPublicationIssues, diagramStepNodes, readWorkflowDiagram, type WorkflowDiagram } from "@/lib/workflow-diagram";
-import { diagramForStorage, verticalDiagram } from "@/lib/workflow-diagram-layout";
-import { workflowHistoryText } from "@/lib/workflow-record-progress";
+import { diagramChoices, diagramForLegacyTemplate, diagramPublicationIssues, diagramStepNodes, readWorkflowDiagram, type WorkflowDiagram, type WorkflowFormField } from "@/lib/workflow-diagram";
+import { placeAddedDiagramNodes, verticalDiagram } from "@/lib/workflow-diagram-layout";
+import { isWorkflowQrSignatureEvent, requiresWorkflowQrSignature, workflowQrSignatureActionLabel } from "@/lib/workflow-qr-signature";
+import { workflowAnswerEntries, workflowHistoryFormAnswers, workflowHistoryText } from "@/lib/workflow-record-progress";
 import { WORKFLOW_EVENTS } from "@/lib/workflow-labels";
 import { normalizeSearchText } from "@/lib/search-text";
 import { matchesSupportTarget } from "@/lib/support-target-search";
@@ -26,6 +27,7 @@ type RecordDetail = Extract<Awaited<ReturnType<typeof getWorkflowDetail>>, {succ
 type AvailableAction = {
   command: WorkflowCommandInput["command"]; label: string;
   stepId?: number; edgeId?: string; targetName?: string; requiredNote?: string;
+  qrSignature?: true;
 };
 type ToolResult = { trace: ChatTrace; output: unknown; proposal?: AiWorkflowProposal };
 
@@ -46,11 +48,15 @@ function availableActions(detail: RecordDetail, session: SessionUser): Available
       || !canWorkflow(actions, step.kind === "APPROVAL" ? "APPROVE" : "EXECUTE")) continue;
     const graph = record.template.diagram;
     if (graph && step.nodeId) {
+      const node = graph.nodes.find(n => n.id === step.nodeId);
       for (const edge of diagramChoices(graph, step.nodeId)) {
         const target = graph.nodes.find(n => n.id === edge.to);
+        const sign = requiresWorkflowQrSignature(node, edge, target);
+        const label = edge.label.trim() || (step.kind === "APPROVAL" ? "Duyệt" : "Hoàn tất công việc");
         result.push({
           command: "FOLLOW_EDGE", stepId: step.id, edgeId: edge.id, targetName: target?.name,
-          label: edge.label.trim() || (step.kind === "APPROVAL" ? "Duyệt" : "Hoàn tất công việc"),
+          label: sign ? workflowQrSignatureActionLabel(label) : label,
+          ...(sign && { qrSignature: true }),
           requiredNote: edge.requiredNoteLabel || (target?.endStatus === "REJECTED" ? "Lý do từ chối" : undefined),
         });
       }
@@ -66,18 +72,40 @@ function templateScope(s: SessionUser): Prisma.mau_quy_trinhWhereInput {
   return { company_id: s.companyId, ...(!canDesignWorkflowTemplates(s.permissions, s.workflowActions) && { trang_thai: "PUBLISHED" }) };
 }
 
-function makeDiagram(input: z.infer<typeof AiWorkflowDesign>): WorkflowDiagram {
-  if (input.steps) return diagramForLegacyTemplate(input.steps);
+function makeDiagram(input: z.infer<typeof AiWorkflowDesign>, previous: WorkflowDiagram | null): WorkflowDiagram | null {
+  if (input.steps) {
+    if (!previous) return diagramForLegacyTemplate(input.steps);
+    // The short form has no node IDs. Only update fields of the existing steps in order.
+    const steps = diagramStepNodes(previous);
+    const updates = input.steps;
+    if (steps.length !== updates.length || steps.some((step, i) => step.kind !== updates[i].kind)) return null;
+    const byId = new Map(steps.map((step, i) => [step.id, updates[i]]));
+    const layout = verticalDiagram(previous);
+    return { ...layout, nodes: layout.nodes.map(node => ({ ...node, ...byId.get(node.id) })) };
+  }
   const graph = input.diagram!;
-  // Lay out a validated graph only. In particular, no model-supplied coordinates control the editor.
-  return diagramForStorage(verticalDiagram({
-    nodes: graph.nodes.map(n => ({ ...n, x: 0, y: 0, assignment: n.assignment ?? "REQUESTER_DEPARTMENT_HEAD" })),
-    edges: graph.edges,
-  }));
+  const draft = {
+    ...(previous?.returnRouting && { returnRouting: previous.returnRouting }),
+    nodes: graph.nodes.map(n => {
+      const original = previous?.nodes.find(old => old.id === n.id && old.kind === n.kind);
+      return { ...n, formFields: n.formFields ?? original?.formFields, qrSignature: n.qrSignature ?? original?.qrSignature,
+        x: 0, y: 0, assignment: n.assignment ?? "REQUESTER_DEPARTMENT_HEAD" };
+    }),
+    edges: graph.edges.map(edge => {
+      const original = previous?.edges.find(old => old.id === edge.id && old.from === edge.from && old.to === edge.to);
+      return { ...edge, skipRequiredFields: edge.skipRequiredFields ?? original?.skipRequiredFields };
+    }),
+  };
+  return previous ? placeAddedDiagramNodes(draft, previous) : verticalDiagram(draft);
 }
 
 function pageResult<T>(rows: T[], total: number, page: number) {
   return { rows, total, page, nextPage: page * pageSize < total ? page + 1 : null };
+}
+
+function answerPreview(fields: WorkflowFormField[] | undefined, values: unknown, limit: number) {
+  const text = workflowAnswerEntries(fields, values).map(({ label, value }) => `${label}: ${value}`).join("\n");
+  return text ? { text: text.slice(0, limit), truncated: text.length > limit } : undefined;
 }
 
 export async function executeAiWorkflowTool(name: string, input: unknown, job: AiJob = "GENERAL"): Promise<ToolResult> {
@@ -206,24 +234,25 @@ export async function executeAiWorkflowTool(name: string, input: unknown, job: A
         assignment: b.cach_chon_nguoi, employeeId: b.nguoi_chi_dinh_id, employeeName: b.nguoi_chi_dinh?.ho_ten }));
       const compactDiagram = diagram && { nodes: diagram.nodes.map(n => ({
         id: n.id, name: n.name, kind: n.kind, instructions: n.instructions, output: n.output, joinId: n.joinId,
-        endStatus: n.endStatus, assignment: n.assignment, employeeId: n.employeeId,
+        endStatus: n.endStatus, assignment: n.assignment, employeeId: n.employeeId, formFields: n.formFields, qrSignature: n.qrSignature,
       })), edges: diagram.edges };
       return { trace, output: { id, code: t.ma, name: t.ten, description: t.mo_ta, version, revision: t.phien_ban, status: t.trang_thai, steps, diagram: compactDiagram } };
     }
 
     if (name === "prepare_workflow_template") {
       const v = AiWorkflowDesign.parse(input);
-      const diagram = makeDiagram(v);
-      const [issue] = diagramPublicationIssues(diagram);
-      if (issue) return fail(issue);
       const existing = await db.mau_quy_trinh.findFirst({ where: {
         company_id: session.companyId, ...(v.id ? { id: v.id } : { ma: v.code }),
-      }, select: { id: true, ma: true, ten: true, updated_at: true, trang_thai: true } });
+      }, select: { id: true, ma: true, ten: true, updated_at: true, trang_thai: true, so_do: true } });
       if (v.id) {
         if (!existing || existing.trang_thai !== "DRAFT" || existing.ma !== v.code || existing.updated_at.toISOString() !== v.version)
           return fail("Mẫu nháp hoặc phiên bản đã thay đổi. Đọc lại mẫu trước khi sửa.");
         link("template", [{ id: existing.id, label: existing.ten }]);
       } else if (existing) return fail("Mã mẫu đã tồn tại. Tra cứu mẫu hiện có hoặc chọn một mã mới.");
+      const diagram = makeDiagram(v, existing ? readWorkflowDiagram(existing.so_do) : null);
+      if (!diagram) return fail("Để thêm, bỏ hoặc đổi loại bước trên mẫu đã vẽ, dùng diagram từ get_workflow_template và giữ ID các bước cũ.");
+      const [issue] = diagramPublicationIssues(diagram);
+      if (issue) return fail(issue);
       const ids = new Set<number>();
       for (const step of diagramStepNodes(diagram)) if (step.assignment === "SPECIFIC_EMPLOYEE" && step.employeeId) {
         const issue = await assigneeIssue(db, session.companyId, step.employeeId, step.kind);
@@ -267,9 +296,12 @@ export async function executeAiWorkflowTool(name: string, input: unknown, job: A
         stepName: workflowHistoryText(e, "nodeName") || r.steps.find(b => b.id === e.stepId)?.name,
         decision: workflowHistoryText(e, "edgeLabel") || undefined, nextStep: workflowHistoryText(e, "toNodeName") || undefined,
         actor: e.actor, reason: e.reason, at: e.time,
+        ...(isWorkflowQrSignatureEvent(e.action, e.details) && { qrSignature: true }),
+        answers: answerPreview(r.template.diagram?.nodes.find(n => n.id === workflowHistoryText(e, "nodeId"))?.formFields, workflowHistoryFormAnswers(e), 2000),
       }));
       return { trace, output: {
         id, code: r.code, title: r.title, content: r.content, status: r.status, version: r.version, requester: r.requester,
+        answers: answerPreview(r.template.diagram?.nodes.find(n => n.kind === "START")?.formFields, r.formAnswers, 8000),
         templateId: r.template.id, templateName: r.template.name, department: r.department, history, totalHistory: r.history.length,
         historyPage, nextHistoryPage: end > pageSize ? historyPage + 1 : null,
         steps: r.steps.map(b => ({ id: b.id, name: b.name, kind: b.kind, assignee: b.employeeName, status: b.status, issue: b.issue })),
@@ -283,14 +315,17 @@ export async function executeAiWorkflowTool(name: string, input: unknown, job: A
     if (action.command !== "REASSIGN" && action.employeeId) return fail("Chỉ chọn người nhận khi chuyển giao bước.");
     let employeeName: string | undefined;
     if (action.command === "REASSIGN" && step) {
-      const issue = await assigneeIssue(db, session.companyId, action.employeeId ?? null, step.kind, r.requesterId);
+      const issue = await assigneeIssue(db, session.companyId, action.employeeId ?? null, step.kind);
       if (issue) return fail(issue);
       const employee = await db.nhan_su.findFirst({ where: { id: action.employeeId, company_id: session.companyId }, select: { id: true, ho_ten: true } });
       if (!employee) return fail("Không tìm thấy người nhận trong công ty.");
       employeeName = employee.ho_ten;
       trace.references.push({ kind: "people", ids: [employee.id] });
     }
-    const values = WorkflowCommandSchema.parse({ ...action, version: r.version, ...(step && { stepVersion: step.version }) });
+    const values = WorkflowCommandSchema.parse({
+      ...action, version: r.version, ...(step && { stepVersion: step.version }),
+      ...(choice.qrSignature && { qrSignatureConfirmed: true }),
+    });
     return prepared({ kind: "action", recordTitle: r.title, actionLabel: choice.label, values,
       ...(step && { stepName: step.name }), ...(choice.targetName && { targetName: choice.targetName }), ...(employeeName && { employeeName }) });
   } catch (error) {

@@ -75,6 +75,19 @@ async function main() {
 
   // 3. Tạo Danh mục Quyền cơ bản (Permissions)
   const permissionDefs = [
+    { module: "PAYMENT_ACCOUNTANT", action: "MANAGE", name: "Duyệt ĐNTT · Kế toán", scope: "ALL" },
+    { module: "PAYMENT_CHIEF", action: "MANAGE", name: "Duyệt ĐNTT · Kế toán trưởng", scope: "ALL" },
+    { module: "PAYMENT_DIRECTOR", action: "MANAGE", name: "Duyệt ĐNTT · Giám đốc", scope: "ALL" },
+    { module: "ACCOUNTING_REQUEST", action: "VIEW", name: "Tiếp nhận đề nghị thanh toán", scope: "ALL" },
+    { module: "ACCOUNTING_SOP", action: "VIEW", name: "Xem SOP kế toán", scope: "ALL" },
+    { module: "ACCOUNTING_SOP", action: "MANAGE", name: "Quản lý SOP kế toán", scope: "ALL" },
+    ...[
+      ["VIEW", "Xem việc kế hoạch được giao"],
+      ["UPDATE", "Chia việc và cập nhật kết quả"],
+      ["MANAGE", "Quản lý kế hoạch phòng phụ trách"],
+      ["VIEW_ALL", "Xem kế hoạch toàn công ty"],
+      ["APPROVE", "Duyệt hoặc trả lại kế hoạch phòng"],
+    ].map(([action, name]) => ({ module: "ANNUAL_PLAN", action, name, scope: "ALL" })),
     { module: "AI", action: "MANAGE_CONNECTIONS", name: "Quản lý kết nối & model AI", scope: "ALL" },
     { module: "AI", action: "MANAGE_LIMITS", name: "Quản lý hạn mức AI", scope: "ALL" },
     { module: "AI", action: "VIEW_USAGE", name: "Xem mức sử dụng AI trong công ty", scope: "ALL" },

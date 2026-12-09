@@ -1,0 +1,27 @@
+BEGIN;
+
+CREATE OR REPLACE FUNCTION ke_toan.kiem_tra_sop() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF (OLD.id, OLD.company_id, OLD.ma, OLD.phien_ban) IS DISTINCT FROM (NEW.id, NEW.company_id, NEW.ma, NEW.phien_ban)
+      OR (OLD.trang_thai <> 'NHAP' AND (
+        OLD.trang_thai <> 'DA_PHAT_HANH' OR NEW.trang_thai <> 'NGUNG_SU_DUNG'
+        OR (to_jsonb(OLD) - 'trang_thai' - 'updated_at') <> (to_jsonb(NEW) - 'trang_thai' - 'updated_at')
+      )) THEN RAISE EXCEPTION 'Phiên bản SOP đã khóa'; END IF;
+  END IF;
+  IF NEW.trang_thai = 'DA_PHAT_HANH' AND NEW.loai_nghiep_vu = 'CHUA_PHAN_LOAI' THEN
+    RAISE EXCEPTION 'SOP chưa chọn loại nghiệp vụ';
+  END IF;
+  -- Mẫu có thể phát hành trước khi chọn các SOP kế tiếp. Khi đã chọn, kiểm tra đúng phiên bản, loại và công ty.
+  IF EXISTS (
+    SELECT 1 FROM (VALUES (NEW.sop_hoan_ung_id, 'HOAN_UNG'), (NEW.sop_thu_hoi_id, 'THU_HOI'), (NEW.sop_chi_bo_sung_id, 'CHI_BO_SUNG')) v(id, loai)
+    WHERE v.id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM ke_toan.sop_ke_toan s WHERE s.id=v.id AND s.company_id=NEW.company_id AND s.loai_nghiep_vu=v.loai
+      AND (s.trang_thai='DA_PHAT_HANH' OR (NEW.trang_thai <> 'DA_PHAT_HANH' AND s.trang_thai='NGUNG_SU_DUNG'))
+    )
+  ) THEN RAISE EXCEPTION 'SOP liên kết không phù hợp'; END IF;
+  RETURN NEW;
+END;
+$$;
+
+COMMIT;

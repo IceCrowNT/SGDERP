@@ -1,11 +1,12 @@
 import { Metadata } from "next";
-import { History, Shield, Search, ArrowLeft, Clock, Laptop, Users } from "lucide-react";
+import { History, Search, ArrowLeft, Clock, Laptop } from "lucide-react";
 import Link from "next/link";
+import Form from "next/form";
 import { getAuditLogs } from "@/lib/audit";
 import { getSession, hasPermission } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FeatureOverview, PersonInitials } from "@/components/ui/feature-overview";
+import { PersonInitials } from "@/components/ui/feature-overview";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
@@ -27,9 +28,19 @@ export default async function AuditLogsPage({
   const search = typeof resolvedParams.search === "string" ? resolvedParams.search : "";
   const moduleFilter = typeof resolvedParams.module === "string" ? resolvedParams.module : "ALL";
 
+  const period = resolvedParams.period === "7d" ? "7d" : undefined;
+  function logsHref(module: string, pageNumber = 1) {
+    const query = new URLSearchParams();
+    if (module !== "ALL") query.set("module", module);
+    if (search) query.set("search", search);
+    if (period) query.set("period", period);
+    if (pageNumber > 1) query.set("page", String(pageNumber));
+    return query.size ? `/audit-logs?${query}` : "/audit-logs";
+  }
   const { logs, pagination } = await getAuditLogs({
     page,
     limit: 25,
+    period,
     search,
     module: moduleFilter,
   });
@@ -46,12 +57,10 @@ export default async function AuditLogsPage({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/50">
         <div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-            <Link href="/" className="hover:text-primary transition-colors flex items-center gap-1">
+            <Link href="/system" className="hover:text-primary transition-colors flex items-center gap-1">
               <ArrowLeft className="w-3.5 h-3.5" />
-              Tổng quan
+              Quản trị hệ thống
             </Link>
-            <span>/</span>
-            <span>Hệ thống</span>
             <span>/</span>
             <span className="text-foreground font-semibold">Nhật ký hoạt động</span>
           </div>
@@ -63,20 +72,14 @@ export default async function AuditLogsPage({
             Lịch sử thao tác trong phạm vi công ty của bạn
           </p>
         </div>
-
-
       </div>
 
-      <FeatureOverview items={[
-        { label: "Bản ghi khớp bộ lọc", value: pagination.total, icon: History },
-        { label: "Bản ghi trên trang", value: logs.length, icon: Shield },
-        { label: "Tên đăng nhập trên trang", value: new Set(logs.map((log) => log.ten_dang_nhap)).size, icon: Users },
-      ]} />
+      <p className="text-sm text-muted-foreground">{pagination.total.toLocaleString("vi-VN")} sự kiện khớp bộ lọc</p>
       {/* Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-card p-3 rounded-2xl border border-border/50 shadow-xs">
-        <form method="GET" className="flex min-w-0 flex-1 gap-2">
+      <div className="flex flex-col gap-3 items-stretch bg-card p-3 rounded-2xl border border-border/50 shadow-xs">
+        <Form action="/audit-logs" key={JSON.stringify([search, period])} className="flex min-w-0 flex-wrap items-center gap-2">
           <input type="hidden" name="module" value={moduleFilter} />
-          <div className="relative flex-1">
+          <div className="relative min-w-40 flex-1">
             <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <Input
               aria-label="Tìm nhật ký"
@@ -87,10 +90,14 @@ export default async function AuditLogsPage({
               className="h-10 pl-9 text-base sm:text-sm"
             />
           </div>
+          <select name="period" aria-label="Khoảng thời gian" defaultValue={period ?? ""} className="h-10 rounded-md border border-input bg-background px-3 text-sm">
+            <option value="">Mọi thời điểm</option>
+            <option value="7d">7 ngày qua</option>
+          </select>
           <Button type="submit" size="sm" className="h-10 rounded-xl px-4 text-xs font-semibold">
-            Tìm kiếm
+            Áp dụng
           </Button>
-        </form>
+        </Form>
 
         <div className="flex max-w-full flex-wrap items-center gap-1.5 text-xs">
           {["ALL", "AUTH", "HR", "DEPARTMENT", "ROLE", "LOCATIONS", "SYSTEM"].map((mod) => {
@@ -103,7 +110,7 @@ export default async function AuditLogsPage({
                 size="sm"
                 className={`rounded-xl text-xs h-10 px-3 ${isActive ? "bg-primary text-primary-foreground font-semibold" : "text-muted-foreground hover:text-foreground"}`}
               >
-                <Link href={`/audit-logs?module=${mod}${search ? `&search=${encodeURIComponent(search)}` : ""}`}>
+                <Link href={logsHref(mod)}>
                   {moduleNames[mod] ?? mod}
                 </Link>
               </Button>
@@ -117,9 +124,9 @@ export default async function AuditLogsPage({
         {logs.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <History className="w-10 h-10 text-muted-foreground/50 mx-auto" />
-            <p className="text-sm font-semibold text-foreground">Chưa có nhật ký hoạt động nào</p>
+            <p className="text-sm font-semibold text-foreground">Không tìm thấy sự kiện phù hợp</p>
             <p className="text-xs text-muted-foreground">
-              Các thao tác của người dùng như Đăng nhập, Thêm, Sửa, Xoá dữ liệu sẽ tự động được ghi nhận tại đây.
+              Hãy thử đổi từ khóa hoặc khoảng thời gian.
             </p>
           </div>
         ) : (
@@ -227,14 +234,14 @@ export default async function AuditLogsPage({
             <div className="flex gap-2">
               {pagination.page > 1 && (
                 <Button asChild variant="outline" size="sm" className="h-8 rounded-xl text-xs">
-                  <Link href={`/audit-logs?page=${pagination.page - 1}&module=${moduleFilter}${search ? `&search=${encodeURIComponent(search)}` : ""}`}>
+                  <Link href={logsHref(moduleFilter, pagination.page - 1)}>
                     Trang trước
                   </Link>
                 </Button>
               )}
               {pagination.page < pagination.totalPages && (
                 <Button asChild variant="outline" size="sm" className="h-8 rounded-xl text-xs">
-                  <Link href={`/audit-logs?page=${pagination.page + 1}&module=${moduleFilter}${search ? `&search=${encodeURIComponent(search)}` : ""}`}>
+                  <Link href={logsHref(moduleFilter, pagination.page + 1)}>
                     Trang tiếp
                   </Link>
                 </Button>

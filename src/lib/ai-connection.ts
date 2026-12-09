@@ -42,7 +42,7 @@ export async function readAiConnection(companyId: number, job: AiJob = "GENERAL"
   const row = routing?.ket_noi_ai_id ? rows.find(connection => connection.id === routing.ket_noi_ai_id) : rows.find(connection => connection.la_mac_dinh);
   if (routing?.ket_noi_ai_id && !row) throw new AiConnectionError("Kết nối của tác vụ không còn khả dụng.");
   if (row) {
-    if (!row.dang_su_dung) throw new AiConnectionError("Kết nối AI đang tạm dừng. Người quản trị có thể bật lại tại Cài đặt chung → Quản trị AI.");
+    if (!row.dang_su_dung) throw new AiConnectionError("Kết nối AI đang tạm dừng. Người quản trị có thể bật lại tại Quản trị hệ thống → Quản trị AI.");
     const model = routing?.model ?? row.model_mac_dinh;
     const price = AiPricesSchema.safeParse(routing?.model ? routing.cau_hinh_gia : row.cau_hinh_gia);
     // A price or display-name edit does not change the credentials or model used by this turn.
@@ -50,8 +50,8 @@ export async function readAiConnection(companyId: number, job: AiJob = "GENERAL"
       stamp: `db:${row.id}:${row.phien_ban_khoa}:${model}`, source: "managed", connectionId: row.id, keyVersion: row.phien_ban_khoa,
       limit: row.han_muc_chi_phi_thang, prices: price.success && price.data.model === model ? price.data : null };
   }
-  if (rows.length) throw new AiConnectionError("Chưa chọn kết nối AI mặc định. Hãy chọn tại Cài đặt chung → Quản trị AI.");
+  if (rows.length) throw new AiConnectionError("Chưa chọn kết nối AI mặc định. Hãy chọn tại Quản trị hệ thống → Quản trị AI.");
   const environment = await readEnvironmentAiConnection(companyId), apiKey = environment?.apiKey, model = environment?.model;
-  if (!apiKey || !model) throw new AiConnectionError("Chưa cấu hình kết nối AI. Người quản trị có thể thiết lập tại Cài đặt chung → Quản trị AI.");
+  if (!apiKey || !model) throw new AiConnectionError("Chưa cấu hình kết nối AI. Người quản trị có thể thiết lập tại Quản trị hệ thống → Quản trị AI.");
   return { apiKey, model, stamp: createHash("sha256").update(`${apiKey}\0${model}`).digest("hex"), source: "environment", connectionId: null, keyVersion: null, limit: null, prices: null };
 }

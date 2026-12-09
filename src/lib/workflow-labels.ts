@@ -1,4 +1,11 @@
+import type { ButtonTone } from "@/components/ui/button";
+import type { WorkflowCommandInput } from "./validations/workflow";
 import type { DiagramNode } from "./workflow-diagram";
+
+export const workflowCommandTones = {
+  SUBMIT: "info", APPROVE: "positive", REJECT: "danger", COMPLETE: "positive",
+  REASSIGN: "info", CANCEL: "danger", FOLLOW_EDGE: "neutral", SAVE_STEP_DRAFT: "neutral",
+} satisfies Record<WorkflowCommandInput["command"], ButtonTone>;
 
 export const WORKFLOW_ASSIGNMENT_LABELS = {
   REQUESTER: "Người tạo đơn",

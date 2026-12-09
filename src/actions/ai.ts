@@ -18,9 +18,8 @@ import { currentAccountActor } from "@/lib/rbac-server";
 import { AI_PILOT_INSTRUCTIONS, AiChatSchema, canUseAiChat } from "@/lib/ai-pilot";
 import { readAiConnection } from "@/lib/ai-connection";
 import { AiConnectionError } from "@/lib/validations/ai-settings";
-import { AiPricesSchema, aiMonth, aiMonthBounds, type AiJob } from "@/lib/validations/ai-governance";
-import { aiCost } from "@/lib/ai-cost";
-import { aiProviderError } from "@/lib/ai-chat-feedback";
+import type { AiJob } from "@/lib/validations/ai-governance";
+import { AiError, auditData, callAiProvider, modelText, reserveAiRequest } from "@/lib/ai-model-call";
 import { AI_PILOT_TOOLS, AssetDraftSchema, AssetSearchSchema, LocationDraftSchema, LookupSchema, type AiChange, type AiDraft } from "@/lib/ai-pilot-tools";
 import { getAsset, getAssetCategories, getAssetAssignmentOptions } from "@/actions/asset";
 import { assetFormValues } from "@/components/assets/asset-form-values";
@@ -44,10 +43,6 @@ import { executeAiHrWriteTool } from "@/actions/ai-hr-write";
 import { AI_INVENTORY_TOOLS } from "@/lib/ai-inventory-tools";
 import { executeAiInventoryTool } from "@/actions/ai-inventory";
 import { canUseBusinessTool } from "@/lib/ai-tool-access";
-
-class AiError extends Error {
-  constructor(message: string, readonly code = "AI_REQUEST_ERROR") { super(message); }
-}
 
 // Lưu tên bước và mã kỹ thuật để tra theo lượt. Nội dung, tên tệp và lỗi thô có thể chứa dữ liệu riêng.
 const failureByStage = {
@@ -78,14 +73,6 @@ async function actor(expected?: SessionUser) {
   if (!session || !canUseAiChat(session) || (expected &&
     (expected.userId !== session.userId || expected.companyId !== session.companyId || expected.sessionVersion !== session.sessionVersion))) throw new AiError(denied);
   return session;
-}
-
-function auditData(session: SessionUser, requestId: string, action: string, data: Prisma.InputJsonObject = {}) {
-  return {
-    company_id: session.companyId, account_id: session.userId, ten_dang_nhap: session.username,
-    ho_ten: session.fullName, phan_he: "AI", hanh_dong: action, doi_tuong_id: `ai:${requestId}`,
-    mo_ta: "Trợ lý AI: metadata vận hành", du_lieu_moi: data,
-  };
 }
 
 async function admit(session: SessionUser, requestId: string, message: string, conversationId: number | undefined, job: AiJob, attachmentIds: number[], focusedSupportTaskId?: number, librarySelection?: AiLibrarySelection) {
@@ -141,17 +128,7 @@ async function admit(session: SessionUser, requestId: string, message: string, c
     if (fileCount + files.length > AI_LIMITS.files.perChat) throw new AiError(`Mỗi cuộc chat tối đa ${AI_LIMITS.files.perChat} tệp. Hãy mở chat mới.`);
     const historyRows = chat ? await tx.tin_nhan_ai.findMany({ where: { hoi_thoai_id: chat.id, ...(memory ? { id: { gt: memory.throughId } } : {}) }, orderBy: { id: "asc" } }) : [];
     const history = chatContext(historyRows);
-    const where = { company_id: session.companyId, account_id: session.userId, phan_he: "AI" };
-    if (await tx.nhat_ky_hoat_dong.count({ where: { ...where, doi_tuong_id: `ai:${requestId}`, hanh_dong: "AI_REQUEST" } }))
-      throw new AiError("Yêu cầu này đã được nhận. Không tự gọi lại để tránh tính phí lặp; nếu chưa có phản hồi, hãy gửi yêu cầu mới.");
-    const now = Date.now();
-    const recent = await tx.nhat_ky_hoat_dong.findMany({ where: { ...where, created_at: { gte: new Date(now - Math.max(AI_LIMITS.request.shortWindowMs, AI_LIMITS.request.leaseMs)) }, hanh_dong: { in: ["AI_REQUEST", "AI_DONE"] } }, select: { hanh_dong: true, doi_tuong_id: true, created_at: true } });
-    const starts = recent.filter(r => r.hanh_dong === "AI_REQUEST");
-    if (starts.filter(r => r.created_at.getTime() > now - AI_LIMITS.request.shortWindowMs).length >= AI_LIMITS.request.shortWindowRequests)
-      throw new AiError(`Bạn đã gửi đủ ${AI_LIMITS.request.shortWindowRequests} yêu cầu trong ${AI_LIMITS.request.shortWindowMs / 60000} phút gần nhất. Hãy chờ một lúc rồi gửi tiếp.`);
-    if (starts.some(r => r.created_at.getTime() > now - AI_LIMITS.request.leaseMs && !recent.some(end => end.hanh_dong === "AI_DONE" && end.doi_tuong_id === r.doi_tuong_id)))
-      throw new AiError("Một yêu cầu AI đang xử lý. Hãy chờ hoàn tất trước khi gửi tiếp.");
-    await tx.nhat_ky_hoat_dong.create({ data: auditData(session, requestId, "AI_REQUEST") });
+    await reserveAiRequest(tx, session, requestId);
     const thread = chat ?? await tx.hoi_thoai_ai.create({ data: { ...owner, tieu_de: chatTitle(message) } });
     const lease = randomUUID();
     const question = await tx.tin_nhan_ai.create({ data: { company_id: session.companyId, hoi_thoai_id: thread.id, ma_yeu_cau: requestId, vai_tro: "NGUOI_DUNG", noi_dung: message, trang_thai: "HOAN_TAT", du_lieu_kem_theo: questionMetadata } });
@@ -372,22 +349,8 @@ async function executeTool(session: SessionUser, name: string, input: unknown, r
   return { output: { error: "Công cụ không được hỗ trợ." } };
 }
 
-const responseSchema = z.object({
-  id: z.string().optional(), status: z.string(),
-  incomplete_details: z.object({ reason: z.string() }).nullable().optional(),
-  output: z.array(z.object({ type: z.string() }).passthrough()),
-  usage: z.object({ input_tokens: z.number().int().min(0).max(2147483647), output_tokens: z.number().int().min(0).max(2147483647),
-    input_tokens_details: z.object({ cached_tokens: z.number().int().nonnegative().optional() }).optional() })
-    .refine(v => (v.input_tokens_details?.cached_tokens ?? 0) <= v.input_tokens).nullable().optional(),
-});
 const callSchema = z.object({ type: z.literal("function_call"), name: z.string().min(1), arguments: z.string(), call_id: z.string().min(1) });
 
-function modelText(result: z.infer<typeof responseSchema>) {
-  return result.output.filter(item => item.type === "message").flatMap(item => {
-    const content = z.array(z.object({ type: z.string(), text: z.string().optional(), refusal: z.string().optional() })).safeParse(item.content);
-    return content.success ? content.data.map(c => c.type === "output_text" ? c.text ?? "" : c.refusal ?? "") : [];
-  }).join("\n");
-}
 async function checkTurnSources(turn: Turn, traces: ChatTrace[] = []) {
   const session = await actor(turn.session);
   const sources = await db.tin_nhan_ai.findMany({ where: { hoi_thoai_id: turn.conversationId, hoi_thoai: { company_id: session.companyId, account_id: session.userId } },
@@ -439,50 +402,8 @@ async function searchTurnHistory(turn: Turn, input: unknown) {
   return { rows: selected, beforeId: rows.length > selected.length ? selected[selected.length - 1]?.messageId : null, note: "Lịch sử của đúng cuộc chat này; không phải dữ liệu ERP hiện tại." };
 }
 
-async function startCall(session: SessionUser, requestId: string, step: number, job: AiJob, connection: Awaited<ReturnType<typeof readAiConnection>>) {
-  return db.$transaction(async tx => {
-    await tx.$queryRaw`SELECT id FROM chung.cong_ty WHERE id = ${session.companyId} FOR UPDATE`;
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(260126, ${session.companyId}::int)`;
-    const current = await currentAccountActor(tx, session);
-    if (!canUseAiChat({ ...session, permissions: current.permissions })) throw new AiError(denied);
-    const live = await readAiConnection(session.companyId, job, tx);
-    if (live.stamp !== connection.stamp) throw new AiError("Cài đặt AI đã thay đổi. Hãy gửi lại yêu cầu để dùng cấu hình mới.");
-    if (!live.connectionId || !live.keyVersion) throw new AiError("Lưu kết nối từ máy chủ vào Quản trị AI trước khi sử dụng sổ usage.");
-    const account = await tx.tai_khoan.findUniqueOrThrow({ where: { id: session.userId }, select: { han_muc_ai_thang: true } });
-    // Only an explicitly reconciled expense counts toward a budget. Model prices are reporting metadata.
-    const period = { company_id: session.companyId, created_at: aiMonthBounds(aiMonth()), trang_thai: "DOI_SOAT" };
-    const [user, source] = await Promise.all([
-      account.han_muc_ai_thang && tx.nhat_ky_goi_ai.aggregate({ where: { ...period, account_id: session.userId }, _sum: { chi_phi_uoc_tinh: true } }),
-      live.limit && tx.nhat_ky_goi_ai.aggregate({ where: { ...period, ket_noi_ai_id: live.connectionId }, _sum: { chi_phi_uoc_tinh: true } }),
-    ]);
-    if (account.han_muc_ai_thang?.lte(user?._sum.chi_phi_uoc_tinh ?? 0)) throw new AiError("Hạn mức AI tháng này của bạn đã hết. Vui lòng liên hệ quản trị viên để được điều chỉnh.");
-    if (live.limit?.lte(source?._sum.chi_phi_uoc_tinh ?? 0)) throw new AiError("Ngân sách tháng của kết nối AI đã hết. Vui lòng liên hệ quản trị viên.");
-    const row = await tx.nhat_ky_goi_ai.create({ data: { company_id: session.companyId, account_id: session.userId, ket_noi_ai_id: live.connectionId,
-      ma_yeu_cau: requestId, buoc: step, ma_tac_vu: job, model: live.model, phien_ban_khoa: live.keyVersion, cau_hinh_gia: live.prices ?? Prisma.DbNull } });
-    await tx.nhat_ky_hoat_dong.create({ data: auditData(session, requestId, "AI_API_START", { step, model: live.model, job, connectionId: live.connectionId, keyVersion: live.keyVersion, callId: row.id }) });
-    return row.id;
-  });
-}
-async function settleCall(session: SessionUser, id: number, usage: z.infer<typeof responseSchema>["usage"], status: "HOAN_TAT" | "CHUA_RO" | "LOI", responseId?: string, httpStatus?: number) {
-  // Record charges even if the caller's permission was revoked while the provider was running.
-  await db.$transaction(async tx => {
-    await tx.$queryRaw`SELECT id FROM chung.cong_ty WHERE id = ${session.companyId} FOR UPDATE`;
-    const row = await tx.nhat_ky_goi_ai.findFirstOrThrow({ where: { id, company_id: session.companyId, account_id: session.userId } });
-    if (row.trang_thai !== "DANG_GOI") return;
-    const prices = AiPricesSchema.safeParse(row.cau_hinh_gia).data, cached = usage?.input_tokens_details?.cached_tokens ?? 0;
-    const estimate = prices && usage ? aiCost(prices, usage.input_tokens, cached, usage.output_tokens) : null;
-    await tx.nhat_ky_goi_ai.update({ where: { id }, data: {
-      trang_thai: usage ? estimate !== null ? "HOAN_TAT" : "CHUA_GIA" : status === "HOAN_TAT" ? "CHUA_RO" : status, hoan_tat_at: new Date(), http_status: httpStatus,
-      ma_phan_hoi: responseId && /^[A-Za-z0-9_-]{1,200}$/.test(responseId) ? responseId : null,
-      ...(usage ? { token_dau_vao: usage.input_tokens, token_cache: cached, token_dau_ra: usage.output_tokens,
-        chi_phi_uoc_tinh: estimate, du_phong: estimate !== null ? 0 : null } : {}),
-    } });
-  });
-}
-
 export async function askAi(input: unknown) {
   let admitted: Turn | null = null;
-  let pendingCall: number | null = null;
   let stage: keyof typeof failureByStage = "prepare";
   let toolName: string | undefined;
   let doneAudit: Prisma.InputJsonObject = { status: "completed" };
@@ -526,46 +447,7 @@ export async function askAi(input: unknown) {
       if (contextBytes({ input, instructions, tools: availableTools }) > AI_LIMITS.request.contextBytes) throw new AiError("Ngữ cảnh quá dài. Hãy chỉ rõ phần tài liệu cần xử lý.");
       const body = JSON.stringify({ model, instructions, input, tools: availableTools, parallel_tool_calls: false,
         max_output_tokens: maxOutputTokens, store: false, include: ["reasoning.encrypted_content"] });
-      pendingCall = await startCall(session, requestId, step, job, connection);
-      let response: Response | undefined, responseBody: unknown;
-      const callStarted = Date.now();
-      const timeoutMs = Math.max(1, Math.min(AI_LIMITS.request.responseTimeoutMs, AI_LIMITS.request.turnTimeoutMs - (callStarted - started)));
-      const signal = AbortSignal.timeout(timeoutMs);
-      try {
-        response = await fetch("https://api.openai.com/v1/responses", {
-          method: "POST", headers: { Authorization: `Bearer ${connection.apiKey}`, "Content-Type": "application/json" },
-          cache: "no-store", redirect: "error", signal,
-          body,
-        });
-        // The same deadline covers both response headers and the complete JSON body.
-        if (response.ok) responseBody = await response.json();
-      } catch (error) {
-        const reason = signal.aborted || (error instanceof Error && error.name === "TimeoutError") ? "timeout"
-          : error instanceof SyntaxError ? "invalid_json" : "network";
-        await db.nhat_ky_hoat_dong.create({ data: auditData(session, requestId, "AI_API_ERROR", {
-          step, model, status: "unknown", reason, elapsedMs: Date.now() - callStarted, timeoutMs, ...(response ? { httpStatus: response.status } : {}),
-        }) });
-        throw new AiError(reason === "timeout"
-          ? "AI chưa trả lời xong trong thời gian chờ. Bạn có thể gửi lại hoặc chia yêu cầu thành từng phần. Lượt trước có thể đã phát sinh phí."
-          : reason === "invalid_json" ? "Dịch vụ AI trả về dữ liệu không đọc được. Bạn có thể thử lại; lượt trước có thể đã phát sinh phí."
-          : "Không nhận được phản hồi đầy đủ từ AI do lỗi kết nối. Bạn có thể thử lại; lượt trước có thể đã phát sinh phí.");
-      }
-      if (!response.ok) {
-        // Error payload may be missing/non-JSON; HTTP status still supplies a safe fallback.
-        const providerError = await response.json().catch(() => null);
-        await settleCall(session, pendingCall, null, "LOI", undefined, response.status); pendingCall = null;
-        await db.nhat_ky_hoat_dong.create({ data: auditData(session, requestId, "AI_API_ERROR", { step, model, httpStatus: response.status, status: "unknown" }) });
-        throw new AiError(aiProviderError(response.status, providerError));
-      }
-      const raw = responseSchema.safeParse(responseBody);
-      if (!raw.success) throw new AiError("Phản hồi AI không hợp lệ; chưa xác nhận được kết quả cuối cùng.");
-      const result = raw.data;
-      await settleCall(session, pendingCall, result.usage, "HOAN_TAT", result.id, response.status); pendingCall = null;
-      await db.nhat_ky_hoat_dong.create({ data: auditData(session, requestId, "AI_API_USAGE", {
-        step, model, responseId: result.id ?? null, status: result.status,
-        inputTokens: result.usage?.input_tokens ?? null, outputTokens: result.usage?.output_tokens ?? null,
-        cachedInputTokens: result.usage?.input_tokens_details?.cached_tokens ?? null,
-      }) });
+      const result = await callAiProvider({ session, requestId, step, job, connection, body, deadline: started + AI_LIMITS.request.turnTimeoutMs });
       inputTokens += result.usage?.input_tokens ?? 0; outputTokens += result.usage?.output_tokens ?? 0;
       await actor(session);
       if (result.status !== "completed") throw new AiError(result.incomplete_details?.reason === "max_output_tokens"
@@ -789,7 +671,6 @@ export async function askAi(input: unknown) {
     }
     throw new AiError("Đã đến giới hạn xử lý của lượt này. Các tệp đã tạo vẫn được giữ; hãy yêu cầu tiếp tục hoặc chia nhỏ công việc.");
   } catch (error) {
-    if (admitted && pendingCall !== null) await settleCall(admitted.session, pendingCall, null, "CHUA_RO").catch(() => undefined);
     const code = diagnosticCode(error);
     doneAudit = { status: "error", stage, code, ...(toolName ? { tool: toolName } : {}) };
     const message = error instanceof AiError || error instanceof AiConnectionError || error instanceof AttachmentError ? error.message : failureByStage[stage];

@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlarmClock, ArrowRight, ClipboardCheck, Inbox, ListTodo, UserRoundPlus } from "lucide-react";
+import { AlarmClock, ArrowRight, CalendarDays, ClipboardCheck, Inbox, ListTodo, UserRoundPlus } from "lucide-react";
+import { getAnnualWorkList } from "@/actions/annual-plan";
 import { getTaskOverview } from "@/actions/support-task";
+import { AnnualReadError } from "@/components/annual-plans/AnnualPlanDisplay";
 import { DepartmentWorkloadBars } from "@/components/tasks/DepartmentTaskViews";
 import { TaskListError } from "@/components/tasks/TaskBoard";
 import { TaskCreate } from "@/components/tasks/TaskCreate";
 import { TaskStatusBadge } from "@/components/tasks/TaskStatusOverview";
+import { getSession } from "@/lib/auth";
+import { canAnnualPlan } from "@/lib/role-catalog";
 import { canTask } from "@/lib/support-task";
-import { parseTaskQuery, taskDetailHref, taskListHref } from "@/lib/task-navigation";
+import { annualListHref, parseTaskQuery, taskDetailHref, taskListHref } from "@/lib/task-navigation";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Tổng quan công việc | SDG ERP" };
@@ -27,11 +31,13 @@ const personalCards = [
 ] as const;
 
 export default async function TaskOverviewPage() {
-  const data = await getTaskOverview();
-  if (!data.success) return <TaskListError {...data} />;
-
-  const cards = personalCards.filter(card => canTask(data.actions, card.permission));
-  const { department } = data;
+  const session = await getSession();
+  const showPlans = canAnnualPlan(session?.annualPlanActions);
+  const showTickets = session?.isActiveEmployee && canTask(session.taskActions);
+  const [tickets, plan] = await Promise.all([
+    showTickets || !showPlans ? getTaskOverview() : null,
+    showPlans ? getAnnualWorkList("mine", { state: "open" }) : null,
+  ]);
 
   return (
     <section className="space-y-5">
@@ -40,9 +46,28 @@ export default async function TaskOverviewPage() {
           <ListTodo aria-hidden="true" className="size-6 shrink-0 text-primary" />
           Tổng quan công việc
         </h1>
-        {canTask(data.actions, "CREATE") && <TaskCreate returnHref={overviewPath} />}
+        {tickets?.success && canTask(tickets.actions, "CREATE") && <TaskCreate returnHref={overviewPath} />}
       </header>
+      {plan && <section aria-labelledby="annual-work-heading" className="space-y-2">
+        <h2 id="annual-work-heading" className="text-lg font-semibold">Việc từ kế hoạch năm</h2>
+        {plan.success ? <Link href={annualListHref("/tasks")} className="group flex min-h-16 items-center gap-3 rounded-xl border bg-card px-4 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring">
+          <CalendarDays aria-hidden="true" className="size-5 shrink-0 text-(--action-info)" />
+          <span className="min-w-0 flex-1 text-sm font-medium">Việc giao cho tôi chưa hoàn thành</span>
+          <strong className="tabular-nums">{plan.data.total.toLocaleString("vi-VN")}</strong>
+          <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground group-hover:text-foreground" />
+        </Link> : <AnnualReadError message={plan.message} />}
+      </section>}
+      {tickets && (tickets.success ? <SupportOverview data={tickets} /> : <TaskListError {...tickets} />)}
+    </section>
+  );
+}
 
+function SupportOverview({ data }: { data: Extract<Awaited<ReturnType<typeof getTaskOverview>>, { success: true }> }) {
+  const cards = personalCards.filter(card => canTask(data.actions, card.permission));
+  const { department } = data;
+  return (
+    <section aria-labelledby="support-overview-heading" className="space-y-3">
+      <h2 id="support-overview-heading" className="text-lg font-semibold">Yêu cầu hỗ trợ</h2>
       {cards.length > 0 && (
         <nav aria-label="Công việc đến lượt tôi" className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col sm:gap-3">
           {cards.map(({ key, href, label, icon: Icon }) => {
