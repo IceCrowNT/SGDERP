@@ -113,7 +113,7 @@ Bố cục đã triển khai và kiểm chứng ngày 17/11: [dashboard làm nơ
 
 | Chức năng | Người dùng thao tác | Kết quả dự kiến |
 | --- | --- | --- |
-| Cá nhân hóa | Sửa ô “Bối cảnh và cách AI trả lời” tại `/profile` | Áp dụng từ lượt hỏi kế tiếp; để trống dùng mặc định |
+| Cá nhân hóa | Sửa ô “Bối cảnh và cách AI trả lời” tại `/profile`. Khi ô trống, ví dụ minh họa ngôn ngữ và cách trả lời cho người dùng ở mọi phòng ban. | Áp dụng từ lượt hỏi kế tiếp; để trống dùng mặc định |
 | Chat trên dashboard `/` | Tạo cuộc chat, gửi câu hỏi, mở lại lịch sử | Nội dung lưu theo tài khoản; lỗi giữ câu hỏi |
 | Tra cứu tài sản | Hỏi bằng tiếng Việt, chọn kết quả, hỏi tiếp | Câu trả lời ngắn, thẻ/danh sách và liên kết hồ sơ thật |
 | Ghi nhận hàng vừa mua | Nói tên/số lượng, bổ sung nơi giữ nếu thiếu, xem bảng rồi xác nhận | Tạo loại/mặt hàng thiếu và nhập hàng trong một lần; áp dụng nhiều mặt hàng, xem lại kết quả sau reload |

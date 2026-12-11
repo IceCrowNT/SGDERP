@@ -46,7 +46,7 @@ export function AiPreferences({ initial }: { initial: z.infer<typeof AiPreferenc
       <FormField control={form.control} name="instructions" render={({ field }) => <FormItem>
         <FormLabel>Bối cảnh và cách AI trả lời</FormLabel>
         <FormDescription>Mô tả công việc của bạn, ngôn ngữ và cách trình bày mong muốn. Chỉ áp dụng cho tài khoản này từ lượt chat tiếp theo; không thay đổi quyền truy cập.</FormDescription>
-        <FormControl><Textarea {...field} rows={5} maxLength={2000} disabled={pending || !ready} className="text-base" placeholder="Ví dụ: Tôi phụ trách IT văn phòng. Trả lời ngắn bằng tiếng Việt; khi tìm thiết bị, ưu tiên mã, model, tình trạng và vị trí." /></FormControl>
+        <FormControl><Textarea {...field} rows={5} maxLength={2000} disabled={pending || !ready} className="text-base" placeholder="Ví dụ: Tôi muốn AI trả lời ngắn gọn bằng tiếng Việt và hướng dẫn từng bước khi cần." /></FormControl>
         <p className="text-right text-xs text-muted-foreground">{instructions.length}/2.000 ký tự</p><FormMessage />
       </FormItem>} />
       <p className="text-xs text-muted-foreground">Để trống và lưu để dùng mặc định. Nội dung này sẽ được gửi cùng yêu cầu đến dịch vụ AI; không nhập mật khẩu hoặc API key. Cài đặt này không tự mở quyền sử dụng AI.</p>
