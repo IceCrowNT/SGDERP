@@ -41,10 +41,10 @@ export interface SubMenuItem {
 }
 
 const navigationTones = {
-  slate: "text-slate-600 dark:text-slate-300",
-  teal: "text-teal-700 dark:text-teal-300",
-  indigo: "text-indigo-700 dark:text-indigo-300",
-  ochre: "text-amber-800 dark:text-amber-300",
+  neutral: "text-nav-neutral",
+  green: "text-nav-green",
+  violet: "text-nav-violet",
+  ochre: "text-nav-ochre",
 } as const
 
 type NavigationTone = keyof typeof navigationTones
@@ -53,10 +53,11 @@ function NavigationIcon({ icon: Icon, tone, active, collapsed = false }: {
   icon: LucideIcon; tone: NavigationTone; active: boolean; collapsed?: boolean
 }) {
   return <Icon aria-hidden="true" strokeWidth={2} className={cn("shrink-0", collapsed ? "size-[22px]" : "size-5",
-    active ? "text-primary" : navigationTones[tone])} />
+    active ? "text-nav-selected" : navigationTones[tone])} />
 }
 
 export interface MenuGroup {
+  showInMenu?: boolean
   tone: NavigationTone
   id: string
   title: string
@@ -78,11 +79,11 @@ export const mainOverviewItem: SubMenuItem = {
 // 2. Các nhóm Sub-menu theo từng Phân hệ nghiệp vụ
 export const menuGroups: MenuGroup[] = [
   {
-    id: "building", tone: "teal", title: "Bản đồ 3D", icon: Cuboid, requiredModule: "LOCATIONS",
+    id: "building", tone: "green", title: "Bản đồ 3D", icon: Cuboid, requiredModule: "LOCATIONS",
     items: [{ label: "Bản đồ 3D", href: "/office-3d", icon: Cuboid }],
   },
   {
-    id: "hr", tone: "indigo",
+    id: "hr", tone: "violet",
     title: "Nhân sự",
     href: "/hr",
     icon: Users,
@@ -97,8 +98,8 @@ export const menuGroups: MenuGroup[] = [
   ...demoModules.map((module): MenuGroup => {
     const href = `/demo/${module.slug}`
     return {
-      tone: ({ "kinh-doanh": "indigo", "ke-toan": "teal", bql: "ochre" } as const)[module.slug],
-      id: module.slug, title: module.title, href, icon: module.icon,
+      tone: ({ "kinh-doanh": "violet", "ke-toan": "green", bql: "ochre" } as const)[module.slug],
+      id: module.slug, showInMenu: module.showInMenu, title: module.title, href, icon: module.icon,
       items: [
         { label: `Tổng quan ${module.title}`, href, icon: LayoutDashboard, badge: module.slug === "ke-toan" ? undefined : "Mẫu" },
         ...(module.slug === "ke-toan" ? [{ label: "Quản lý SOP", href: "/accounting/sops", icon: BookOpenCheck, requiredModule: "ACCOUNTING_SOP" }] : []),
@@ -107,7 +108,7 @@ export const menuGroups: MenuGroup[] = [
     }
   }),
   {
-    id: "tasks", tone: "indigo",
+    id: "tasks", tone: "violet",
     title: "Công việc",
     href: "/tasks/overview",
     icon: ListTodo,
@@ -123,11 +124,11 @@ export const menuGroups: MenuGroup[] = [
     items: [{ label: "Kế hoạch năm", href: "/plans", icon: CalendarDays }],
   },
   {
-    id: "workflow", tone: "indigo", title: "Quy trình", icon: FolderKanban, requiredModule: "WORKFLOW", defaultOpen: true,
+    id: "workflow", tone: "violet", title: "Quy trình", icon: FolderKanban, requiredModule: "WORKFLOW", defaultOpen: true,
     items: [{label: "Quy trình", href: "/workflows", icon: FolderKanban, badge: "Thử"}],
   },
   {
-    id: "system", tone: "slate",
+    id: "system", tone: "neutral",
     href: "/system",
     title: "Quản trị hệ thống",
     shortLabel: "Quản trị",
@@ -147,7 +148,7 @@ export const menuGroups: MenuGroup[] = [
 export function getVisibleMenuGroups(session?: SessionUser | null) {
   const plan = canAnnualPlan(session?.annualPlanActions)
   const ticket = canTask(session?.taskActions)
-  return menuGroups.map(group => ({ ...group, items: group.items.filter(item => {
+  return menuGroups.filter(group => group.showInMenu !== false).map(group => ({ ...group, items: group.items.filter(item => {
     if (!session || session.mustChangePassword) return false;
     if (group.id === "tasks") return ticket || plan;
     if (group.id === "annual-plans") return plan;
@@ -159,7 +160,7 @@ export function getVisibleMenuGroups(session?: SessionUser | null) {
   }) })).filter(group => group.items.length > 0);
 }
 
-const selectedNavigation = "bg-primary/10 text-primary font-semibold hover:bg-primary/15 hover:text-primary before:absolute before:left-0 before:top-1/2 before:h-5 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-primary";
+const selectedNavigation = "bg-primary/10 text-nav-selected font-semibold hover:bg-primary/15 hover:text-nav-selected focus-visible:text-nav-selected before:absolute before:left-0 before:top-1/2 before:h-5 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-primary";
 
 interface NavigationLinksProps {
   session?: SessionUser | null
@@ -202,9 +203,9 @@ export function NavigationLinks({ session, onNavigate, collapsed = false }: Navi
 
   return (
     <nav aria-label="Điều hướng chính" className={cn("flex-1 space-y-1 overflow-y-auto", collapsed ? "p-2" : "p-3")}>
-      {itemLink(mainOverviewItem, isMainActive, "slate")}
+      {itemLink(mainOverviewItem, isMainActive, "neutral")}
       {visibleGroups.filter(group => group.id === "building").map(group => itemLink(group.items[0], matchesRoute(pathname, group.items[0].href), group.tone))}
-      {canViewAssets && itemLink({ label: "Tài sản & vật tư", shortLabel: "Tài sản", href: "/asset-management", icon: Package }, assetAreaActive, "teal")}
+      {canViewAssets && itemLink({ label: "Tài sản & vật tư", shortLabel: "Tài sản", href: "/asset-management", icon: Package }, assetAreaActive, "green")}
       {visibleGroups.filter(group => group.id !== "building").map(group => {
         const active = group.items.some(item => matchesRoute(pathname, item.href))
         // Single-destination groups do not require a redundant expand/collapse step.
@@ -216,8 +217,8 @@ export function NavigationLinks({ session, onNavigate, collapsed = false }: Navi
           <div key={group.id}>
             {group.href ? <div className="flex items-center rounded-lg">
               <Link href={group.href} onClick={onNavigate} aria-current={pathname === group.href ? "page" : undefined}
-                className={cn("flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring", pathname === group.href && "bg-primary/10 text-primary")}>
-                <NavigationIcon icon={group.icon} tone={group.tone} active={pathname === group.href} /><span>{group.title}</span>
+                className={cn("relative flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring", pathname === group.href && selectedNavigation)}>
+                <NavigationIcon icon={group.icon} tone={group.tone} active={active} /><span>{group.title}</span>
               </Link>
               <Button variant="ghost" size="icon" aria-label={`Mở/đóng nhóm ${group.title}`} aria-expanded={isOpen} aria-controls={`${navigationId}-${group.id}`} onClick={() => toggleGroup(group.id, isOpen)} className="size-10 shrink-0 hover:bg-muted hover:text-foreground">
                 <ChevronDown aria-hidden="true" className={cn("size-4 text-muted-foreground", !isOpen && "-rotate-90")} />
@@ -303,7 +304,7 @@ function RailGroup({ group, active, pathname, open, onOpenChange, onNavigate }: 
         <p className="border-b px-3 py-2 text-sm font-semibold">{group.title}</p>
         {group.items.map(item => {
           const selected = matchesRoute(pathname, item.href) && !group.items.some(other => other.href.length > item.href.length && matchesRoute(pathname, other.href))
-          return <Link key={item.href} className={cn("m-1 flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:outline-2 focus-visible:outline-ring", selected && "bg-primary/10 text-primary")} href={item.href} onClick={() => { clearTimers(); onOpenChange(false); onNavigate?.() }} aria-current={selected ? "page" : undefined}>
+          return <Link key={item.href} className={cn("relative m-1 flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:outline-2 focus-visible:outline-ring", selected && selectedNavigation)} href={item.href} onClick={() => { clearTimers(); onOpenChange(false); onNavigate?.() }} aria-current={selected ? "page" : undefined}>
               <NavigationIcon icon={item.icon} tone={group.tone} active={selected} /><span className="flex-1">{item.label}</span>
               {item.badge && <span className="text-xs text-muted-foreground">{item.badge}</span>}
             </Link>

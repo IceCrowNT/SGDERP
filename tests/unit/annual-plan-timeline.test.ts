@@ -65,11 +65,11 @@ test("shows a dated actual without a plan, and turns off the actual lane for a n
   const props = { schedule: null, due: null, year: 2026, today: "2026-08-24" };
   const actualOnly = renderToStaticMarkup(createElement(AnnualPlanTimeline, { ...props, actual: [{ start: null, end: "2026-07-04" }] }));
   assert.match(actualOnly, /Hoàn thành ngày 04\/07\/2026/);
-  assert.match(actualOnly, /bg-positive-ink/);
+  assert.match(actualOnly, /bg-positive-mark/);
   const noHistory = renderToStaticMarkup(createElement(AnnualPlanTimeline, { ...props, schedule: "Tháng 1–12", actual: [] }));
   assert.match(noHistory, /Chưa ghi nhận thời gian thực tế/);
-  assert.doesNotMatch(noHistory, /bg-positive-ink/);
+  assert.doesNotMatch(noHistory, /bg-positive-mark/);
   const planOnly = renderToStaticMarkup(createElement(AnnualPlanTimeline, { ...props, schedule: "Tháng 12", actual: null }));
   assert.match(planOnly, /Tháng 12/);
-  assert.doesNotMatch(planOnly, /[Tt]hực tế|bg-positive-ink/);
+  assert.doesNotMatch(planOnly, /[Tt]hực tế|bg-positive-mark/);
 });

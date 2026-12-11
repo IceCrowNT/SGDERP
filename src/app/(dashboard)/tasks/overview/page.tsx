@@ -7,6 +7,7 @@ import { AnnualReadError } from "@/components/annual-plans/AnnualPlanDisplay";
 import { DepartmentWorkloadBars } from "@/components/tasks/DepartmentTaskViews";
 import { TaskListError } from "@/components/tasks/TaskBoard";
 import { TaskCreate } from "@/components/tasks/TaskCreate";
+import { statusColors } from "@/components/ui/badge";
 import { TaskStatusBadge } from "@/components/tasks/TaskStatusOverview";
 import { getSession } from "@/lib/auth";
 import { canAnnualPlan } from "@/lib/role-catalog";
@@ -75,7 +76,7 @@ function SupportOverview({ data }: { data: Extract<Awaited<ReturnType<typeof get
             return (
               <Link key={key} href={href} aria-label={`${label} · ${count} việc`}
                 className="group flex min-w-0 items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-accent/50 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring">
-                <span className={cn("rounded-lg bg-muted p-2 text-(--action-info)", key === "overdue" && count > 0 && "bg-destructive/10 text-(--action-danger)")}>
+                <span className={cn("rounded-lg bg-muted p-2 text-(--action-info)", (key === "receive" || key === "review") && statusColors.pending, key === "overdue" && count > 0 && "bg-destructive/10 text-(--action-danger)")}>
                   <Icon aria-hidden="true" className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -133,7 +134,7 @@ function SupportOverview({ data }: { data: Extract<Awaited<ReturnType<typeof get
             <h2 id="managed-heading" className="text-lg font-semibold">Phòng tôi phụ trách</h2>
             <Link href="/tasks/department?lane=queue&managed=1"
               className="flex min-h-12 items-center gap-2 rounded-lg border bg-muted/35 px-3 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
-              <UserRoundPlus aria-hidden="true" className="size-5 text-(--action-info)" />
+              <UserRoundPlus aria-hidden="true" className="size-5 text-status-pending-ink" />
               <span className="flex-1 text-sm font-medium">Chờ phân công</span>
               <strong className="tabular-nums">{department.unassigned.toLocaleString("vi-VN")}<span className="sr-only"> việc</span></strong>
               <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" />

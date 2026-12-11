@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { CheckCheck, ClipboardList, Loader2 } from "lucide-react";
 import { approveAiWork, cancelAiWork, getAiWork, refreshAiWork } from "@/actions/ai-work";
-import { type AiWorkView, type CategoryWorkView, workStatusLabels } from "@/lib/ai-work";
+import { type AiWorkView, type CategoryWorkView } from "@/lib/ai-work";
+import { AiWorkStatus } from "./AiWorkStatus";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -44,7 +45,7 @@ function CategoryWorkCard({ work, onChange, onAdjust, canAdjust }: {
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 space-y-1"><p className="flex items-center gap-2 font-semibold"><ClipboardList className="size-4 shrink-0 text-primary" />Khấu hao mặc định loại tài sản</p>
         <p className="text-xs text-muted-foreground">{new Date(work.createdAt).toLocaleString("vi-VN")}</p></div>
-      <span role="status" className="rounded-full bg-muted px-3 py-1 text-xs font-medium">{pending ? "Đang xử lý…" : workStatusLabels[work.status]}</span>
+      <AiWorkStatus status={work.status} pending={pending} />
     </div>
     <p className="text-sm">Đặt thành <strong>{monthsLabel(work.snapshot.months)}</strong> cho tất cả {work.snapshot.rows.length} loại, gồm cả loại ngừng dùng. <strong>{changed} loại cần đổi</strong>, {work.snapshot.rows.length - changed} loại giữ nguyên. Chỉ đổi mặc định của loại; khấu hao trên các tài sản đã có giữ nguyên.</p>
     {work.status === "CHO_DUYET" && <p className="text-sm text-muted-foreground">Chưa cập nhật dữ liệu. Bấm duyệt để áp dụng toàn bộ bảng này trong một lần.</p>}

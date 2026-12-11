@@ -30,7 +30,8 @@ import type { ChatMessage, ChatSummary, ChatListCursor } from "@/lib/ai-chat";
 import type { AiLibrarySelection } from "@/lib/ai-library";
 import { getAiWork } from "@/actions/ai-work";
 import { listAiWorks } from "@/actions/ai-work";
-import { workStatusLabels, type AiWorkView } from "@/lib/ai-work";
+import { type AiWorkView } from "@/lib/ai-work";
+import { AiWorkStatus } from "./AiWorkStatus";
 import { askAi } from "@/actions/ai";
 import { AiJobSchema, AI_JOBS, AI_JOB_LABELS, type AiJob } from "@/lib/validations/ai-governance";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -628,7 +629,7 @@ export function AiAssistant({ settings, workflow, canSaveToLibrary = false }: { 
         {workLoading && <p role="status" className="text-sm text-muted-foreground">Đang tải công việc…</p>}
         {workError && <p role="alert" className="text-sm text-destructive">{workError}</p>}
         {!workLoading && !workError && !works.length && <p className="text-sm text-muted-foreground">Chưa có công việc.</p>}
-        <div className="divide-y">{works.map(work => <Button key={work.id} variant="ghost" className="h-auto min-h-14 w-full justify-between gap-3 rounded-none py-3 text-left whitespace-normal" onClick={() => { selectWork(work.id); openAssistant(); }}><span className="min-w-0"><span className="block font-medium">{work.kind === "NHAP_VAT_TU" ? "Ghi nhận hàng vừa mua" : "Khấu hao mặc định loại tài sản"}</span><span className="block text-xs text-muted-foreground">{work.kind === "NHAP_VAT_TU" ? `${work.snapshot.rows.length} mặt hàng` : `${work.snapshot.months} tháng · ${work.snapshot.rows.length} loại`} · {new Date(work.createdAt).toLocaleString("vi-VN")}</span></span><span className="shrink-0 rounded-full bg-muted px-2 py-1 text-xs">{workStatusLabels[work.status]}</span></Button>)}</div>
+        <div className="divide-y">{works.map(work => <Button key={work.id} variant="ghost" className="h-auto min-h-14 w-full justify-between gap-3 rounded-none py-3 text-left whitespace-normal" onClick={() => { selectWork(work.id); openAssistant(); }}><span className="min-w-0"><span className="block font-medium">{work.kind === "NHAP_VAT_TU" ? "Ghi nhận hàng vừa mua" : "Khấu hao mặc định loại tài sản"}</span><span className="block text-xs text-muted-foreground">{work.kind === "NHAP_VAT_TU" ? `${work.snapshot.rows.length} mặt hàng` : `${work.snapshot.months} tháng · ${work.snapshot.rows.length} loại`} · {new Date(work.createdAt).toLocaleString("vi-VN")}</span></span><AiWorkStatus status={work.status} /></Button>)}</div>
         {cursor && <Button variant="outline" disabled={workLoading} onClick={() => loadWorks(true)}>Xem công việc trước</Button>}
       </section>;
   const historyBusy = saving || documentLocked || uploading || attachments.length > 0 || pending || chatLoading || changingHistory || Boolean(draft) || running;

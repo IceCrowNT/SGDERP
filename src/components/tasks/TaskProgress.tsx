@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { statusColors } from "@/components/ui/badge";
 
 type ProgressTask = Pick<
   cong_viec_ho_tro,
@@ -173,10 +174,10 @@ export function TaskProgress({
                   state === "next" &&
                     "border-border bg-background text-muted-foreground",
                   state === "current" &&
-                    "border-transparent bg-transfer text-on-action",
-                  state === "current" && stage === "supplement" && "bg-warning",
-                  state === "current" && stage === "finish" && "bg-positive",
-                  stage === "stopped" && (task.trang_thai === "TU_CHOI" ? "bg-negative" : "bg-secondary text-secondary-foreground"),
+                    ["border-transparent", (stage === "assignment" || stage === "receive" || stage === "review") ? statusColors.pending : statusColors.progress],
+                  state === "current" && stage === "supplement" && "bg-warning text-on-action",
+                  state === "current" && stage === "finish" && statusColors.complete,
+                  stage === "stopped" && (task.trang_thai === "TU_CHOI" ? "bg-negative text-on-action" : "bg-secondary text-secondary-foreground"),
                 )}
               >
                 <Icon

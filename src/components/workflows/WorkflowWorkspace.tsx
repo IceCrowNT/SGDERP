@@ -12,7 +12,7 @@ import { canWorkflow } from "@/lib/role-catalog";
 import { EmptyPanel } from "@/components/ui/feature-overview";
 import { workflowDetailHref, workflowWorkspaceHref, workflowWorkspaceState } from "@/lib/task-navigation";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { WorkflowStatusBadge } from "./WorkflowStatusBadge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -25,7 +25,6 @@ import { DraftDialogContent } from "./WorkflowForms";
 import { WorkflowTemplateDesigner } from "./WorkflowTemplateDesigner";
 import { WorkflowWordDownload } from "./WorkflowWordDownload";
 import { WorkflowTemplateCatalog } from "./WorkflowTemplateCatalog";
-import { WORKFLOW_STATUS } from "@/lib/workflow-labels";
 type Data = Extract<
   Awaited<ReturnType<typeof getWorkflowWorkspace>>,
   { success: true }
@@ -114,9 +113,7 @@ export function WorkflowWorkspace({ data }: { data: Data }) {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-start gap-2 font-semibold break-words"><FileText className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{r.title}</h2>
-              <Badge variant="secondary">
-                {r.blocked ? "Cần chuyển giao" : WORKFLOW_STATUS[r.status]}
-              </Badge>
+              <WorkflowStatusBadge status={r.status} blocked={r.blocked} />
             </div>
             <p className="text-sm text-muted-foreground mt-2">
               {r.code} · {r.requester}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Check, ChevronDown, ChevronRight, FileText } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge, statusColors } from "@/components/ui/badge";
 import { editablePayment, paymentStatusLabels, type PaymentRequestDetail, type PaymentRequestStatus } from "@/lib/payment-request";
 
 export const paymentRequestsPath = "/accounting/requests";
@@ -9,6 +9,7 @@ type Progress = Pick<PaymentRequestDetail, "status" | "authorName"> &
   Partial<Pick<PaymentRequestDetail, "submittedAt" | "createdAt" | "decisions" | "submissionCount">>;
 
 function PaymentRequestSteps({ progress }: { progress: Progress }) {
+  const waiting = !editablePayment(progress.status) && progress.status !== "DA_DUYET";
   const legacy=progress.status==="CHO_KIEM_TRA";
   const steps=[["NGUOI_LAP","Người đề nghị"],["TRUONG_PHONG","Trưởng phòng ban"],["KE_TOAN","Kế toán"],["KE_TOAN_TRUONG","Kế toán trưởng"],["GIAM_DOC","Giám đốc"]].map(([key,title])=>{
     const event=progress.decisions?.find(d=>d.step===key && d.round===progress.submissionCount);
@@ -23,12 +24,12 @@ function PaymentRequestSteps({ progress }: { progress: Progress }) {
       return <li key={step.title} aria-current={current ? "step" : undefined}
         className="relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2.5 pb-4 last:pb-0 not-last:before:absolute not-last:before:top-5 not-last:before:-bottom-1 not-last:before:left-3 not-last:before:border-l">
         <span aria-hidden className={"relative grid size-6 place-items-center rounded-full text-xs font-medium " +
-          (current ? "bg-accent text-accent-foreground" : done ? "bg-positive/10 text-positive-ink" : "bg-muted text-muted-foreground")}>
+          (current ? (waiting ? statusColors.pending : statusColors.progress) : done ? statusColors.complete : "bg-muted text-muted-foreground")}>
           {done ? <Check className="size-4"/> : index + 1}
         </span>
         <div className="min-w-0 pt-0.5 text-sm">
           <p className="font-medium">{step.title}</p>
-          {step.state && <p className={current ? "text-transfer-ink" : "text-muted-foreground"}>{step.state}</p>}
+          {step.state && <p className={current ? (waiting ? "text-status-pending-ink" : "text-transfer-ink") : "text-muted-foreground"}>{step.state}</p>}
           {step.detail && <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{step.detail}</p>}
         </div>
       </li>;
@@ -89,7 +90,7 @@ export function PaymentRequestAuthor({ authorName, departmentName }: {
 }
 
 export function PaymentStatus({ status }: { status: PaymentRequestStatus }) {
-  return <Badge variant="secondary" className={status === "CHO_KIEM_TRA" ? "bg-transfer/10 text-transfer-ink" : ""}>{paymentStatusLabels[status]}</Badge>;
+  return <Badge variant={status === "DA_DUYET" ? "complete" : editablePayment(status) ? "secondary" : "pending"}>{paymentStatusLabels[status]}</Badge>;
 }
 
 export function formatRequestMoney(amount: number) {

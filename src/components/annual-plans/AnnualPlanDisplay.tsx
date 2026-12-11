@@ -1,6 +1,7 @@
 import { AlertCircle } from "lucide-react";
 import type { AnnualStatus } from "@/lib/annual-plan";
 import { cn } from "@/lib/utils";
+import { Badge, statusColors } from "@/components/ui/badge";
 
 export const planStatuses = {
   NHAP: "Bản nháp", CHO_DUYET: "Chờ duyệt", CO_HIEU_LUC: "Có hiệu lực",
@@ -21,14 +22,14 @@ export function dueLabel(iso: string | null) {
   return [day, month, year].join("/");
 }
 export function PlanStatus({ status }: { status: keyof typeof planStatuses }) {
-  return <span className={cn("inline-flex w-fit whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium",
-    status === "CO_HIEU_LUC" ? "bg-positive-ink/10 text-positive-ink" :
-    status === "CHO_DUYET" ? "bg-warning-ink/10 text-warning-ink" : "bg-muted text-muted-foreground")}>{planStatuses[status]}</span>;
+  return <Badge className="rounded-md py-1" variant={status === "CO_HIEU_LUC" ? "complete" : status === "CHO_DUYET" ? "pending" : "secondary"}>
+    {planStatuses[status]}
+  </Badge>;
 }
 export function WorkStatus({ status }: { status: AnnualStatus | null }) {
   return <span className={cn("inline-flex w-fit whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium",
-    status === "HOAN_THANH" ? "bg-positive-ink/10 text-positive-ink" :
-    status === "DANG_THUC_HIEN" ? "bg-transfer-ink/10 text-transfer-ink" : "bg-muted text-muted-foreground")}>{status ? workStatuses[status] : "Chưa cập nhật"}</span>;
+    status === "HOAN_THANH" ? statusColors.complete :
+    status === "DANG_THUC_HIEN" ? statusColors.progress : "bg-muted text-muted-foreground")}>{status ? workStatuses[status] : "Chưa cập nhật"}</span>;
 }
 export function AnnualReadError({ message }: { message: string }) {
   return <p role="alert" className="flex items-start gap-2 rounded-lg border p-4 text-sm">

@@ -9,15 +9,14 @@ const base: SessionUser = { userId: 1, username: "test", fullName: "Test", emplo
 const paths = (session: SessionUser) => getVisibleMenuGroups(session).flatMap(g => g.items.map(i => i.href));
 const permissionGatedPaths = (session: SessionUser) => paths(session).filter(path => !path.startsWith("/demo/") && !["/accounting/requests", "/accounting/suppliers"].includes(path));
 
-test("signed-in users can open personal payment requests and the department overviews", () => {
+test("finance is visible while the customer and project prototypes keep their direct links", () => {
   const groups = getVisibleMenuGroups(base).map(group => [group.title, group.items.map(item => item.href)]);
   assert.deepEqual(groups, [
-    ["Kinh doanh", ["/demo/kinh-doanh", "/demo/kinh-doanh/khach-hang", "/demo/kinh-doanh/co-hoi"]],
     ["Tài chính", ["/demo/ke-toan", "/accounting/requests", "/accounting/suppliers"]],
-    ["BQL", ["/demo/bql", "/demo/bql/du-an", "/demo/bql/nhat-ky"]],
   ]);
   assert.equal(getPageContext("/accounting/requests/new"), "Tài chính");
-  assert.equal(getPageContext("/demo/bql/du-an"), "BQL");
+  assert.equal(getPageContext("/demo/bql/du-an"), "Dự án");
+  assert.equal(getPageContext("/demo/kinh-doanh/khach-hang"), "Khách hàng");
   assert.deepEqual(getVisibleMenuGroups(null), []);
 });
 

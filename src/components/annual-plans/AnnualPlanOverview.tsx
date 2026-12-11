@@ -23,7 +23,7 @@ function PlanProgress({ plan }: { plan: AnnualPlanSummary }) {
 
   const { active, notStarted, unreported } = plan.progress;
   const segments = [
-    { count: plan.done, label: "hoàn thành", color: "bg-positive-ink" },
+    { count: plan.done, label: "hoàn thành", color: "bg-positive-mark" },
     { count: active, label: "đang làm", color: "bg-transfer-ink" },
     { count: notStarted, label: "chưa bắt đầu", color: "bg-muted-foreground/50" },
     { count: unreported, label: "chưa cập nhật", color: "bg-muted-foreground/25" },

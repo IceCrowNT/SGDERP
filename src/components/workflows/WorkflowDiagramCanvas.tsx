@@ -4,6 +4,7 @@ import { WorkflowCanvasMenu, type CanvasMenu } from "./WorkflowCanvasMenu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { statusColors } from "@/components/ui/badge";
 import { diagramKindLabels, type DiagramKind, type DiagramNode, type WorkflowDiagram } from "@/lib/workflow-diagram";
 import { diagramWirePaths, isDiagramSymbol, DIAGRAM_NODE_WIDTH as WIDTH, DIAGRAM_NODE_HEIGHT as HEIGHT, DIAGRAM_SYMBOL_SIZE } from "@/lib/workflow-diagram-layout";
 
@@ -408,7 +409,7 @@ export function WorkflowDiagramCanvas({ diagram, selectedId, runningId, progress
               symbol ? "absolute left-1/2 top-1/2 size-12 -translate-x-1/2 -translate-y-1/2 fill-card text-foreground" : "size-4 shrink-0 text-primary",
               unused && "text-muted-foreground", symbol && (unused || target) && "[&>:first-child]:[stroke-dasharray:2_1]",
               (highlighted || target) && "text-primary",
-              mark?.state === "current" && "text-transfer-ink",
+              mark?.state === "current" && "text-status-pending-ink",
               outcome && mark.state === "done" && "text-positive-ink",
               mark?.state === "cancelled" && "text-muted-foreground",
               symbol && highlighted && "fill-secondary drop-shadow-sm",
@@ -422,7 +423,9 @@ export function WorkflowDiagramCanvas({ diagram, selectedId, runningId, progress
               style={symbol ? { top: (HEIGHT + DIAGRAM_SYMBOL_SIZE) / 2 + 3 } : undefined}>
               <span className="line-clamp-2 whitespace-normal text-sm font-semibold leading-tight" style={fittedName}>{node.name || diagramKindLabels[node.kind]}</span>
               {parallel && node.name && node.name !== diagramKindLabels[node.kind] && <span className="block text-xs text-muted-foreground">{diagramKindLabels[node.kind]}</span>}
-              {mark && <span className={cn("flex items-center gap-1 text-xs leading-tight", symbol && "justify-center", outcome && "font-semibold")} style={fittedSubtitle}>
+              {mark && <span className={cn("flex items-center gap-1 text-xs leading-tight", symbol && "justify-center", outcome && "font-semibold",
+                (mark.state === "current" || (outcome && mark.state === "done")) && "w-fit rounded px-1",
+                mark.state === "current" && statusColors.pending, outcome && mark.state === "done" && statusColors.complete)} style={fittedSubtitle}>
                 {StatusIcon && <StatusIcon className="size-3 shrink-0" aria-hidden="true"/>}<span className="truncate">{mark.label}</span>
               </span>}
               {subtitle && !parallel && subtitle !== node.name && (!symbol || !mark) && <span className={cn("block truncate text-xs font-normal leading-tight text-muted-foreground", !mark && !symbol && "mt-1")} style={fittedSubtitle}>{subtitle}</span>}
@@ -435,7 +438,7 @@ export function WorkflowDiagramCanvas({ diagram, selectedId, runningId, progress
             !symbol && "border bg-card shadow-sm",
             unused && "text-muted-foreground", unused && !symbol && "border-dashed bg-muted shadow-none",
             !symbol && highlighted && "border-primary ring-2 ring-primary/35",
-            !symbol && mark?.state === "current" && "border-transfer-ink ring-2 ring-transfer-ink/35",
+            !symbol && mark?.state === "current" && "border-status-pending-ink ring-2 ring-status-pending-mark/35",
             !symbol && mark?.state === "blocked" && "ring-2 ring-warning-ink",
             !symbol && target && "border-dashed border-primary",
             moving?.id === node.id && "z-20"

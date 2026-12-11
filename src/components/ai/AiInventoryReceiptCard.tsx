@@ -10,7 +10,8 @@ import { approveAiWork, cancelAiWork, getAiWork, refreshAiWork } from "@/actions
 import { updateInventoryReceiptWork } from "@/actions/ai-inventory-receipt";
 import { getInventoryOptions } from "@/actions/inventory";
 import { InventoryReceiptRequestSchema, type InventoryReceiptRequest, type InventoryReceiptWorkView } from "@/lib/ai-inventory-receipt";
-import { workStatusLabels, type AiWorkView } from "@/lib/ai-work";
+import { type AiWorkView } from "@/lib/ai-work";
+import { AiWorkStatus } from "./AiWorkStatus";
 import type { InventoryOptions } from "@/components/inventory/types";
 import { TextField, useDraftGuard } from "@/components/inventory/InventoryForms";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,7 @@ export function AiInventoryReceiptCard({ work, onChange }: { work: InventoryRece
     });
   }
   return <article aria-label={`Công việc AI ${work.id}`} aria-busy={pending} className="min-w-0 space-y-4 rounded-xl border bg-background p-3 text-foreground sm:p-4">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-semibold"><PackagePlus className="size-4 text-primary" />Ghi nhận hàng vừa mua</h3><span role="status" className="rounded-full bg-muted px-3 py-1 text-xs">{pending ? "Đang xử lý…" : workStatusLabels[work.status]}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-semibold"><PackagePlus className="size-4 text-primary" />Ghi nhận hàng vừa mua</h3><AiWorkStatus status={work.status} pending={pending} /></div>
     <div className="space-y-3 md:hidden">{work.snapshot.rows.map((row, i) => <section key={i} className="space-y-2 rounded-lg border p-3 text-sm">
       <p className="font-medium">{row.name}</p><p className="text-xs text-muted-foreground">{row.createItem ? work.result ? "Đã tạo mặt hàng" : "Tạo mặt hàng mới" : "Mặt hàng hiện có"}</p>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2"><dt className="text-muted-foreground">Loại</dt><dd className="break-words">{row.categoryName || "Chưa chọn"}{row.createCategory ? work.result ? " · Đã tạo loại" : " · Tạo loại mới" : ""}</dd>

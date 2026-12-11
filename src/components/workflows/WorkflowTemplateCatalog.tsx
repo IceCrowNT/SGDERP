@@ -188,7 +188,7 @@ export function WorkflowTemplateCatalog({
                     </Button>
                   </td>
                   <td className="min-w-0 flex-auto pl-1 md:border-t md:px-4 md:py-2"><div className="flex flex-wrap items-center gap-1.5">
-                    {published && <Badge variant="secondary" className="bg-(--action-positive)/10 text-(--action-positive)">Đang phát hành · v{published.revision}</Badge>}
+                    {published && <Badge variant="complete">Đang phát hành · v{published.revision}</Badge>}
                     {drafts.length > 0 && <Badge variant="secondary">{drafts.length} bản nháp</Badge>}
                     {!published && !drafts.length && <Badge variant="outline">Đã ngừng dùng</Badge>}
                   </div></td>

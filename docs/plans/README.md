@@ -10,7 +10,7 @@ Giao diện nhân sự, tài khoản, phòng ban, profile, workflow, nhật ký 
 | --- | --- | --- |
 | [Namespace DB](DATABASE-NAMESPACE-CHECKLIST.md) | Đã chuyển 34 bảng vào 9 nhóm, giữ tên/dữ liệu/FK và tài khoản DB | 81 kiểm thử tích hợp đạt; xem cây schema bằng DBeaver, Studio vẫn liệt kê model |
 | [Kiến trúc thông tin & điều hướng](INFORMATION-ARCHITECTURE-CHECKLIST.md) | Đã triển khai/kiểm chứng menu chung, các thẻ hạng mục và lọc loại gọn; giữ shadcn/ui, tham chiếu Carbon/Fiori | Đã áp dụng khung/menu chung 18/11; dùng thử và rà mẫu trang riêng theo tác vụ |
-| [Bản mẫu Kinh doanh, Kế toán, BQL](DEPARTMENT-DEMO-CHECKLIST.md) | Ba tổng quan, năm danh sách minh họa và đường vào ĐNTT cá nhân | Khảo sát từng phòng trước khi dùng dữ liệu thật |
+| [Khách hàng, Tài chính, Dự án](DEPARTMENT-DEMO-CHECKLIST.md) | Tài chính hiện trên menu. Khách hàng và Dự án tạm ẩn, còn bản mẫu qua liên kết cũ | Chốt nhu cầu dùng chung trước khi mở lại |
 | [Hồ sơ đề nghị kế toán](ACCOUNTING-REQUESTS-CHECKLIST.md) | 32 SOP; ĐNTT có bảng kê từ chứng từ, rà soát phiếu và chứng từ trên web, duyệt theo năm vai trò và in bộ PDF sau duyệt | Cấp quyền thí điểm, nghiệm thu hóa đơn thật và chốt thực chi. |
 | [Nhân sự/phòng ban](HR-CHECKLIST.md) | Có tổng quan `/hr` với tình trạng/phân bố nhân sự; đã có CRUD, tài khoản riêng, head kiêm nhiệm, tự khóa khi nghỉ việc; danh bạ theo phòng, hồ sơ bên phải, bảng phân trang, gán vị trí và giới tính tùy chọn | Chọn head thực tế, chốt phạm vi xem dữ liệu |
 | [Ngày công và đơn xin nghỉ](HR-ATTENDANCE-CHECKLIST.md) | Đã lưu nhu cầu 09/12/2026, chưa triển khai; phần mở rộng của Nhân sự | Chốt nguồn/lịch công, loại nghỉ và tác động công, thẩm quyền duyệt/chốt kỳ |

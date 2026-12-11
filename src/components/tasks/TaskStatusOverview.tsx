@@ -2,14 +2,15 @@ import { Ban, CheckCheck, ClipboardCheck, Clock3, Inbox, Play, RotateCcw, UserRo
 import { Button } from "@/components/ui/button";
 import { TASK_STATUS } from "@/lib/support-task";
 import { cn } from "@/lib/utils";
+import { Badge, statusColors } from "@/components/ui/badge";
 
 type Status = keyof typeof TASK_STATUS;
 const appearance = {
-  CHO_NHAN: { icon: Inbox, dot: "bg-muted-foreground", badge: "bg-muted text-muted-foreground" },
-  DANG_THUC_HIEN: { icon: Play, dot: "bg-transfer", badge: "bg-transfer-ink/10 text-transfer-ink" },
+  CHO_NHAN: { icon: Inbox, dot: "bg-status-pending-mark", badge: statusColors.pending },
+  DANG_THUC_HIEN: { icon: Play, dot: "bg-transfer", badge: statusColors.progress },
   CAN_BO_SUNG: { icon: RotateCcw, dot: "bg-warning", badge: "bg-warning-ink/10 text-warning-ink" },
-  CHO_NGHIEM_THU: { icon: ClipboardCheck, dot: "bg-transfer-ink/55", badge: "bg-transfer-ink/10 text-transfer-ink" },
-  HOAN_THANH: { icon: CheckCheck, dot: "bg-positive", badge: "bg-positive-ink/10 text-positive-ink" },
+  CHO_NGHIEM_THU: { icon: ClipboardCheck, dot: "bg-status-pending-ink", badge: statusColors.pending },
+  HOAN_THANH: { icon: CheckCheck, dot: "bg-positive-mark", badge: statusColors.complete },
   TU_CHOI: { icon: XCircle, dot: "bg-negative", badge: "bg-negative-ink/10 text-negative-ink" },
   DA_HUY: { icon: Ban, dot: "bg-muted-foreground/45", badge: "bg-muted text-muted-foreground" },
 } as const;
@@ -17,9 +18,9 @@ const appearance = {
 export function TaskStatusBadge({ status, queued = false }: { status: Status; queued?: boolean }) {
   const inQueue = queued && status === "CHO_NHAN";
   const Icon = inQueue ? UserRoundPlus : appearance[status].icon;
-  return <span className={cn("inline-flex w-fit max-w-full items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold", appearance[status].badge)}>
+  return <Badge variant="ghost" className={cn("max-w-full gap-1.5 rounded-md px-2 py-1 font-semibold", appearance[status].badge)}>
     <Icon aria-hidden="true" className="size-3.5 shrink-0" />{inQueue ? "Chờ phân công" : TASK_STATUS[status]}
-  </span>;
+  </Badge>;
 }
 
 export function TaskStatusOverview({ counts, selected, disabled, onSelect }: {

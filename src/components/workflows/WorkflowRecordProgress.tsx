@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { diagramForLegacyTemplate, type WorkflowDiagram } from "@/lib/workflow-diagram";
 import { buildWorkflowRecordProgress, type WorkflowVisit } from "@/lib/workflow-record-progress";
 import { cn } from "@/lib/utils";
+import { statusColors } from "@/components/ui/badge";
 import { WorkflowAnswerList } from "./WorkflowForms";
 import { templateNodeSubtitle, WorkflowRunDiagram, type DiagramProgress } from "./WorkflowRunDiagram";
 
@@ -17,7 +18,7 @@ type MarkState = WorkflowVisit["state"] | "unvisited";
 
 const marks = {
   done: { icon: Check, label: "Đã qua", style: "bg-secondary text-foreground" },
-  current: { icon: Circle, label: "Đến lượt", style: "border-transparent bg-transfer text-on-action" },
+  current: { icon: Circle, label: "Đến lượt", style: cn("border-transparent", statusColors.pending) },
   blocked: { icon: CirclePause, label: "Tạm dừng", style: "border-warning-ink text-warning-ink" },
   rejected: { icon: CircleX, label: "Từ chối", style: "border-negative-ink text-negative-ink" },
   cancelled: { icon: CircleX, label: "Đã hủy", style: "text-muted-foreground" },
@@ -31,7 +32,7 @@ const localTime = new Intl.DateTimeFormat("vi-VN", {
 function StepMark({ state, finished = false }: { state: MarkState; finished?: boolean }) {
   const Icon = finished ? Flag : marks[state].icon;
   return (
-    <span aria-hidden="true" className={cn("relative grid size-7 shrink-0 place-items-center rounded-full border bg-card", finished ? "border-transparent bg-positive text-on-action" : marks[state].style)}>
+    <span aria-hidden="true" className={cn("relative grid size-7 shrink-0 place-items-center rounded-full border bg-card", finished ? cn("border-transparent", statusColors.complete) : marks[state].style)}>
       <Icon className="size-3.5" />
     </span>
   );

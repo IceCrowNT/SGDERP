@@ -3,7 +3,8 @@ import type { EquipmentKind } from "@/lib/office-3d/hcns-layout";
 import { useMemo, useState } from "react";
 import { useCursor } from "@react-three/drei";
 import { Shape } from "three";
-import type { ThreeEvent } from "@react-three/fiber";
+import { useTheme } from "next-themes";
+import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { BUILDING_ROOMS, floorElevation, type FloorSelection } from "@/lib/office-3d/building-layout";
 import { placementSize, placementError, type PlacementDraft } from "@/lib/office-3d/placement";
 import type { PlacedObject } from "@/lib/office-3d/building-mapping";
@@ -18,6 +19,15 @@ export function PlacedObjects({ objects,floor,detail,roomKey,selected,person,onP
   onFocusPoint:(key:string)=>void;
   onEquipment:(key:string,kind:EquipmentKind,focus:boolean,assetId?:number)=>void; activeEquipment?:EquipmentKind; activeAsset?:number;draft:PlacementDraft|null;onPlace:(x:number,z:number)=>void;
 }) {
+  const canvas = useThree(state => state.gl.domElement);
+  const { resolvedTheme } = useTheme();
+  const placing = Boolean(draft);
+  // Vật liệu WebGL cần giá trị màu thực. Chỉ đọc theme khi bắt đầu bố trí hoặc đổi giao diện.
+  const validColor = useMemo(() => {
+    if (!placing) return undefined;
+    const themeRoot = canvas.closest(resolvedTheme === "dark" ? ".dark" : ".light") ?? document.documentElement;
+    return getComputedStyle(themeRoot).getPropertyValue("--color-positive-mark").trim();
+  }, [canvas, placing, resolvedTheme]);
   const room = BUILDING_ROOMS.find(r=>r.key===draft?.roomKey);
   const [hovered,setHovered]=useState<string|null>(null);
   useCursor(Boolean(hovered)&&!draft);
@@ -59,9 +69,9 @@ export function PlacedObjects({ objects,floor,detail,roomKey,selected,person,onP
       {draft.point && <group position={[draft.point.x,0,draft.point.z]} rotation={[0,draft.angle*Math.PI/180,0]}>
         <mesh position={[0,draft.kind==="BAN" ? .76:.12,0]}>
           <boxGeometry args={[placementSize(draft)[0],draft.kind==="BAN"?.12:.24,placementSize(draft)[1]]}/>
-          <meshStandardMaterial color={invalid ? "#dc2626":"#15803d"} transparent opacity={.7}/>
+          <meshStandardMaterial color={invalid ? "#dc2626":validColor} transparent opacity={.7}/>
         </mesh>
-        <mesh rotation={[-Math.PI/2,0,0]} position={[0,.02,0]}><planeGeometry args={[placementSize(draft)[0]+.2,placementSize(draft)[1]+.2]}/><meshBasicMaterial color={invalid?"#dc2626":"#15803d"} transparent opacity={.3}/></mesh>
+        <mesh rotation={[-Math.PI/2,0,0]} position={[0,.02,0]}><planeGeometry args={[placementSize(draft)[0]+.2,placementSize(draft)[1]+.2]}/><meshBasicMaterial color={invalid?"#dc2626":validColor} transparent opacity={.3}/></mesh>
       </group>}
     </group>}
   </>;

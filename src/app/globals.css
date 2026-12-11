@@ -3,6 +3,12 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* Màu nhận diện phân hệ dùng chung bảng màu của ERP ở cả hai giao diện. */
+  --color-nav-neutral: hsl(var(--muted-foreground));
+  --color-nav-violet: var(--color-status-pending-ink);
+  --color-nav-green: var(--color-status-complete-ink);
+  --color-nav-ochre: var(--action-warning);
+  --color-nav-selected: var(--nav-selected);
   --color-action: var(--button-action);
   --color-action-fill: var(--button-fill);
   --color-on-action: #ffffff;
@@ -19,6 +25,14 @@
 }
 
 @theme {
+  --color-status-pending-soft: #f3f0f8;
+  --color-status-pending-ink: #655988;
+  --color-status-pending-mark: #887eb0;
+  --color-status-progress-soft: #e8f3ff;
+  --color-status-progress-ink: #1565b8;
+  --color-status-complete-soft: #e4f8ed;
+  --color-status-complete-ink: #087a49;
+  --color-positive-mark: #11905b;
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
@@ -55,6 +69,7 @@
   :root {
     /* Sao Do Red - #da241b */
     --primary: 3 78% 48%;
+    --nav-selected: hsl(var(--primary));
     --primary-foreground: 0 0% 100%;
     
     /* Navy Blue - #003388 */
@@ -79,8 +94,8 @@
     --radius: 0.5rem;
     --control-border: #b9c5d3;
     --control-hover: #eff3f7;
-    --action-positive: #246148;
-    --action-positive-fill: #246148;
+    --action-positive: var(--color-status-complete-ink);
+    --action-positive-fill: var(--color-status-complete-ink);
     --action-info: #174c8f;
     --action-info-fill: #00358a;
     --action-warning: #8a570e;
@@ -96,6 +111,8 @@
     --primary: 3 78% 48%;
     --primary-foreground: 0 0% 100%;
     
+    --nav-selected: color-mix(in srgb, hsl(var(--primary)), white 45%);
+
     /* Lighter Navy/Blue for dark mode accent */
     --accent: 217 60% 40%;
     --accent-foreground: 0 0% 100%;
@@ -117,8 +134,16 @@
     --ring: 3 78% 48%;
     --control-border: #506077;
     --control-hover: #233044;
-    --action-positive: #a4d5b9;
-    --action-positive-fill: #2b614e;
+    --color-status-pending-soft: #302a40;
+    --color-status-pending-ink: #d8cdef;
+    --color-status-pending-mark: #b5a9d9;
+    --color-status-progress-soft: color-mix(in oklab, var(--action-info) 10%, transparent);
+    --color-status-progress-ink: var(--action-info);
+    --color-status-complete-soft: #103728;
+    --color-status-complete-ink: #89e5b6;
+    --color-positive-mark: #50c98c;
+    --action-positive: var(--color-status-complete-ink);
+    --action-positive-fill: #087a49;
     --action-info: #abccf6;
     --action-info-fill: #294d82;
     --action-warning: #ebbd76;

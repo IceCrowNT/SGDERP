@@ -36,7 +36,7 @@ export function DepartmentKanban({ columns, filters }: { columns: Results["board
       return (
       <section key={lane} aria-label={DEPARTMENT_LANES[lane]} className="min-w-0 rounded-lg border bg-muted/35 p-2">
         <h2 className="flex min-h-10 items-center justify-between gap-2 px-1 text-sm font-semibold">
-          <span className="flex items-center gap-1.5"><Icon aria-hidden="true" className="size-4 shrink-0 text-accent" />{DEPARTMENT_LANES[lane]}</span>{" "}<span className="rounded-full bg-background px-2 tabular-nums">{count}<span className="sr-only"> việc</span></span>
+          <span className="flex items-center gap-1.5"><Icon aria-hidden="true" className={lane === "queue" || lane === "receive" || lane === "review" ? "size-4 shrink-0 text-status-pending-ink" : "size-4 shrink-0 text-accent"} />{DEPARTMENT_LANES[lane]}</span>{" "}<span className="rounded-full bg-background px-2 tabular-nums">{count}<span className="sr-only"> việc</span></span>
         </h2>
         {cards.length === 0 && <p className="px-1 pb-2 text-sm text-muted-foreground">Chưa có việc</p>}
         <ul className="space-y-2">

@@ -40,7 +40,7 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 | --- | --- | --- |
 | Tài sản | Một menu Tài sản & vật tư, thẻ hạng mục theo [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md); bên trong bảng có lọc loại gọn | Dùng thử mẫu đầu trước khi mở rộng |
 | Quy trình | Điểm vào trực tiếp, bỏ nhóm trùng tên | Giữ nguyên route và quyền workflow |
-| Kinh doanh, Tài chính, BQL | Ba mục menu mở tổng quan; Tài chính có hồ sơ ĐNTT cá nhân, SOP theo quyền và danh bạ nhà cung cấp mẫu | [Phạm vi bản mẫu](DEPARTMENT-DEMO-CHECKLIST.md) |
+| Tài chính | Menu mở hồ sơ đề nghị, SOP theo quyền và nhà cung cấp. Hai bản mẫu Khách hàng và Dự án tạm ẩn khỏi menu, còn mở được từ liên kết cũ. | [Phạm vi bản mẫu](DEPARTMENT-DEMO-CHECKLIST.md) |
 | Nhân sự và 3D | Nhân sự chứa hồ sơ/cơ cấu; Bản đồ 3D là điểm vào cấp cao nhất, ngay sau Bàn làm việc | Bỏ nhóm Không gian làm việc; giữ LOCATIONS độc lập HR |
 | Quản trị hệ thống | `/system` tổng quan theo quyền; tài khoản, vai trò, vị trí, Quản trị AI và nhật ký. Bấm tên nhóm vào tổng quan, hover mở tác vụ; [plan sở hữu](SYSTEM-SETTINGS-CHECKLIST.md#dashboard-quản-trị) | Vị trí là danh mục nền; chỉ cần LOCATIONS, không yêu cầu quyền admin |
 | Dashboard / Bàn làm việc | Đã bỏ banner/card/biểu đồ/lối tắt lặp, đổi điểm vào thành Bàn làm việc | Trợ lý AI mở mặc định. Tab **Đến lượt tôi** tập hợp các mục cá nhân có thể xử lý từ ba phân hệ. [Bố cục và lộ trình](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026) đã kiểm chứng đợt 1 |
@@ -52,7 +52,9 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 
 ### 1. Xác lập nền thiết kế
 
-- [x] Áp dụng bộ nút sáng/tối đã duyệt qua component Button và theme dùng chung. Lưu và tạo dùng đỏ Sao Đỏ, gửi hoặc bàn giao dùng xanh navy, duyệt hoặc hoàn tất dùng xanh lục trầm, yêu cầu bổ sung dùng viền hổ phách. Từ chối và hủy dùng chữ đỏ gạch, xác nhận cuối dùng nền đỏ gạch. Nút phụ và trạng thái rê chuột trong menu dùng nền trung tính. Đã kiểm tra 108 tổ hợp màu, kiểu nút, theme và tương tác trên Chrome.
+- [x] Trạng thái đang chờ người nhận, phân công, nghiệm thu hoặc duyệt dùng tím khói trong theme sáng và tối. Các phân hệ dùng biến thể `pending` của Badge hoặc cùng cặp màu cho biểu tượng tiến trình. Thanh phân bố dùng màu đánh dấu riêng để phân biệt với chữ nhỏ.
+- [x] Nhãn đang xử lý và hoàn tất dùng hai cặp màu chung của theme ở Kế hoạch năm, Công việc, Quy trình, Đề nghị thanh toán và tác vụ AI. Giao diện sáng dùng xanh da trời và bạc hà. Thanh phân bố công việc, thống kê kế hoạch, thanh thực tế, chỉ báo khấu hao và điểm đặt hợp lệ trong bản đồ 3D dùng cùng sắc xanh dành cho đồ họa. Nút duyệt dùng nền xanh đậm hơn để đọc chữ trắng. Thông báo thành công dùng cặp nền và chữ của nhãn hoàn thành. Mỗi sắc có biến riêng cho giao diện sáng và tối.
+- [x] Áp dụng bộ nút sáng/tối đã duyệt qua component Button và theme dùng chung. Lưu và tạo dùng đỏ Sao Đỏ, gửi hoặc bàn giao dùng xanh navy, duyệt hoặc hoàn tất dùng xanh lục của theme, yêu cầu bổ sung dùng viền hổ phách. Từ chối và hủy dùng chữ đỏ gạch, xác nhận cuối dùng nền đỏ gạch. Nút phụ và trạng thái rê chuột trong menu dùng nền trung tính. Đã kiểm tra 108 tổ hợp màu, kiểu nút, theme và tương tác trên Chrome.
 
 - [x] Ghi rõ vai trò Carbon/Fiori và nền UI hiện tại; phân biệt nguồn tham chiếu với lựa chọn của dự án.
 - [x] Đọc sidebar, quy chuẩn Frontend, cấu hình shadcn và plan tài sản/vật tư; ghi các điểm chưa nhất quán.
@@ -98,7 +100,7 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 
 ### Agent thiết kế giao diện
 
-- [x] Khai báo [erp_visual_designer](../../.codex/agents/erp_visual_designer.toml) cho dự án. Đã kiểm tra cú pháp TOML và xác nhận Codex CLI nạp đúng tên, mô tả của agent qua `codex debug prompt-input`. Trong chat Codex đang mở SGDERP, gọi tên agent và nêu màn hình, tác vụ, kết quả mong muốn. Agent chính giao phần việc và tổng hợp kết quả trong cùng cuộc trò chuyện.
+- [x] [erp_visual_designer](../../.codex/agents/erp_visual_designer.toml) được gọi mặc định cho công việc thiết kế giao diện theo [bảng định tuyến](../../AGENTS.md). Người dùng chỉ cần nêu màn hình, tác vụ và kết quả mong muốn. Các ví dụ dưới đây dành cho trường hợp muốn giao việc cụ thể.
 - Đánh giá: “Gọi erp_visual_designer đánh giá menu thu gọn của SGDERP ở giao diện sáng và tối. Nêu ba điểm khó nhận biết nhất, kèm ảnh. Chỉ đánh giá.”
 - So sánh: “Gọi erp_visual_designer dựng hai mẫu màu icon trên cùng ảnh menu. Giải thích phương án nào giúp nhận ra phân hệ nhanh hơn.”
 - Triển khai: “Giao erp_visual_designer áp dụng phương án B đã chốt cho menu, kiểm tra trên desktop và điện thoại, gửi ảnh trước và sau.”
@@ -107,7 +109,7 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 ### Nhận diện menu và logo — 19/11
 
 - [x] Đối chiếu màu menu theo [nguyên tắc tham chiếu](../../AGENTS.md#doi-chieu-logic-nghiep-vu). Carbon dùng token theo vai trò giao diện, Fiori quy định ý nghĩa màu của trạng thái nghiệp vụ, WCAG 2.2 mục 1.4.1 yêu cầu thêm dấu hiệu ngoài màu khi truyền đạt thông tin. Các tài liệu này không ấn định màu cho từng phân hệ ERP. [IBM Carbon](https://www.carbondesignsystem.com/building-blocks/foundations/color/guidelines) · [SAP Fiori](https://www.sap.com/design-system/fiori-design-web/v1-120/foundations/best-practices/ui-elements/how-to-use-semantic-colors) · [W3C](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)
-- [ ] Chờ chốt bảng màu icon theo nhóm. Đề xuất xám xanh cho Bàn làm việc và Quản trị, xanh cổ vịt cho Bản đồ 3D và Tài sản, chàm cho Nhân sự, Kinh doanh, Kế toán và BQL, xanh dương cho Công việc, Quy trình và Kế hoạch năm. Mục con kế thừa màu nhóm. Mục đang mở dùng đỏ Sao Đỏ và vạch cạnh trái.
+- [x] Icon điều hướng lấy màu từ nhóm token `nav-*` trong `globals.css`. Bàn làm việc và Quản trị dùng màu trung tính. Bản đồ 3D, Tài sản và Tài chính dùng xanh lá. Nhân sự, Khách hàng, Công việc và Quy trình dùng tím khói. Dự án và Kế hoạch năm dùng hổ phách. Icon con kế thừa nhóm. Icon của phân hệ đang mở và mục được chọn dùng đỏ Sao Đỏ, có sắc sáng hơn trên nền tối.
 - [x] Logo đầy đủ và tên Sao Đỏ đặt cạnh nút menu trên header, giữ nguyên khi sidebar thu/mở. Bấm logo về Bàn làm việc, có focus bàn phím. Tái sử dụng ảnh hiện có, không thêm thư viện hoặc ảnh tải ngoài.
 - [x] Nút thu gọn/mở rộng đặt góc trên trái của header, luôn tách khỏi vùng menu cuộn. Rail 88px giữ tên ngắn; icon khối cho 3D, kiện hàng cho tài sản, thư mục cho quy trình, nhóm người cho HR, checklist cho công việc và bánh răng cho quản trị.
 - [x] Icon Lucide nét 2, rail 22 px trong ô tối thiểu 56 px, menu mở rộng, flyout và mobile 20 px. Icon con dùng màu của phân hệ, với sắc riêng cho giao diện sáng và tối; mục chọn có nền đỏ nhạt, chữ/icon đỏ và vạch cạnh trái. Hover mục thường giữ nền trung tính/chữ rõ, mục đang chọn vẫn giữ màu nhận diện. Giữ flyout, quyền và điều hướng hiện có. Đã đối chiếu màu và kích thước trên Chrome ở rail, flyout, menu mở rộng và Sheet 390 px, gồm giao diện sáng/tối. 12 kiểm thử điều hướng đạt.

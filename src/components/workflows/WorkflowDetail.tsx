@@ -23,7 +23,7 @@ import { diagramActionChoices, type WorkflowFormField } from "@/lib/workflow-dia
 import { isWorkflowQrSignatureEvent, requiresWorkflowQrSignature, workflowQrSignatureActionLabel } from "@/lib/workflow-qr-signature";
 import { workflowSignatureSlots } from "@/lib/workflow-signatures";
 import { Button, type ButtonTone } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { WorkflowStatusBadge } from "./WorkflowStatusBadge";
 import { Dialog } from "@/components/ui/dialog";
 import { Form, FormRequiredHint } from "@/components/ui/form";
 import { applyErrors, CommandForm, DraftDialogContent, WorkflowAnswerFields, WorkflowAnswerList } from "./WorkflowForms";
@@ -187,7 +187,7 @@ export function WorkflowDetail({
       <header className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="break-words text-sm text-muted-foreground">{r.code} · {r.template.name} · v{r.template.revision}</p>
-          <Badge variant="secondary">{WORKFLOW_STATUS[r.status]}</Badge>
+          <WorkflowStatusBadge status={r.status} />
         </div>
         <h1 className="break-words text-2xl font-bold">{r.title}</h1>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
@@ -223,7 +223,7 @@ export function WorkflowDetail({
                 <p className="text-sm text-muted-foreground">Kết quả xử lý</p>
                 <h2 className="flex items-start gap-2 break-words text-lg font-semibold">
                   {completed
-                    ? <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                    ? <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-positive-ink" />
                     : <CircleStop aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />}
                   {detailText(finished, "nodeName") || WORKFLOW_STATUS[r.status]}
                 </h2>

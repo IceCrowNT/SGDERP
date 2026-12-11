@@ -2,21 +2,21 @@ import { BriefcaseBusiness, Calculator, ClipboardList, ContactRound, Factory, Re
 
 export const demoModules = [
   {
-    slug: "kinh-doanh", title: "Kinh doanh", icon: BriefcaseBusiness,
+    slug: "kinh-doanh", title: "Khách hàng", showInMenu: false, icon: BriefcaseBusiness,
     sections: [
-      { slug: "khach-hang", title: "Khách hàng", icon: ContactRound },
+      { slug: "khach-hang", title: "Danh sách khách hàng", icon: ContactRound },
       { slug: "co-hoi", title: "Cơ hội kinh doanh", icon: Handshake },
     ],
   },
   {
-    slug: "ke-toan", title: "Tài chính", icon: Calculator,
+    slug: "ke-toan", title: "Tài chính", showInMenu: true, icon: Calculator,
     sections: [
       { slug: "ho-so", href: "/accounting/requests", title: "Hồ sơ đề nghị", icon: Receipt },
       { slug: "nha-cung-cap", href: "/accounting/suppliers", title: "Nhà cung cấp", icon: Truck },
     ],
   },
   {
-    slug: "bql", title: "BQL", icon: HardHat,
+    slug: "bql", title: "Dự án", showInMenu: false, icon: HardHat,
     sections: [
       { slug: "du-an", title: "Thông tin dự án", icon: Factory },
       { slug: "nhat-ky", title: "Nhật ký hiện trường", icon: ClipboardList },

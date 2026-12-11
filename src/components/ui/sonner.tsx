@@ -29,6 +29,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-bg": "hsl(var(--popover))",
           "--normal-text": "hsl(var(--popover-foreground))",
           "--normal-border": "hsl(var(--border))",
+          "--success-bg": "var(--color-status-complete-soft)",
+          "--success-text": "var(--color-status-complete-ink)",
+          "--success-border": "color-mix(in srgb, var(--color-positive-mark) 35%, var(--color-status-complete-soft))",
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }

@@ -9,7 +9,7 @@ export function AnnualTimelineHeading({ year, actual }: { year: number; actual: 
     <span>Lịch theo tháng · {year}</span>
     {actual && <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-normal">
       <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-1 w-3 rounded bg-transfer-ink" />Kế hoạch</span>
-      <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-1 w-3 rounded bg-positive-ink" />Thực tế</span>
+      <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-1 w-3 rounded bg-positive-mark" />Thực tế</span>
       <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="h-1 w-3 rounded bg-negative-ink" />Sau hạn</span>
     </div>}
     <div aria-hidden="true" className="mt-1 grid grid-cols-12 text-center font-normal tabular-nums">
@@ -45,7 +45,7 @@ export function AnnualPlanTimeline({ schedule, due, year, actual, today }: {
         style={{ left: `clamp(0.25rem, ${duePosition}%, calc(100% - 0.25rem))` }} />}
     </div>}
     {actual && <div aria-hidden="true" className="relative h-1.5 overflow-hidden rounded-full bg-muted" title={actualLabels?.join(" · ")}>
-      {marks.map((mark, index) => <span key={index} className={cn("absolute inset-y-0", mark.late ? "bg-negative-ink" : "bg-positive-ink",
+      {marks.map((mark, index) => <span key={index} className={cn("absolute inset-y-0", mark.late ? "bg-negative-ink" : "bg-positive-mark",
         mark.kind === "milestone" ? "size-1.5 -translate-x-1/2 rounded-full" : "min-w-px rounded-[1px]")}
         style={mark.kind === "milestone" ? { left: `clamp(0.1875rem, ${mark.left}%, calc(100% - 0.1875rem))` } :
           { left: `${mark.left}%`, width: `${mark.width}%` }} />)}
