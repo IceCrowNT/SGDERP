@@ -345,7 +345,7 @@ export function WorkflowDiagramEditor({ diagram, people, onChange, templateField
           onChange={e => patchNode(selected, { output: e.target.value })}/>
       </div>}
       {(selected.kind === "START" || isPersonStep) && <WorkflowFormFieldEditor key={selected.id}
-        title={selected.kind === "START" ? "Phiếu khởi tạo" : "Biểu mẫu tại bước"} fields={selected.formFields ?? []}
+        startForm={selected.kind === "START"} title={selected.kind === "START" ? "Phiếu khởi tạo" : "Biểu mẫu tại bước"} fields={selected.formFields ?? []}
         disabled={disabled} onChange={formFields => patchNode(selected, { formFields })} />}
       {selected.kind !== "END" && <div className="space-y-2 border-t pt-3">
         <div className="flex items-center justify-between gap-1">

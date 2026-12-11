@@ -4,6 +4,17 @@
 
 `ke_toan.sop_ke_toan` lưu phiên bản mẫu nghiệp vụ, danh mục chứng từ, cách phân công và ba liên kết theo loại. Khóa cùng công ty tách các bộ mẫu. Các trường và dữ liệu nguồn được mô tả trong [từ điển trường SOP Kế toán](plans/ACCOUNTING-REQUESTS-CHECKLIST.md#kt-sop).
 
+### Danh mục nhà cung cấp
+
+Một dòng trong `ke_toan.nha_cung_cap` tương ứng một nhà cung cấp của một công ty.
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `id`, `company_id` | Khóa chính và công ty sở hữu. |
+| `ten`, `dia_chi`, `ma_so_thue?`, `so_dien_thoai`, `email` | Tên bắt buộc, các thông tin liên hệ tùy chọn. Mã số thuế duy nhất trong công ty khi có giá trị. |
+| `so_tk_1?`, `ngan_hang_1?`, `so_tk_2?`, `ngan_hang_2?`, `so_tk_3?`, `ngan_hang_3?` | Ba cặp chuỗi, mỗi cặp cùng có giá trị hoặc cùng trống. Số tài khoản giữ số 0 đầu. |
+| `dang_su_dung`, `created_at`, `updated_at` | Trạng thái sử dụng, thời điểm tạo và sửa gần nhất. |
+
 ### Hồ sơ đề nghị thanh toán
 
 Ba bảng sau thuộc schema `ke_toan`. Các FK của hồ sơ, người lập, người thêm tệp, phòng ban và SOP đối chiếu cả `company_id`. Dấu `?` biểu thị trường được để trống.
@@ -11,10 +22,12 @@ Ba bảng sau thuộc schema `ke_toan`. Các FK của hồ sơ, người lập, 
 | Bảng và trường | Kiểu | Ý nghĩa |
 | --- | --- | --- |
 | `de_nghi_ke_toan.id`, `company_id`, `tai_khoan_lap_id`, `department_id?` | int | ID phiếu, công ty, tài khoản lập, phòng ban khi lập. |
-| `sop_id` | int | Phiên bản SOP thanh toán đang phát hành lúc chọn. Hồ sơ giữ ID này sau khi phiên bản ngừng sử dụng. |
+| `nha_cung_cap_id?` | int | FK nhà cung cấp cùng công ty. Phiếu giữ tên thụ hưởng, số tài khoản và ngân hàng đã chọn. |
+| `sop_id?` | int | Tham chiếu tùy chọn tới phiên bản SOP thanh toán đang phát hành lúc chọn. Hồ sơ giữ ID này sau khi phiên bản ngừng sử dụng. |
 | `ma`, `ma_yeu_cau` | varchar(40), uuid | Mã phiếu do DB cấp dạng DNTT-1. UUID chống tạo lặp theo công ty và tài khoản. |
 | `ten_cong_ty`, `ten_nguoi_lap`, `ten_phong_ban?` | varchar(255) | Tên lưu tại thời điểm lập để in lại. |
-| `ngay_de_nghi`, `han_thanh_toan?`, `du_an?` | date, date, varchar(255) | Ngày đề nghị, hạn thanh toán và tên dự án. |
+| `ngay_de_nghi`, `han_thanh_toan?`, `du_an?` | date, date, varchar(255) | Ngày đề nghị, hạn do hệ thống tính khi Tổng Giám đốc duyệt và dự án tùy chọn. |
+| `do_uu_tien` | varchar(16) | THONG_THUONG (mặc định), GAP hoặc KHAN_CAP, tương ứng 7, 5 hoặc 3 ngày lịch. |
 | `noi_dung`, `ten_ben_thu_huong?` | text, varchar(255) | Lý do thanh toán và người/đơn vị nhận tiền. |
 | `phuong_thuc_de_nghi?`, `so_tk_thu_huong?`, `ngan_hang_thu_huong?` | varchar(20), varchar(100), varchar(255) | Hình thức TIEN_MAT hoặc CHUYEN_KHOAN và thông tin ngân hàng. Số tài khoản giữ số 0 ở đầu. |
 | `trang_thai`, `phien_ban_ghi`, `lan_trinh`, `gui_luc?` | varchar(20), int, int, timestamptz | Nháp NHAP có lượt trình 0. Khi trình ghi thời điểm, tăng lượt và chuyển đến trưởng phòng. CHO_KIEM_TRA dành cho hồ sơ cũ. Phiên bản ghi kiểm soát thao tác đồng thời. |
@@ -79,7 +92,7 @@ Migration `20261116220000_hoi_thoai_va_ca_nhan_hoa_ai` thêm hai bảng hội th
 | --- | --- | --- |
 | Công ty | `cong_ty` | Company |
 | Kế hoạch năm của phòng, trình và duyệt | `ke_hoach_nam` | — |
-| Nhóm/việc trong kế hoạch và việc con thực hiện | `muc_ke_hoach` | — |
+| Nhóm/việc trong kế hoạch và việc con thực hiện | `muc_ke_hoach` | `mau_quy_trinh_id` tham chiếu mẫu được chọn cho hạng mục. [Kế hoạch năm](plans/ANNUAL-PLANNING-CHECKLIST.md) |
 | Phòng ban | `phong_ban` | Department |
 | Vị trí & không gian dùng chung | `vi_tri` | — |
 | Bố trí vật thể trên 3D | `vat_the_3d` | — |
@@ -108,7 +121,7 @@ Migration `20261116220000_hoi_thoai_va_ca_nhan_hoa_ai` thêm hai bảng hội th
 | Hội thoại riêng theo tài khoản | `hoi_thoai_ai` | — |
 | Tin nhắn, bối cảnh tham chiếu và trạng thái lượt | `tin_nhan_ai` | — |
 | Tệp nguồn/kết quả riêng, chủ sở hữu và liên kết tin nhắn/hội thoại AI | `tep_dinh_kem_ai` | [Thiết kế DB tệp AI](plans/AI-ASSISTANT-CHECKLIST.md#đính-kèm-và-phân-tích-tệp--18112026) |
-| Mẫu và phiên bản quy trình | `mau_quy_trinh` | — |
+| Mẫu và phiên bản quy trình | `mau_quy_trinh` | `phong_chu_quan_id` tham chiếu phòng quản lý phiên bản mẫu, có thể để trống. [Quy trình](plans/WORKFLOW-CHECKLIST.md) |
 | Bước trong mẫu | `buoc_mau_quy_trinh` | — |
 | Hồ sơ/yêu cầu chạy quy trình | `ho_so_quy_trinh` | `du_lieu_khoi_tao` (JSONB nullable) lưu câu trả lời của phiếu khởi tạo |
 | Bước xử lý của từng hồ sơ | `buoc_xu_ly_quy_trinh` | `nhanh_song_song_id` là FK tùy chọn. `du_lieu_nhap` (JSONB nullable) lưu bản đang làm của bước. [Câu trả lời từng lượt](plans/WORKFLOW-CHECKLIST.md#lưu-câu-trả-lời-của-biểu-mẫu-động) |
@@ -263,6 +276,7 @@ Quan hệ Prisma: `cong_ty`, `vi_tri`, `phong`. Xóa vị trí hợp lệ cascad
 | `id` | Int | Khóa chính · Có mặc định |
 | `ma_nhan_su` | String | Không NULL · Có mặc định |
 | `ho_ten` | String | Không NULL |
+| `gioi_tinh` | String? (VarChar 3) | CHECK `NAM`/`NU`; NULL là chưa cập nhật, không tự suy từ dữ liệu khác. [Thiết kế HR](plans/HR-CHECKLIST.md#giới-tính-nhân-sự--09122026) |
 | `chuc_vu` | String | Có thể trống |
 | `thu_dien_tu` | String | Có thể trống |
 | `so_dien_thoai` | String | Có thể trống |

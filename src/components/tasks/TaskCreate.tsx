@@ -8,7 +8,7 @@ import type { z } from "zod";
 import { toast } from "sonner";
 import { createSupportTask, getTaskOptions } from "@/actions/support-task";
 import { useTaskDraft } from "./TaskDraftProvider";
-import { TaskFields, TASK_CATEGORIES, acceptanceLabels, availableAcceptanceModes, canTask } from "@/lib/support-task";
+import { TaskFields, acceptanceLabels, availableAcceptanceModes, canTask } from "@/lib/support-task";
 import { taskDetailHref } from "@/lib/task-navigation";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -75,8 +75,8 @@ export function Choice({
 const defaults: TaskValues = {
   title: "",
   description: "",
-  category: "IT",
-  nature: "HO_TRO",
+  category: "KHAC",
+  nature: "KHAC",
   priority: "BINH_THUONG",
   targetType: "CA_NHAN",
   targetId: 0,
@@ -159,9 +159,9 @@ export function TaskCreate({
       document.removeEventListener("click", navigate, true);
     };
   }, [dirty, pending, embedded]);
-  const [type, target, category] = useWatch({
+  const [type, target] = useWatch({
     control: form.control,
-    name: ["targetType", "targetId", "category"],
+    name: ["targetType", "targetId"],
   });
   const person = options?.people.find((p) => p.id === target),
     department = options?.departments.find(
@@ -174,8 +174,6 @@ export function TaskCreate({
     type === "CA_NHAN" ? target : null,
   );
   const validAcceptance = acceptanceModes.includes(watched.acceptance ?? defaults.acceptance);
-  const managerName = (id: number | null | undefined) =>
-    options?.people.find((p) => p.id === id)?.name ?? "Chưa xác định";
   useEffect(() => {
     onBusy?.(pending);
     return () => onBusy?.(false);
@@ -189,7 +187,7 @@ export function TaskCreate({
         if (r.success) {
           setOptions(r);
           if (!canTask(r.actions, "CREATE"))
-            setError("Bạn chưa được cấp quyền tạo yêu cầu hỗ trợ.");
+            setError("Bạn chưa được cấp quyền tạo phiếu giao việc.");
         } else {
           setOptions(null);
           setError(r.message);
@@ -198,82 +196,13 @@ export function TaskCreate({
       .catch(() => {
         if (active)
           setError(
-            "Chưa tải được người/phòng hỗ trợ. Đóng và mở lại để thử lại.",
+            "Chưa tải được danh sách người và phòng nhận việc. Hãy mở lại phiếu để thử lại.",
           );
       });
     return () => {
       active = false;
     };
   }, [open, embedded]);
-  const selector = (
-    name: "category" | "nature" | "priority" | "targetType",
-    label: string,
-    choices: Record<string, string>,
-  ) => (
-    <FormField
-      control={form.control}
-      name={name}
-      render={({ field }) => (
-        <FormItem>
-          <FormLabel>{label}</FormLabel>
-          <Select
-            value={field.value}
-            onValueChange={(v) => {
-              field.onChange(v);
-              if (name === "targetType") form.setValue("targetId", 0);
-            }}
-          >
-            <FormControl>
-              <SelectTrigger
-                aria-label={label}
-                onBlur={field.onBlur}
-                ref={field.ref}
-                className="min-h-10 w-full"
-              >
-                <SelectValue />
-              </SelectTrigger>
-            </FormControl>
-            <SelectContent className="[&_[data-slot=select-item]]:min-h-10 [&_[data-slot=select-scroll-up-button]]:min-h-10 [&_[data-slot=select-scroll-down-button]]:min-h-10">
-              {Object.entries(choices).map(([v, l]) => (
-                <SelectItem key={v} value={v}>
-                  {l}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FormMessage />
-        </FormItem>
-      )}
-    />
-  );
-  const dateField = (name: "startAt" | "deadline", label: string) => (
-    <FormField
-      control={form.control}
-      name={name}
-      render={({ field }) => (
-        <FormItem>
-          <FormLabel>{label}</FormLabel>
-          <FormControl>
-            <Input
-              type="datetime-local"
-              ref={field.ref}
-              onBlur={field.onBlur}
-              value={localDate(field.value)}
-              onChange={(e) =>
-                field.onChange(
-                  e.target.value
-                    ? new Date(e.target.value).toISOString()
-                    : null,
-                )
-              }
-              className="text-base"
-            />
-          </FormControl>
-          <FormMessage />
-        </FormItem>
-      )}
-    />
-  );
   const content = (
     <Form {...form}>
       <form
@@ -305,7 +234,7 @@ export function TaskCreate({
               form.reset(v);
               cache(undefined);
               window.dispatchEvent(new Event("sdg:notifications-updated"));
-              toast.success("Đã gửi yêu cầu");
+              toast.success("Đã gửi phiếu giao việc");
               if (onCreated) {
                 onCreated(r.id);
               } else {
@@ -316,7 +245,7 @@ export function TaskCreate({
               }
             } catch {
               setError(
-                "Chưa nhận được kết quả. Thử lại để kiểm tra yêu cầu đã gửi.",
+                "Chưa nhận được kết quả. Thử lại để kiểm tra phiếu đã gửi.",
               );
             }
           });
@@ -329,7 +258,7 @@ export function TaskCreate({
         )}
         <fieldset disabled={pending} className="space-y-4">
           <p className="text-sm">
-            Người yêu cầu: <strong>{options?.me.name ?? "Đang tải…"}</strong>
+            Người giao việc: <strong>{options?.me.name ?? "Đang tải…"}</strong>
           </p>
           <p className="text-xs text-muted-foreground">
             Các trường có dấu * là bắt buộc.
@@ -364,22 +293,45 @@ export function TaskCreate({
               </FormItem>
             )}
           />
-          {selector("targetType", "Gửi tới", {
-            CA_NHAN: "Một người",
-            PHONG_BAN: "Phòng ban",
-          })}
+          <FormField
+            control={form.control}
+            name="targetType"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Giao cho</FormLabel>
+                <Select
+                  value={field.value}
+                  onValueChange={(value) => {
+                    field.onChange(value);
+                    form.setValue("targetId", 0);
+                  }}
+                >
+                  <FormControl>
+                    <SelectTrigger aria-label="Giao cho" onBlur={field.onBlur} ref={field.ref} className="min-h-10 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent className="[&_[data-slot=select-item]]:min-h-10">
+                    <SelectItem value="CA_NHAN">Một người</SelectItem>
+                    <SelectItem value="PHONG_BAN">Phòng ban</SelectItem>
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
           <FormField
             control={form.control}
             name="targetId"
             render={({ field }) => (
               <FormItem>
                 <FormLabel required>
-                  {type === "CA_NHAN" ? "Người hỗ trợ" : "Phòng hỗ trợ"}
+                  {type === "CA_NHAN" ? "Người nhận việc" : "Phòng nhận việc"}
                 </FormLabel>
                 <FormControl>
                   <SearchableSelect
                     label={
-                      type === "CA_NHAN" ? "Người hỗ trợ *" : "Phòng hỗ trợ *"
+                      type === "CA_NHAN" ? "Người nhận việc *" : "Phòng nhận việc *"
                     }
                     value={field.value ? String(field.value) : ""}
                     onValueChange={(v) => field.onChange(Number(v))}
@@ -414,13 +366,13 @@ export function TaskCreate({
               (p) => p.canReceive,
             ) && (
               <p className="text-sm text-destructive">
-                Chưa có {type === "CA_NHAN" ? "người" : "phòng"} hỗ trợ đủ điều
+                Chưa có {type === "CA_NHAN" ? "người" : "phòng"} nhận việc đủ điều
                 kiện. Cần khai báo quản lý và cấp quyền Công việc.
               </p>
             )}
           {department && (
             <p className="text-sm text-muted-foreground">
-              Phòng hỗ trợ: {department.name}
+              Phòng nhận việc: {department.name}
               {type === "PHONG_BAN" ? " · Quản lý sẽ phân công nhân viên." : ""}
             </p>
           )}
@@ -462,52 +414,28 @@ export function TaskCreate({
             )}
             {options && !validAcceptance && <p role="status" className="text-sm text-destructive">Chọn cách nghiệm thu phù hợp với người nhận.</p>}
           </fieldset>
-          {dateField("deadline", "Hạn hoàn thành")}
-          <details className="rounded-lg border p-3">
-            <summary className="cursor-pointer text-sm font-medium">
-              Thông tin thêm · {TASK_CATEGORIES[category]}
-            </summary>
-            <div className="space-y-4 pt-4">
-              <div className="grid gap-4 sm:grid-cols-3">
-                {selector("category", "Hạng mục", TASK_CATEGORIES)}
-                {selector("nature", "Tính chất", {
-                  HO_TRO: "Hỗ trợ",
-                  SUA_CHUA: "Sửa chữa",
-                  KHAC: "Khác",
-                })}
-                {selector("priority", "Mức độ", {
-                  BINH_THUONG: "Bình thường",
-                  KHAN: "Khẩn",
-                })}
-              </div>
-              {dateField("startAt", "Bắt đầu (trống: thời điểm gửi)")}
-              <div className="space-y-1 text-sm text-muted-foreground">
-                <p>
-                  Quản lý người yêu cầu:{" "}
-                  {options?.me.managerSource === "TOP_LEVEL"
-                    ? "Không có cấp quản lý phía trên"
-                    : managerName(options?.me.managerId)}
-                  {options?.me.managerSource === "DEPARTMENT" ||
-                  options?.me.managerSource === "ANCESTOR"
-                    ? " · Theo cơ cấu phòng ban"
-                    : options?.me.managerSource === "EXPLICIT"
-                      ? " · Chỉ định riêng"
-                      : ""}
-                </p>
-                <p>
-                  {type === "PHONG_BAN"
-                    ? "Người phụ trách phòng hỗ trợ"
-                    : "Quản lý người hỗ trợ"}
-                  :{" "}
-                  {managerName(
-                    type === "PHONG_BAN"
-                      ? department?.managerId
-                      : person?.managerId,
-                  )}
-                </p>
-              </div>
-            </div>
-          </details>
+          <FormField
+            control={form.control}
+            name="deadline"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Hạn hoàn thành</FormLabel>
+                <FormControl>
+                  <Input
+                    type="datetime-local"
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    value={localDate(field.value)}
+                    onChange={(e) =>
+                      field.onChange(e.target.value ? new Date(e.target.value).toISOString() : null)
+                    }
+                    className="text-base"
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
           <p className="text-xs text-muted-foreground">
             Phần đang nhập được giữ khi chuyển trang trong phiên này. Sau khi
             tạo, có thể thêm ảnh/tài liệu mô tả tại chi tiết công việc.
@@ -519,7 +447,7 @@ export function TaskCreate({
               pending || !options || !validAcceptance || !canTask(options.actions, "CREATE")
             }
           >
-            <Send aria-hidden /> {pending ? "Đang gửi…" : "Gửi yêu cầu"}
+            <Send aria-hidden /> {pending ? "Đang gửi…" : "Gửi phiếu giao việc"}
           </Button>
         </fieldset>
       </form>
@@ -535,7 +463,7 @@ export function TaskCreate({
           setOpen(true);
         }}
       >
-        <Plus aria-hidden /> Yêu cầu hỗ trợ
+        <Plus aria-hidden /> Giao việc
       </Button>
       <Dialog
         open={open}
@@ -545,9 +473,9 @@ export function TaskCreate({
       >
         <DialogContent className="max-h-[85vh] w-[95vw] overflow-y-auto sm:max-w-2xl [&_[data-slot=dialog-close]]:grid [&_[data-slot=dialog-close]]:min-h-10 [&_[data-slot=dialog-close]]:min-w-10 [&_[data-slot=dialog-close]]:place-items-center">
           <DialogHeader className="pr-10">
-            <DialogTitle>Tạo yêu cầu hỗ trợ</DialogTitle>
+            <DialogTitle>Phiếu giao việc</DialogTitle>
             <DialogDescription>
-              Gửi người hoặc phòng hỗ trợ. Hạn hoàn thành có thể để trống.
+              Chọn người hoặc phòng nhận việc. Hạn hoàn thành có thể để trống.
             </DialogDescription>
           </DialogHeader>
           {content}

@@ -1,4 +1,5 @@
 "use server";
+import { confirmAdminCard, type AdminConfirmation } from "@/lib/ai-admin-extension-confirmation";
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -61,13 +62,14 @@ export async function saveAiConnectionPolicy(input: unknown) {
   } catch (error) { return failure(error); }
 }
 
-export async function saveAiJob(input: unknown) {
+export async function saveAiJob(input: unknown, chat?: AdminConfirmation) {
   try {
     const session = await actor("MANAGE_CONNECTIONS"), parsed = SaveAiJobSchema.safeParse(input);
     if (!parsed.success) return { success: false as const, message: "Kiểm tra kết nối, model và bảng giá của tác vụ.", fieldErrors: parsed.error.flatten().fieldErrors };
     const v = parsed.data;
     await db.$transaction(async tx => {
       await lock(tx, session, "MANAGE_CONNECTIONS");
+      await confirmAdminCard(tx, session, chat, { action: "job", job: v.job }, "Đã lưu cấu hình tác vụ.");
       const row = await tx.cau_hinh_tac_vu_ai.findUnique({ where: { company_id_ma_tac_vu: { company_id: session.companyId, ma_tac_vu: v.job } } });
       if ((row?.updated_at.toISOString() ?? null) !== v.version) throw new AiConnectionError("Tác vụ đã thay đổi. Tải lại trước khi lưu.");
       if (v.connectionId && !await tx.ket_noi_ai.count({ where: { id: v.connectionId, company_id: session.companyId, dang_su_dung: true } })) throw new AiConnectionError("Chọn kết nối đang hoạt động trong công ty.");

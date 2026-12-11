@@ -1,3 +1,4 @@
+import type { AnnualHistory } from "./annual-plan";
 import type { Prisma } from "@prisma/client";
 import type { SessionUser } from "./auth";
 import { currentAccountActor } from "./rbac-server";
@@ -181,4 +182,97 @@ export async function annualNoticeScope(tx: AnnualTx, session: SessionUser) {
     ],
   };
   return { visible, actionable, planVisible, planActionable };
+}
+
+export function annualAccessMap(
+  a: AnnualActor,
+  departmentId: number,
+  items: { id: number; parent_id: number | null; nguoi_thuc_hien_id: number | null }[],
+  review: boolean,
+) {
+  const access = new Map<number, "full" | "progress" | "ancestor">();
+  if (a.all || review || a.managed.has(departmentId)) {
+    for (const i of items) access.set(i.id, "full");
+    return access;
+  }
+  if (!a.homeBranches.has(departmentId) || a.personId === null) return access;
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const children = new Map<number, number[]>();
+  const assigned = items.filter((i) => i.nguoi_thuc_hien_id === a.personId);
+  for (const i of items)
+    if (i.parent_id !== null) {
+      const list = children.get(i.parent_id) ?? [];
+      list.push(i.id);
+      children.set(i.parent_id, list);
+    }
+  const branch = new Set(assigned.map((i) => i.id));
+  for (const current of branch) for (const child of children.get(current) ?? []) branch.add(child);
+  for (const current of branch) access.set(current, "progress");
+  for (const i of assigned) {
+    access.set(i.id, "full");
+    let next = i.parent_id;
+    while (next !== null && !access.has(next)) {
+      access.set(next, "ancestor");
+      next = byId.get(next)?.parent_id ?? null;
+    }
+  }
+  return access;
+}
+
+export async function readAnnualHistory(tx: AnnualTx, a: AnnualActor, planId: number, itemId: number, page?: number) {
+  const i = await tx.muc_ke_hoach.findFirst({
+    where: { id: itemId, ke_hoach_id: planId, company_id: a.session.companyId },
+    select: {
+      deleted_at: true,
+      nguoi_thuc_hien_id: true,
+      ke_hoach: { select: { department_id: true, trang_thai: true, nguoi_duyet_id: true } },
+    },
+  });
+  if (!i) throw new AnnualError("Không có quyền xem lịch sử mục.");
+  const manages = a.managed.has(i.ke_hoach.department_id);
+  const reviews = canReadReviewedPlan(a, i.ke_hoach);
+  const seesDepartment = manages || reviews || (a.all && i.ke_hoach.trang_thai === "CO_HIEU_LUC");
+  const seesOwn =
+    i.ke_hoach.trang_thai === "CO_HIEU_LUC" &&
+    a.personId !== null &&
+    a.personId === i.nguoi_thuc_hien_id &&
+    a.homeBranches.has(i.ke_hoach.department_id);
+  if ((!seesDepartment && !seesOwn) || (i.deleted_at && !manages))
+    throw new AnnualError("Không có quyền xem lịch sử mục.");
+  const where = { company_id: a.session.companyId, phan_he: "ANNUAL_PLAN", doi_tuong_id: "item:" + itemId };
+  const records = await tx.nhat_ky_hoat_dong.findMany({
+    ...(page && { skip: (page - 1) * 15, take: 16 }),
+    where,
+    orderBy: [{ created_at: "desc" }, { id: "desc" }],
+    select: {
+      id: true,
+      created_at: true,
+      hanh_dong: true,
+      ho_ten: true,
+      mo_ta: true,
+      du_lieu_cu: true,
+      du_lieu_moi: true,
+    },
+  });
+  const extract = (value: Prisma.JsonValue) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    return typeof value.summary === "string" ? value.summary : null;
+  };
+  const rows: AnnualHistory[] = (page ? records.slice(0, 15) : records).map((r) => {
+    const latest = r.du_lieu_moi;
+    const fields = latest && typeof latest === "object" && !Array.isArray(latest) ? latest.fields : null;
+    const hasChildAllocations =
+      fields && typeof fields === "object" && !Array.isArray(fields) && "allocations" in fields;
+    const showValues = seesDepartment || !hasChildAllocations;
+    return {
+      id: r.id,
+      at: r.created_at.toISOString(),
+      actor: r.ho_ten,
+      action: r.hanh_dong,
+      message: r.mo_ta,
+      before: showValues ? extract(r.du_lieu_cu) : null,
+      after: showValues ? extract(r.du_lieu_moi) : null,
+    };
+  });
+  return { rows, wholePlan: seesDepartment, nextPage: page && records.length > 15 ? page + 1 : null };
 }

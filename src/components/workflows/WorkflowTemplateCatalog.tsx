@@ -98,6 +98,7 @@ function VersionDetail({ versions, template, rowName, people, canDesign, ready, 
         </DropdownMenu>}
       </div>}
     </div>
+    <p className="text-sm"><span className="text-muted-foreground">Phòng chủ quản · </span>{template.ownerDepartmentName ?? "Chưa gán phòng"}</p>
     {template.description && <p className="max-w-prose whitespace-pre-line break-words text-sm text-muted-foreground">{template.description}</p>}
     <Button type="button" variant="ghost" className="min-h-10" disabled={!ready} aria-expanded={showDiagram}
       aria-controls={showDiagram ? diagramId : undefined} onClick={() => setShowDiagram(open => !open)}>

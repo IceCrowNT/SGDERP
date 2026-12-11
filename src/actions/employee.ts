@@ -144,6 +144,7 @@ async function saveEmployee(input: unknown, updating: boolean) {
     });
     for (const path of [
       "/employees",
+      "/profile",
       "/hr", "/departments",
       "/office-3d",
       "/office-3d/hcns",

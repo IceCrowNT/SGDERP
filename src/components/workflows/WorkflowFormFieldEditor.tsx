@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { REQUESTED_MONTH_KEY } from "@/lib/workflow-period";
 import { normalizeSearchText } from "@/lib/search-text";
 import { MAX_WORKFLOW_FORM_FIELDS, workflowFormFieldKeySchema, type WorkflowFormField } from "@/lib/workflow-diagram";
 
@@ -17,8 +18,9 @@ function fieldKey(label: string, fields: WorkflowFormField[]) {
   return key;
 }
 
-export function WorkflowFormFieldEditor({ title, fields, disabled, onChange }: {
+export function WorkflowFormFieldEditor({ title, fields, startForm, disabled, onChange }: {
   title: string;
+  startForm: boolean;
   fields: WorkflowFormField[];
   disabled: boolean;
   onChange: (fields: WorkflowFormField[]) => void;
@@ -56,13 +58,13 @@ export function WorkflowFormFieldEditor({ title, fields, disabled, onChange }: {
       </div>
       <Input id={id + field.key} value={field.label} maxLength={160} aria-required disabled={disabled}
         onChange={event => edit(index, { label: event.target.value })} />
-      <Select value={field.type} disabled={disabled}
+      {field.type === "month" ? <p className="text-sm text-muted-foreground">Tháng dùng để xếp hồ sơ vào năm kế hoạch.</p> : <Select value={field.type} disabled={disabled}
         onValueChange={value => edit(index, { type: value === "textarea" ? "textarea" : "text" })}>
         <SelectTrigger className="w-full" aria-label={`Kiểu nhập của ${field.label}`}><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="text">Văn bản một dòng</SelectItem><SelectItem value="textarea">Văn bản nhiều dòng</SelectItem></SelectContent>
-      </Select>
+      </Select>}
       <Label className="min-h-8 cursor-pointer gap-2">
-        <Checkbox checked={field.required} disabled={disabled} onCheckedChange={checked => edit(index, { required: checked === true })} />
+        <Checkbox checked={field.required} disabled={disabled || field.type === "month"} onCheckedChange={checked => edit(index, { required: checked === true })} />
         Bắt buộc nhập
       </Label>
     </div>)}
@@ -75,6 +77,15 @@ export function WorkflowFormFieldEditor({ title, fields, disabled, onChange }: {
       <Button type="button" size="sm" variant="outline" disabled={disabled || atLimit || !newLabel.trim()} onClick={addField}>
         <Plus />Thêm trường
       </Button>
+      {startForm && !fields.some(field => field.key === REQUESTED_MONTH_KEY && field.type === "month") && (
+        <Button type="button" size="sm" variant="outline" className="ml-1"
+          disabled={disabled || (atLimit && !fields.some(field => field.key === REQUESTED_MONTH_KEY))}
+          onClick={() => {
+            const index = fields.findIndex(field => field.key === REQUESTED_MONTH_KEY);
+            if (index >= 0) edit(index, { type: "month", required: true });
+            else onChange([...fields, { key: REQUESTED_MONTH_KEY, label: "Tháng đề nghị cấp", type: "month", required: true }]);
+          }}><Plus />Tháng đề nghị cấp</Button>
+      )}
       {atLimit && <p className="text-xs text-muted-foreground">Đã đủ {MAX_WORKFLOW_FORM_FIELDS} trường.</p>}
     </div>
   </section>;

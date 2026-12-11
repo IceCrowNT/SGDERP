@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Ticket } from "lucide-react";
+import { ArrowRight, CalendarDays, ClipboardList } from "lucide-react";
 import { getSupportTasks } from "@/actions/support-task";
 import { AnnualPlanTaskList } from "@/components/annual-plans/AnnualPlanTaskList";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,7 +37,7 @@ export async function TaskWorkPage({ params, department = false }: { params: Tas
       </header>
       {showPlans && showTickets && <nav aria-label="Nguồn công việc" className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1 [&_a[aria-current=page]]:bg-background [&_a[aria-current=page]]:shadow-sm">
         <Button asChild variant="ghost">
-          <Link href={ticketHref} aria-current={!viewingPlan ? "page" : undefined}><Ticket aria-hidden="true" />Yêu cầu hỗ trợ</Link>
+          <Link href={ticketHref} aria-current={!viewingPlan ? "page" : undefined}><ClipboardList aria-hidden="true" />Phiếu giao việc</Link>
         </Button>
         <Button asChild variant="ghost">
           <Link href={annualListHref(path)} aria-current={viewingPlan ? "page" : undefined}><CalendarDays aria-hidden="true" />Kế hoạch năm</Link>

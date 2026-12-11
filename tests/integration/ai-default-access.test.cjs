@@ -278,3 +278,23 @@ test('zero budget prevents provider call, NULL permits it and disabling company 
   await db.ket_noi_ai.updateMany({ where: { company_id: manager.company_id }, data: { dang_su_dung: false } });
   assert.equal((await ask()).success, false); assert.equal(called, 1);
 });
+
+test('dashboard registers authorized extension tools and returns a recoverable bulk preview before any write', async () => {
+  await grant('ASSETS', 'MANAGE');
+  const company_id = manager.company_id;
+  const category = await db.loai_tai_san.create({ data: { company_id, ma_loai: 'PRN', ten_loai: 'Máy in' } });
+  const device = await db.tai_san.create({ data: { company_id, loai_tai_san_id: category.id, ten_tai_san: 'Máy in thử' } });
+  transport = async (_, opts) => {
+    const names = JSON.parse(opts.body).tools.map(t => t.name);
+    assert.equal(names.length, new Set(names).size);
+    assert(names.includes('inspect_assets'));
+    assert(names.includes('prepare_bulk_asset_update'));
+    assert(!names.includes('prepare_role_assignment'));
+    return toolReply('prepare_bulk_asset_update', { ids: [device.id], changes: { depreciationMonths: 60 } });
+  };
+  const result = ok(await ask({ message: 'Đặt khấu hao cho máy in thử thành 5 năm' }));
+  const chat = ok(await as(manager, () => getAiChat({ id: result.conversationId })));
+  assert.equal(chat.messages.at(-1).extensionCard.domain, 'assets');
+  assert.equal(chat.messages.at(-1).extensionCard.data.rows[0].id, device.id);
+  assert.equal((await db.tai_san.findUniqueOrThrow({ where: { id: device.id } })).thoi_gian_khau_hao_thang, null);
+});

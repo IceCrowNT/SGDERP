@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { signAccount } from "../helpers/account-fixture";
+import { seedOverdueTask } from "../helpers/overdue-task-fixture";
 
 test.skip(!/^\/sdg_tasks_test_\d+$/.test(new URL(process.env.DATABASE_URL ?? "postgresql://localhost/none").pathname), "Requires an isolated task database");
 test.setTimeout(120_000);
@@ -30,26 +31,7 @@ async function checkCard(page: Page, link: Locator, count: number) {
 }
 
 test("employee opens the module, reconciles actionable counts and returns from attention detail", async ({page, context}) => {
-  await signAccount(context, f.accounts.requester);
-  await page.goto(overview);
-  await page.getByRole("button", {name: "Yêu cầu hỗ trợ", exact: true}).click();
-  const form = page.getByRole("dialog");
-  const title = "Kiểm tra máy in " + randomUUID();
-  await form.getByLabel("Tiêu đề", {exact: true}).fill(title);
-  await form.getByLabel("Nội dung", {exact: true}).fill("Cần kiểm tra máy in tại quầy lễ tân.");
-  await form.getByRole("combobox", {name: "Người hỗ trợ *", exact: true}).click();
-  await page.getByRole("option", {name: "worker", exact: true}).click();
-  const oldest = await db.cong_viec_ho_tro.aggregate({
-    where: {company_id: f.companyId}, _min: {han_hoan_thanh: true},
-  });
-  const oneDay = 86_400_000;
-  const due = Math.min(Date.now(), oldest._min.han_hoan_thanh?.getTime() ?? Date.now()) - oneDay;
-  await form.getByText(/^Thông tin thêm ·/).click();
-  await form.getByLabel(/^Bắt đầu/).fill(new Date(due - oneDay).toISOString().slice(0, 16));
-  await form.getByLabel("Hạn hoàn thành", {exact: true}).fill(new Date(due).toISOString().slice(0, 16));
-  await form.getByRole("button", {name: "Gửi yêu cầu", exact: true}).click();
-  await expect(page).toHaveURL(/\/tasks\/\d+\?returnTo=/);
-  const late = await db.cong_viec_ho_tro.findFirstOrThrow({where: {company_id: f.companyId, tieu_de: title}});
+  const late = await seedOverdueTask(db, f, "Kiểm tra máy in " + randomUUID());
   const worker = f.accounts.worker;
   await signAccount(context, worker);
   await page.goto("/tasks/" + late.id);
@@ -89,19 +71,19 @@ test("employee opens the module, reconciles actionable counts and returns from a
   await expect(page.getByRole("heading", {name: "Tổng quan công việc", exact: true})).toBeVisible();
 });
 
-test("requester creates a support request and returns to the module overview", async ({page, context}) => {
+test("requester assigns work to a department and returns to the module overview", async ({page, context}) => {
   await signAccount(context, f.accounts.requester);
   await page.goto(overview);
-  await page.getByRole("button", {name: "Yêu cầu hỗ trợ", exact: true}).click();
+  await page.getByRole("button", {name: "Giao việc", exact: true}).click();
   const form = page.getByRole("dialog");
-  const title = "Yêu cầu hỗ trợ phòng " + randomUUID();
+  const title = "Giao việc cho phòng " + randomUUID();
   await form.getByLabel("Tiêu đề", {exact: true}).fill(title);
   await form.getByLabel("Nội dung", {exact: true}).fill("Máy in văn phòng không nhận lệnh in.");
-  await form.getByRole("combobox", {name: "Gửi tới", exact: true}).click();
+  await form.getByRole("combobox", {name: "Giao cho", exact: true}).click();
   await page.getByRole("option", {name: "Phòng ban", exact: true}).click();
-  await form.getByRole("combobox", {name: "Phòng hỗ trợ *", exact: true}).click();
+  await form.getByRole("combobox", {name: "Phòng nhận việc *", exact: true}).click();
   await page.getByRole("option", {name: "Phòng hỗ trợ", exact: true}).click();
-  await form.getByRole("button", {name: "Gửi yêu cầu", exact: true}).click();
+  await form.getByRole("button", {name: "Gửi phiếu giao việc", exact: true}).click();
   await expect(page).toHaveURL(/\/tasks\/\d+\?returnTo=/);
   expect(new URL(page.url()).searchParams.get("returnTo")).toBe(overview);
   await expect(page.getByRole("heading", {name: title, exact: true})).toBeVisible();
@@ -139,5 +121,5 @@ test("direct overview is permission checked, including its counts", async ({page
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByRole("navigation", {name: "Công việc đến lượt tôi"})).toHaveCount(0);
   await expect(page.getByRole("region", {name: "Phòng tôi phụ trách"})).toHaveCount(0);
-  await expect(page.getByRole("button", {name: "Yêu cầu hỗ trợ", exact: true})).toHaveCount(0);
+  await expect(page.getByRole("button", {name: "Giao việc", exact: true})).toHaveCount(0);
 });

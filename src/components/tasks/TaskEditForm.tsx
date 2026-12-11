@@ -19,16 +19,8 @@ import {
 const fields = TaskFields.pick({
   title: true,
   description: true,
-  startAt: true,
   deadline: true,
-}).refine(
-  (v) =>
-    !v.startAt || !v.deadline || new Date(v.deadline) >= new Date(v.startAt),
-  {
-    path: ["deadline"],
-    message: "Hạn hoàn thành phải từ thời gian bắt đầu trở đi.",
-  },
-);
+});
 export type TaskEditValues = z.infer<typeof fields>;
 function local(value: string | null) {
   if (!value) return "";
@@ -39,6 +31,7 @@ function local(value: string | null) {
 }
 export function TaskEditForm({
   initial,
+  startedAt,
   pending,
   onSave,
   onCancel,
@@ -52,6 +45,7 @@ export function TaskEditForm({
   hideActions?: boolean;
   restoredDirty?: boolean;
   initial: TaskEditValues;
+  startedAt: string;
   pending: boolean;
   onSave: (v: TaskEditValues) => void;
   onCancel: () => void;
@@ -59,8 +53,11 @@ export function TaskEditForm({
   onValuesChange: (values: TaskEditValues) => void;
 }) {
   const form = useForm<TaskEditValues>({
-    resolver: zodResolver(fields),
-    defaultValues: initial,
+    resolver: zodResolver(fields.refine(
+      (v) => !v.deadline || new Date(v.deadline) >= new Date(startedAt),
+      { path: ["deadline"], message: "Hạn hoàn thành phải từ thời gian bắt đầu trở đi." },
+    )),
+    defaultValues: { title: initial.title, description: initial.description, deadline: initial.deadline },
   });
   const dirty = form.formState.isDirty;
   const watched = useWatch({ control: form.control });
@@ -84,7 +81,7 @@ export function TaskEditForm({
         className="space-y-4 rounded-xl border bg-card p-4 [&_[data-slot=button]]:min-h-10 [&_[data-slot=button]]:min-w-10"
         onSubmit={form.handleSubmit(onSave)}
       >
-        <h3 className="font-semibold">Sửa nội dung và thời gian</h3>
+        <h3 className="font-semibold">Sửa nội dung và hạn hoàn thành</h3>
         <FormRequiredHint />
         <fieldset disabled={pending} className="space-y-4">
           {(
@@ -116,40 +113,28 @@ export function TaskEditForm({
               )}
             />
           ))}
-          {(
-            [
-              ["startAt", "Bắt đầu"],
-              ["deadline", "Hạn hoàn thành"],
-            ] as const
-          ).map(([name, label]) => (
-            <FormField
-              key={name}
-              control={form.control}
-              name={name}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{label}</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="datetime-local"
-                      ref={field.ref}
-                      onBlur={field.onBlur}
-                      value={local(field.value)}
-                      onChange={(e) =>
-                        field.onChange(
-                          e.target.value
-                            ? new Date(e.target.value).toISOString()
-                            : null,
-                        )
-                      }
-                      className="text-base"
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          ))}
+          <FormField
+            control={form.control}
+            name="deadline"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Hạn hoàn thành</FormLabel>
+                <FormControl>
+                  <Input
+                    type="datetime-local"
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    value={local(field.value)}
+                    onChange={(e) =>
+                      field.onChange(e.target.value ? new Date(e.target.value).toISOString() : null)
+                    }
+                    className="text-base"
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
           {!hideActions && (
             <div className="flex flex-wrap gap-2">
               <Button type="submit">

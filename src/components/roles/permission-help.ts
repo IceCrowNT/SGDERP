@@ -6,6 +6,7 @@ type ModuleHelp = {
 };
 
 export const moduleHelp = {
+  SUPPLIERS: { MANAGE: "Thêm, sửa thông tin thụ hưởng và ngừng sử dụng nhà cung cấp trong công ty." },
   PAYMENT_ACCOUNTANT: { MANAGE: "Kiểm tra và duyệt hoặc trả bổ sung sau khi trưởng phòng ban duyệt." },
   PAYMENT_CHIEF: { MANAGE: "Duyệt hoặc trả bổ sung ở bước kế toán trưởng." },
   PAYMENT_DIRECTOR: { MANAGE: "Phê duyệt cuối cùng hoặc trả bổ sung hồ sơ thanh toán." },
@@ -53,7 +54,7 @@ export const workflowHelp: Record<WorkflowAction, string> = {
 
 export const taskHelp: Record<TaskAction, string> = {
   VIEW: "Xem việc liên quan đến mình và hàng đợi của phòng trong phạm vi được phép.",
-  CREATE: "Lập yêu cầu hỗ trợ và gửi đến cá nhân hoặc phòng tiếp nhận.",
+  CREATE: "Lập phiếu giao việc cho một người hoặc một phòng ban.",
   EXECUTE: "Nhận việc, cập nhật tiến độ, gửi bằng chứng và báo hoàn thành phần việc được giao.",
   ACCEPT: "Khi được chỉ định nghiệm thu, xác nhận kết quả hoặc trả việc để người thực hiện bổ sung.",
   MANAGE: "Phân công hoặc bàn giao việc trong phòng mình phụ trách. Người nghiệm thu vẫn do từng công việc xác định.",

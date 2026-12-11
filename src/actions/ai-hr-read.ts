@@ -18,6 +18,7 @@ import { assigneeIssue } from "@/lib/workflow-access";
 import { canAssignRoleGrants, currentAccountActor } from "@/lib/rbac-server";
 import { getLocationOptions } from "./location";
 import { getHrOverviewData } from "@/lib/hr-overview";
+import { employeeGenderLabel } from "@/lib/employee-gender";
 
 const pageSize = AI_LIMITS.hr.directoryPageRows;
 const personLabel = { id: true, ho_ten: true, ma_nhan_su: true } as const;
@@ -250,7 +251,7 @@ export async function getAiHrPrivateProfile(id: number) {
     where: { id, company_id: session.companyId },
     select: {
       ho_ten: true, ma_nhan_su: true, chuc_vu: true, thu_dien_tu: true, so_dien_thoai: true, dia_chi: true,
-      ngay_sinh: true, ngay_vao_lam: true, ghi_chu: true, phong_ban: { select: { ten_phong_ban: true } },
+      gioi_tinh: true, ngay_sinh: true, ngay_vao_lam: true, ghi_chu: true, phong_ban: { select: { ten_phong_ban: true } },
       ...(hasPermission(session, "ACCOUNTS", "MANAGE") && { danh_sach_tai_khoan: {
         where: { company_id: session.companyId }, orderBy: { id: "asc" as const },
         select: { ten_dang_nhap: true, cho_phep_dang_nhap: true },
@@ -261,6 +262,7 @@ export async function getAiHrPrivateProfile(id: number) {
   const localDate = (d: Date | null) => d?.toLocaleDateString("vi-VN", { timeZone: "UTC" }) ?? null;
   const fields: { label: string; value: string | null }[] = [
     { label: "Chức vụ", value: row.chuc_vu }, { label: "Phòng ban", value: row.phong_ban?.ten_phong_ban ?? null },
+    { label: "Giới tính", value: employeeGenderLabel(row.gioi_tinh) },
     { label: "Điện thoại", value: row.so_dien_thoai }, { label: "Email", value: row.thu_dien_tu },
     { label: "Địa chỉ", value: row.dia_chi }, { label: "Ngày sinh", value: localDate(row.ngay_sinh) },
     { label: "Ngày vào làm", value: localDate(row.ngay_vao_lam) }, { label: "Ghi chú", value: row.ghi_chu },

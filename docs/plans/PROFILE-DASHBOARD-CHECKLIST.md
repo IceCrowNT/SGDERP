@@ -14,6 +14,7 @@ Bố cục dashboard đã duyệt áp dụng ngày 17/11: [không gian làm vi�
 
 ## Đồng bộ giao diện — 09/11/2026
 
+- [x] Ngày 09/12/2026: Hồ sơ của tôi hiển thị Giới tính từ hồ sơ HR ở chế độ chỉ đọc; không mở quyền tự sửa. Phạm vi dữ liệu và kiểm chứng do [plan HR](HR-CHECKLIST.md#giới-tính-nhân-sự--09122026) quản lý.
 - [x] Điều chỉnh ngày 20/11/2026: gỡ bản mẫu KPI khỏi Bàn làm việc cá nhân và chuyển sang tổng quan Nhân sự (`/hr#kpi`); giữ dashboard cá nhân cho AI/công việc. Giữ sửa đồng bộ URL tab qua `useSyncExternalStore` đã kiểm chứng. Phạm vi và kiểm chứng do [plan HR](HR-CHECKLIST.md#bản-mẫu-kpi-trên-dashboard--19112026) sở hữu; chưa triển khai nghiệp vụ hoặc quyền KPI.
 
 - [x] Bổ sung đích trở về hồ sơ tài sản sau đăng nhập/đổi mật khẩu bắt buộc theo yêu cầu QR ngày 16/11; chỉ nhận `/assets?asset=<id>` hợp lệ. Không thay quyền hoặc bỏ bước đổi mật khẩu. Kiểm chứng theo [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md#liên-kết-hồ-sơ-và-tem-qr--16112026).
@@ -35,9 +36,11 @@ Bố cục dashboard đã duyệt áp dụng ngày 17/11: [không gian làm vi�
 
 ## Đến lượt tôi trên Bàn làm việc
 
+- [x] **Chờ tôi duyệt** hiển thị số hồ sơ Quy trình và ĐNTT đến đúng lượt. Từ dòng ĐNTT có thể mở phiếu và trở về bộ lọc sau khi duyệt hoặc trả bổ sung. Phiếu cần bổ sung hiện ở **Cần tôi xử lý** của người lập. Đã kiểm tra quyền theo bốn cấp duyệt trên PostgreSQL riêng và thao tác mở, trả phiếu, quay lại hàng chờ trên Chrome. [Điều kiện hàng đợi](../../src/lib/dashboard-inbox.ts) · [Kiểm thử ĐNTT](../../tests/integration/payment-request.test.cjs)
 - [x] Góc nhìn **Cần tôi xử lý** gom ticket, bước quy trình và việc kế hoạch được giao cho người có quyền cập nhật. Việc kế hoạch mở đúng hạng mục và giữ đường về bộ lọc, trang của Bàn làm việc. Giữ riêng bản nháp và hàng đợi điều phối theo quyền. Có thể mở chi tiết từng dòng và tạo yêu cầu hỗ trợ ngay tại đây. [Thiết kế các góc nhìn](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md#5-dashboard-là-bàn-làm-việc-của-chính-người-dùng)
 - [x] Đọc bảng công việc, hồ sơ, bước xử lý, nhân sự và phòng ban hiện có. Ưu tiên các việc quá hạn hoặc đến hạn trong 72 giờ theo thứ tự hạn, sau đó theo lần cập nhật gần nhất trong nhóm ticket/hồ sơ. Các việc kế hoạch nối tiếp theo hạn và có lối mở danh sách riêng. Mỗi trang tối đa 10 mục. Thao tác xem và lọc chỉ đọc dữ liệu.
 - [x] Kiểm thử trên Chrome với PostgreSQL riêng: cùng tài khoản có việc nghiệm thu quá hạn, hồ sơ đến lượt duyệt và hồ sơ đã gửi chờ người khác. Luồng Chrome ngày 08/12 trên dữ liệu thử riêng mở cả ticket, việc kế hoạch và hồ sơ quy trình từ Hộp việc. Nút về từ hạng mục kế hoạch mở đúng tab, từ hồ sơ đang theo dõi giữ đúng bộ lọc. Đã kiểm tra phạm vi điều phối, tài khoản cùng nhân sự có quyền khác, phân trang 205 hồ sơ và hiển thị ở chiều rộng 390 px.
+- [x] Trong chat, **Việc cần xử lý** có bốn nguồn độc lập gồm ticket, bước quy trình, việc kế hoạch và ĐNTT cần duyệt hoặc phải bổ sung. Mỗi nguồn có số lượng, trang tiếp theo và đường dẫn đúng hồ sơ. Lọc hôm nay, tuần này hoặc quá hạn theo giờ Việt Nam. ĐNTT dùng hạn thanh toán. Khi một nguồn tải lỗi hoặc chưa có trường hạn, thẻ ghi rõ lý do. [Công cụ đọc](../../src/lib/ai-desk-inbox.ts) · [Kiểm thử](../../tests/integration/ai-desk.test.cjs)
 
 ## Duy trì đăng nhập trên trình duyệt
 
@@ -145,6 +148,7 @@ Bước vận hành còn lại: người quản lý rà quyền/role đang có t
 
 ### Điểm vào Công việc — 20/11/2026
 
+- [x] Chat đọc chuông cá nhân, có lọc việc cần xử lý và liên kết mở hồ sơ. Truy cập lại lịch sử kiểm tra tài khoản nhận và quyền xem nguồn còn hiệu lực.
 - [x] Tab **Đến lượt tôi** có nút **Yêu cầu hỗ trợ** và số việc **Cần tôi xử lý**. Chuông công việc dùng chung nằm cạnh tài khoản đăng nhập. Từ chi tiết mở qua form hoặc thông báo, **Về Bàn làm việc** trở lại đúng tab.
 - [x] Tạo yêu cầu theo nhân sự đăng nhập; hạn mặc định trống, lỗi giữ nội dung. Backend/DB và kết quả kiểm chứng tại [plan Công việc](TASK-MANAGEMENT-CHECKLIST.md); không thêm bảng dashboard.
 - [ ] Cấp quyền pilot và dùng thử theo kế hoạch Công việc.

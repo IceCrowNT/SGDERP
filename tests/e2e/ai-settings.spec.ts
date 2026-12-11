@@ -127,10 +127,10 @@ test("role checkbox grants and revokes settings on the next request", async ({ p
     await open(operatorPage);
     for (const enabled of [false, true]) {
       await page.goto("/roles");
-      await page.getByRole("button", { name: "Sửa vai trò AI only", exact: true }).click();
-      const dialog = page.getByRole("dialog");
-      await dialog.getByRole("checkbox", { name: "Quản lý kết nối & model AI", exact: true }).setChecked(enabled);
-      await dialog.getByRole("button", { name: "Lưu vai trò", exact: true }).click(); await expect(dialog).not.toBeVisible();
+      await page.getByRole("link", { name: "Sửa vai trò AI only", exact: true }).click();
+      await page.getByRole("navigation", { name: "Phân hệ quyền" }).getByRole("button", { name: "Quản trị hệ thống", exact: true }).click();
+      await page.getByRole("checkbox", { name: "Quản lý kết nối & model AI", exact: true }).setChecked(enabled);
+      await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click(); await expect(page).toHaveURL(/\/roles$/);
       await operatorPage.goto("/settings/ai");
       if (enabled) await expect(operatorPage.getByRole("button", { name: "Thêm kết nối", exact: true })).toBeVisible();
       else await expect(operatorPage.getByRole("heading", { name: "Chưa có quyền truy cập cài đặt" })).toBeVisible();

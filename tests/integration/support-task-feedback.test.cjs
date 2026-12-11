@@ -172,12 +172,17 @@ test("task feedback: actionable scope, independent supplement reason, safe error
     );
   };
   const day = 24 * 60 * 60 * 1000;
-  const before = {
-    startAt: new Date(Date.now() - 2 * day).toISOString(),
-    deadline: new Date(Date.now() - day).toISOString(),
-  };
   const receive = await create("feedback-receive", { deadline: new Date(Date.now() + day).toISOString() });
-  const doing = await create("feedback-doing", before);
+  // Create yesterday's workload with the same server-owned clock as a real submission.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() - 2 * day });
+  let doing, accept;
+  try {
+    const deadline = new Date(Date.now() + day).toISOString();
+    doing = await create("feedback-doing", { deadline });
+    accept = await create("feedback-accept", { deadline, targetId: people.worker2.id }, "worker");
+  } finally {
+    t.mock.timers.reset();
+  }
   await mutate("worker", doing.id, "NHAN");
   const supplement = await create("feedback-supplement");
   await mutate("worker", supplement.id, "NHAN");
@@ -185,11 +190,6 @@ test("task feedback: actionable scope, independent supplement reason, safe error
   await mutate("requester", supplement.id, "YEU_CAU_BO_SUNG", {
     reason: "Bổ sung kết quả kiểm tra đã yêu cầu",
   });
-  const accept = await create(
-    "feedback-accept",
-    { targetId: people.worker2.id, ...before },
-    "worker",
-  );
   await mutate("worker2", accept.id, "NHAN");
   await mutate("worker2", accept.id, "BAO_XONG");
   const waiting = await create("feedback-waiting");

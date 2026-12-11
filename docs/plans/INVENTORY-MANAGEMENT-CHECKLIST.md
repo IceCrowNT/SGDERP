@@ -107,6 +107,8 @@ Hướng điều chỉnh ngày 17/11: menu chung **Tài sản & vật tư** dẫ
 
 ## B. Thiết kế kỹ thuật
 
+- [x] Quản lý vật tư có thể đề xuất tạo hoặc sửa loại vật tư ngay trong chat và xác nhận các trường thay đổi. [Công cụ nghiệp vụ trong chat](AI-ASSISTANT-CHECKLIST.md#công-cụ-nghiệp-vụ-trong-chat).
+
 ### Thiết kế DB cần giữ
 
 **Điều chỉnh IT 18/11:** migration `20261118090000_ton_chung_tieu_hao` giữ ba bảng/cột/FK, thay CHECK tổ hợp trường và hàm/trigger. Tiêu hao mới không nhận vị trí, chỉ dùng tồn chung theo công ty/mặt hàng; `ton_vat_tu` trả một dòng vị trí null, tính dấu từ loại giao dịch và giao dịch gốc khi đảo. Lịch sử tiêu hao cũ có vị trí giữ nguyên, tồn hiện tại bằng tổng cũ; giao dịch chuyển cũ tác động tổng 0. Phụ kiện giữ tính tồn theo nơi giữ và bắt buộc vị trí tại trigger. Sổ chỉ ghi thêm, khóa công ty → quyền → mặt hàng, chặn âm và chống lặp được giữ. Không tạo vị trí giả hoặc đổi schema Prisma chỉ để thay hàm SQL.

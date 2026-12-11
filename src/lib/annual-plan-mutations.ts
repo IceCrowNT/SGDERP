@@ -9,6 +9,7 @@ import {
   visiblePlanScope,
 } from "./annual-plan-access";
 import { annualSuggestionKey, type AnnualMutationData, type AnnualPlanCommand } from "./annual-plan";
+import { annualSuggestionParentIds } from "./annual-plan-ai";
 import { annualScheduleIssue, parseAnnualScheduleMonths } from "./annual-plan-schedule";
 
 function requireChange(ok: unknown, message: string): asserts ok {
@@ -107,9 +108,13 @@ async function record(
 }
 
 type CommandWithMeta = Extract<AnnualPlanCommand, { kind: "createItem" | "editItem" }>;
+export function annualWorkflowTemplateScope(companyId: number, departmentId: number) {
+  return { company_id: companyId, phong_chu_quan_id: departmentId, trang_thai: "PUBLISHED" } as const;
+}
 function meta(c: CommandWithMeta) {
   return {
     tieu_de: c.title,
+    ...(c.workflowTemplateId === undefined ? {} : { mau_quy_trinh_id: c.workflowTemplateId }),
     ...(c.description === undefined ? {} : { noi_dung: nullable(c.description) }),
     ...(c.target === undefined ? {} : { ket_qua_can_dat: nullable(c.target) }),
     ...(c.solution === undefined ? {} : { giai_phap: nullable(c.solution) }),
@@ -122,6 +127,7 @@ function snapshot(i: muc_ke_hoach): ChangeSnapshot {
   const fields = {
     title: i.tieu_de,
     parentId: i.parent_id,
+    workflowTemplateId: i.mau_quy_trinh_id,
     assigneeId: i.nguoi_thuc_hien_id,
     kind: i.loai,
     status: i.trang_thai,
@@ -552,9 +558,10 @@ async function createSuggestedItems(
   });
   const tree = new Map(rows.map(row => [row.id, row]));
   const titles = new Set(rows.map(row => annualSuggestionKey(row.parent_id, row.tieu_de)));
+  const parentsInDraft = annualSuggestionParentIds(rows);
   for (const item of c.items) {
     const parent = checkParent(item.parentId, tree);
-    requireChange(!parent || parent.loai === "NHOM", "Chọn một nhóm đang dùng hoặc cấp đầu của kế hoạch.");
+    requireChange(!parent || parentsInDraft.has(parent.id), "Chọn một nhóm, một công việc đang có mục con hoặc cấp đầu của kế hoạch.");
     const key = annualSuggestionKey(item.parentId, item.title);
     requireChange(!titles.has(key), `Đã có mục “${item.title}” trong cùng nhóm. Hãy đổi tên hoặc bỏ chọn dòng trùng.`);
     titles.add(key);
@@ -611,6 +618,16 @@ async function updateItem(
   }
   if ("planVersion" in c) versionCheck(plan.version, c.planVersion);
   else if (item) versionCheck(item.version, c.version);
+  if ((c.kind === "createItem" || c.kind === "editItem") && c.workflowTemplateId !== undefined) {
+    requireChange(managed && plan.trang_thai === "NHAP", "Chỉ người quản lý phòng được gắn hoặc bỏ mẫu quy trình trong bản nháp.");
+    if (c.workflowTemplateId !== null && c.workflowTemplateId !== item?.mau_quy_trinh_id) {
+      const template = await tx.mau_quy_trinh.findFirst({
+        where: { ...annualWorkflowTemplateScope(a.session.companyId, plan.department_id), id: c.workflowTemplateId },
+        select: { id: true },
+      });
+      requireChange(template, "Hãy chọn mẫu đã phát hành do phòng lập kế hoạch chủ quản.");
+    }
+  }
   const treeRows = await tx.muc_ke_hoach.findMany({
     where: { ke_hoach_id: plan.id, company_id: a.session.companyId },
     select: branchSelect,
@@ -737,10 +754,13 @@ async function updateItem(
         checkSchedule(nextId, scheduleChanged ? nullable(c.schedule) : item.thoi_gian_nguon, item.id);
       requireChange(!effective || next?.loai === "CONG_VIEC", "Việc triển khai cần nằm dưới một việc đã giao.");
       requireChange(item.loai !== "NHOM" || !next || next.loai === "NHOM", "Nhóm không được đặt dưới việc.");
-      if (nextId !== item.parent_id && item.diem_phan_bo !== null)
+      // Nhánh 0 điểm giữ nguyên quỹ của cả cha cũ và cha mới khi chuyển.
+      if (nextId !== item.parent_id && item.diem_phan_bo?.greaterThan(0))
         requireChange(
           parent?.diem_phan_bo == null && next?.diem_phan_bo == null,
-          "Cần thu hồi phân bổ trước khi di chuyển mục có điểm.",
+          parent?.diem_phan_bo != null
+            ? "Mục đang nhận điểm từ mục cha hiện tại. Hãy mở Phân bổ điểm ở mục cha đó và thu hồi phần điểm của mục này trước khi chuyển."
+            : "Mục có quỹ điểm riêng. Hãy thu hồi điểm đã chia cho các việc con (nếu có), sau đó xóa quỹ điểm của mục và lưu trước khi chuyển vào mục cha có quỹ.",
         );
       if (c.points !== undefined && cents(c.points) !== cents(item.diem_phan_bo)) {
         requireChange(
@@ -814,7 +834,8 @@ export async function applyAnnualChange(
     );
     // Khi đã đổi người quản lý, tài khoản cũ không được dùng lại phiếu lưu cây gợi ý của phòng.
     const managedDraftChange = c.kind === "createSuggestedItems" ||
-      (c.kind === "createItem" && (c.points !== undefined || c.children !== undefined));
+      (c.kind === "createItem" && (c.points !== undefined || c.children !== undefined)) ||
+      ((c.kind === "createItem" || c.kind === "editItem") && c.workflowTemplateId !== undefined);
     const canRead = await tx.ke_hoach_nam.count({
       where: {
         ...visiblePlanScope(a),

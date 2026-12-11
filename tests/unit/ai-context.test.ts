@@ -34,3 +34,21 @@ test('25 steps can persist more than six source traces; expanded input accepts t
   assert(!AiChatSchema.safeParse({...input, message: input.message + 'a'}).success);
   assert(!AiChatSchema.safeParse({...input, attachmentIds: [...input.attachmentIds, 11]}).success);
 });
+
+test('extension history preserves source IDs and the confirmed outcome without replaying private panel data', () => {
+  const base = { company_id: 1, hoi_thoai_id: 1, ma_yeu_cau: '1', ma_xu_ly: null, het_han_xu_ly: null,
+    created_at: new Date(0), updated_at: new Date(0), trang_thai: 'HOAN_TAT' };
+  const rows: tin_nhan_ai[] = [
+    { ...base, id: 1, vai_tro: 'NGUOI_DUNG', noi_dung: 'Mở kế hoạch', du_lieu_kem_theo: null },
+    { ...base, id: 2, vai_tro: 'TRO_LY', noi_dung: 'Kế hoạch năm', du_lieu_kem_theo: {
+      version: 1, ngu_canh: [{ tool: 'get_annual_plan', filters: { search: 'PRIVATE_QUERY' }, references: [],
+        extensionRefs: [{ kind: 'plan', id: 411 }], results: [{ id: 22, label: 'PRIVATE_NAME' }] }],
+      extensionCard: { domain: 'desk', title: 'Kế hoạch năm', data: { personal: 'PRIVATE_FIELD' } },
+      extensionResult: { message: 'Đã cập nhật kế hoạch.' },
+    } },
+  ];
+  const history = chatContext(rows).messages[1].content;
+  assert.match(history, /411/);
+  assert.match(history, /Đã cập nhật kế hoạch/);
+  assert.doesNotMatch(history, /PRIVATE_/);
+});

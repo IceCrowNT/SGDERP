@@ -236,18 +236,21 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
           A.createSupportTask({ ...fields, requestId: randomUUID() }),
         ),
       );
+      const testStartedAt = Date.now();
+      const yesterday = new Date(testStartedAt - 86_400_000).toISOString();
+      const twoDaysAgo = new Date(testStartedAt - 2 * 86_400_000).toISOString();
       bad(
         await createRaw({
-          startAt: "2026-11-25T10:00:00Z",
-          deadline: "2026-11-24T10:00:00Z",
+          startAt: twoDaysAgo,
+          deadline: yesterday,
         }),
       );
-      const payload = { ...fields, requestId: randomUUID() };
+      const payload = { ...fields, requestId: randomUUID(), startAt: yesterday };
       task = ok(
         await as(accounts.requester, () => A.createSupportTask(payload)),
       );
       assert.equal(
-        ok(await as(accounts.requester, () => A.createSupportTask(payload))).id,
+        ok(await as(accounts.requester, () => A.createSupportTask({ ...payload, startAt: null }))).id,
         task.id,
       );
       bad(
@@ -260,6 +263,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
       });
       assert.equal(row.han_hoan_thanh, null);
       assert.equal(+row.bat_dau_luc, +row.created_at);
+      assert(+row.bat_dau_luc >= testStartedAt && +row.bat_dau_luc <= Date.now());
       assert.equal(row.nguoi_yeu_cau_id, people.requester.id);
       assert.equal(
         await db.lich_su_cong_viec.count({ where: { cong_viec_id: task.id } }),
@@ -525,12 +529,18 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
         "CHO_NGHIEM_THU",
       );
       const r3 = await create();
+      const beforeEdit = await db.cong_viec_ho_tro.findUniqueOrThrow({ where: { id: r3.id } });
+      const attemptedStart = new Date(beforeEdit.bat_dau_luc.getTime() - 86_400_000).toISOString();
+      bad(await mutation("requester", r3.id, "SUA", { startAt: attemptedStart }));
+      bad(await mutation("requester", r3.id, "SUA", { deadline: attemptedStart }));
       ok(
         await mutation("requester", r3.id, "SUA", {
           title: "Mới",
-          deadline: "2030-01-01T00:00:00Z",
+          deadline: new Date(beforeEdit.bat_dau_luc.getTime() + 86_400_000).toISOString(),
         }),
       );
+      const afterEdit = await db.cong_viec_ho_tro.findUniqueOrThrow({ where: { id: r3.id } });
+      assert.equal(+afterEdit.bat_dau_luc, +beforeEdit.bat_dau_luc);
       bad(
         await as(accounts.requester, () =>
           A.mutateSupportTask({
@@ -664,7 +674,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
       assert.equal(update.unread, initial.unread + 2);
       assert.deepEqual(update.latest, {
         id: update.cursor, source: "task", targetId: second.id, cong_viec_id: second.id,
-        title: "Second alert", actionLabel: "Chờ bạn nhận việc", summary: "Tạo yêu cầu",
+        title: "Second alert", actionLabel: "Chờ bạn nhận việc", summary: "Tạo phiếu giao việc",
       });
       const again = ok(await poll(update.cursor));
       assert.equal(again.latest, null);
@@ -752,21 +762,22 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
       await db.tai_khoan_vai_tro.deleteMany({
         where: { account_id: accounts.worker.id },
       });
-      bad(await as(accounts.worker, () => A.getSupportTask(task.id)));
-      bad(await as(accounts.worker, () => A.getTaskNotificationPulse(0)));
-      assert.equal(
-        (
-          await as(accounts.worker, () =>
-            GET(new Request("http://localhost"), {
-              params: Promise.resolve({ id: String(firstFile.fileId) }),
-            }),
-          )
-        ).status,
-        404,
-      );
-      await db.tai_khoan_vai_tro.create({
-        data: { account_id: accounts.worker.id, role_id: full.id },
-      });
+      try {
+        bad(await as(accounts.worker, () => A.getSupportTask(task.id)));
+        const pulse = ok(await as(accounts.worker, () => A.getTaskNotificationPulse(0)));
+        assert.equal(pulse.unread, 0);
+        assert.equal(pulse.latest, null);
+        const download = await as(accounts.worker, () =>
+          GET(new Request("http://localhost"), {
+            params: Promise.resolve({ id: String(firstFile.fileId) }),
+          }),
+        );
+        assert.equal(download.status, 404);
+      } finally {
+        await db.tai_khoan_vai_tro.create({
+          data: { account_id: accounts.worker.id, role_id: full.id },
+        });
+      }
     },
   );
   await t.test("the shared bell reads each workflow separately and checks module rights before marking the inbox", async () => {

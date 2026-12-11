@@ -3,6 +3,7 @@ import type { PermissionLevel } from "@/lib/auth";
 
 // Only functions whose server guards are implemented belong in this matrix.
 export const ROLE_MODULES = [
+  { code: "SUPPLIERS", label: "Quản lý nhà cung cấp", description: "Cập nhật thông tin và tài khoản ngân hàng của nhà cung cấp", levels: ["NONE", "MANAGE"] },
   { code: "PAYMENT_ACCOUNTANT", label: "Duyệt ĐNTT · Kế toán", description: "Duyệt hoặc trả bổ sung ở bước Kế toán", levels: ["NONE", "MANAGE"] },
   { code: "PAYMENT_CHIEF", label: "Duyệt ĐNTT · Kế toán trưởng", description: "Duyệt hoặc trả bổ sung ở bước Kế toán trưởng", levels: ["NONE", "MANAGE"] },
   { code: "PAYMENT_DIRECTOR", label: "Duyệt ĐNTT · Giám đốc", description: "Duyệt hoặc trả bổ sung ở bước Giám đốc", levels: ["NONE", "MANAGE"] },

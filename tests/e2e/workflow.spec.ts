@@ -1428,7 +1428,8 @@ test("ma trận vai trò lưu riêng quyền workflow và giữ quyền quản t
 }) => {
   await as(page, manager);
   await page.goto("/roles");
-  await page.getByRole("button", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("link", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("navigation", { name: "Phân hệ quyền" }).getByRole("button", { name: "Quy trình", exact: true }).click();
   await page
     .getByLabel("Mã vai trò", { exact: true })
     .fill("WORKFLOW_REVIEWER");
@@ -1437,8 +1438,8 @@ test("ma trận vai trò lưu riêng quyền workflow và giữ quyền quản t
     .fill("Duyệt quy trình thử nghiệm");
   await page.getByLabel("Xem hồ sơ liên quan", { exact: true }).check();
   await page.getByLabel("Duyệt bước được giao", { exact: true }).check();
-  await page.getByRole("button", { name: "Lưu vai trò", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await expect(page).toHaveURL(/\/roles$/);
   const r = await db.vai_tro.findFirstOrThrow({
     where: { company_id: company, ma_vai_tro: "WORKFLOW_REVIEWER" },
     include: { danh_sach_quyen: { include: { quyen: true } } },
@@ -1454,8 +1455,8 @@ test("ma trận vai trò lưu riêng quyền workflow và giữ quyền quản t
     .getByRole("button", { name: "Sửa vai trò MANAGER", exact: true })
     .click();
   await page.getByLabel("Tạo và gửi hồ sơ", { exact: true }).check();
-  await page.getByRole("button", { name: "Lưu vai trò", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await expect(page).toHaveURL(/\/roles$/);
   const mgr = await db.vai_tro.findFirstOrThrow({
     where: { company_id: company, ma_vai_tro: "MANAGER" },
     include: { danh_sach_quyen: { include: { quyen: true } } },

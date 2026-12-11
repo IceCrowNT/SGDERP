@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal
 import { FormRequiredHint } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Textarea } from "@/components/ui/textarea";
 import { saveWorkflowTemplate } from "@/actions/workflow";
 import { WorkflowDiagramTemplateSchema, type WorkflowTemplateInput } from "@/lib/validations/workflow";
@@ -24,9 +25,10 @@ const firstStep: WorkflowTemplateInput["steps"][number] = {
   assignment: "REQUESTER_DEPARTMENT_HEAD", employeeId: null,
 };
 
-export function WorkflowTemplateDesigner({ initial, people, existingCodes, done, onDirtyChange, onSavingChange }: {
+export function WorkflowTemplateDesigner({ initial, people, departments, existingCodes, done, onDirtyChange, onSavingChange }: {
   initial?: Omit<WorkflowTemplateInput, "steps"> & { steps: Parameters<typeof diagramFromSteps>[0]; diagram: WorkflowDiagram | null };
   people: PersonOption[];
+  departments: { id: number; name: string; code: string }[];
   existingCodes: string[];
   done: (id: number) => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -40,6 +42,7 @@ export function WorkflowTemplateDesigner({ initial, people, existingCodes, done,
   const [code, setCode] = useState(initial?.code ?? "");
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [ownerDepartmentId, setOwnerDepartmentId] = useState(initial?.ownerDepartmentId ?? null);
   const [error, setError] = useState("");
   const [invalidField, setInvalidField] = useState<string | number>();
   const errorId = useId();
@@ -104,7 +107,7 @@ export function WorkflowTemplateDesigner({ initial, people, existingCodes, done,
     }
   }
   function save() {
-    const input = WorkflowDiagramTemplateSchema.safeParse({ id: initial?.id, version: initial?.version, code, name, description, diagram: diagramForStorage(diagram) });
+    const input = WorkflowDiagramTemplateSchema.safeParse({ id: initial?.id, version: initial?.version, code, name, description, ownerDepartmentId, diagram: diagramForStorage(diagram) });
     if (!input.success) {
       const issue = input.error.issues[0];
       setInvalidField(issue?.path[0]);
@@ -147,6 +150,13 @@ export function WorkflowTemplateDesigner({ initial, people, existingCodes, done,
           <Input aria-label="Mã mẫu" value={code} maxLength={50} readOnly={Boolean(initial?.id)} disabled={pending} aria-required={!initial?.id} aria-invalid={invalidField === "code"} aria-describedby={invalidField === "code" ? errorId : undefined}
             onChange={e => { setCode(e.target.value); dirtyChange(true); }} />
         </label>
+        <div className="grid gap-1 text-sm">
+          <span>Phòng chủ quản</span>
+          <SearchableSelect label="Phòng chủ quản" value={String(ownerDepartmentId ?? "")} disabled={pending}
+            searchPlaceholder="Tìm phòng ban…" options={[{ value: "", label: "Chưa gán phòng" },
+              ...departments.map(d => ({ value: String(d.id), label: d.name, description: d.code }))]}
+            onValueChange={value => { setOwnerDepartmentId(value ? Number(value) : null); dirtyChange(true); }} />
+        </div>
         <label className="grid gap-1 text-sm">Mô tả mẫu
           <Textarea value={description} maxLength={4000} disabled={pending} onChange={e => { setDescription(e.target.value); dirtyChange(true); }} />
         </label>

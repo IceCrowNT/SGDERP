@@ -45,7 +45,7 @@ export async function renderPaymentWord(
     thu_huong: r.beneficiary,
     so_tai_khoan: r.bankAccount,
     ngan_hang: r.bankName,
-    nghiep_vu: r.sop.name,
+    nghiep_vu: r.sop?.name ?? "—",
     tien_de_nghi: money(r.total) + " đồng",
     tien_bang_chu: vietnameseDongWords(r.total),
     noi_dung: r.description,

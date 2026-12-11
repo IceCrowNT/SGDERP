@@ -77,6 +77,7 @@ export async function getMyProfile() {
           ho_ten: true,
           ma_nhan_su: true,
           chuc_vu: true,
+          gioi_tinh: true,
           thu_dien_tu: true,
           so_dien_thoai: true,
           dia_chi: true,

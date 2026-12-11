@@ -219,12 +219,10 @@ test("create employee with DEFAULT, collision-safe username and atomic account; 
   });
   const rolePage = await context.newPage();
   await rolePage.goto("/roles");
-  await rolePage.getByRole("button", { name: "Sửa vai trò Nhân viên cơ bản", exact: true }).click();
-  const dialog = rolePage.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: /Nhân sự và phòng ban/ }).click();
-  await rolePage.getByRole("option", { name: "Xem", exact: true }).click();
-  await dialog.getByRole("button", { name: "Lưu vai trò" }).click();
-  await expect(dialog).toBeHidden();
+  await rolePage.getByRole("link", { name: "Sửa vai trò Nhân viên cơ bản", exact: true }).click();
+  await rolePage.getByRole("radiogroup", { name: "Nhân sự và phòng ban" }).getByRole("radio", { name: "Xem", exact: true }).check();
+  await rolePage.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(rolePage).toHaveURL(/\/roles$/);
   const roleGrant = { role_id: account.danh_sach_vai_tro[0].role_id, permission_id: hrPermission.id };
   expect(await db.vai_tro_quyen.count({ where: roleGrant })).toBe(1);
   await rolePage.close();
@@ -557,12 +555,13 @@ test("workflow rights are assigned centrally without user activation; revocation
     where: { account_id: admin.id },
   })).toBe(linksBefore);
   await page.getByRole("link", { name: "Vai trò và phân quyền", exact: true }).click();
-  await page.getByRole("button", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("link", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("navigation", { name: "Phân hệ quyền" }).getByRole("button", { name: "Quy trình", exact: true }).click();
   await page.getByLabel("Mã vai trò", { exact: true }).fill("COORDINATOR");
   await page.getByLabel("Tên vai trò", { exact: true }).fill("Điều phối thử nghiệm");
   await page.getByRole("checkbox", { name: "Quản lý mẫu và điều phối", exact: true }).check();
-  await page.getByRole("button", { name: "Lưu vai trò", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await expect(page).toHaveURL(/\/roles$/);
   await page.getByRole("tab", { name: "Gán vai trò" }).click();
   await page.getByRole("button", { name: `Vai trò của personal-admin-${run}`, exact: true }).click();
   await page.getByRole("checkbox", { name: /Điều phối thử nghiệm/ }).check();
@@ -642,7 +641,7 @@ test("dashboard counts all own records beyond 200; sibling without workflow sees
   await signAccount(context, sibling);
   await page.reload();
   await expect(
-    page.getByText("Chưa có nhóm công việc phù hợp với tài khoản của bạn."),
+    page.getByRole("link", { name: "Chờ tôi duyệt 0", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Góc nhìn hộp việc" }).getByRole("link", { name: "Bản nháp của tôi 205" }),
@@ -741,6 +740,10 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
   await expect(rows.first()).toContainText("Quá hạn");
   await expect(rows.first().getByRole("link")).toHaveAttribute("href", new RegExp("^/tasks/" + ticket.id + "[?]"));
   await expect(rows.nth(1)).toContainText("Tôi cần duyệt · Duyệt chi phí taxi");
+  await inbox.getByRole("link", { name: "Chờ tôi duyệt 1", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Taxi cần tôi duyệt");
+  await inbox.getByRole("link", { name: "Cần tôi xử lý 3", exact: true }).click();
   await rows.getByRole("link", { name: /Kiểm tra máy in định kỳ/ }).click();
   await expect(page).toHaveURL(new RegExp("/plans/" + plan.id + "[?]item=" + item.id + "&returnTo="));
   await page.getByRole("dialog").getByRole("link", {name: "Về Bàn làm việc"}).click();

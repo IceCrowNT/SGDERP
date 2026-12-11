@@ -14,6 +14,7 @@ import { CreateDepartmentSchema, UpdateDepartmentSchema } from "@/lib/validation
 import { assertAssignableRoles, currentActor } from "@/lib/rbac-server";
 import { locationPath } from "@/lib/location-tree";
 import { isAvailableWorkLocation, WorkLocationError } from "@/lib/work-location";
+import { employeeGenderLabel } from "@/lib/employee-gender";
 import {
   checkHrDepartmentDeletion,
   deleteHrDepartment,
@@ -105,6 +106,7 @@ async function employeeForm(tx: Tx, session: SessionUser, v: EmployeePatch) {
         where: { id: v.id, company_id: session.companyId },
         select: {
           ho_ten: true,
+          gioi_tinh: true,
           ma_nhan_su: true,
           updated_at: true,
           chuc_vu: true,
@@ -122,6 +124,7 @@ async function employeeForm(tx: Tx, session: SessionUser, v: EmployeePatch) {
   checkVersion(v.id, v.version, row);
   const before = {
     fullName: row?.ho_ten,
+    gender: row?.gioi_tinh,
     departmentId: row?.department_id,
     employmentStatus: row?.tinh_trang_lam_viec,
     position: row?.chuc_vu,
@@ -188,6 +191,13 @@ async function previewEmployee(
   for (const key of Object.keys(profileFields) as (keyof typeof profileFields)[]) {
     if (values[key] !== undefined) add(review, profileFields[key], before[key], values[key]);
   }
+  if (values.gender !== undefined)
+    add(
+      review,
+      "Giới tính",
+      before.gender ? employeeGenderLabel(before.gender) : null,
+      values.gender ? employeeGenderLabel(values.gender) : null,
+    );
   if (values.departmentId !== undefined && values.departmentId !== before.departmentId)
     add(
       review,
@@ -505,6 +515,7 @@ export async function confirmAiHrProposal(
     for (const path of [
       "/hr",
       "/employees",
+      "/profile",
       "/departments",
       "/accounts",
       "/locations",

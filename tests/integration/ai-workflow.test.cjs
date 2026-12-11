@@ -23,7 +23,7 @@ const { createSessionToken } = require("../../src/lib/session-token.ts");
 const { storeAiSecret } = require("../../src/lib/ai-secret-store.ts");
 const { askAi } = require("../../src/actions/ai.ts");
 const { archiveAiChat, getAiChat } = require("../../src/actions/ai-chat.ts");
-const { changeWorkflowTemplate, confirmAiWorkflowProposal, saveWorkflowTemplate } = require("../../src/actions/workflow.ts");
+const { changeWorkflowTemplate, confirmAiWorkflowProposal, getWorkflowWorkspace, saveWorkflowTemplate } = require("../../src/actions/workflow.ts");
 const originalFetch = global.fetch;
 const originalStorage = process.env.AI_SECRET_STORAGE_DIR;
 const run = randomUUID().slice(0, 8);
@@ -228,6 +228,38 @@ test("tool exposure and confirmation follow the current workflow role, including
     await db.vai_tro_quyen.create({ data: grant });
   }
   ok(await confirm(admin, proposal));
+});
+
+test("template department is optional, tenant-scoped and carried into a new draft revision", async () => {
+  const legacy = templateInput("OWNER");
+  legacy.steps = legacy.steps.map(step => ({ ...step, instructions: "", employeeId: null }));
+  const input = { ...legacy, ownerDepartmentId: department.id };
+  const foreign = await db.phong_ban.create({ data: {
+    company_id: other.company_id, ma_phong_ban: "FOREIGN", ten_phong_ban: "Phòng khác công ty",
+  } });
+  assert.equal((await as(admin, () => saveWorkflowTemplate({ ...input, ownerDepartmentId: foreign.id }))).success, false);
+  const { id } = ok(await as(admin, () => saveWorkflowTemplate(input)));
+  const stored = rowId => db.mau_quy_trinh.findUniqueOrThrow({ where: { id: rowId } });
+  const versionOf = async rowId => (await stored(rowId)).updated_at.toISOString();
+  const workspace = ok(await as(admin, getWorkflowWorkspace));
+  assert(workspace.departments.some(d => d.id === department.id));
+  assert(!workspace.departments.some(d => d.id === foreign.id));
+  assert.equal(workspace.templates.find(t => t.id === id).ownerDepartmentName, department.ten_phong_ban);
+
+  // Older callers submit the template fields they know.
+  const legacyInput = { ...legacy, id, version: await versionOf(id) };
+  ok(await as(admin, () => saveWorkflowTemplate(legacyInput)));
+  assert.equal((await stored(id)).phong_chu_quan_id, department.id);
+  const publish = { id, version: await versionOf(id), command: "PUBLISH" };
+  ok(await as(admin, () => changeWorkflowTemplate(publish)));
+  const published = { ...input, id, version: await versionOf(id) };
+  assert.equal((await as(admin, () => saveWorkflowTemplate({ ...published, ownerDepartmentId: null }))).success, false);
+  const copy = ok(await as(admin, () => changeWorkflowTemplate({ id, version: published.version, command: "COPY" })));
+  assert.equal((await stored(copy.id)).phong_chu_quan_id, department.id);
+  const draft = { ...input, id: copy.id, version: await versionOf(copy.id), ownerDepartmentId: null };
+  ok(await as(admin, () => saveWorkflowTemplate(draft)));
+  assert.equal((await stored(copy.id)).phong_chu_quan_id, null);
+  assert.equal((await stored(id)).phong_chu_quan_id, department.id);
 });
 
 test("archived proposals require restoration, and competing template edits preserve the confirmed version", async () => {

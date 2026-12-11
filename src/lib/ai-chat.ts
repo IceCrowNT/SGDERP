@@ -1,3 +1,4 @@
+import { ExtensionCardSchema, ExtensionResultSchema, type ExtensionCard } from "./ai-extension";
 import { AI_LIMITS } from "@/lib/ai-config";
 import { AiLibraryProposalSchema, AiLibraryResultSchema, AiLibrarySelectionSchema, type AiLibraryProposal, type AiLibraryResult } from "./ai-library";
 import { AiWorkflowProposalSchema, type AiWorkflowProposal } from "./ai-workflow";
@@ -31,6 +32,7 @@ export const ChatReferenceSchema = z.object({ kind: z.enum(["assets", "locations
 export const ChatTraceSchema = z.object({
   tool: z.string().max(50), filters: z.record(z.union([z.string().max(120), z.number(), z.boolean(), z.null()])),
   references: z.array(ChatReferenceSchema).max(10),
+  extensionRefs: z.array(z.object({ kind: z.string().min(1).max(60), id: z.number().int().positive() }).strict()).max(200).optional(),
   supportTargets: z.array(SupportTargetSchema).max(20).optional(),
   supportTasks: z.array(AiTaskCardSchema).max(20).optional(),
   workflowLinks: z.array(WorkflowLinkSchema).max(20).optional(),
@@ -53,6 +55,8 @@ export const ChatMetadataSchema = z.object({
   workflowResult: WorkflowResultSchema.optional(),
   libraryProposal: AiLibraryProposalSchema.optional(),
   libraryResult: AiLibraryResultSchema.optional(),
+  extensionCard: ExtensionCardSchema.optional(),
+  extensionResult: ExtensionResultSchema.optional(),
   hrProposal: AiHrProposalSchema.optional(),
   hrResult: AiHrResultSchema.optional(),
   memory: ChatMemorySchema.optional(),
@@ -61,6 +65,7 @@ export const ChatMetadataSchema = z.object({
 export type ChatMetadata = z.infer<typeof ChatMetadataSchema>;
 export type ChatTrace = z.infer<typeof ChatTraceSchema>;
 export type ChatMessage = {
+  extensionCard?: ExtensionCard; extensionResult?: z.infer<typeof ExtensionResultSchema>;
   libraryLinks?: z.infer<typeof LibraryLinkSchema>[];
   libraryProposal?: AiLibraryProposal;
   libraryResult?: AiLibraryResult;

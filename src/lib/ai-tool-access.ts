@@ -1,3 +1,4 @@
+import { extensionOwner, extensionPolicy } from "./ai-extension-registry";
 import { canTask } from "./support-task";
 import { canUseWorkflowTool } from "./ai-workflow";
 import { canUseLibraryTool } from "./ai-library";
@@ -10,6 +11,8 @@ const inventoryRead = ["search_inventory", "get_inventory_item", "lookup_invento
 const writes = ["prepare_support_ticket", "prepare_support_task_action", "prepare_asset", "prepare_location", "plan_category_depreciation", "prepare_inventory_item", "prepare_inventory_transaction", "prepare_inventory_receipt"];
 /** Filter exposure and enforce again before execution; actions still own all business validation. */
 export function canUseBusinessTool(session: SessionUser, job: AiJob, name: string, input?: unknown) {
+  const owner = extensionOwner(name);
+  if (owner) return extensionPolicy(owner)(session, job, name);
   if (canUseLibraryTool(session, job, name)) return true;
   if (canUseHrReadTool(session, job, name) || canUseHrWriteTool(session, job, name)) return true;
   if (canUseWorkflowTool(session, job, name)) return true;

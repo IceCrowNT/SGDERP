@@ -134,7 +134,7 @@ export async function executeAiSupportTaskTool(
     return {
       output: { prepared: true, saved: false },
       trace,
-      draft: supportDraft({ requestId, values: v, ...(!modes.includes(v.acceptance) && { acceptanceChoices: modes }) }),
+      draft: supportDraft({ requestId, values: { ...v, startAt: null }, ...(!modes.includes(v.acceptance) && { acceptanceChoices: modes }) }),
     };
   } catch (e) {
     if (e instanceof z.ZodError)
@@ -142,6 +142,6 @@ export async function executeAiSupportTaskTool(
         "Thông tin công việc chưa hợp lệ. Kiểm tra tham số của công cụ rồi thử lại.",
       );
     if (e instanceof TaskError) return fail(e.message);
-    return fail("Chưa chuẩn bị được yêu cầu hỗ trợ. Vui lòng thử lại.");
+    return fail("Chưa lập được phiếu giao việc. Vui lòng thử lại.");
   }
 }

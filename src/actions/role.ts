@@ -1,10 +1,13 @@
 "use server";
+import { confirmAdminCard, type AdminConfirmation } from "@/lib/ai-admin-extension-confirmation";
+import { actionModules } from "@/lib/ai-admin-extension";
 import { taskActions } from "@/lib/support-task";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getSession, hasPermission, type SessionUser } from "@/lib/auth";
 import {
+  ROLE_MODULES,
   isEditableGrant,
   permissionLevels,
   workflowActions,
@@ -17,6 +20,8 @@ import {
   RoleDeleteSchema,
   RoleAssignmentSchema,
 } from "@/lib/validations/role";
+
+const roleGrantReceipt = "Đã cập nhật quyền vai trò.";
 
 export async function getRoles() {
   const session = await getSession();
@@ -118,7 +123,7 @@ async function audit(
     },
   });
 }
-export async function saveRole(input: unknown) {
+export async function saveRole(input: unknown, chat?: AdminConfirmation) {
   const session = await getSession();
   if (!session || !hasPermission(session, "ROLES", "MANAGE"))
     return { success: false, message: "Không có quyền quản lý vai trò." };
@@ -144,6 +149,69 @@ export async function saveRole(input: unknown) {
             include: { danh_sach_quyen: { include: { quyen: true } } },
           })
         : null;
+      if (chat !== undefined) {
+        if (!before) throw Error("Không tìm thấy vai trò đã chọn.");
+        if (
+          v.name !== before.ten_vai_tro ||
+          v.description !== (before.mo_ta ?? "") ||
+          ROLE_MODULES.some((m) => v.permissions[m.code] === undefined)
+        )
+          throw Error("Đề xuất này chỉ cập nhật quyền đã chọn.");
+        const previous = before.danh_sach_quyen.map((r) => r.quyen);
+        const old = permissionLevels(previous);
+        const changes = Object.entries(v.permissions).filter(
+          ([key, value]) => value !== (old[key] ?? "NONE"),
+        );
+        const groups = Object.entries(actionModules).filter(
+          ([, spec]) => v[spec.field] !== undefined,
+        );
+        const common = {
+          roleId: before.id,
+          version: before.updated_at.toISOString(),
+        };
+        if (changes.length === 1 && !groups.length) {
+          await confirmAdminCard(
+            tx,
+            session,
+            chat,
+            {
+              action: "grant",
+              ...common,
+              module: changes[0][0],
+              level: changes[0][1],
+            },
+            roleGrantReceipt,
+          );
+        } else if (!changes.length && groups.length === 1) {
+          const [area, spec] = groups[0];
+          const after = new Set<string>(v[spec.field]);
+          const active = new Set(
+            previous
+              .filter((p) => p.phan_he === area && p.pham_vi === "ALL")
+              .map((p) => p.hanh_dong),
+          );
+          const delta = Object.keys(spec.actions).filter(
+            (permission) => after.has(permission) !== active.has(permission),
+          );
+          if (delta.length !== 1)
+            throw Error("Mỗi đề xuất cập nhật một quyền đã thay đổi.");
+          await confirmAdminCard(
+            tx,
+            session,
+            chat,
+            {
+              action: "roleAction",
+              ...common,
+              module: area,
+              permission: delta[0],
+              enabled: after.has(delta[0]),
+            },
+            roleGrantReceipt,
+          );
+        } else {
+          throw Error("Mỗi đề xuất cập nhật một quyền đã thay đổi.");
+        }
+      }
       if (v.id && !before) throw Error("Không tìm thấy vai trò.");
       if (before && before.updated_at.toISOString() !== v.version)
         throw Error("Vai trò đã được thay đổi. Tải lại trang trước khi lưu.");
@@ -153,6 +221,7 @@ export async function saveRole(input: unknown) {
       const editable = catalog.filter(
         (p) =>
           isEditableGrant(p) &&
+          (p.phan_he !== "SUPPLIERS" || v.permissions.SUPPLIERS !== undefined) &&
           (p.phan_he !== "PAYMENT_ACCOUNTANT" || v.permissions.PAYMENT_ACCOUNTANT !== undefined) &&
           (p.phan_he !== "PAYMENT_CHIEF" || v.permissions.PAYMENT_CHIEF !== undefined) &&
           (p.phan_he !== "PAYMENT_DIRECTOR" || v.permissions.PAYMENT_DIRECTOR !== undefined) &&
@@ -262,7 +331,7 @@ export async function saveRole(input: unknown) {
     revalidatePath("/", "layout");
     return {
       success: true,
-      message: "Đã lưu vai trò. Quyền áp dụng từ yêu cầu tiếp theo.",
+      message: chat ? roleGrantReceipt : "Đã lưu vai trò. Quyền áp dụng từ yêu cầu tiếp theo.",
     };
   } catch (e) {
     return { success: false, message: message(e) };
@@ -310,7 +379,7 @@ export async function deleteRole(input: unknown) {
     return { success: false, message: message(e) };
   }
 }
-export async function assignAccountRoles(input: unknown) {
+export async function assignAccountRoles(input: unknown, chat?: AdminConfirmation) {
   const session = await getSession();
   if (!session || !hasPermission(session, "ROLES", "MANAGE"))
     return { success: false, message: "Không có quyền quản lý vai trò." };
@@ -326,6 +395,7 @@ export async function assignAccountRoles(input: unknown) {
         include: { danh_sach_vai_tro: true },
       });
       if (!account) throw Error("Không tìm thấy tài khoản.");
+      await confirmAdminCard(tx, session, chat, { action: "assign", accountId: v.accountId, version: v.version, roleIds: v.roleIds }, "Đã cập nhật vai trò tài khoản.");
       if (account.updated_at.toISOString() !== v.version)
         throw Error("Tài khoản đã thay đổi. Tải lại trang trước khi lưu.");
       const ids = [...new Set(v.roleIds)];

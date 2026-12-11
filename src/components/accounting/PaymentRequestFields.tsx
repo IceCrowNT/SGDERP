@@ -5,6 +5,8 @@ import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
+import { DongInput } from "./DongInput";
 import { Textarea } from "@/components/ui/textarea";
 import type { PaymentRequestInput, PaymentRequestLine } from "@/lib/payment-request";
 import { formatRequestMoney } from "./PaymentRequestLayout";
@@ -17,14 +19,17 @@ export function emptyPaymentLine(): PaymentRequestLine {
 type TextName = "description" | "beneficiary" | "bankAccount" | "bankName" | "project" | "dueDate"
   | `lines.${number}.quantity` | `lines.${number}.unitPrice` | `lines.${number}.description` | `lines.${number}.documentNumber` | `lines.${number}.documentDate`;
 
-export function PaymentTextField({ name, label, required, type = "text", multiline = false, placeholder }: {
-  name: TextName; label: string; required?: boolean; type?: "text" | "date"; multiline?: boolean; placeholder?: string;
+export function PaymentTextField({ name, label, required, type = "text", multiline = false, placeholder, onEdit }: {
+  name: TextName; label: string; required?: boolean; type?: "text" | "date"; multiline?: boolean; placeholder?: string; onEdit?: (value: string) => void;
 }) {
   const { control } = useFormContext<PaymentRequestInput>();
   return <FormField control={control} name={name} render={({field}) => <FormItem className="min-w-0 content-start gap-1">
     <FormLabel required={required}>{label}</FormLabel>
-    <FormControl>{multiline ? <Textarea {...field} value={field.value??""} rows={2} className="py-1.5" aria-required={required} placeholder={placeholder}/> :
-      <Input {...field} value={field.value??""} className="h-10 sm:h-9" type={type} aria-required={required} placeholder={placeholder}/>}</FormControl>
+    <FormControl>{multiline ? <Textarea {...field} value={field.value??""} rows={2} className="py-1.5" aria-required={required} placeholder={placeholder}/> : type === "date" ?
+      <DatePicker {...field} label={label} value={String(field.value ?? "")} aria-required={required}
+        onValueChange={value => { field.onChange(value); onEdit?.(value); }} /> :
+      <Input {...field} value={field.value??""} className="h-10 sm:h-9" type={type} aria-required={required} placeholder={placeholder}
+        onChange={event => {field.onChange(event); onEdit?.(event.target.value);}}/>}</FormControl>
     <FormMessage/>
   </FormItem>}/>;
 }
@@ -73,8 +78,7 @@ export function PaymentRequestLines() {
             <td className="col-span-2 min-w-0">
               <FormField control={control} name={`lines.${index}.amount`} render={({field}) => <FormItem className="min-w-0 content-start gap-1">
                 <FormLabel required>Số tiền (đồng)</FormLabel>
-                <FormControl><Input {...field} aria-required className="h-10 text-right tabular-nums sm:h-9" type="number" min="0" step="1" inputMode="numeric"
-                  placeholder="0" value={field.value || ""} onChange={e => field.onChange(e.target.value === "" ? 0 : e.target.valueAsNumber)}/></FormControl>
+                <FormControl><DongInput {...field} aria-required className="h-10 text-right tabular-nums sm:h-9"/></FormControl>
                 <FormMessage/>
               </FormItem>}/>
             </td>

@@ -1,6 +1,6 @@
 # Kế hoạch quy trình và duyệt công việc
 
-Cập nhật **08/12/2026**. Phân hệ ở **0% nghiệm thu vận hành**. Quản trị hệ thống thiết kế và phát hành mẫu. Nhân viên dùng mẫu đã phát hành và xử lý bước được giao. [Danh mục mẫu](#danh-mục-mẫu-quy-trình) · [Trình thiết kế](#trình-thiết-kế-sơ-đồ-mẫu) · [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md).
+Cập nhật **10/12/2026**. Phân hệ ở **0% nghiệm thu vận hành**. Quản trị hệ thống thiết kế và phát hành mẫu. Nhân viên dùng mẫu đã phát hành và xử lý bước được giao. [Danh mục mẫu](#danh-mục-mẫu-quy-trình) · [Trình thiết kế](#trình-thiết-kế-sơ-đồ-mẫu) · [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md).
 
 Vai trò các cấp, bảng thẩm quyền cần chốt và điểm bàn giao sang Công việc xem tại [plan tổng Công việc và Quy trình](TASK-WORKFLOW-COORDINATION-CHECKLIST.md).
 
@@ -131,7 +131,7 @@ Người dùng có thể tìm mẫu đã phát hành, lập một hồ sơ theo 
 - Thiết kế DB dùng lại trường JSON của tin nhắn AI để giữ đề xuất và biên nhận. Các bảng mẫu, hồ sơ, bước, lịch sử và thông báo dùng chung với màn hình Quy trình.
 - Công cụ đọc lấy đúng công ty và phạm vi hồ sơ của phiên. Công cụ chuẩn bị lưu đề xuất vào tin nhắn trả lời. Khi xác nhận, server nhận mã hội thoại và lượt chat, đọc đề xuất của chủ sở hữu và kiểm tra quyền, dữ liệu và phiên bản trong giao dịch.
 - [x] Đăng ký 5 công cụ đọc và 4 công cụ chuẩn bị đề xuất. Chế độ Tra cứu chỉ có nhóm đọc. Kết quả chat giữ mã mẫu/hồ sơ, kiểm tra lại nguồn trước khi đọc lịch sử hoặc xác nhận.
-- [x] Đạt 9/9 [ca tích hợp chat Quy trình](../../tests/integration/ai-workflow.test.cjs) trên PostgreSQL riêng với OpenAI giả lập, gồm trường hợp người gửi được giao duyệt và xác nhận quyết định trong chat. Khi AI sửa mẫu đã kéo tay, đổi tên giữ tọa độ các khối và thêm bước chỉ đặt khối mới. Đã đối chiếu bản xem trước với sơ đồ lưu sau xác nhận. Các ca còn lại gồm tìm người phụ trách có quyền, phân biệt Quy trình với ticket, thiết kế và phát hành, lập và xử lý hồ sơ, thông báo, xác nhận đồng thời, thu hồi quyền, dữ liệu khác công ty, chat lưu trữ, sơ đồ sai và hai bước song song. Các bộ hồi quy đã kiểm tra gồm 7/7 ca bộ xử lý Quy trình và 9/9 ca AI cho tài khoản mặc định.
+- [x] Đạt 10/10 [ca tích hợp chat Quy trình](../../tests/integration/ai-workflow.test.cjs) trên PostgreSQL riêng với OpenAI giả lập, gồm trường hợp người gửi được giao duyệt và xác nhận quyết định trong chat. Khi AI sửa mẫu đã kéo tay, đổi tên giữ tọa độ các khối và thêm bước chỉ đặt khối mới. Đã đối chiếu bản xem trước với sơ đồ lưu sau xác nhận. Các ca còn lại gồm tìm người phụ trách có quyền, phân biệt Quy trình với ticket, thiết kế và phát hành, lập và xử lý hồ sơ, thông báo, xác nhận đồng thời, thu hồi quyền, dữ liệu khác công ty, chat lưu trữ, sơ đồ sai và hai bước song song. Các bộ hồi quy đã kiểm tra gồm 7/7 ca bộ xử lý Quy trình và 9/9 ca AI cho tài khoản mặc định.
 - [x] Chrome máy tính đã hiển thị sơ đồ trước khi lưu. Xác nhận tạo đúng một mẫu nháp. Tải lại hội thoại và mở từ kết quả dẫn tới đúng mẫu.
 - [x] Kiểm thử [lịch sử có cả Quy trình và phiếu hỗ trợ](../../tests/e2e/ai-support-task.spec.ts) trên Chrome. Thẻ Quy trình không hiện danh sách tiếp nhận hỗ trợ. Chọn người ở một lượt hỗ trợ cũ cho xem trước trong ô soạn. Lượt hỗ trợ mới nhất vẫn có thể lập nháp ngay.
 - [x] Kiểm tra riêng thẻ đề xuất trên Chrome ở 390 × 844 với CSS của ứng dụng. Tiêu đề, nội dung và nút xác nhận vừa chiều ngang. Kiểm thử toàn luồng trên điện thoại còn chờ vì máy chủ thử nghiệm hết thời gian khi tải dashboard.
@@ -271,10 +271,12 @@ Tiêu đề, nội dung chung, người gửi, phòng và trạng thái tiếp t
 | M1 · Tìm mẫu | Mỗi mã xuất hiện một lần trên máy tính và điện thoại. Tìm theo tên hoặc mã. Khi một mã có cả bản phát hành và nháp, cả hai bộ lọc tương ứng đều tìm được mã đó. |
 | M2 · Quản lý phiên bản | Quản trị đủ quyền có thể tạo mẫu. Mở một mã để chọn phiên bản, xem sơ đồ, sửa hoặc phát hành bản nháp đã chọn. **Ngừng dùng** nằm trong menu của bản đang phát hành và cần xác nhận. |
 | M3 · Lập hồ sơ | Người có quyền tạo hồ sơ chọn **Dùng mẫu** trên dòng đang phát hành để mở phiếu với đúng phiên bản. Người chỉ xem có thể đọc sơ đồ trong phạm vi được cấp. Liên kết đến một phiên bản mở đúng sơ đồ nếu người dùng có quyền xem. |
+| M4 · Phòng chủ quản | Quản trị mẫu chọn một phòng trong công ty hoặc để trống. Bản sao kế thừa lựa chọn. Trưởng phòng có thể gắn mẫu đã phát hành vào hạng mục khi kế hoạch còn nháp. |
 
 ### B. Thiết kế kỹ thuật
 
 - [x] Dùng mã để nhóm danh sách và ID phiên bản cho từng thao tác, kể cả mở bản nháp vừa lưu hoặc vừa sao chép. Máy chủ lọc dữ liệu theo công ty và quyền. **Dùng mẫu** dành cho tài khoản có quyền tạo hồ sơ, gắn nhân sự đang làm việc và có phòng ban. [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md)
+- [x] M4 · Đã kiểm tra với PostgreSQL việc gán, bỏ gán, giữ phòng khi lưu qua luồng cũ, sao chép phiên bản và từ chối chọn phòng khác công ty. Trên Chrome, quản trị viên đã chọn HCNS, thêm tháng đề nghị cấp ở khối Bắt đầu và lưu bản nháp thành công. [Chọn phòng chủ quản](../../outputs/annual-workflow-binding-qa/thiet-ke-phong-chu-quan.png) · [Thêm tháng trên phiếu](../../outputs/annual-workflow-binding-qa/thiet-ke-thang-de-nghi-cap.png) · [Thiết kế DB và kiểm chứng bên kế hoạch](ANNUAL-PLANNING-CHECKLIST.md#b2-thiết-kế-db-cần-giữ)
 - [x] M1–M3 đạt trong hai ca Playwright dành cho danh mục. Bốn phiên bản cùng mã, kể cả bản đổi tên, hiển thị trên một dòng. Đã kiểm tra tìm tiếng Việt không dấu, lọc, mở liên kết đúng phiên bản, chọn đúng nháp và lập hồ sơ lưu đúng ID bản phát hành v2. Trang vừa màn hình rộng 320 và 390 px. Tài khoản chỉ xem có đúng thao tác được cấp. Quản trị viên sao chép phiên bản, hủy hoặc xác nhận ngừng dùng đúng bản đã chọn. Các luồng tạo mẫu, phát hành, gửi hồ sơ, duyệt, hoàn tất và đặt taxi cũng đã chạy đạt. [Kiểm thử Quy trình](../../tests/e2e/workflow.spec.ts)
 
 ## Trình thiết kế sơ đồ mẫu
@@ -310,7 +312,7 @@ Thẩm quyền duyệt mua và một người hành chính theo dõi bưu gửi 
 
 ### Phiếu khởi tạo và nội dung làm việc tại bước
 
-**Đã triển khai trường văn bản một dòng và nhiều dòng cho Bắt đầu, Thực hiện và Phê duyệt.** Trong bảng thuộc tính khối, quản trị viên đặt nhãn, thứ tự và trường bắt buộc. Khi mở hồ sơ, ERP hiển thị các trường của đúng phiên bản đã phát hành. [Thiết kế lưu câu trả lời](#lưu-câu-trả-lời-của-biểu-mẫu-động) · [Camunda – liên kết biểu mẫu](https://docs.camunda.io/docs/components/hub/workspace/modeler/modeling/advanced-modeling/form-linking/)
+**Đã triển khai trường văn bản một dòng và nhiều dòng cho Bắt đầu, Thực hiện và Phê duyệt.** Phiếu khởi tạo có thể thêm **Tháng đề nghị cấp**. Người lập chọn tháng và năm. Giá trị được lưu trong JSON hiện có và dùng khi tổng hợp hồ sơ vào hạng mục kế hoạch. Trong bảng thuộc tính khối, quản trị viên đặt nhãn, thứ tự và trường bắt buộc. Khi mở hồ sơ, ERP hiển thị các trường của đúng phiên bản đã phát hành. [Thiết kế lưu câu trả lời](#lưu-câu-trả-lời-của-biểu-mẫu-động) · [Camunda – liên kết biểu mẫu](https://docs.camunda.io/docs/components/hub/workspace/modeler/modeling/advanced-modeling/form-linking/)
 
 | Nơi cấu hình | Người dùng thao tác | Khi kiểm tra |
 | --- | --- | --- |

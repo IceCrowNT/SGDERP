@@ -27,3 +27,10 @@ export const annualPlanSuggestions = z.object({
 }).strict();
 
 export type AnnualPlanSuggestion = z.infer<typeof annualPlanSuggestions>["suggestions"][number];
+
+// Bản nháp có thể tổ chức nhánh bằng một công việc cha thay cho dòng nhóm.
+// Cả lúc gợi ý và lúc lưu đều lấy các mục đang dùng của chính bản nháp.
+export function annualSuggestionParentIds(items: { id: number; parent_id: number | null; loai: string }[]) {
+  const branches = new Set(items.map(item => item.parent_id));
+  return new Set(items.filter(item => item.loai === "NHOM" || branches.has(item.id)).map(item => item.id));
+}

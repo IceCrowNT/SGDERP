@@ -365,3 +365,19 @@ test("form validation rejects ambiguous fields and fields on automatic nodes", (
   start.formFields = [{ ...field, label: "    " }];
   assert.equal(diagramSchema.safeParse(graph).success, false);
 });
+
+test("requested month is a required, stable field on the initial form", () => {
+  const graph = diagramFromSteps(steps);
+  const [start, task] = graph.nodes;
+  const field = { key: "thang_de_nghi_cap", label: "Kỳ nhận VPP", type: "month" as const, required: true };
+  start.formFields = [field];
+  assert.deepEqual(diagramPublicationIssues(graph), []);
+  assert.deepEqual(readWorkflowDiagram(diagramForStorage(graph))?.nodes[0].formFields, [field]);
+  for (const invalid of [{ ...field, key: "truong_khac" }, { ...field, required: false }]) {
+    start.formFields = [invalid];
+    assert.equal(diagramSchema.safeParse(graph).success, false);
+  }
+  start.formFields = [];
+  task.formFields = [field];
+  assert.match(diagramPublicationIssues(graph).join(" "), /Tháng đề nghị cấp thuộc phiếu khởi tạo/);
+});

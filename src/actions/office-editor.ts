@@ -28,7 +28,7 @@ export async function openOfficeEditor(input: unknown) {
     const customization = {
       forcesave: false, autosave: true, compactHeader: true, help: false, feedback: false,
       compactToolbar: !wordEditing,
-      ...(isWord ? { zoom: -2 } : {}),
+      ...(isWord ? { zoom: v.mobile ? -2 : -1 } : {}),
       ...(wordEditing ? { hideRulers: false, unit: 'cm' } : {}),
     };
     const config = { width: '100%', height: '100%', type: v.mobile ? 'mobile' : 'desktop', documentType: file.loai_tep === 'xlsx' || file.loai_tep === 'csv' ? 'cell' : file.loai_tep === 'pdf' ? 'pdf' : 'word',

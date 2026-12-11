@@ -8,13 +8,10 @@ import {
 } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { notificationAccess } from "@/lib/notification-access";
 import { db } from "@/lib/db";
-import { pendingPaymentReview, readablePaymentRequest } from "@/lib/payment-request-access";
 import { paymentStatusLabels, type PaymentRequestStatus } from "@/lib/payment-request";
-import { annualNoticeScope } from "@/lib/annual-plan-access";
-import { canAnnualPlan } from "@/lib/role-catalog";
-import { getSession, hasPermission, type SessionUser } from "@/lib/auth";
-import { canWorkflow, workflowActor, workflowRecordScope } from "@/lib/workflow-access";
+import { getSession } from "@/lib/auth";
 import { WORKFLOW_EVENTS } from "@/lib/workflow-labels";
 import {
   CreateTaskSchema,
@@ -24,7 +21,6 @@ import {
   TaskListSchema,
   TASK_EVENTS,
   DEPARTMENT_LANES,
-  canTask,
   type TaskFailure,
   type TaskFailureCode,
 } from "@/lib/support-task";
@@ -744,7 +740,7 @@ async function event(
       phan_he: "SUPPORT_TASK",
       hanh_dong: action,
       doi_tuong_id: `cong_viec:${t.id}`,
-      mo_ta: "Cập nhật công việc hỗ trợ",
+      mo_ta: "Cập nhật phiếu giao việc",
       du_lieu_moi: { id: t.id, version: t.version },
     },
   });
@@ -775,9 +771,10 @@ export async function createSupportTask(input: unknown) {
   try {
     const result = await db.$transaction(
       async (tx) => {
-        const a = await taskActor(tx, s, "CREATE", true),
-          v = p.data,
-          h = hash({ ...v, requirePhoto: v.requirePhoto || undefined });
+        const a = await taskActor(tx, s, "CREATE", true);
+        const v = p.data;
+        const payload = { ...v, requirePhoto: v.requirePhoto || undefined };
+        const h = hash({ ...payload, startAt: null });
         const old = await tx.cong_viec_ho_tro.findUnique({
           where: {
             company_id_tai_khoan_tao_id_request_id: {
@@ -788,13 +785,14 @@ export async function createSupportTask(input: unknown) {
           },
         });
         if (old) {
-          if (old.request_hash !== h)
+          // Phiếu gửi bằng biểu mẫu cũ có thể đã tính cả giờ bắt đầu trong mã đối chiếu.
+          if (old.request_hash !== h && old.request_hash !== hash(payload))
             throw new TaskError(
-              "Mã gửi đã dùng với nội dung khác. Hãy mở yêu cầu đã tạo.",
+              "Mã gửi đã dùng với nội dung khác. Hãy mở phiếu giao việc đã tạo.",
             );
           return { id: old.id, version: old.version };
         }
-        const { manager, target, reviewer, now, start, deadline } =
+        const { manager, target, reviewer, now, deadline } =
           await validateTaskCreation(tx, a, v);
         const t = await tx.cong_viec_ho_tro.create({
           data: {
@@ -813,7 +811,7 @@ export async function createSupportTask(input: unknown) {
             yeu_cau_anh_ket_qua: v.requirePhoto ?? false,
             nghiem_thu_bat_buoc: v.acceptance !== "KHONG_CAN",
             nguoi_nghiem_thu_id: reviewer?.id ?? null,
-            bat_dau_luc: start,
+            bat_dau_luc: now,
             han_hoan_thanh: deadline,
             created_at: now,
             request_id: v.requestId,
@@ -929,19 +927,19 @@ export async function mutateSupportTask(input: unknown) {
         }
         if (v.action === "SUA") {
           requireAllowed(b.edit);
-          const start = v.startAt ? new Date(v.startAt) : t.bat_dau_luc,
-            deadline =
-              v.deadline === undefined
-                ? t.han_hoan_thanh
-                : v.deadline
-                  ? new Date(v.deadline)
-                  : null;
-          if (deadline && deadline < start)
+          if (v.startAt && new Date(v.startAt).getTime() !== t.bat_dau_luc.getTime())
+            throw new TaskError("Giờ bắt đầu của phiếu đã được ghi nhận và không thể sửa.");
+          const deadline =
+            v.deadline === undefined
+              ? t.han_hoan_thanh
+              : v.deadline
+                ? new Date(v.deadline)
+                : null;
+          if (deadline && deadline < t.bat_dau_luc)
             throw new TaskError("Hạn phải từ thời gian bắt đầu trở đi.");
           Object.assign(data, {
             tieu_de: v.title ?? t.tieu_de,
             noi_dung: v.description ?? t.noi_dung,
-            bat_dau_luc: start,
             han_hoan_thanh: deadline,
           });
         }
@@ -1204,66 +1202,6 @@ function annualNotice(row: Prisma.thong_bao_cong_viecGetPayload<{ select: typeof
   };
 }
 
-async function notificationAccess(tx: Prisma.TransactionClient, session: SessionUser, lock = false) {
-  const task = session.isActiveEmployee && canTask(session.taskActions)
-    ? await taskActor(tx, session, "VIEW", lock)
-    : null;
-  const workflow = canWorkflow(session.workflowActions) ? await workflowActor(tx, session, "VIEW") : null;
-  const annual = canAnnualPlan(session.annualPlanActions) ? await annualNoticeScope(tx, session) : null;
-  // Quyền tiếp nhận cho xem phiếu đã gửi. Cùng điều kiện cho cả số đếm và nội dung chuông.
-  const payment: NoticeWhere = {de_nghi_ke_toan:readablePaymentRequest(session)};
-
-  const owner: NoticeWhere = {
-    company_id: session.companyId,
-    tai_khoan_nhan_id: session.userId,
-    OR: [
-      ...(payment ? [payment] : []),
-      ...(task ? [{ cong_viec_id: { not: null } }] : []),
-      ...(workflow ? [{ ho_so_quy_trinh_id: { not: null } }] : []),
-      ...(annual ? [{ muc_ke_hoach: annual.visible }, { ke_hoach_nam: annual.planVisible }] : []),
-    ],
-  };
-  const taskVisible = task ? taskScope(task) : null;
-  const workflowVisible = workflow ? workflowRecordScope({
-    ...session, employeeId: workflow.account.employee_id, workflowActions: workflow.actions,
-  }) : null;
-
-  // Use the current step and current rights when the user opens the bell.
-  const steps: Prisma.buoc_xu_ly_quy_trinhWhereInput[] = [];
-  if (workflow) {
-    if (canWorkflow(workflow.actions, "MANAGE")) steps.push({ trang_thai: "BLOCKED" });
-    if (workflow.account.nhan_su?.tinh_trang_lam_viec === "ACTIVE") {
-      const assigned = { trang_thai: "PENDING" as const, nguoi_duoc_giao_id: workflow.account.employee_id };
-      if (canWorkflow(workflow.actions, "APPROVE")) steps.push({ ...assigned, buoc_mau: { loai_buoc: "APPROVAL" } });
-      if (canWorkflow(workflow.actions, "EXECUTE")) steps.push({ ...assigned, buoc_mau: { loai_buoc: "TASK" } });
-    }
-  }
-  const pendingStep: Prisma.buoc_xu_ly_quy_trinhWhereInput = { OR: steps };
-  const workflowFields = {
-    id: true, tieu_de: true, trang_thai: true,
-    danh_sach_buoc: {
-      where: pendingStep,
-      select: { trang_thai: true, buoc_mau: { select: { loai_buoc: true } } },
-    },
-  } as const;
-  const visible: NoticeWhere = { OR: [
-    ...(payment ? [payment] : []),
-    ...(annual ? [{ muc_ke_hoach: annual.visible }, { ke_hoach_nam: annual.planVisible }] : []),
-    ...(taskVisible ? [{ cong_viec: taskVisible }] : []),
-    ...(workflowVisible ? [{ ho_so: workflowVisible }] : []),
-  ] };
-  const actionable: NoticeWhere = { OR: [
-    {de_nghi_ke_toan:{OR:[pendingPaymentReview(session),{tai_khoan_lap_id:session.userId,trang_thai:"BO_SUNG"},
-      ...(hasPermission(session,"ACCOUNTING_REQUEST")?[{trang_thai:"CHO_KIEM_TRA"}]:[])]}},
-    ...(annual ? [{ muc_ke_hoach: annual.actionable }, { ke_hoach_nam: annual.planActionable }] : []),
-    ...(task && taskVisible ? [{ cong_viec: { AND: [taskVisible, pendingNotificationTasks(task)] } }] : []),
-    ...(workflowVisible ? [{ ho_so: { AND: [workflowVisible, {
-      trang_thai: "IN_PROGRESS" as const, danh_sach_buoc: { some: pendingStep },
-    }] } }] : []),
-  ] };
-  return { owner, task, taskVisible, workflowVisible, workflowFields, annual, payment, visible, actionable };
-}
-
 function workflowNextAction(record: {
   trang_thai: string; danh_sach_buoc: { trang_thai: string; buoc_mau: { loai_buoc: string } }[];
 }) {
@@ -1333,23 +1271,6 @@ export async function getTaskNotificationPulse(afterId: number | null = null, ex
   } catch (e) {
     return fail(e);
   }
-}
-
-function pendingNotificationTasks(actor: TaskActor): TaskWhere {
-  const personal = actionableTasks(actor);
-  if (!actor.managed.length) return personal;
-  return {
-    OR: [
-      personal,
-      {
-        phong_ho_tro_id: { in: actor.managed },
-        OR: [
-          { trang_thai: "CHO_NHAN", nguoi_duoc_yeu_cau_id: null },
-          { trang_thai: "TU_CHOI" },
-        ],
-      },
-    ],
-  };
 }
 
 function notificationNextAction(task: Pick<cong_viec_ho_tro, keyof typeof taskButtonFields>, actor: TaskActor) {

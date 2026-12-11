@@ -1,3 +1,4 @@
+import { REQUESTED_MONTH_KEY } from "./workflow-period";
 import { z } from "zod";
 import { analyzeParallelGroups } from "./workflow-parallel";
 import type { WorkflowStepSchema } from "./validations/workflow";
@@ -14,9 +15,10 @@ export const workflowFormFieldKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,63
 const formFieldSchema = z.object({
   key: workflowFormFieldKeySchema,
   label: z.string().trim().min(1, "Nhập tên trường biểu mẫu.").max(160),
-  type: z.enum(["text", "textarea"]),
+  type: z.enum(["text", "textarea", "month"]),
   required: z.boolean(),
-}).strict();
+}).strict().refine(field => field.type !== "month" || (field.key === REQUESTED_MONTH_KEY && field.required),
+  "Tháng đề nghị cấp phải dùng trường tháng bắt buộc của biểu mẫu.");
 export type WorkflowFormField = z.infer<typeof formFieldSchema>;
 
 const nodeSchema = z.object({
@@ -245,6 +247,8 @@ export function validateDiagram(graph: WorkflowDiagram): string[] {
     const name = node.name.trim() || diagramKindLabels[node.kind];
     const outgoing = diagramChoices(graph, node.id);
     const humanStep = node.kind === "TASK" || node.kind === "APPROVAL";
+    if (node.kind !== "START" && node.formFields?.some(field => field.type === "month"))
+      errors.add(`Tháng đề nghị cấp thuộc phiếu khởi tạo. Kiểm tra “${name}”.`);
     if (!humanStep && node.qrSignature)
       errors.add(`Chỉ bước Thực hiện hoặc Phê duyệt mới có người ký xác nhận bằng QR. Kiểm tra “${name}”.`);
     if (node.kind !== "START" && !humanStep && node.formFields?.length)

@@ -1,18 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Building2, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { ArrowRight, Building2, ChevronLeft, ChevronRight, ClockAlert, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createRequestId } from "@/lib/request-id";
 import { matchesSearchText } from "@/lib/search-text";
-import type { AnnualPlanCommand, AnnualPlanIndex } from "@/lib/annual-plan";
+import type { AnnualPlanCommand, AnnualPlanIndex, AnnualPlanSummary } from "@/lib/annual-plan";
 import { dueLabel, PlanStatus, updateTime } from "./AnnualPlanDisplay";
 import { AnnualPlanEditor } from "./AnnualPlanEditor";
 import { annualOverviewFilter, annualOverviewHref, type AnnualOverviewFilter } from "./work-list-navigation";
+
+const planColumns = "lg:grid-cols-[minmax(10rem,1.3fr)_6.5rem_minmax(12rem,1fr)_8rem_6.75rem]";
+
+function PlanProgress({ plan }: { plan: AnnualPlanSummary }) {
+  if (plan.status === "NHAP") return <span>Đang lập kế hoạch · {plan.total} đầu việc</span>;
+  if (plan.status === "CHO_DUYET") return <span>{plan.total} đầu việc đã trình</span>;
+  if (!plan.total) return <span>Chưa có đầu việc trong phạm vi đang xem</span>;
+
+  const { active, notStarted, unreported } = plan.progress;
+  const segments = [
+    { count: plan.done, label: "hoàn thành", color: "bg-positive-ink" },
+    { count: active, label: "đang làm", color: "bg-transfer-ink" },
+    { count: notStarted, label: "chưa bắt đầu", color: "bg-muted-foreground/50" },
+    { count: unreported, label: "chưa cập nhật", color: "bg-muted-foreground/25" },
+  ].filter(segment => segment.count > 0);
+  return <div className="max-w-72 space-y-1.5">
+    <div aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-muted">
+      {segments.map(segment => <span key={segment.label} className={segment.color} style={{ flexGrow: segment.count }} />)}
+    </div>
+    <p className="text-xs leading-5 text-muted-foreground">{unreported === plan.total
+      ? `Chưa có cập nhật thực hiện · ${plan.total} đầu việc`
+      : segments.map((segment, index) => <Fragment key={segment.label}>
+        {index > 0 && " · "}<span className="whitespace-nowrap">{segment.count} {segment.label}</span>
+      </Fragment>)}</p>
+  </div>;
+}
 
 export function AnnualPlanOverview({ data, year }: { data: AnnualPlanIndex; year: number }) {
   const [command, setCommand] = useState<AnnualPlanCommand | null>(null);
@@ -33,9 +59,18 @@ export function AnnualPlanOverview({ data, year }: { data: AnnualPlanIndex; year
   });
   const overdue = items.filter(item => item.overdue);
   const blocked = items.filter(item => item.blocker);
+  const overdueIdsByPlan = new Map<number, number[]>();
+  for (const item of overdue) {
+    const ids = overdueIdsByPlan.get(item.planId);
+    if (ids) ids.push(item.id);
+    else overdueIdsByPlan.set(item.planId, [item.id]);
+  }
+  const requestedPlanId = Number(params.get("planId"));
+  const scopedId = view === "overdue" && Number.isSafeInteger(requestedPlanId) && requestedPlanId > 0 ? requestedPlanId : undefined;
+  const scopedPlan = scopedId ? data.plans.find(plan => plan.id === scopedId) : undefined;
   const showItems = view === "overdue" || view === "blocked";
-  const selectedItems = view === "blocked" ? blocked : overdue;
-  const overviewHref = (targetYear = year) => annualOverviewHref(targetYear, view, search);
+  const selectedItems = view === "blocked" ? blocked : scopedId ? overdue.filter(item => item.planId === scopedId) : overdue;
+  const overviewHref = (targetYear = year) => annualOverviewHref(targetYear, view, search, targetYear === year ? scopedId : undefined);
   function detailHref(planId: number, itemId?: number) {
     const query = new URLSearchParams({ returnTo: overviewHref() });
     if (itemId !== undefined) query.set("item", String(itemId));
@@ -77,6 +112,10 @@ export function AnnualPlanOverview({ data, year }: { data: AnnualPlanIndex; year
       {filterButton("overdue", "Việc quá hạn", overdue.length)}
       {filterButton("blocked", "Việc có vướng mắc", blocked.length)}
     </div>}
+    {scopedId && <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span>{scopedPlan ? `${scopedPlan.department} · ${scopedPlan.title}` : "Kế hoạch đã chọn"}</span>
+      <Link href={annualOverviewHref(year, "overdue", search)} className="text-muted-foreground underline underline-offset-4">Bỏ lọc kế hoạch</Link>
+    </div>}
     {showItems && (selectedItems.length > 0 ? <ul className="divide-y overflow-hidden rounded-xl border bg-card">
       {selectedItems.map(item =>
         <li key={item.id}><Link href={detailHref(item.planId, item.id)}
@@ -103,20 +142,34 @@ export function AnnualPlanOverview({ data, year }: { data: AnnualPlanIndex; year
       </>}
     </div> :
       <div className="divide-y overflow-hidden rounded-xl border bg-card">
-        <div className="hidden grid-cols-[minmax(0,1fr)_8rem_8rem_9rem_7rem] gap-4 bg-muted/50 px-4 py-3 text-xs font-semibold text-muted-foreground lg:grid">
-          <span>Phòng / kế hoạch</span><span>Trạng thái</span><span>Đầu việc đã xong</span><span>Cập nhật kết quả</span><span />
+        <div className={`hidden gap-4 bg-muted/50 px-4 py-3 text-xs font-semibold text-muted-foreground lg:grid ${planColumns}`}>
+          <span>Phòng / kế hoạch</span><span>Trạng thái</span><span>Tiến trình</span><span>Cập nhật kết quả</span><span />
         </div>
-        {plans.map(plan => <Link key={plan.id} href={detailHref(plan.id)} className="grid gap-2 p-4 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary lg:grid-cols-[minmax(0,1fr)_8rem_8rem_9rem_7rem] lg:items-center lg:gap-4">
-          <div className="flex min-w-0 items-start gap-3"><Building2 className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <div className="min-w-0"><span className="block font-semibold">{plan.department}</span><span className="block break-words text-sm text-muted-foreground">{plan.title}</span></div>
-          </div>
-          <PlanStatus status={plan.status} />
-          <span className="text-sm tabular-nums"><span className="lg:hidden">Đầu việc đã xong: </span>{plan.done}/{plan.total}</span>
-          <span className="text-sm text-muted-foreground">{updateTime(plan.latestUpdate)}</span>
-          {plan.canApprove
-            ? <span className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary">Mở để duyệt <ArrowRight aria-hidden="true" className="size-4" /></span>
-            : <ArrowRight aria-hidden="true" className="hidden size-4 lg:block" />}
-        </Link>)}
+        {plans.map(plan => {
+          const lateIds = overdueIdsByPlan.get(plan.id);
+          return <div key={plan.id} className={`relative grid gap-2 p-4 hover:bg-muted/40 lg:items-center lg:gap-4 ${planColumns}`}>
+            <div className="flex min-w-0 items-start gap-3"><Building2 className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <Link href={detailHref(plan.id)} className="min-w-0 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary">
+                <span className="block break-words font-semibold">{plan.department}</span>
+                <span className="block break-words text-sm text-muted-foreground">{plan.title}</span>
+                {plan.canApprove && <span className="sr-only">Mở để duyệt</span>}
+              </Link>
+            </div>
+            <PlanStatus status={plan.status} />
+            <div className="min-w-0 space-y-1 text-sm tabular-nums">
+              <span className="sr-only">Tiến trình</span><PlanProgress plan={plan} />
+              {lateIds && <Link href={lateIds.length === 1 ? detailHref(plan.id, lateIds[0]) : annualOverviewHref(year, "overdue", search, plan.id)}
+                aria-label={`${lateIds.length} việc quá hạn · ${plan.department} · ${plan.title}`}
+                className="relative z-10 inline-flex min-h-6 items-center gap-1 rounded-sm text-xs font-medium text-negative-ink underline-offset-4 hover:underline focus-visible:outline-2">
+                <ClockAlert className="size-3.5" aria-hidden="true" />{lateIds.length} việc quá hạn
+              </Link>}
+            </div>
+            <span className="text-sm text-muted-foreground"><span className="sr-only">Cập nhật kết quả · </span>{updateTime(plan.latestUpdate)}</span>
+            {plan.canApprove
+              ? <span aria-hidden="true" className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary">Mở để duyệt <ArrowRight className="size-4" /></span>
+              : <ArrowRight aria-hidden="true" className="hidden size-4 lg:block" />}
+          </div>;
+        })}
       </div>)}
     {command && <AnnualPlanEditor initial={command} departments={available} onClose={() => setCommand(null)}
       onSaved={r => { setCommand(null); router.push(`/plans/${r.planId}`); }} />}

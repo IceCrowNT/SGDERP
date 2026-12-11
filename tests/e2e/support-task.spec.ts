@@ -38,22 +38,21 @@ test("dashboard request, department assignment, evidence and acceptance across a
   await expect(page.getByRole("tab", { name: "Đến lượt tôi" }))
     .toHaveAttribute("aria-selected", "true");
   await page
-    .getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true })
+    .getByRole("button", { name: "Giao việc", exact: true })
     .click();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: "Phiếu giao việc" });
   await expect(dialog.getByText("requester", { exact: true })).toBeVisible();
-  await expect(
-    dialog.getByRole("combobox", { name: "Hạng mục", exact: true }),
-  ).not.toBeVisible();
+  await expect(dialog.getByText(/^Thông tin thêm/)).toHaveCount(0);
+  await expect(dialog.getByLabel(/^Bắt đầu/)).toHaveCount(0);
   const title = "Đổ mực máy in phòng Kinh doanh · " + Date.now();
   await dialog.getByLabel("Tiêu đề", { exact: true }).fill(title);
   await dialog
     .getByLabel("Nội dung", { exact: true })
     .fill("Kiểm tra luồng hỗ trợ trên trình duyệt");
-  await dialog.getByRole("combobox", { name: "Gửi tới", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "Giao cho", exact: true }).click();
   await page.getByRole("option", { name: "Phòng ban", exact: true }).click();
   await dialog
-    .getByRole("combobox", { name: "Phòng hỗ trợ *", exact: true })
+    .getByRole("combobox", { name: "Phòng nhận việc *", exact: true })
     .click();
   await page.getByRole("option", { name: "Phòng hỗ trợ", exact: true }).click();
   await expect(
@@ -63,7 +62,7 @@ test("dashboard request, department assignment, evidence and acceptance across a
   await expect(photoRequired).not.toBeChecked();
   await photoRequired.check();
   await dialog
-    .getByRole("button", { name: "Gửi yêu cầu", exact: true })
+    .getByRole("button", { name: "Gửi phiếu giao việc", exact: true })
     .click();
   await expect(page).toHaveURL(/\/tasks\/\d+\?returnTo=/, { timeout: 30000 });
   const progress = page.getByRole("list", { name: "Tiến trình công việc" });
@@ -105,14 +104,14 @@ test("dashboard request, department assignment, evidence and acceptance across a
     .getByRole("combobox", { name: "Nhân viên được giao", exact: true })
     .click();
   await page.getByRole("option", { name: "worker2", exact: true }).click();
-  await page
+  await page.getByRole("dialog")
     .getByRole("button", { name: "Giao việc", exact: true })
     .click();
   await expect(
     page.getByText("Đã giao việc cho nhân viên", { exact: true }),
   ).toBeVisible();
   await expect(current).toContainText("worker2");
-  await expect(page.getByRole("button", { name: "Giao việc", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Giao việc", exact: true })).toHaveCount(0);
   await page.goto(url);
   const changeRecipient = page.getByRole("button", { name: "Đổi người nhận", exact: true });
   await expect(current).toContainText("worker2");
@@ -185,7 +184,7 @@ test("dashboard request, department assignment, evidence and acceptance across a
   const historyToggle = page.getByText("Lịch sử xử lý", { exact: true });
   await historyToggle.click();
   await expect(timeline.getByRole("listitem").first()).toContainText("Nghiệm thu");
-  await expect(timeline.getByRole("listitem").last()).toContainText("Tạo yêu cầu");
+  await expect(timeline.getByRole("listitem").last()).toContainText("Tạo phiếu giao việc");
   const assignment = timeline.getByRole("listitem").filter({ hasText: "Giao việc cho worker" });
   await expect(timeline.getByRole("listitem").filter({ hasText: "Đổi người nhận sang worker" })).toContainText("Điều chỉnh theo lịch trực");
   await expect(assignment).toContainText("Giao nhân viên phụ trách");
@@ -235,12 +234,15 @@ test("unauthorized account has no task access, form errors preserve content, not
 }) => {
   await signAccount(context, fixture.accounts.noRights);
   await page.goto("/tasks");
-  await expect(page.getByRole("button", { name: /^Thông báo/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Giao việc", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Thông báo/ }).click();
+  await expect(page.getByText("Chưa có thông báo.", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("alert").filter({hasText:/quyền|Phiên/})).toContainText(/quyền|Phiên/);
   await page.goto("/");
   await page.getByRole("tab", { name: "Đến lượt tôi" }).click();
   await expect(
-    page.getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true }),
+    page.getByRole("button", { name: "Giao việc", exact: true }),
   ).toHaveCount(0);
   await signAccount(context, fixture.accounts.requester);
   await page.goto("/tasks");
@@ -250,7 +252,7 @@ test("unauthorized account has no task access, form errors preserve content, not
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await page
-    .getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true })
+    .getByRole("button", { name: "Giao việc", exact: true })
     .click();
   const dialog = page.getByRole("dialog");
   await dialog
@@ -260,10 +262,10 @@ test("unauthorized account has no task access, form errors preserve content, not
     .getByLabel("Nội dung", { exact: true })
     .fill("Không chọn người hỗ trợ");
   await dialog
-    .getByRole("button", { name: "Gửi yêu cầu", exact: true })
+    .getByRole("button", { name: "Gửi phiếu giao việc", exact: true })
     .click();
   await expect(
-    dialog.getByText("Chọn người hoặc phòng hỗ trợ", { exact: true }),
+    dialog.getByText("Chọn người hoặc phòng nhận việc", { exact: true }),
   ).toBeVisible();
   await expect(dialog.getByLabel("Tiêu đề", { exact: true })).toHaveValue(
     "Giữ nội dung khi lỗi",
@@ -292,14 +294,15 @@ test("task permissions can be configured and HR manager is saved independently",
   });
   await signAccount(context, fixture.accounts.supportManager);
   await page.goto("/roles");
-  await page.getByRole("button", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("link", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("navigation", { name: "Phân hệ quyền" }).getByRole("button", { name: "Công việc", exact: true }).click();
   const code = "TASK_BROWSER_" + Date.now();
   await page.getByLabel("Mã vai trò", { exact: true }).fill(code);
   await page.getByLabel("Tên vai trò", { exact: true }).fill(code);
   for (const name of ["Xem công việc liên quan", "Nhận và thực hiện"])
     await page.getByRole("checkbox", { name, exact: true }).check();
-  await page.getByRole("button", { name: "Lưu vai trò", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await expect(page).toHaveURL(/\/roles$/);
   const created = await db.vai_tro.findFirstOrThrow({
     where: { company_id: fixture.companyId, ma_vai_tro: code },
     include: { danh_sach_quyen: { include: { quyen: true } } },
@@ -543,13 +546,13 @@ test("tự giao việc hiện thông báo nhận việc ngay khi gửi", async (
   const title = "Tự giao việc " + randomUUID();
   await signAccount(context, fixture.accounts.requester);
   await page.goto("/?desk=work");
-  await page.getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true }).click();
+  await page.getByRole("button", { name: "Giao việc", exact: true }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Tiêu đề", { exact: true }).fill(title);
   await form.getByLabel("Nội dung", { exact: true }).fill("Kiểm tra thông báo khi tự giao.");
-  await form.getByRole("combobox", { name: "Người hỗ trợ *", exact: true }).click();
+  await form.getByRole("combobox", { name: "Người nhận việc *", exact: true }).click();
   await page.getByRole("option", { name: "requester", exact: true }).click();
-  await form.getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
+  await form.getByRole("button", { name: "Gửi phiếu giao việc", exact: true }).click();
   const alert = page.locator("[data-sonner-toast]").filter({ hasText: title });
   await expect(alert).toContainText("Chờ bạn nhận việc", { timeout: 10000 });
   const openTask = alert.getByRole("button", { name: "Mở công việc" });

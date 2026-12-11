@@ -3,6 +3,8 @@ import { AI_LIMITS } from "@/lib/ai-config";
 
 import { useCallback, useEffect, useLayoutEffect, useEffectEvent, useRef, useState, useTransition, type ReactNode, type FormEvent, Fragment } from "react";
 import Link from "next/link";
+import { AiExtensionPanel } from "./AiExtensionPanel";
+import type { ExtensionCard } from "@/lib/ai-extension";
 import { AiAttachmentPicker, AiFileLinks, AiDataTables, type AttachmentPickerHandle } from "@/components/ai/AiAttachments";
 import type { AiAttachment } from "@/lib/ai-attachments";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -22,7 +24,8 @@ import { aiChatFeedback } from "@/lib/ai-chat-feedback";
 import { AiMessageText } from "@/components/ai/AiMessageText";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { AiWorkCard } from "@/components/ai/AiWorkCard";
-import { listAiChats, getAiChat, archiveAiChat } from "@/actions/ai-chat";
+import { toast } from "sonner";
+import { listAiChats, getAiChat, archiveAiChat, deleteAiChat } from "@/actions/ai-chat";
 import type { ChatMessage, ChatSummary, ChatListCursor } from "@/lib/ai-chat";
 import type { AiLibrarySelection } from "@/lib/ai-library";
 import { getAiWork } from "@/actions/ai-work";
@@ -56,6 +59,10 @@ type Message = AiMessage & Partial<ChatMessage> & { href?: string; createdTaskId
 type SelectedLibraryFile = AiLibrarySelection & { title: string };
 type Transcript = { messages: Message[]; nextCursor: number | null };
 const emptyTranscript: Transcript = { messages: [], nextCursor: null };
+
+function isSavedPayment(message?: Message) {
+  return message?.extensionCard?.domain === "payment" && message.extensionCard.data.mode === "draft" && Boolean(message.extensionResult?.id);
+}
 
 // A refresh replaces the latest page. Keep older loaded pages when the two windows overlap.
 function refreshTranscript(previous: Transcript, latest: Transcript): Transcript {
@@ -120,7 +127,7 @@ function WorkspaceDivider({ visible }: { visible: boolean }) {
   </div>;
 }
 
-export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsView, "hasKey" | "model" | "enabled">; workflow: ReactNode }) {
+export function AiAssistant({ settings, workflow, canSaveToLibrary = false }: { canSaveToLibrary?: boolean; settings: Pick<AiSettingsView, "hasKey" | "model" | "enabled">; workflow: ReactNode }) {
   const params = useSearchParams();
   const taskReturnHref = dashboardTaskReturnHref("ai", params);
   const selectedWorkId = Number(params.get("aiWork")) || null;
@@ -129,6 +136,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
   const taskReadOnly = params.get("aiTaskView") === "1";
   const [taskCard, setTaskCard] = useState<AiTaskCard | null>(null);
   const [proposalRequestId, setProposalRequestId] = useState<string | null>(null);
+  const [fileProposal, setFileProposal] = useState<{ card: ExtensionCard; requestId: string; chatId: number } | null>(null);
   const [issuedCredentials, setIssuedCredentials] = useState<{ username: string; password: string } | null>(null);
   const taskGuard = useRef<() => boolean>(() => true);
   const bindTaskGuard = useCallback((guard: () => boolean) => { taskGuard.current = guard; }, []);
@@ -138,7 +146,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
     if (saving) return;
     if (documentLocked) { setError("Lưu tài liệu đang sửa trước khi mở tệp khác."); return; }
     if (!taskGuard.current()) return;
-    setProposalRequestId(null);
+    setProposalRequestId(null); setFileProposal(null);
     if (taskId) selectWork(null);
     setPanelExpanded(false); setDocument(file); setMobilePanel(true);
   }
@@ -167,7 +175,11 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
     if (saving) return false;
     if (documentLocked) { setError("Lưu tài liệu trước khi chuyển công việc."); return false; }
     if (!taskGuard.current()) return false;
-    setProposalRequestId(null);
+    changeWork(id);
+    return true;
+  }
+  function changeWork(id: number | null) {
+    setProposalRequestId(null); setFileProposal(null);
     setDocument(null); setPanelExpanded(false);
     const url = new URL(window.location.href);
     url.searchParams.delete("aiTask");
@@ -176,17 +188,23 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
     if (id) url.searchParams.set("aiWork", String(id)); else url.searchParams.delete("aiWork");
     window.history.replaceState(null, "", url.pathname + url.search);
     setDraftVisible(false); setMobilePanel(Boolean(id));
-    return true;
   }
   function openProposal(requestId: string) {
     if (!selectWork(null)) return;
     setProposalRequestId(requestId);
     setMobilePanel(true);
   }
+  function saveFileToLibrary(file: AiAttachment) {
+    if (!conversationId || !canSaveToLibrary || sendBlocked || !selectWork(null)) return;
+    setFileProposal({ chatId: conversationId, requestId: crypto.randomUUID(), card: {
+      domain: "library", title: "Lưu vào thư viện", data: { action: "save", fileId: file.id },
+    } });
+    setMobilePanel(true);
+  }
   function openTask(id: number, card: AiTaskCard | null = null) {
     if (documentLocked) { setError("Lưu tài liệu trước khi mở công việc."); return; }
     if (!taskGuard.current()) return;
-    setProposalRequestId(null);
+    setProposalRequestId(null); setFileProposal(null);
     const url = new URL(window.location.href);
     url.searchParams.set("aiTask", String(id));
     url.searchParams.delete("aiWork");
@@ -233,7 +251,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
   const [previousTaskId, setPreviousTaskId] = useState(taskId);
   if (previousTaskId !== taskId && !documentLocked && !saving) {
     setPreviousTaskId(taskId);
-    if (taskId) { setProposalRequestId(null); setDocument(null); setMobilePanel(true); }
+    if (taskId) { setProposalRequestId(null); setFileProposal(null); setDocument(null); setMobilePanel(true); }
   }
   const [error, setError] = useState("");
   const beforeNotification = useEffectEvent((event: Event) => {
@@ -268,9 +286,14 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const historyRequest = useRef(0);
-  const [archiving, setArchiving] = useState(false);
-  const archiveInFlight = useRef(false);
+  const [changingHistory, setChangingHistory] = useState(false);
+  const historyMutationInFlight = useRef(false);
+  const [deleteTarget, setDeleteTarget] = useState<Pick<ChatSummary, "id" | "title"> | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
   const historyButton = useRef<HTMLButtonElement>(null);
+  const historySheet = useRef<HTMLDivElement>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [archivedList, setArchivedList] = useState(false);
   const [archived, setArchived] = useState(false);
@@ -309,7 +332,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
   }, [running, conversationId]);
   async function readConversation(id: number, older = false, keepDraft = false, replyRequestId?: string) {
     if (id !== conversationId && documentLocked) { setError("Lưu tài liệu trước khi đổi cuộc chat."); return false; }
-    if (id !== conversationId) { setProposalRequestId(null); setDocument(null); }
+    if (id !== conversationId) { setProposalRequestId(null); setFileProposal(null); setDocument(null); }
     setChatLoading(true); setError(""); setSendFailure(null);
     try {
       const result = await getAiChat({ id, ...(older && messageCursor ? { beforeId: messageCursor } : {}) });
@@ -324,7 +347,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
       if (replyRequestId) {
         const reply = result.messages.find(message => message.role === "assistant" && message.requestId === replyRequestId);
         const proposal = reply?.supportTasks?.find(card => card.requestedAction);
-        if (reply?.workflowProposal || reply?.hrProposal || reply?.libraryProposal) openProposal(replyRequestId);
+        if (reply?.extensionCard || reply?.workflowProposal || reply?.hrProposal || reply?.libraryProposal) openProposal(replyRequestId);
         else if (proposal) openTask(proposal.id, proposal);
       }
       if (!keepDraft) { setDraft(null); setFailed(null); setSelectedLibraryFile(null); form.reset(); }
@@ -335,7 +358,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
   const restoreHistory = useEffectEvent(() => {
     const chosen = new URLSearchParams(window.location.search).get("aiChat");
     if (!chosen || (chosen === "new" ? conversationId === null : Number(chosen) === conversationId)) return;
-    if (saving || documentLocked || uploading || attachments.length || selectedLibraryFile || pending || running || chatLoading || archiving || draft || form.getValues("message").trim()) {
+    if (saving || documentLocked || uploading || attachments.length || selectedLibraryFile || pending || running || chatLoading || changingHistory || draft || form.getValues("message").trim()) {
       rememberChat(conversationId);
       return;
     }
@@ -360,8 +383,8 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
     finally { if (request === historyRequest.current) setHistoryLoading(false); }
   }
   async function archiveCurrent(nextArchived: boolean, id = conversationId) {
-    if (documentLocked || !id || archiveInFlight.current || pending || running || chatLoading || draft) return;
-    archiveInFlight.current = true; setArchiving(true); setError("");
+    if (documentLocked || !id || historyMutationInFlight.current || pending || running || chatLoading || draft) return;
+    historyMutationInFlight.current = true; setChangingHistory(true); setError("");
     try {
       const result = await archiveAiChat({ id, archived: nextArchived });
       if (!result.success) { setError(result.message); return; }
@@ -369,7 +392,57 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
       // Refreshing the history list must not keep the composer locked.
       void loadChats(archivedList);
     } catch { setError("Chưa xác nhận được trạng thái lưu trữ. Hãy thử lại hoặc tải lại hội thoại."); }
-    finally { archiveInFlight.current = false; setArchiving(false); }
+    finally { historyMutationInFlight.current = false; setChangingHistory(false); }
+  }
+  function startNewChat() {
+    changeWork(null);
+    rememberChat(null);
+    setConversationId(null);
+    setConversationTitle("Chat mới");
+    setConversationFiles([]);
+    setShowFiles(false);
+    setTranscript(emptyTranscript);
+    setSelectedLibraryFile(null);
+    setSendFailure(null);
+    setFailed(null);
+    setError("");
+    setArchived(false);
+    setRunning(false);
+    setIssuedCredentials(null);
+    form.reset();
+  }
+  function requestDelete(chat: Pick<ChatSummary, "id" | "title">, trigger: HTMLButtonElement | null) {
+    if (chat.id === conversationId && !taskGuard.current()) return;
+    deleteTrigger.current = trigger;
+    setDeleteError("");
+    setDeleteTarget(chat);
+  }
+  async function confirmDelete() {
+    if (!deleteTarget || historyMutationInFlight.current) return;
+    historyMutationInFlight.current = true;
+    setChangingHistory(true);
+    setDeleteError("");
+    try {
+      const result = await deleteAiChat({ id: deleteTarget.id });
+      if (!result.success) { setDeleteError(result.message); return; }
+      // An older history response can still contain the deleted chat.
+      historyRequest.current++;
+      setHistoryLoading(false);
+      setChats(old => old.filter(chat => chat.id !== deleteTarget.id));
+      if (chatCursor && chats.length === 1 && chats[0].id === deleteTarget.id) void loadChats(archivedList);
+      if (deleteTarget.id === conversationId) {
+        startNewChat();
+        setShowHistory(false);
+      }
+      setDeleteTarget(null);
+      if (result.warning) toast.warning(result.warning);
+      else toast.success("Đã xóa cuộc chat.");
+    } catch {
+      setDeleteError("Chưa xác nhận được kết quả. Hãy tải lại lịch sử để kiểm tra.");
+    } finally {
+      historyMutationInFlight.current = false;
+      setChangingHistory(false);
+    }
   }
   const [works, setWorks] = useState<AiWorkView[]>([]);
   const [workError, setWorkError] = useState("");
@@ -404,12 +477,15 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
   }
   const selectedWork = works.find(work => work.id === selectedWorkId);
   const proposalMessage = proposalRequestId
-    ? messages.find(message => message.role === "assistant" && message.requestId === proposalRequestId && (message.workflowProposal || message.hrProposal || message.libraryProposal))
+    ? messages.find(message => message.role === "assistant" && message.requestId === proposalRequestId && (message.extensionCard || message.workflowProposal || message.hrProposal || message.libraryProposal))
     : undefined;
-  const proposalArea = proposalMessage?.libraryProposal ? "Báo cáo tuần" : proposalMessage?.hrProposal ? "Nhân sự" : "Quy trình";
+  const directProposal = fileProposal?.chatId === conversationId ? fileProposal : null;
+  const extensionCard = directProposal?.card ?? proposalMessage?.extensionCard;
+  const extensionRequest = directProposal?.requestId ?? proposalRequestId;
+  const proposalArea = isSavedPayment(proposalMessage) ? "Đề nghị thanh toán" : extensionCard ? extensionCard.title : proposalMessage?.libraryProposal ? "Báo cáo tuần" : proposalMessage?.hrProposal ? "Nhân sự" : "Quy trình";
   const showDraft = Boolean(draft && draftVisible);
   const showTask = Boolean(taskId) && !document && !saving;
-  const hasPanel = Boolean(document || proposalMessage) || showTask || showDraft || Boolean(selectedWorkId);
+  const hasPanel = Boolean(document || proposalMessage || directProposal) || showTask || showDraft || Boolean(selectedWorkId);
   useEffect(() => {
     if (!selectedWorkId) return;
     let active = true;
@@ -453,7 +529,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
     }
     updateReadingPosition();
   }, [messages, pending, sendFailure, conversationId, mobilePanel, hasPanel, panelExpanded]);
-  const sendBlocked = saving || documentLocked || uploading || pending || Boolean(draft) || chatLoading || archiving || running || archived;
+  const sendBlocked = saving || documentLocked || uploading || pending || Boolean(draft) || chatLoading || changingHistory || running || archived;
   const sendMessage = ({ message: typed, job }: z.infer<typeof schema>, selected = selectedLibraryFile) => {
     if (sendBlocked || sending.current) return;
     const message = selected ? [`Tôi chọn tệp “${selected.title}”.`, typed.trim()].filter(Boolean).join("\n") : typed;
@@ -527,7 +603,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
   function chooseSupportTarget(target: SupportTarget, source: Message, review: boolean) {
     const recipient = `${target.name} (${target.code})${target.position ? ` — ${target.position}` : ""}${target.department ? `, ${target.department}` : ""}`;
     const origin = source.id ? ` ở tin nhắn #${source.id}` : "";
-    const choice = `Chọn ${target.kind === "people" ? "người" : "phòng"} tiếp nhận: ${recipient}. Soạn yêu cầu hỗ trợ theo lựa chọn${origin}.`;
+    const choice = `Chọn ${target.kind === "people" ? "người" : "phòng"} tiếp nhận: ${recipient}. Soạn phiếu giao việc theo lựa chọn${origin}.`;
     const existing = form.getValues("message").trim();
     form.setValue("message", existing ? `${existing}\n${choice}` : choice, { shouldValidate: true });
     if (review || existing || attachments.length) {
@@ -540,7 +616,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
   function saved(id: number) {
     const inventoryKind = draft?.kind === "inventory-item" ? draft.inventoryKind : draft?.kind === "inventory-transaction" ? draft.row.loai_vat_tu.hang_muc : null;
     const href = inventoryKind ? `/inventory?kind=${inventoryKind}&item=${id}` : draft?.kind === "asset" ? `/assets?asset=${id}` : "/locations";
-    const content = draft?.kind === "support-ticket" ? "Đã gửi yêu cầu hỗ trợ." : draft?.kind === "inventory-item" ? "Đã lưu mặt hàng vật tư." : draft?.kind === "inventory-transaction" ? "Đã ghi nhận giao dịch vật tư." : draft?.kind === "asset" ? "Đã lưu hồ sơ tài sản." : "Đã lưu vị trí.";
+    const content = draft?.kind === "support-ticket" ? "Đã gửi phiếu giao việc." : draft?.kind === "inventory-item" ? "Đã lưu mặt hàng vật tư." : draft?.kind === "inventory-transaction" ? "Đã ghi nhận giao dịch vật tư." : draft?.kind === "asset" ? "Đã lưu hồ sơ tài sản." : "Đã lưu vị trí.";
     const support = draft?.kind === "support-ticket";
     setTranscript(old => ({ ...old, messages: [...old.messages, { role: "assistant", content, ...(support ? { createdTaskId: id } : { href }) }] }));
     setSaving(false); setEditing(false); setDraft(null); setPanelExpanded(false); router.refresh();
@@ -555,7 +631,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
         <div className="divide-y">{works.map(work => <Button key={work.id} variant="ghost" className="h-auto min-h-14 w-full justify-between gap-3 rounded-none py-3 text-left whitespace-normal" onClick={() => { selectWork(work.id); openAssistant(); }}><span className="min-w-0"><span className="block font-medium">{work.kind === "NHAP_VAT_TU" ? "Ghi nhận hàng vừa mua" : "Khấu hao mặc định loại tài sản"}</span><span className="block text-xs text-muted-foreground">{work.kind === "NHAP_VAT_TU" ? `${work.snapshot.rows.length} mặt hàng` : `${work.snapshot.months} tháng · ${work.snapshot.rows.length} loại`} · {new Date(work.createdAt).toLocaleString("vi-VN")}</span></span><span className="shrink-0 rounded-full bg-muted px-2 py-1 text-xs">{workStatusLabels[work.status]}</span></Button>)}</div>
         {cursor && <Button variant="outline" disabled={workLoading} onClick={() => loadWorks(true)}>Xem công việc trước</Button>}
       </section>;
-  const historyBusy = saving || documentLocked || uploading || attachments.length > 0 || pending || chatLoading || archiving || Boolean(draft) || running;
+  const historyBusy = saving || documentLocked || uploading || attachments.length > 0 || pending || chatLoading || changingHistory || Boolean(draft) || running;
   const onRenamed = (id: number, title: string) => {
     setChats(old => old.map(chat => chat.id === id ? { ...chat, title } : chat));
     if (id === conversationId) setConversationTitle(title);
@@ -575,7 +651,8 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
           {(index === 0 || group(chats[index - 1].updatedAt) !== group(chat.updatedAt)) && <h4 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">{group(chat.updatedAt)}</h4>}
           <div className={cn("flex min-w-0 items-center rounded-lg", chat.id === conversationId && "bg-secondary")}>
             <Button variant="ghost" aria-current={chat.id === conversationId ? "page" : undefined} title={chat.title} className="h-auto min-h-11 min-w-0 flex-1 justify-start px-2 py-2 text-left" disabled={historyBusy} onClick={async () => { if (await readConversation(chat.id)) { setShowHistory(false); setShowFiles(false); selectWork(null); } }}><span className="truncate font-medium">{chat.title}</span></Button>
-            <AiChatActions chat={chat} disabled={historyBusy} onArchive={() => archiveCurrent(!chat.archived, chat.id)} onRenamed={onRenamed} />
+            <AiChatActions chat={chat} disabled={historyBusy} deleteDisabled={chat.id === conversationId ? historyBusy : chatLoading || changingHistory}
+              onArchive={() => archiveCurrent(!chat.archived, chat.id)} onDelete={requestDelete} onRenamed={onRenamed} />
           </div>
         </Fragment>)}</div>
         {chatCursor && <Button variant="outline" disabled={historyLoading} onClick={() => loadChats(archivedList, true)}>Xem thêm hội thoại</Button>}
@@ -604,14 +681,36 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
       <Button variant="ghost" size="icon" className="hidden size-10 shrink-0 lg:inline-flex" disabled={documentLocked} aria-label="Lịch sử chat" title="Lịch sử chat" aria-expanded={desktopHistoryVisible} onClick={() => { if (desktopHistoryVisible) setHistoryPinned(false); else { selectWork(null); setDraftVisible(false); setHistoryPinned(true); void loadChats(); } }}><History className="size-4" /></Button>
       <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={conversationTitle}>{conversationTitle}</h2>
       {conversationFiles.length > 0 && <Button type="button" variant={showFiles ? "secondary" : "ghost"} className="min-h-10 shrink-0 px-2" aria-label={`Tệp trong cuộc chat (${conversationFiles.length})`} aria-expanded={showFiles} aria-controls="ai-conversation-files" onClick={() => setShowFiles(value => !value)}><Paperclip aria-hidden="true" className="size-4" /><span className="hidden sm:inline">Tệp</span><span>{conversationFiles.length}</span></Button>}
-      {conversationId && <AiChatActions label="Thao tác cuộc chat" chat={{ id: conversationId, title: conversationTitle, archived }} disabled={historyBusy} onArchive={() => archiveCurrent(!archived)} onRenamed={onRenamed} onRefresh={() => readConversation(conversationId, false, true)} />}
-      <Button variant="ghost" className="min-h-10 shrink-0" disabled={saving || documentLocked || uploading || attachments.length > 0 || pending || Boolean(draft) || chatLoading || archiving || running} onClick={() => { setShowFiles(false); setTranscript(emptyTranscript); setSendFailure(null); setConversationId(null); setConversationTitle("Chat mới"); setConversationFiles([]); setSelectedLibraryFile(null); rememberChat(null); selectWork(null); setArchived(false); setRunning(false); setError(""); setFailed(null); form.reset(); }}><MessageSquarePlus className="size-4" /><span className="hidden sm:inline">Chat mới</span><span className="sr-only sm:hidden">Chat mới</span></Button>
+      {conversationId && <AiChatActions label="Thao tác cuộc chat" chat={{ id: conversationId, title: conversationTitle, archived }} disabled={historyBusy} onArchive={() => archiveCurrent(!archived)} onDelete={requestDelete} onRenamed={onRenamed} onRefresh={() => readConversation(conversationId, false, true)} />}
+      <Button variant="ghost" className="min-h-10 shrink-0" disabled={saving || documentLocked || uploading || attachments.length > 0 || pending || Boolean(draft) || chatLoading || changingHistory || running} onClick={() => { if (taskGuard.current()) startNewChat(); }}><MessageSquarePlus className="size-4" /><span className="hidden sm:inline">Chat mới</span><span className="sr-only sm:hidden">Chat mới</span></Button>
     </div>
-    <Sheet open={showHistory} onOpenChange={setShowHistory}><SheetContent side="left" className="w-[min(24rem,95vw)] overflow-y-auto [&>button]:inline-flex [&>button]:size-10 [&>button]:items-center [&>button]:justify-center" onCloseAutoFocus={event => { event.preventDefault(); historyButton.current?.focus(); }}>
+    <Sheet open={showHistory} onOpenChange={setShowHistory}><SheetContent ref={historySheet} side="left" className="w-[min(24rem,95vw)] overflow-y-auto [&>button]:inline-flex [&>button]:size-10 [&>button]:items-center [&>button]:justify-center" onCloseAutoFocus={event => { event.preventDefault(); historyButton.current?.focus(); }}>
       <SheetHeader><SheetTitle>Lịch sử chat</SheetTitle><SheetDescription>Hội thoại riêng của bạn.</SheetDescription></SheetHeader>
       {historyContent}
     </SheetContent></Sheet>
-    {showFiles && conversationFiles.length > 0 && <div id="ai-conversation-files" role="region" aria-label="Tệp trong cuộc chat" className="max-h-40 shrink-0 overflow-y-auto border-b px-4 py-3"><AiFileLinks files={conversationFiles} onOpen={openDocument} /></div>}
+    <Dialog open={deleteTarget !== null} onOpenChange={open => { if (!open && !historyMutationInFlight.current) setDeleteTarget(null); }}>
+      <DialogContent role="alertdialog" className="max-h-[85vh] overflow-y-auto sm:max-w-md" showCloseButton={false}
+        onOpenAutoFocus={event => { event.preventDefault(); cancelDelete.current?.focus(); }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          if (deleteTrigger.current?.isConnected) deleteTrigger.current.focus();
+          else if (showHistory) historySheet.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+          else messageInput.current?.focus();
+        }}>
+        <DialogHeader>
+          <DialogTitle>Xóa cuộc chat</DialogTitle>
+          <DialogDescription className="break-words">Toàn bộ tin nhắn và tệp riêng trong cuộc chat “{deleteTarget?.title}” sẽ bị xóa vĩnh viễn.</DialogDescription>
+        </DialogHeader>
+        {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
+        <div className="flex justify-end gap-2">
+          <Button ref={cancelDelete} className="min-h-10" variant="outline" disabled={changingHistory} onClick={() => setDeleteTarget(null)}>Hủy</Button>
+          <Button className="min-h-10" variant="destructive" disabled={changingHistory} onClick={confirmDelete}>
+            {changingHistory && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}{changingHistory ? "Đang xóa…" : "Xóa vĩnh viễn"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+    {showFiles && conversationFiles.length > 0 && <div id="ai-conversation-files" role="region" aria-label="Tệp trong cuộc chat" className="max-h-40 shrink-0 overflow-y-auto border-b px-4 py-3"><AiFileLinks files={conversationFiles} onOpen={openDocument} onSave={canSaveToLibrary && !sendBlocked ? saveFileToLibrary : undefined} /></div>}
     <div className="shrink-0 px-4 text-xs text-muted-foreground">
       {chatLoading && <p role="status" className="text-sm text-muted-foreground">Đang tải hội thoại…</p>}
       {running && <p role="status" className="text-sm text-muted-foreground">Một yêu cầu trong chat đang xử lý; trạng thái sẽ tự cập nhật.</p>}
@@ -636,8 +735,8 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
           const ticketDraft = m.libraryProposal || m.hrProposal || m.workflowProposal ? undefined : m.supportTaskDraft;
           const reviewTarget = Boolean(proposalMessage || i !== messages.length - 1 || messageValue?.trim() || attachments.length || selectedLibraryFile);
           const messageId = m.id;
-          const answer = m.libraryResult ? `Đã tạo báo cáo ${m.libraryResult.title}.` : m.content;
-          return <div key={m.id ?? `local-${i}`} className={cn("w-fit max-w-full rounded-xl p-3 text-sm", m.role === "user" ? "ml-auto bg-primary/10" : "mr-auto bg-muted/60")}><p className="mb-1 text-xs font-medium text-muted-foreground">{m.role === "user" ? "Bạn" : m.status === "LOI" || m.status === "GIAN_DOAN" ? "Thông báo hệ thống" : "Trợ lý"}</p>{m.attachments && m.attachments.length > 0 && <AiFileLinks files={m.attachments} onOpen={openDocument} />}<div className="max-w-[72ch] leading-relaxed">{m.status === "LOI" || m.status === "GIAN_DOAN" ? <AiChatFailure message={m.content} status={m.status} /> : <AiMessageText text={answer || (m.status === "DANG_XU_LY" ? "Đang xử lý…" : "")} />}</div>{m.tables && <AiDataTables tables={m.tables} />}{m.resultLists?.map((list, index) => <div key={index} className="mt-3 rounded-lg border p-3"><p className="mb-2 text-xs font-medium">{list.label} · Thứ tự tham chiếu</p><ol className="max-h-40 list-decimal space-y-1 overflow-y-auto pl-5">{list.items.map((label, position) => <li key={position} className="break-words text-sm">{label}</li>)}</ol></div>)}{m.workflowLinks?.length ? <AiWorkflowLinks links={m.workflowLinks} returnHref={taskReturnHref} /> : null}
+          const answer = m.extensionResult?.message ?? (m.libraryResult ? `Đã tạo báo cáo ${m.libraryResult.title}.` : m.content);
+          return <div key={m.id ?? `local-${i}`} className={cn("w-fit max-w-full rounded-xl p-3 text-sm", m.role === "user" ? "ml-auto bg-primary/10" : "mr-auto bg-muted/60")}><p className="mb-1 text-xs font-medium text-muted-foreground">{m.role === "user" ? "Bạn" : m.status === "LOI" || m.status === "GIAN_DOAN" ? "Thông báo hệ thống" : "Trợ lý"}</p>{m.attachments && m.attachments.length > 0 && <AiFileLinks files={m.attachments} onOpen={openDocument} onSave={canSaveToLibrary && !sendBlocked ? saveFileToLibrary : undefined} />}<div className="max-w-[72ch] leading-relaxed">{m.status === "LOI" || m.status === "GIAN_DOAN" ? <AiChatFailure message={m.content} status={m.status} /> : <AiMessageText text={answer || (m.status === "DANG_XU_LY" ? "Đang xử lý…" : "")} />}</div>{m.tables && <AiDataTables tables={m.tables} />}{m.resultLists?.map((list, index) => <div key={index} className="mt-3 rounded-lg border p-3"><p className="mb-2 text-xs font-medium">{list.label} · Thứ tự tham chiếu</p><ol className="max-h-40 list-decimal space-y-1 overflow-y-auto pl-5">{list.items.map((label, position) => <li key={position} className="break-words text-sm">{label}</li>)}</ol></div>)}{m.workflowLinks?.length ? <AiWorkflowLinks links={m.workflowLinks} returnHref={taskReturnHref} /> : null}
           {m.hrLinks?.length ? <AiHrLinks links={m.hrLinks} /> : null}
           {m.libraryLinks?.length && !m.libraryProposal ? <AiLibraryLinks links={m.libraryLinks} disabled={sendBlocked}
             onChoose={messageId && !archived ? (documentId, title) => chooseLibraryFile({ messageId, documentId, title }, reviewTarget || hasPanel) : undefined} /> : null}
@@ -650,6 +749,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
               {m.libraryResult ? "Xem thay đổi" : "Xem bản sao báo cáo"}
             </Button>
           </div>}
+          {m.extensionCard && m.requestId && <Button type="button" variant="outline" className="mt-2 min-h-10" disabled={pending || saving || Boolean(draft)} onClick={() => openProposal(m.requestId!)}>{isSavedPayment(m) ? "Mở phiếu" : m.extensionResult ? "Xem kết quả" : "Xem chi tiết"}</Button>}
           {m.hrProposal && m.requestId && <div className="mt-2">
             {m.hrResult && <p className="mb-1 text-sm font-medium">{m.hrResult.message}</p>}
             <Button type="button" className="min-h-10" variant="outline" disabled={pending || saving || Boolean(draft)} onClick={() => openProposal(m.requestId!)}>
@@ -662,7 +762,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
               {m.workflowResult ? "Xem kết quả" : `Xem đề xuất · ${workflowProposalLabel(m.workflowProposal)}`}
             </Button>
           </div>}
-          {m.supportTasks?.length ? <AiTaskLinks tasks={m.supportTasks} onOpen={card => openTask(card.id, card)} /> : null}{m.createdTaskId && <Button variant="outline" className="mt-2" onClick={() => openTask(m.createdTaskId!)}>Mở công việc</Button>}{supportTargets && supportTargets.length > 0 && <div className="mt-3 space-y-2 rounded-lg border p-3" aria-label="Người và phòng tiếp nhận"><p className="text-sm font-medium">Người/phòng tiếp nhận yêu cầu hỗ trợ</p><ul className="max-h-72 space-y-2 overflow-y-auto">{Array.from(new Map(supportTargets.map(target => [`${target.kind}:${target.id}`, target])).values()).map(target => <li key={`${target.kind}:${target.id}`} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0 last:pb-0"><div className="min-w-0 flex-1 basis-48"><p className="break-words font-medium">{target.name} <span className="font-normal text-muted-foreground">· {target.code}</span></p><p className="break-words text-xs text-muted-foreground">{[target.position, target.department].filter(Boolean).join(" · ") || (target.kind === "departments" ? "Phòng ban" : "Nhân viên")}</p>{!target.canReceive && <p className="mt-1 text-xs text-muted-foreground">{target.unavailableReason ?? "Chưa đủ điều kiện tiếp nhận."}</p>}</div><Button type="button" variant="outline" className="min-h-10 shrink-0" aria-label={`Chọn ${target.name} (${target.code})`} disabled={!target.canReceive || pending || uploading || chatLoading || archiving || running || archived || Boolean(draft) || !settings.hasKey || !settings.enabled} onClick={() => chooseSupportTarget(target, m, reviewTarget)}>Chọn</Button></li>)}</ul>{reviewTarget && <p className="text-xs text-muted-foreground">Bạn có thể xem lại lựa chọn trong ô soạn trước khi gửi.</p>}</div>}{m.contextTruncated && <p className="mt-2 text-xs text-muted-foreground">Lượt này chỉ dùng phần lịch sử gần đây; hãy nhắc lại đối tượng nếu cần.</p>}{ticketDraft?.acceptanceChoices?.length && !m.createdTaskId ? <SupportDraftChoices draft={ticketDraft} disabled={pending || saving || archived || Boolean(draft)} onOpen={next => {setDraft(supportDraft(next));selectWork(null);setDraftVisible(true);setMobilePanel(true);}} /> : null}{ticketDraft && <Button variant="outline" className="mt-2 min-h-10" disabled={pending || Boolean(draft)} onClick={()=>{setDraft(supportDraft(ticketDraft));selectWork(null);setDraftVisible(true);setMobilePanel(true);}}>Mở yêu cầu hỗ trợ</Button>}{m.draft && !m.supportTaskDraft && !m.hrProposal && <p className="mt-2 text-xs text-muted-foreground">Bản nháp chưa lưu.</p>}{(m.status === "LOI" || m.status === "GIAN_DOAN") && aiChatFeedback(m.content, m.status).canEdit && <Button variant="outline" className="mt-2 min-h-10" disabled={pending || chatLoading || Boolean(draft) || archived} onClick={() => { const question = messages.find(q => q.requestId === m.requestId && q.role === "user"); if (question) { form.setValue("message", question.content); setFailed(null); form.setFocus("message"); } }}>Chỉnh lại yêu cầu</Button>}{m.workId && <Button variant="outline" className="mt-2 min-h-10" onClick={async () => { try { const result = await getAiWork({ id: m.workId }); if (result.success) { mergeWorks([result.work]); selectWork(result.work.id); } else setError(result.message); } catch { setError("Chưa tải được công việc."); } }}>Xem công việc đã lập</Button>}{m.href && <Link className="mt-2 inline-flex min-h-10 items-center font-medium text-primary underline underline-offset-4" href={m.href}>Mở hồ sơ</Link>}</div>;
+          {m.supportTasks?.length ? <AiTaskLinks tasks={m.supportTasks} onOpen={card => openTask(card.id, card)} /> : null}{m.createdTaskId && <Button variant="outline" className="mt-2" onClick={() => openTask(m.createdTaskId!)}>Mở công việc</Button>}{supportTargets && supportTargets.length > 0 && <div className="mt-3 space-y-2 rounded-lg border p-3" aria-label="Người và phòng tiếp nhận"><p className="text-sm font-medium">Người hoặc phòng nhận việc</p><ul className="max-h-72 space-y-2 overflow-y-auto">{Array.from(new Map(supportTargets.map(target => [`${target.kind}:${target.id}`, target])).values()).map(target => <li key={`${target.kind}:${target.id}`} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0 last:pb-0"><div className="min-w-0 flex-1 basis-48"><p className="break-words font-medium">{target.name} <span className="font-normal text-muted-foreground">· {target.code}</span></p><p className="break-words text-xs text-muted-foreground">{[target.position, target.department].filter(Boolean).join(" · ") || (target.kind === "departments" ? "Phòng ban" : "Nhân viên")}</p>{!target.canReceive && <p className="mt-1 text-xs text-muted-foreground">{target.unavailableReason ?? "Chưa đủ điều kiện tiếp nhận."}</p>}</div><Button type="button" variant="outline" className="min-h-10 shrink-0" aria-label={`Chọn ${target.name} (${target.code})`} disabled={!target.canReceive || pending || uploading || chatLoading || changingHistory || running || archived || Boolean(draft) || !settings.hasKey || !settings.enabled} onClick={() => chooseSupportTarget(target, m, reviewTarget)}>Chọn</Button></li>)}</ul>{reviewTarget && <p className="text-xs text-muted-foreground">Bạn có thể xem lại lựa chọn trong ô soạn trước khi gửi.</p>}</div>}{m.contextTruncated && <p className="mt-2 text-xs text-muted-foreground">Lượt này chỉ dùng phần lịch sử gần đây; hãy nhắc lại đối tượng nếu cần.</p>}{ticketDraft?.acceptanceChoices?.length && !m.createdTaskId ? <SupportDraftChoices draft={ticketDraft} disabled={pending || saving || archived || Boolean(draft)} onOpen={next => {setDraft(supportDraft(next));selectWork(null);setDraftVisible(true);setMobilePanel(true);}} /> : null}{ticketDraft && <Button variant="outline" className="mt-2 min-h-10" disabled={pending || Boolean(draft)} onClick={()=>{setDraft(supportDraft(ticketDraft));selectWork(null);setDraftVisible(true);setMobilePanel(true);}}>Mở phiếu giao việc</Button>}{m.draft && !m.supportTaskDraft && !m.hrProposal && <p className="mt-2 text-xs text-muted-foreground">Bản nháp chưa lưu.</p>}{(m.status === "LOI" || m.status === "GIAN_DOAN") && aiChatFeedback(m.content, m.status).canEdit && <Button variant="outline" className="mt-2 min-h-10" disabled={pending || chatLoading || Boolean(draft) || archived} onClick={() => { const question = messages.find(q => q.requestId === m.requestId && q.role === "user"); if (question) { form.setValue("message", question.content); setFailed(null); form.setFocus("message"); } }}>Chỉnh lại yêu cầu</Button>}{m.workId && <Button variant="outline" className="mt-2 min-h-10" onClick={async () => { try { const result = await getAiWork({ id: m.workId }); if (result.success) { mergeWorks([result.work]); selectWork(result.work.id); } else setError(result.message); } catch { setError("Chưa tải được công việc."); } }}>Xem công việc đã lập</Button>}{m.href && <Link className="mt-2 inline-flex min-h-10 items-center font-medium text-primary underline underline-offset-4" href={m.href}>Mở hồ sơ</Link>}</div>;
         })}
         {sendFailure && <>
           <div className="ml-auto w-fit max-w-full rounded-xl bg-primary/10 p-3 text-sm"><p className="mb-1 text-xs text-muted-foreground">Bạn</p><div className="max-w-[72ch]"><AiMessageText text={sendFailure.question} /></div></div>
@@ -673,8 +773,8 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
       {showLatest && <Button type="button" size="icon" variant="outline" title="Đến tin nhắn mới nhất" aria-label="Đến tin nhắn mới nhất" className="absolute bottom-2 right-3 size-10 rounded-full shadow" onClick={() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; updateReadingPosition(); }}><ArrowDown className="size-4" /></Button>}
       </div>
       <Form {...form}><form noValidate onSubmit={submit} onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }} onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); attachmentPicker.current?.addFiles(Array.from(event.dataTransfer.files)); } }} onPaste={event => { const images = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/")); if (images.length) { event.preventDefault(); attachmentPicker.current?.addFiles(images); } }} className="max-h-[50%] shrink-0 space-y-1 overflow-y-auto rounded-xl border bg-background p-2 m-2 sm:m-3 focus-within:ring-1 focus-within:ring-ring">
-        {archived && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted p-3"><span className="text-sm text-muted-foreground">Cuộc chat đã lưu trữ.</span><Button type="button" className="min-h-10" disabled={archiving || pending || chatLoading || running || Boolean(draft)} onClick={() => archiveCurrent(false)}>{archiving && <Loader2 className="size-4 animate-spin" />}Khôi phục để chat tiếp</Button></div>}
-        {draft && <Button type="button" variant="secondary" className="min-h-10 w-full justify-start" onClick={() => { selectWork(null); setDraftVisible(true); setMobilePanel(true); }}><FilePenLine className="size-4" />{draft.kind === "support-ticket" ? "Yêu cầu hỗ trợ đang mở" : "Bản nháp chờ kiểm tra và lưu"}</Button>}
+        {archived && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted p-3"><span className="text-sm text-muted-foreground">Cuộc chat đã lưu trữ.</span><Button type="button" className="min-h-10" disabled={changingHistory || pending || chatLoading || running || Boolean(draft)} onClick={() => archiveCurrent(false)}>{changingHistory && <Loader2 className="size-4 animate-spin" />}Khôi phục để chat tiếp</Button></div>}
+        {draft && <Button type="button" variant="secondary" className="min-h-10 w-full justify-start" onClick={() => { selectWork(null); setDraftVisible(true); setMobilePanel(true); }}><FilePenLine className="size-4" />{draft.kind === "support-ticket" ? "Phiếu giao việc đang mở" : "Bản nháp chờ kiểm tra và lưu"}</Button>}
         {selectedLibraryFile && <div className="flex w-fit max-w-full items-center gap-2 rounded-md bg-muted pl-3 text-sm">
           <span className="min-w-0 break-words" role="status">Đã chọn: {selectedLibraryFile.title}</span>
           <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label="Bỏ chọn tệp"
@@ -686,7 +786,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
           event.preventDefault();
           if (!event.repeat) event.currentTarget.form?.requestSubmit();
         }} title="Enter để gửi, Shift+Enter để xuống dòng" aria-required={!selectedLibraryFile} rows={1} maxLength={AI_LIMITS.chat.messageChars} disabled={sendBlocked} placeholder="Nhập tin nhắn…" className="max-h-36 min-h-12 resize-none border-0 bg-transparent px-2 py-3 text-base md:text-base shadow-none focus-visible:ring-0" /></FormControl><FormMessage /></FormItem>} />
-        <AiAttachmentPicker ref={attachmentPicker} files={attachments} onChange={setAttachments} disabled={pending || Boolean(draft) || chatLoading || archiving || running || archived || Boolean(failed)} onBusy={setUploading} toolbar={<>
+        <AiAttachmentPicker ref={attachmentPicker} files={attachments} onChange={setAttachments} disabled={pending || Boolean(draft) || chatLoading || changingHistory || running || archived || Boolean(failed)} onBusy={setUploading} toolbar={<>
           <FormField control={form.control} name="job" render={({ field }) => <FormItem className="min-w-0 flex-1 sm:max-w-64"><FormLabel className="sr-only">Tác vụ AI</FormLabel><FormControl><SearchableSelect ref={field.ref} onBlur={field.onBlur} label="Tác vụ AI" value={field.value} onValueChange={field.onChange} className="border-0 bg-transparent px-2 shadow-none [&_span.block]:truncate [&_span.block]:whitespace-nowrap" disabled={pending || running || Boolean(draft)} options={AI_JOBS.map(job => ({ value: job, label: AI_JOB_LABELS[job] }))} /></FormControl><FormMessage /></FormItem>} />
           <Button type="submit" tone="info" aria-label="Gửi yêu cầu" disabled={sendBlocked} className="ml-auto min-h-10 shrink-0 px-3">{pending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}<span className="hidden sm:inline">Gửi</span></Button>
         </>} />
@@ -694,25 +794,32 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
       </form></Form>
     </div>
     <WorkspaceDivider visible={hasPanel && !panelExpanded} />
-    {hasPanel && <aside ref={panelRef} aria-label={document ? "Tài liệu cạnh chat" : proposalMessage ? `${proposalArea} cạnh chat` : "Chi tiết công việc AI"} className={cn("min-h-0 min-w-0 flex-col bg-card", document || showTask ? "overflow-hidden" : "overflow-y-auto overscroll-contain", panelExpanded && "fixed inset-0 z-50", mobilePanel ? "flex" : "hidden xl:flex")}>
-      {!document && <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b bg-card px-3 py-2"><h3 className="flex items-center gap-2 text-sm font-semibold"><PanelRight className="size-4" />{proposalMessage ? proposalArea : showTask ? `Công việc #${taskId}` : showDraft ? draft?.kind === "support-ticket" ? "Yêu cầu hỗ trợ" : "Bản nháp hồ sơ" : "Bảng công việc"}</h3>{panelControls}</div>}
-      {document && conversationId ? <AiOfficePanel key={`${conversationId}:${document.id}`} file={document} controls={panelControls} chatId={conversationId} onLocked={setDocumentLocked} onSaved={file => { setConversationFiles(old => [...old.filter(f => f.id !== file.id), file]); void readConversation(conversationId, false, true); void loadChats(); }} /> : showTask && taskId ? (
+    {hasPanel && <aside ref={panelRef} aria-label={document ? "Tài liệu cạnh chat" : proposalMessage || directProposal ? `${proposalArea} cạnh chat` : "Chi tiết công việc AI"} className={cn("min-h-0 min-w-0 flex-col bg-card", document || showTask ? "overflow-hidden" : "overflow-y-auto overscroll-contain", panelExpanded && "fixed inset-0 z-50", mobilePanel ? "flex" : "hidden xl:flex")}>
+      {!document && <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b bg-card px-3 py-2"><h3 className="flex items-center gap-2 text-sm font-semibold"><PanelRight className="size-4" />{proposalMessage || directProposal ? proposalArea : showTask ? `Công việc #${taskId}` : showDraft ? draft?.kind === "support-ticket" ? "Phiếu giao việc" : "Bản nháp hồ sơ" : "Bảng công việc"}</h3>{panelControls}</div>}
+      {document && conversationId ? <AiOfficePanel key={`${conversationId}:${document.id}`} file={document} controls={panelControls} expanded={panelExpanded} chatId={conversationId} onLocked={setDocumentLocked} onSaved={file => { setConversationFiles(old => [...old.filter(f => f.id !== file.id), file]); void readConversation(conversationId, false, true); void loadChats(); }} /> : showTask && taskId ? (
         <div className="flex min-h-0 flex-1 flex-col p-3">
           <TaskDetail key={`${taskId}:${taskReadOnly}:${taskCard?.id === taskId ? [taskCard.version, taskCard.requestedAction, taskCard.reason].join("-") : ""}`}
             id={taskId} returnHref={taskReturnHref} inChat readOnly={taskReadOnly}
             proposal={taskCard?.id === taskId ? taskCard : undefined} onLeaveGuard={bindTaskGuard} />
         </div>
+      ) : extensionCard && extensionRequest && conversationId ? (
+        <AiExtensionPanel key={extensionRequest} card={extensionCard} requestId={extensionRequest} conversationId={conversationId}
+          result={directProposal ? undefined : proposalMessage?.extensionResult} disabled={archived || pending || chatLoading || changingHistory || running || uploading || Boolean(draft)}
+          onBusy={setSaving} onConfirmed={result => {
+            setTranscript(old => ({ ...old, messages: old.messages.map(message =>
+              message.role === "assistant" && message.requestId === extensionRequest ? { ...message, extensionResult: result } : message) }));
+          }} />
       ) : proposalMessage?.libraryProposal && conversationId && proposalRequestId ? (
         <AiLibraryProposalPanel key={`library-${conversationId}-${proposalRequestId}`} proposal={proposalMessage.libraryProposal}
           requestId={proposalRequestId} conversationId={conversationId} archived={archived} result={proposalMessage.libraryResult}
-          disabled={pending || chatLoading || archiving || running || uploading || Boolean(draft)} onBusy={setSaving}
+          disabled={pending || chatLoading || changingHistory || running || uploading || Boolean(draft)} onBusy={setSaving}
           onConfirmed={result => {
             setTranscript(old => ({ ...old, messages: old.messages.map(message =>
               message.role === "assistant" && message.requestId === proposalRequestId ? { ...message, libraryResult: result } : message) }));
           }} />
       ) : proposalMessage?.hrProposal && conversationId && proposalRequestId ? (
         <AiHrProposalPanel key={`hr-${conversationId}-${proposalRequestId}`} proposal={proposalMessage.hrProposal}
-          requestId={proposalRequestId} conversationId={conversationId} archived={archived} disabled={pending || chatLoading || archiving || running || uploading || Boolean(draft)}
+          requestId={proposalRequestId} conversationId={conversationId} archived={archived} disabled={pending || chatLoading || changingHistory || running || uploading || Boolean(draft)}
           result={proposalMessage.hrResult} onBusy={setSaving} onCredentials={setIssuedCredentials}
           onAdjust={() => {
             const proposal = proposalMessage.hrProposal!;
@@ -731,7 +838,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
           }} />
       ) : proposalMessage?.workflowProposal && conversationId && proposalRequestId ? (
         <AiWorkflowProposalPanel key={`${conversationId}-${proposalRequestId}`} proposal={proposalMessage.workflowProposal} returnHref={taskReturnHref}
-          requestId={proposalRequestId} conversationId={conversationId} archived={archived} disabled={pending || chatLoading || archiving || running}
+          requestId={proposalRequestId} conversationId={conversationId} archived={archived} disabled={pending || chatLoading || changingHistory || running}
           result={proposalMessage.workflowResult} onBusy={setSaving}
           onConfirmed={result => {
             setTranscript(old => ({ ...old, messages: old.messages.map(message =>
@@ -740,7 +847,7 @@ export function AiAssistant({ settings, workflow }: { settings: Pick<AiSettingsV
             router.refresh();
           }} />
       ) : <div className="space-y-3 p-3">
-      {showDraft && draft?.kind === "support-ticket" && <div className="space-y-3 rounded-xl border bg-background p-4"><h4 className="font-medium">Yêu cầu hỗ trợ</h4><AiSupportTicket key={draft.requestId} draft={draft} onOpenTask={id => { setDraft(null); openTask(id); }} onCreated={saved} onBusy={setSaving}/><p className="text-xs text-muted-foreground">Phần chỉnh sửa chưa gửi được giữ khi đóng khung hoặc chuyển trang trong phiên này.</p><Button variant="outline" disabled={saving} onClick={()=>setDraft(null)}>Quay lại trao đổi</Button></div>}
+      {showDraft && draft?.kind === "support-ticket" && <div className="space-y-3 rounded-xl border bg-background p-4"><AiSupportTicket key={draft.requestId} draft={draft} onOpenTask={id => { setDraft(null); openTask(id); }} onCreated={saved} onBusy={setSaving}/><p className="text-xs text-muted-foreground">Phần chỉnh sửa chưa gửi được giữ khi đóng khung hoặc chuyển trang trong phiên này.</p><Button variant="outline" disabled={saving} onClick={()=>setDraft(null)}>Quay lại trao đổi</Button></div>}
       {showDraft && draft && draft.kind !== "support-ticket" && <div className="space-y-3 rounded-xl border bg-background p-4"><p className="flex items-center gap-2 font-medium"><FilePenLine className="size-4 text-primary" />{draft.kind === "inventory-transaction" ? "Giao dịch vật tư" : `${draft.row ? "Cập nhật" : "Thêm"} ${draft.kind === "asset" ? "tài sản" : draft.kind === "inventory-item" ? "mặt hàng vật tư" : "vị trí"}`} · Chưa lưu</p>
         <dl className="space-y-2">{draft.changes.map((change, index) => <div key={index} className="grid gap-1 text-sm sm:grid-cols-[9rem_1fr]"><dt className="text-muted-foreground">{change.label}</dt><dd className="min-w-0 break-words"><span className="line-clamp-2 text-muted-foreground">{change.before}</span><span className="line-clamp-3">→ {change.after}</span></dd></div>)}</dl>
         <div className="flex flex-wrap gap-2"><Button className="min-h-10" onClick={() => setEditing(true)}>Kiểm tra và lưu</Button><Button variant="outline" className="min-h-10" onClick={() => { setDraft(null); setTranscript(old => ({ ...old, messages: [...old.messages, { role: "assistant", content: "Đã bỏ bản nháp; hồ sơ giữ nguyên." }] })); }}>Bỏ bản nháp</Button></div>

@@ -1,13 +1,17 @@
 'use client';
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
-import { Loader2, Save, Download } from 'lucide-react';
+import { Loader2, Save, Download, FoldVertical, UnfoldVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { openOfficeEditor, saveOfficeEditor, officeEditorStatus } from '@/actions/office-editor';
 import type { AiAttachment } from '@/lib/ai-attachments';
 import { loadOfficeScript, type Editor } from "@/lib/office-client";
-export function AiOfficePanel({ file, chatId, controls, onLocked, onSaved }: { controls: ReactNode; file: AiAttachment; chatId: number; onLocked: (value: boolean) => void; onSaved: (file: AiAttachment) => void }) {
+export function AiOfficePanel({ file, chatId, controls, expanded, onLocked, onSaved }: { controls: ReactNode; file: AiAttachment; chatId: number; expanded: boolean; onLocked: (value: boolean) => void; onSaved: (file: AiAttachment) => void }) {
   const mountId = useId().replace(/:/g, ''), editor = useRef<Editor | null>(null), revision = useRef(0), mounted = useRef(true), inFlight = useRef(false), retrySave = useRef<{ revision: number; requestId: string } | null>(null);
   const [loading, setLoading] = useState(file.kind !== 'image'), [error, setError] = useState(''), [token, setToken] = useState(''), [editable, setEditable] = useState(false), [dirty, setDirty] = useState(false), [saving, setSaving] = useState(false), [savedFile, setSavedFile] = useState<AiAttachment | null>(null), [retry, setRetry] = useState(0), [viewReason, setViewReason] = useState('');
+  const [pageHeight, setPageHeight] = useState(true);
+  const inlineWord = file.kind === 'docx' && !expanded && (!error || dirty);
+  const tallPage = inlineWord && pageHeight;
   const notifyLocked = useEffectEvent(onLocked);
   useEffect(() => { notifyLocked(dirty || saving); }, [dirty, saving]);
   useEffect(() => {
@@ -59,6 +63,11 @@ export function AiOfficePanel({ file, chatId, controls, onLocked, onSaved }: { c
   return <div className="flex min-h-0 flex-1 flex-col" aria-label="Trình soạn thảo tài liệu">
     <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1">
       <p className="min-w-0 flex-1 truncate text-sm font-medium" title={file.name}>{file.name}</p>
+      {inlineWord && !loading && <Button type="button" variant="ghost" size="sm" className="hidden min-h-10 shrink-0 xl:inline-flex"
+        aria-controls={`${mountId}-viewport`} onClick={() => setPageHeight(value => !value)}>
+        {pageHeight ? <FoldVertical aria-hidden="true" /> : <UnfoldVertical aria-hidden="true" />}
+        {pageHeight ? 'Vừa cửa sổ' : 'Cao một trang'}
+      </Button>}
       <Button asChild variant="ghost" size="icon" className="size-10"><a href={`/media/ai-attachments/${savedFile?.id ?? file.id}`} aria-label="Tải bản đã lưu"><Download className="size-4" /></a></Button>
       {editable && <Button aria-label="Lưu bản mới" className="min-h-10" onClick={save} disabled={loading || saving || !dirty}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}<span className="hidden sm:inline">Lưu bản mới</span></Button>}
       {controls}
@@ -70,6 +79,14 @@ export function AiOfficePanel({ file, chatId, controls, onLocked, onSaved }: { c
     {file.kind === 'image' ? <div className="min-h-0 flex-1 overflow-auto p-3">
       {/* Private image bypasses shared optimizer cache. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/media/ai-attachments/${file.id}?preview=1`} alt={file.name} className="mx-auto max-w-full" /></div> : <div className="min-h-0 flex-1"><div id={mountId} className="h-full w-full" /></div>}
+      <img src={`/media/ai-attachments/${file.id}?preview=1`} alt={file.name} className="mx-auto max-w-full" /></div> :
+      <div id={`${mountId}-viewport`} role="region" aria-label="Nội dung tài liệu" tabIndex={tallPage ? 0 : undefined}
+        className={cn("@container min-h-0 flex-1", tallPage && "xl:overflow-y-auto xl:overscroll-contain xl:[scrollbar-gutter:stable] xl:[&::-webkit-scrollbar]:w-3 xl:[&::-webkit-scrollbar-thumb]:rounded-full xl:[&::-webkit-scrollbar-thumb]:bg-muted-foreground/60 xl:[&::-webkit-scrollbar-track]:bg-muted")}>
+        {/* Size the persistent host: DocsAPI replaces its mount node with an iframe.
+            A4 portrait is 297/210 of its width; reserve extra space for the Office ribbon and rulers. */}
+        <div className={cn("h-full", tallPage && "xl:min-h-[calc(min(297mm,141.43cqw)+12rem)]")}>
+          <div id={mountId} className="h-full w-full" />
+        </div>
+      </div>}
   </div>;
 }

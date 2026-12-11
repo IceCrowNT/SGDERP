@@ -3,13 +3,16 @@ import { hasPermission, type SessionUser } from "@/lib/auth";
 import { paymentGrants } from "./payment-request";
 import { canWorkflow, workflowRecordScope } from "./workflow-access";
 
+export const paymentSopScope = {
+  OR: [{sop_id: null}, {sop: {loai_nghiep_vu: "THANH_TOAN"}}],
+} satisfies Prisma.de_nghi_ke_toanWhereInput;
+
 export function availablePaymentProposals(
   session: SessionUser,
 ): Prisma.ho_so_quy_trinhWhereInput {
   return {
     ...workflowRecordScope(session),
     trang_thai: "COMPLETED",
-    mau: { ma: { in: ["QT_MUA_HD", "QT_DE_XUAT_NOI_BO"] } },
     ...(!canWorkflow(session.workflowActions) && { id: -1 }),
   };
 }
@@ -38,11 +41,13 @@ export function readablePaymentRequest(
 ): Prisma.de_nghi_ke_toanWhereInput {
   return {
     company_id: session.companyId,
-    sop: { loai_nghiep_vu: "THANH_TOAN" },
+    AND: [paymentSopScope],
     OR: [
       { tai_khoan_lap_id: session.userId },
       pendingPaymentReview(session),
       { trang_thai: { notIn: ["NHAP","BO_SUNG"] }, lich_su_duyet: { some: { tai_khoan_id: session.userId } } },
+      // Người đã trả phiếu giữ quyền đọc từ liên kết cũ trong thời gian người lập bổ sung.
+      { trang_thai: "BO_SUNG", lich_su_duyet: { some: { tai_khoan_id: session.userId, quyet_dinh: "RETURN" } } },
       ...(hasPermission(session, "ACCOUNTING_REQUEST")
         ? [{ trang_thai: "CHO_KIEM_TRA" }]
         : []),

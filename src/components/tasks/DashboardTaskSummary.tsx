@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, ChevronRight, CircleCheck, ClipboardList, GitPullRequest, Inbox } from "lucide-react";
+import { CalendarDays, ChevronRight, CircleCheck, ClipboardList, FileText, GitPullRequest, Inbox } from "lucide-react";
 import { DashboardWorkflowLink } from "@/components/ai/DashboardWorkspace";
 import { Button } from "@/components/ui/button";
 import type { DeskInbox } from "./desk-inbox";
@@ -29,10 +29,16 @@ function describeRow(row: DeskInbox["rows"][number], returnHref: string, now: nu
       late, when: item.due && `${late ? "Quá hạn · " : ""}${dueLabel(item.due)}`,
     };
   }
+  if (row.kind === "payment") {
+    return {
+      key: `payment-${row.id}`, title: row.title, icon: FileText, source: `Đề nghị thanh toán · ${row.code}`,
+      href: `/accounting/requests/${row.id}?returnTo=${encodeURIComponent(returnHref)}`, steps: row.steps, late: false, when: null,
+    };
+  }
   const ticket = row.kind === "task";
   return {
     key: `${row.kind}-${row.id}`, title: row.title, icon: ticket ? ClipboardList : GitPullRequest,
-    source: ticket ? "Công việc" : `Quy trình · ${row.code}`,
+    source: ticket ? "Phiếu giao việc" : `Quy trình · ${row.code}`,
     href: ticket ? taskDetailHref(row.id, returnHref) : workflowDetailHref(row.id, returnHref),
     steps: row.steps, late: !showUpdated && row.deadline !== null && row.deadline < now,
     when: showUpdated ? date.format(row.updated) : row.deadline === null ? null : deadlineLabel(row.deadline, now),
@@ -40,7 +46,8 @@ function describeRow(row: DeskInbox["rows"][number], returnHref: string, now: nu
 }
 const empty = {
   actionable: "Hiện chưa có việc đến lượt bạn.",
-  following: "Bạn chưa có yêu cầu đã gửi đang chờ xử lý.",
+  approve: "Hiện chưa có hồ sơ đến lượt bạn duyệt.",
+  following: "Chưa có phiếu hoặc hồ sơ bạn đã gửi đang chờ xử lý.",
   ended: "Chưa có kết quả liên quan đến bạn trong 30 ngày qua.",
   coordination: "Chưa có việc chờ phân công hoặc hồ sơ cần điều phối.",
   draft: "Bạn chưa có hồ sơ nháp.",

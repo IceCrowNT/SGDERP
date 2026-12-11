@@ -40,7 +40,7 @@ test("hai tài khoản xử lý và nghiệm thu cùng một yêu cầu ngay tro
     const draft = page.getByRole("complementary", { name: "Chi tiết công việc AI" });
     await expect(draft.getByLabel("Tiêu đề", { exact: true })).toBeVisible({ timeout: 45000 });
     await draft.getByLabel("Tiêu đề", { exact: true }).fill(title);
-    await draft.getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
+    await draft.getByRole("button", { name: "Gửi phiếu giao việc", exact: true }).click();
     const findTask = () => db.cong_viec_ho_tro.findFirst({ where: { company_id: fixture.companyId, tieu_de: title } });
     await expect.poll(findTask).not.toBeNull();
     const { id } = (await findTask())!;
@@ -92,7 +92,8 @@ test("chọn nghiệm thu trực tiếp trên đúng bản nháp trong chat", as
         version: 1, ngu_canh: [], draft: true,
         supportTaskDraft: { requestId, acceptanceChoices: ["NGUOI_YEU_CAU", "KHONG_CAN"], values: {
           title, description: "Kiểm tra lỗi tạo Word", category: "IT", nature: "HO_TRO", priority: "BINH_THUONG",
-          targetType: "CA_NHAN", targetId: fixture.people.requestManager.id, acceptance: "QUAN_LY", startAt: null, deadline: null,
+          targetType: "CA_NHAN", targetId: fixture.people.requestManager.id, acceptance: "QUAN_LY",
+          startAt: "2040-01-02T09:00:00.000Z", deadline: null,
         } },
       },
     }});
@@ -104,8 +105,10 @@ test("chọn nghiệm thu trực tiếp trên đúng bản nháp trong chat", as
     await expect(panel.getByRole("radio", {name:"Không yêu cầu nghiệm thu"})).toBeChecked();
     await expect(panel.getByRole("radio", {name:"Quản lý nghiệm thu"})).toHaveCount(0);
     expect(await db.cong_viec_ho_tro.count({where:{request_id:requestId}})).toBe(0);
-    await panel.getByRole("button",{name:"Gửi yêu cầu",exact:true}).click();
+    await panel.getByRole("button",{name:"Gửi phiếu giao việc",exact:true}).click();
     await expect.poll(async () => (await db.cong_viec_ho_tro.findFirst({where:{request_id:requestId}}))?.che_do_nghiem_thu).toBe("KHONG_CAN");
+    const task = await db.cong_viec_ho_tro.findFirstOrThrow({where: {request_id: requestId}});
+    expect(task.bat_dau_luc.getTime()).toBe(task.created_at.getTime());
   } finally {
     await db.hoi_thoai_ai.delete({where:{id:chat.id}});
   }

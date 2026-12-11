@@ -14,3 +14,8 @@
 - Trợ lý tìm đúng khu vực mà người dùng được xem. Với báo cáo phòng, tìm trong khu vực của phòng hiện tại và đối chiếu kỳ ghi trong Excel. Khi có nhiều mẫu phù hợp, mỗi tệp có nút **Chọn** để trả lời ngay trong chat và thao tác mở xem riêng. Tệp trùng tên hiển thị thêm khu vực, thư mục. Nếu người dùng đang soạn tin hoặc đính kèm tệp, giữ bản nháp để họ bấm **Gửi**.
 - Dùng phiên bản XLSX đã lưu mới nhất để lập bản sao trong cùng thư mục. Đổi tên và các ô ghi kỳ báo cáo. Nội dung, hạn công việc và công thức của bản nguồn tiếp tục có trong bản sao để phòng cập nhật.
 - Trước khi lưu, hiển thị nguồn, nơi lưu, tên mới và các ô trước/sau. Máy chủ kiểm tra lại quyền đăng ở khu vực đó, phiên bản nguồn và tên đích khi người dùng xác nhận. Kết quả mở ở trình chỉnh sửa chung của thư viện. [Thiết kế và kiểm chứng](../../docs/plans/DOCUMENT-MANAGEMENT-CHECKLIST.md#tạo-báo-cáo-tuần-từ-chat)
+
+
+## Thao tác thư viện từ chat
+
+Người dùng chọn tệp kết quả của trợ lý, khu vực, thư mục và tên trước khi lưu một bản riêng vào thư viện. Với đổi tên, sao chép, chuyển, gỡ hoặc khôi phục tài liệu và tạo thư mục, trợ lý lập thẻ xác nhận. Dùng quyền và thao tác của thư viện tại thời điểm ghi. Chuyển thư mục giữ khu vực của nguồn. Sao chép có thể chọn khu vực khác mà tài khoản được ghi. [Checklist thư viện](../../docs/plans/DOCUMENT-MANAGEMENT-CHECKLIST.md)

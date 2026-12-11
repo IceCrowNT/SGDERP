@@ -37,6 +37,7 @@ export const WorkflowTemplateSchema = z
       .regex(/^[A-Z][A-Z0-9_]*$/, "Dùng chữ IN HOA không dấu, số và gạch dưới"),
     name: title,
     description: z.string().trim().max(4000),
+    ownerDepartmentId: id.nullable().optional(),
     steps: z
       .array(WorkflowStepSchema)
       .min(1, "Cần ít nhất một bước")

@@ -58,6 +58,7 @@ export function TextField({
   description,
   required = false,
   multiline = false,
+  month = false,
   readOnly = false,
   maxLength,
 }: {
@@ -66,6 +67,7 @@ export function TextField({
   description?: string;
   required?: boolean;
   multiline?: boolean;
+  month?: boolean;
   readOnly?: boolean;
   maxLength?: number;
 }) {
@@ -90,7 +92,7 @@ export function TextField({
                 rows={4}
               />
             ) : (
-              <Input {...field} value={field.value ?? ""} aria-required={required} readOnly={readOnly} maxLength={maxLength} />
+              <Input {...field} type={month ? "month" : "text"} value={field.value ?? ""} aria-required={required} readOnly={readOnly} maxLength={maxLength} />
             )}
           </FormControl>
           <FormMessage />
@@ -170,7 +172,7 @@ export function applyErrors<T extends FieldValues>(
 export function WorkflowAnswerFields({ fields }: { fields: WorkflowFormField[] }) {
   return fields.map(field => (
     <TextField key={field.key} name={`formAnswers.${field.key}`} label={field.label}
-      required={field.required} multiline={field.type === "textarea"} maxLength={4000} />
+      required={field.required} month={field.type === "month"} multiline={field.type === "textarea"} maxLength={4000} />
   ));
 }
 

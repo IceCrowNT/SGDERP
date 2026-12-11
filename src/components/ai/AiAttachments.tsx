@@ -8,9 +8,10 @@ import { Input } from "@/components/ui/input";
 import { AI_FILE_ACCEPT, type AiAttachment, type AttachmentTable } from "@/lib/ai-attachments";
 import { listPendingAiAttachments, removeAiAttachment, uploadAiAttachment } from "@/actions/ai-attachments";
 
-export function AiFileLinks({ files, onOpen }: { files: AiAttachment[]; onOpen?: (file: AiAttachment) => void }) {
+export function AiFileLinks({ files, onOpen, onSave }: { files: AiAttachment[]; onOpen?: (file: AiAttachment) => void; onSave?: (file: AiAttachment) => void }) {
   return <div className="space-y-1">{files.some(f => f.generated) && <p className="text-xs font-medium">Tệp kết quả</p>}<div className="flex min-w-0 flex-wrap gap-2">{files.map(file => <div key={file.id} className="flex min-w-0 max-w-full items-center rounded-lg border bg-background">
     {onOpen ? <Button variant="ghost" className="min-h-10 min-w-0 justify-start px-2" title={file.name} onClick={() => onOpen(file)}>{file.kind === "image" ? <FilePreview file={file} /> : <FileText className="size-4 shrink-0" />}<span className="truncate">{file.name}</span></Button> : <a href={`/media/ai-attachments/${file.id}`} className="min-h-10 truncate px-2 py-2 text-sm">{file.name}</a>}
+    {onSave && file.generated && file.size <= 10 * 1024 * 1024 && /\.(docx|xlsx|pdf|png|jpe?g)$/i.test(file.name) && <Button type="button" variant="outline" size="sm" onClick={() => onSave(file)} aria-label={`Lưu vào thư viện: ${file.name}`}>Lưu vào thư viện</Button>}
     <Button asChild variant="ghost" size="icon" className="size-10 shrink-0"><a href={`/media/ai-attachments/${file.id}`} aria-label={`Tải xuống ${file.name}`}><Download className="size-4" /></a></Button>
   </div>)}</div></div>;
 }

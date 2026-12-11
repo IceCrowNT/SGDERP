@@ -2,9 +2,11 @@
 
 Các trang minh họa Kinh doanh, Kế toán và BQL dùng chung route `src/app/(dashboard)/demo/[...path]/page.tsx`. Menu và trang tra cùng danh mục tại `src/lib/demo-modules.ts`. [Phạm vi bản mẫu](plans/DEPARTMENT-DEMO-CHECKLIST.md)
 
+Danh mục nhà cung cấp mở tại `/accounting/suppliers`, từ menu Tài chính hoặc mục Nhà cung cấp cũ. Server Actions ở `src/actions/accounting-supplier.ts` lưu danh mục trong schema `ke_toan`. [Kế hoạch và dữ liệu](plans/ACCOUNTING-REQUESTS-CHECKLIST.md)
+
 Quản lý SOP của Kế toán mở tại `/accounting/sops` từ menu và tổng quan Kế toán theo quyền. Trang gọi `src/actions/accounting-sop.ts`, lưu phiên bản trong schema PostgreSQL `ke_toan`. Công cụ `scripts/import-accounting-sops.ts` đọc workbook cục bộ để nạp hoặc đối chiếu danh mục lần đầu. [Thiết kế và phạm vi dữ liệu](plans/ACCOUNTING-REQUESTS-CHECKLIST.md#kt-sop)
 
-ĐNTT ở `/accounting/requests`. Route `/api/accounting/requests/[id]/document` điền các trường đánh dấu trong hai mẫu Word ứng dụng tại `src/lib/templates/`. Bản rà soát hiển thị dữ liệu hồ sơ trên web. PDF.js vẽ từng trang chứng từ khi cuộn tới. Khi người có quyền đọc in hồ sơ đã duyệt, LibreOffice tạo phiếu từ Word và pdf-lib ghép chứng từ theo thứ tự. Bản chuyển Office và PDF cuối được dùng lại trong bộ nhớ tiến trình (tối đa 32 MiB), sau khi kiểm tra quyền. Next đóng gói các mẫu trống. Chứng từ riêng ở `var/accounting-requests/` cần sao lưu cùng PostgreSQL. [Dữ liệu, quyền và luồng ĐNTT](plans/ACCOUNTING-REQUESTS-CHECKLIST.md)
+ĐNTT ở `/accounting/requests`. Route POST `/api/accounting/requests/read-invoices` đọc bộ hóa đơn để điền phiếu trước khi lưu nháp. Route `/api/accounting/requests/[id]/document` điền các trường đánh dấu trong hai mẫu Word ứng dụng tại `src/lib/templates/`. Bản rà soát hiển thị dữ liệu hồ sơ trên web. PDF.js vẽ từng trang chứng từ khi cuộn tới. Khi người có quyền đọc in hồ sơ đã duyệt, LibreOffice tạo phiếu từ Word và pdf-lib ghép chứng từ theo thứ tự. Bản chuyển Office và PDF cuối được dùng lại trong bộ nhớ tiến trình (tối đa 32 MiB), sau khi kiểm tra quyền. Next đóng gói các mẫu trống. Chứng từ riêng ở `var/accounting-requests/` cần sao lưu cùng PostgreSQL. [Dữ liệu, quyền và luồng ĐNTT](plans/ACCOUNTING-REQUESTS-CHECKLIST.md)
 
 Tệp mẫu Omega của Kế toán nằm trong `var/accounting-omega-templates/<company-id>/`. Trên máy chạy ứng dụng, cài bộ gốc bằng `npx tsx scripts/install-accounting-omega-templates.ts <company-id> <workbook.xlsx>` hoặc phục hồi thư mục riêng này từ bản sao lưu. Route `/api/accounting/omega-templates/[code]` phục vụ tệp theo công ty và quyền xem SOP. [Công cụ cài đặt](../scripts/install-accounting-omega-templates.ts)
 
@@ -20,7 +22,7 @@ Khi xem và in phiếu Quy trình, máy chủ dùng LibreOffice cục bộ để
 
 Kho biểu mẫu và phiếu đầu ra của Quy trình nằm tại `var/workflow-documents/`, có thể đặt `WORKFLOW_DOCUMENT_STORAGE_DIR` tới ổ lưu trữ bền vững dùng chung giữa các tiến trình ERP. Mỗi công ty có thư mục mẫu và thư mục phiếu theo ID hồ sơ. Tệp nguồn đính kèm nằm trong `attachments/`, bản in có QR theo từng địa chỉ hồ sơ nằm trong `attachment-prints/`. Sao lưu cả kho này, kho Tài liệu chung và PostgreSQL cùng mốc. Quản trị viên cài bản sao từ Tài liệu chung bằng `npx tsx scripts/install-workflow-output-template.ts <company-id> <document-id>`. Lặp lại cùng nguồn giữ nguyên bản đã cài. [Plan tài liệu Quy trình](plans/WORKFLOW-DOCUMENT-QR-CHECKLIST.md)
 
-Trang `/documents`, Server Actions tại `src/actions/documents.ts` và route tải riêng `/media/documents/[id]` dùng nhóm bảng tài liệu trong schema `chung`. Trang `/documents/[id]` dùng ONLYOFFICE đã cấu hình cho ERP, với nguồn và callback riêng tại `/api/office/library/`. Tệp ở `var/documents/` hoặc đường dẫn bền vững cấu hình qua `DOCUMENT_STORAGE_DIR`. Sao lưu tệp cùng DB. Các giới hạn và phân quyền nằm trong [plan thư viện](plans/DOCUMENT-MANAGEMENT-CHECKLIST.md).
+Trang `/documents`, Server Actions tại `src/actions/documents.ts` dùng chung phần ghi tại `src/lib/document-library-mutations.ts` với các thẻ xác nhận trong chat và route tải riêng `/media/documents/[id]` dùng nhóm bảng tài liệu trong schema `chung`. Trang `/documents/[id]` dùng ONLYOFFICE đã cấu hình cho ERP, với nguồn và callback riêng tại `/api/office/library/`. Tệp ở `var/documents/` hoặc đường dẫn bền vững cấu hình qua `DOCUMENT_STORAGE_DIR`. Sao lưu tệp cùng DB. Các giới hạn và phân quyền nằm trong [plan thư viện](plans/DOCUMENT-MANAGEMENT-CHECKLIST.md).
 
 ## Cài đặt hệ thống — 16/11/2026
 
@@ -29,6 +31,9 @@ Mở rộng quản trị API ngày 17/11: `src/actions/ai-governance.ts` quản 
 Đã có routes `/settings`, `/settings/ai`, UI tại `src/components/settings/` và quyền `AI MANAGE_CONNECTIONS` trong RBAC hiện có; chuyển form key/model khỏi chat. Không thêm dependency hoặc biến môi trường. Thiết kế/nghiệm thu tại [plan cài đặt](plans/SYSTEM-SETTINGS-CHECKLIST.md).
 
 ## Bản thử AI quản trị — 16/11/2026
+
+Danh mục công cụ chat mở rộng nằm ở [ai-extension-registry.ts](../src/lib/ai-extension-registry.ts). Server nạp bộ xử lý của phân hệ khi gọi công cụ. Dashboard nạp bảng xem hoặc form xác nhận tương ứng. Đề xuất và kết quả dùng metadata của tin nhắn hiện có, các thao tác ghi dùng lại nghiệp vụ, audit và quyền của phân hệ. [Bảng chức năng](plans/AI-ASSISTANT-CHECKLIST.md#công-cụ-nghiệp-vụ-trong-chat).
+
 
 Chat đăng ký các công cụ Nhân sự tại `src/actions/ai.ts`. `src/actions/ai-hr-read.ts` xử lý tra cứu, `src/actions/ai-hr-write.ts` chuẩn bị và xác nhận đề xuất. Form HR và chat dùng chung `src/lib/hr-mutations.ts` để ghi dữ liệu, cùng `src/lib/hr-overview.ts` để tính thống kê. `AiHrProposal.tsx` hiển thị bản duyệt và tải phần riêng tư của hồ sơ trực tiếp từ ERP. Hợp đồng công cụ và phạm vi kiểm chứng được ghi tại [Nhân sự trong chat](plans/AI-ASSISTANT-CHECKLIST.md#nhân-sự-trong-chat).
 
@@ -187,6 +192,7 @@ Git theo dõi mã nguồn, tài nguyên ứng dụng và tài liệu Markdown. C
 
 ## HR độc lập — triển khai 28/10/2026
 
+- Giới tính bổ sung ngày 09/12/2026: nhãn dùng chung tại `src/lib/employee-gender.ts`, form HR và profile đọc cùng hồ sơ; mutation HR/AI giữ một luồng lưu. Migration cộng thêm cột nullable, không thêm dependency/env; thiết kế và kiểm chứng tại [plan HR](plans/HR-CHECKLIST.md#giới-tính-nhân-sự--09122026).
 - Giữ mô hình `Department → Employee → User`. PostgreSQL dùng tên Việt (`phong_ban`, `nhan_su`, `nguoi_dung`); Ở thời điểm 28/10 Studio dùng model tiếng Anh; từ 03/11 đã đồng nhất tên như phần đầu tài liệu. Không phải hai bộ bảng trùng nhau.
 - Migration `20261028090000_independent_hr`: bỏ 9 cột hồ sơ legacy trong tài khoản, đổi nhãn tài khoản `ho_ten` → `ten_hien_thi`, thêm `Employee.notes` / `ghi_chu`. Mã tự cấp qua sequence/default và trigger bất biến; schema Prisma giữ `employeeCode` required có default DB. Không reset sequence.
 - HR final 72 là dữ liệu khởi tạo; sau đó sửa trực tiếp trong ERP theo HR MANAGE, cùng công ty và có audit. Metadata nguồn chỉ phục vụ truy nguyên. Họ tên, chức danh, phòng ban và ghi chú không còn bị khóa vì nguồn.
@@ -366,6 +372,7 @@ SGDERP/
 | | `dotenv` | `^18.0.7` | Nạp biến môi trường cho các tiến trình chạy CLI độc lập (seed, studio). |
 | **Giao Diện & Style** | `tailwindcss`, `@tailwindcss/postcss` | `^4.3.3` | Engine styling thế hệ mới theo biến CSS Variables. |
 | | `radix-ui` | `^1.7.0` | Headless Accessible UI primitives cho modal, dropdown, popover. |
+| | `react-day-picker` | `^9.14.0` | Lịch tiếng Việt cho trường nhập ngày dùng chung, hỗ trợ điều hướng bằng bàn phím. |
 | | `lucide-react` | `^1.52.0` | Bộ biểu tượng vector giao diện chuẩn nhất quán. |
 | | `sonner` | `^2.0.8` | Hệ thống Toast thông báo trạng thái thao tác người dùng. |
 | | `clsx`, `tailwind-merge`, `cva` | Latest | Hợp nhất class style an toàn qua hàm helper `cn()`. |

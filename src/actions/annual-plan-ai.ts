@@ -5,7 +5,7 @@ import { getSession, type SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AnnualError, readAnnualActor, type AnnualTx } from "@/lib/annual-plan-access";
 import { annualSuggestionKey, type AnnualResult } from "@/lib/annual-plan";
-import { annualNamedSuggestion, annualPlanSuggestionInput, annualPlanSuggestions, type AnnualPlanSuggestion } from "@/lib/annual-plan-ai";
+import { annualNamedSuggestion, annualPlanSuggestionInput, annualPlanSuggestions, annualSuggestionParentIds, type AnnualPlanSuggestion } from "@/lib/annual-plan-ai";
 import { AI_LIMITS } from "@/lib/ai-config";
 import { readAiConnection } from "@/lib/ai-connection";
 import { AiError, auditData, callAiProvider, modelText, reserveAiRequest } from "@/lib/ai-model-call";
@@ -20,9 +20,10 @@ const instructions = [
 ].join("\n");
 
 const planInstructions = [
-  "Dùng mục tiêu và danh sách mục trong bản nháp để đề xuất 3–5 đầu việc còn thiếu. Nếu đã đủ, trả danh sách rỗng.",
+  "Đề xuất 1–5 đầu việc theo mục tiêu. Nếu mục tiêu mô tả một đầu việc cụ thể chưa có, trả một đầu việc, giữ đúng đối tượng và số lượng đã nêu; đưa các bước thực hiện vào children.",
+  "Đối chiếu đối tượng, phạm vi và đầu ra của công việc. Những công việc chỉ cùng chủ đề hoặc cùng động từ vẫn có thể là các đầu việc khác nhau. Chỉ trả danh sách rỗng khi bản nháp đã bao phủ mục tiêu hoặc mục tiêu chưa đủ thông tin để xác định đầu việc.",
   "Mỗi đầu việc có tên ngắn, một đầu ra có thể kiểm tra và một lý do ngắn. Nêu rõ điều gì trong mục tiêu làm căn cứ hoặc ghi 'Ý tưởng mới' nếu do bạn đề xuất.",
-  "Đặt parentId bằng ID của nhóm phù hợp đã có, hoặc null ở cấp đầu. Không tạo lại việc đang có, không tạo nhóm mới.",
+  "Chọn parentId từ muc_cha_hop_le nếu nhóm hoặc công việc cha đó bao quát đầu việc mới. Dùng null ở cấp đầu nếu không có mục cha phù hợp. Không tạo lại việc đang có, không tạo nhóm mới.",
 ].join("\n");
 
 // Một số model được cấu hình theo tác vụ chỉ hỗ trợ schema cơ bản. Zod kiểm tra số dòng, độ dài và khoảng trọng số khi nhận.
@@ -40,7 +41,7 @@ const namedResponseSchema = {
   type: "object", additionalProperties: false, required: ["target", "children"],
   properties: { target: { type: "string" }, children: childList },
 };
-const planResponseSchema = {
+const planResponseSchema = (parentIds: Set<number>) => ({
   type: "object", additionalProperties: false, required: ["suggestions"],
   properties: {
     suggestions: {
@@ -49,12 +50,18 @@ const planResponseSchema = {
         type: "object", additionalProperties: false, required: ["title", "target", "reason", "parentId", "children"],
         properties: {
           title: { type: "string" }, target: { type: "string" },
-          reason: { type: "string" }, parentId: { type: ["integer", "null"] }, children: childList,
+          reason: { type: "string" },
+          parentId: {
+            type: ["integer", "null"],
+            // Structured Outputs cho phép tối đa 1.000 giá trị enum, kể cả null ở cấp đầu.
+            ...(parentIds.size < 1000 && { enum: [...parentIds, null] }),
+          },
+          children: childList,
         },
       },
     },
   },
-};
+});
 
 function uniqueChildren(parentTitle: string, children: AnnualPlanSuggestion["children"]) {
   const titles = new Set([annualSuggestionKey(null, parentTitle)]);
@@ -72,7 +79,11 @@ async function draftScope(tx: AnnualTx, session: SessionUser, planId: number, lo
   return { id: planId, company_id: session.companyId, department_id: { in: [...actor.managed] }, trang_thai: "NHAP" as const };
 }
 
-export async function suggestAnnualPlanItems(input: unknown): Promise<AnnualResult<{ planVersion: number; suggestions: AnnualPlanSuggestion[] }>> {
+export async function suggestAnnualPlanItems(input: unknown): Promise<AnnualResult<{
+  planVersion: number;
+  suggestions: AnnualPlanSuggestion[];
+  emptyReason?: "no_suggestions" | "duplicates";
+}>> {
   const parsed = annualPlanSuggestionInput.safeParse(input);
   if (!parsed.success) return { success: false, message: "Vui lòng kiểm tra thông tin yêu cầu gợi ý.", fieldErrors: parsed.error.flatten().fieldErrors };
   const session = await getSession();
@@ -106,6 +117,7 @@ export async function suggestAnnualPlanItems(input: unknown): Promise<AnnualResu
     };
     const connection = await readAiConnection(session.companyId, "DRAFT");
     const context = { nam: plan.nam, phong: plan.phong_ban.ten_phong_ban };
+    const parents = annualSuggestionParentIds(plan.danh_sach_muc ?? []);
     const task = itemDraft
       ? "Chỉ đề xuất việc con cho đầu việc đang soạn. Dựa vào tên và kết quả đã nhập; viết một câu đầu ra ngắn gọn khi chưa có kết quả cần đạt."
       : planInstructions;
@@ -113,11 +125,11 @@ export async function suggestAnnualPlanItems(input: unknown): Promise<AnnualResu
       model: connection.model, instructions: instructions + "\n" + task, store: false,
       text: { format: {
         type: "json_schema", strict: true, name: itemDraft ? "annual_plan_children" : "annual_plan_suggestions",
-        schema: itemDraft ? namedResponseSchema : planResponseSchema,
+        schema: itemDraft ? namedResponseSchema : planResponseSchema(parents),
       } },
       input: JSON.stringify(itemDraft
         ? { ...context, dau_viec_dang_soan: itemDraft }
-        : { ...context, muc_tieu: goal, muc_hien_co: plan.danh_sach_muc }),
+        : { ...context, muc_tieu: goal, muc_cha_hop_le: [...parents], muc_hien_co: plan.danh_sach_muc }),
       max_output_tokens: AI_LIMITS.request.maxOutputTokens,
     });
     if (Buffer.byteLength(body) > AI_LIMITS.request.contextBytes)
@@ -127,6 +139,7 @@ export async function suggestAnnualPlanItems(input: unknown): Promise<AnnualResu
     let output: unknown;
     try { output = JSON.parse(modelText(response)); } catch { /* Phản hồi bị từ chối hoặc không đúng cấu trúc. */ }
     let suggestions: AnnualPlanSuggestion[];
+    let emptyReason: "no_suggestions" | "duplicates" | undefined;
     if (itemDraft) {
       const result = annualNamedSuggestion.safeParse(output);
       if (!result.success) throw new AnnualError("AI chưa trả về danh sách việc con hợp lệ. Hãy thử lại.");
@@ -138,19 +151,26 @@ export async function suggestAnnualPlanItems(input: unknown): Promise<AnnualResu
     } else {
       const result = annualPlanSuggestions.safeParse(output);
       if (!result.success) throw new AnnualError("AI chưa trả về danh sách hạng mục hợp lệ. Hãy thử lại.");
-      // Bỏ việc trùng và nhóm đích không có trong chính bản nháp đã gửi.
-      const groups = new Set(plan.danh_sach_muc.filter(i => i.loai === "NHOM").map(i => i.id));
       const titles = new Set(plan.danh_sach_muc.map(i => annualSuggestionKey(i.parent_id, i.tieu_de)));
+      let invalidParent = false;
       suggestions = result.data.suggestions.flatMap(row => {
+        if (row.parentId !== null && !parents.has(row.parentId)) {
+          invalidParent = true;
+          return [];
+        }
         const title = annualSuggestionKey(row.parentId, row.title);
-        if (titles.has(title) || (row.parentId !== null && !groups.has(row.parentId))) return [];
+        if (titles.has(title)) return [];
         titles.add(title);
         return [{ ...row, children: uniqueChildren(row.title, row.children) }];
       });
+      if (!suggestions.length) {
+        if (invalidParent) throw new AnnualError("AI đã chọn sai nhóm hoặc công việc cha. Hãy tạo lại gợi ý.");
+        emptyReason = result.data.suggestions.length ? "duplicates" : "no_suggestions";
+      }
     }
     await db.$transaction(checkSource);
     completed = true;
-    return { success: true, data: { planVersion: plan.version, suggestions } };
+    return { success: true, data: { planVersion: plan.version, suggestions, ...(emptyReason && { emptyReason }) } };
   } catch (error) {
     if (error instanceof AnnualError || error instanceof AiError || error instanceof AiConnectionError)
       return { success: false, message: error.message };

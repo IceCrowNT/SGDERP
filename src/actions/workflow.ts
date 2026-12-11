@@ -1,4 +1,5 @@
 "use server";
+import { ISO_WORKFLOW_MONTH } from "@/lib/workflow-period";
 import { analyzeParallelGroups } from "@/lib/workflow-parallel";
 import { currentAccountActor } from "@/lib/rbac-server";
 import { workflowActions } from "@/lib/role-catalog";
@@ -69,6 +70,8 @@ function checkedFormAnswers(node: DiagramNode | undefined, input: unknown, requi
     const value = Object.hasOwn(answers, field.key) ? answers[field.key] : "";
     if (requireComplete && field.required && !value)
       issues.push({ code: "custom", path: ["formAnswers", field.key], message: `Vui lòng nhập “${field.label}”.` });
+    if (field.type === "month" && value && !ISO_WORKFLOW_MONTH.test(value))
+      issues.push({ code: "custom", path: ["formAnswers", field.key], message: `Chọn tháng và năm hợp lệ cho “${field.label}”.` });
     if (field.type === "text" && /[\r\n]/.test(value))
       issues.push({ code: "custom", path: ["formAnswers", field.key], message: `Nhập “${field.label}” trên một dòng.` });
   }
@@ -175,6 +178,7 @@ function refresh() {
   revalidatePath("/");
 }
 const templateInclude = {
+  phong_chu_quan: { select: { ten_phong_ban: true } },
   danh_sach_buoc: {
     orderBy: { thu_tu: "asc" as const },
     include: { nguoi_chi_dinh: { select: { ho_ten: true } } },
@@ -188,6 +192,8 @@ function templateDto(
     code: t.ma,
     name: t.ten,
     description: t.mo_ta ?? "",
+    ownerDepartmentId: t.phong_chu_quan_id,
+    ownerDepartmentName: t.phong_chu_quan?.ten_phong_ban ?? null,
     revision: t.phien_ban,
     status: t.trang_thai,
     version: t.updated_at.toISOString(),
@@ -212,7 +218,7 @@ export async function getWorkflowWorkspace() {
         "Chưa có quyền quy trình. Người quản lý phân quyền cần cấp quyền tại Vai trò và phân quyền.",
     };
   const canDesign = canDesignWorkflowTemplates(s.permissions, s.workflowActions);
-  const [templates, records, people, outputLibrary] = await Promise.all([
+  const [templates, records, people, departments, outputLibrary] = await Promise.all([
     db.mau_quy_trinh.findMany({
       where: {
         company_id: s.companyId,
@@ -244,6 +250,11 @@ export async function getWorkflowWorkspace() {
           orderBy: { ho_ten: "asc" },
         })
       : Promise.resolve([]),
+    canDesign ? db.phong_ban.findMany({
+      where: { company_id: s.companyId },
+      select: { id: true, ten_phong_ban: true, ma_phong_ban: true },
+      orderBy: [{ ten_phong_ban: "asc" }, { id: "asc" }],
+    }) : [],
     getWorkflowOutputTemplate(s.companyId)
       .then(template => ({ outputTemplate: template && { fileName: template.fileName }, outputLibraryUnavailable: false }))
       .catch(() => ({ outputTemplate: null, outputLibraryUnavailable: true })),
@@ -256,6 +267,7 @@ export async function getWorkflowWorkspace() {
     canCreate: canWorkflow(s.workflowActions, "CREATE") && Boolean(s.isActiveEmployee && s.departmentId),
     canDesign,
     templates: templates.map(templateDto),
+    departments: departments.map(d => ({ id: d.id, name: d.ten_phong_ban, code: d.ma_phong_ban })),
     people: people.map((p) => ({
       id: p.id,
       name: `${p.ho_ten} · ${p.ma_nhan_su}`,
@@ -294,6 +306,9 @@ async function writeTemplate(tx: Tx, s: SessionUser, v: z.infer<typeof WorkflowD
     })
   )
     throw Error("Mã mẫu đã tồn tại. Dùng Tạo phiên bản mới.");
+  if (v.ownerDepartmentId != null && !await tx.phong_ban.count({
+    where: { id: v.ownerDepartmentId, company_id: s.companyId },
+  })) throw Error("Chọn phòng chủ quản thuộc công ty.");
   const legacySteps = "steps" in v ? v.steps : [];
   for (const step of legacySteps)
     if (step.assignment === "SPECIFIC_EMPLOYEE") {
@@ -311,13 +326,18 @@ async function writeTemplate(tx: Tx, s: SessionUser, v: z.infer<typeof WorkflowD
   const t = old
     ? await tx.mau_quy_trinh.update({
         where: { id: old.id },
-        data: { ten: v.name, mo_ta: v.description, ...("diagram" in v && { so_do: v.diagram }) },
+        data: {
+          ten: v.name, mo_ta: v.description,
+          ...(v.ownerDepartmentId !== undefined && { phong_chu_quan_id: v.ownerDepartmentId }),
+          ...("diagram" in v && { so_do: v.diagram }),
+        },
       })
     : await tx.mau_quy_trinh.create({
         data: {
           ma: v.code,
           ten: v.name,
           mo_ta: v.description,
+          phong_chu_quan_id: v.ownerDepartmentId ?? null,
           ...("diagram" in v && { so_do: v.diagram }),
           company_id: s.companyId,
           tai_khoan_tao_id: s.userId,
@@ -385,6 +405,7 @@ async function applyTemplateCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Wo
         ma: t.ma,
         ten: t.ten,
         mo_ta: t.mo_ta,
+        phong_chu_quan_id: t.phong_chu_quan_id,
         so_do: readWorkflowDiagram(t.so_do) ?? Prisma.DbNull,
         phien_ban: last!.phien_ban + 1,
         company_id: s.companyId,

@@ -7,13 +7,13 @@ import type { SessionUser } from "../../src/lib/auth";
 
 const base: SessionUser = { userId: 1, username: "test", fullName: "Test", employeeCode: "", companyId: 1, roleCodes: [], permissions: {} };
 const paths = (session: SessionUser) => getVisibleMenuGroups(session).flatMap(g => g.items.map(i => i.href));
-const permissionGatedPaths = (session: SessionUser) => paths(session).filter(path => !path.startsWith("/demo/") && path !== "/accounting/requests");
+const permissionGatedPaths = (session: SessionUser) => paths(session).filter(path => !path.startsWith("/demo/") && !["/accounting/requests", "/accounting/suppliers"].includes(path));
 
 test("signed-in users can open personal payment requests and the department overviews", () => {
   const groups = getVisibleMenuGroups(base).map(group => [group.title, group.items.map(item => item.href)]);
   assert.deepEqual(groups, [
     ["Kinh doanh", ["/demo/kinh-doanh", "/demo/kinh-doanh/khach-hang", "/demo/kinh-doanh/co-hoi"]],
-    ["Tài chính", ["/demo/ke-toan", "/accounting/requests", "/demo/ke-toan/nha-cung-cap"]],
+    ["Tài chính", ["/demo/ke-toan", "/accounting/requests", "/accounting/suppliers"]],
     ["BQL", ["/demo/bql", "/demo/bql/du-an", "/demo/bql/nhat-ky"]],
   ]);
   assert.equal(getPageContext("/accounting/requests/new"), "Tài chính");
@@ -72,6 +72,8 @@ test("annual item back links restore the originating work view and pagination", 
   assert.equal(annualReturnHref("/tasks/department?annualYear=2026&annualPage=2"), "/tasks/department?source=plan&annualYear=2026&annualPage=2");
   assert.equal(annualReturnHref("/tasks"), "/tasks?source=plan");
   assert.equal(annualReturnHref("/plans?year=2026&view=overdue&q=HCNS&other=drop"), "/plans?year=2026&view=overdue&q=HCNS");
+  assert.equal(annualReturnHref("/plans?year=2026&view=overdue&planId=-2"), "/plans?year=2026&view=overdue");
+  assert.equal(annualReturnHref("/plans?year=2026&view=pending&planId=12"), "/plans?year=2026&view=pending");
   for (const other of [null, "/", "/?desk=unknown", "/tasks/other", "//example.org/?desk=work"]) {
     assert.equal(annualReturnHref(other), null);
   }
@@ -81,7 +83,7 @@ test("opening a plan alert returns to its actual source and never links back to 
   for (const source of [
     "/?desk=work&view=following&page=3", "/?desk=ai&aiChat=27",
     "/workflows?tab=documents", "/workflows?template=13&q=taxi&status=PUBLISHED",
-    "/plans", "/plans?year=2026&view=blocked&q=HCNS",
+    "/plans", "/plans?year=2026&view=blocked&q=HCNS", "/plans?year=2026&view=overdue&q=HCNS&planId=12",
     "/tasks", "/tasks?tab=requested&search=HCNS&page=2",
     "/tasks/department?view=board&lane=queue", "/tasks/department?source=plan&annualState=done&annualPage=4",
     "/tasks/overview", "/plans/12?item=4",

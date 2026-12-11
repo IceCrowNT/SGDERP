@@ -158,7 +158,7 @@ function AdditionalReferences({ reference }: { reference: SopRow["reference"] })
   </details>;
 }
 
-function SopDetail({ row, rows, accounts, omegaTemplates, onSelect }: Omit<Props, "canManage"> & { row: SopRow; onSelect: (id: number) => void }) {
+export function SopDetail({ row, rows, accounts, omegaTemplates, onSelect }: Omit<Props, "canManage"> & { row: SopRow; onSelect: (id: number) => void }) {
   const links = [
     { id: row.settlementId, label: "Hoàn ứng" }, { id: row.refundId, label: "Thu hồi tiền thừa" }, { id: row.supplementId, label: "Chi bổ sung" },
   ].flatMap(item => { const target = rows.find(sop => sop.id === item.id); return target ? [{ ...item, target }] : []; });

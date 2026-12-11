@@ -5,23 +5,25 @@ import { actionableTasks, personalTaskRoles, taskActor, taskButtons, taskButtonF
 import { canTask, TASK_STATUS } from "./support-task";
 import { canWorkflow, workflowParticipantScope } from "./workflow-access";
 import { WORKFLOW_STATUS } from "./workflow-labels";
+import { paymentSopScope, pendingPaymentReview } from "./payment-request-access";
+import { paymentStatusLabels, type PaymentRequestStatus } from "./payment-request";
 
 const DAY = 86_400_000;
 const PAGE_SIZE = 10;
 const titles = {
-  actionable: "Cần tôi xử lý", following: "Tôi đang theo dõi", ended: "Đã kết thúc",
+  actionable: "Cần tôi xử lý", approve: "Chờ tôi duyệt", following: "Tôi đang theo dõi", ended: "Đã kết thúc",
   coordination: "Điều phối", draft: "Bản nháp của tôi",
 };
 type View = keyof typeof titles;
-type Scope = { tasks?: Prisma.cong_viec_ho_troWhereInput; flows?: Prisma.ho_so_quy_trinhWhereInput };
+type Scope = { tasks?: Prisma.cong_viec_ho_troWhereInput; flows?: Prisma.ho_so_quy_trinhWhereInput; payments?: Prisma.de_nghi_ke_toanWhereInput };
 const taskResults: TrangThaiCongViecHoTro[] = ["HOAN_THANH", "TU_CHOI", "DA_HUY"];
 const names = { select: { ho_ten: true } };
-const taskSelect = {
+export const taskSelect = {
   ...taskButtonFields, id: true, tieu_de: true, updated_at: true, han_hoan_thanh: true,
   nguoi_nghiem_thu: names, nguoi_thuc_hien: names, nguoi_duoc_yeu_cau: names,
   phong_ho_tro: { select: { ten_phong_ban: true } },
 } satisfies Prisma.cong_viec_ho_troSelect;
-const flowSelect = {
+export const flowSelect = {
   id: true, ma: true, tieu_de: true, trang_thai: true, updated_at: true,
   danh_sach_buoc: {
     where: { trang_thai: { in: ["PENDING", "BLOCKED"] } },
@@ -32,12 +34,18 @@ const flowSelect = {
 } satisfies Prisma.ho_so_quy_trinhSelect;
 type Ticket = Prisma.cong_viec_ho_troGetPayload<{ select: typeof taskSelect }>;
 type Flow = Prisma.ho_so_quy_trinhGetPayload<{ select: typeof flowSelect }>;
-type Row = { kind: "task" | "workflow"; id: number; title: string; code?: string;
+type Row = { kind: "task" | "workflow" | "payment"; id: number; title: string; code?: string;
   steps: string[]; updated: number; deadline: number | null };
 
-function inboxScopes(session: SessionUser, actor: TaskActor | null, cutoff: Date) {
-  const scopes: Record<View, Scope> = { actionable: {}, following: {}, ended: {}, coordination: {}, draft: {} };
+export function inboxScopes(session: SessionUser, actor: TaskActor | null, cutoff: Date) {
+  const scopes: Record<View, Scope> = { actionable: {}, approve: {}, following: {}, ended: {}, coordination: {}, draft: {} };
   const personId = session.employeeId;
+  if (personId) {
+    const review = pendingPaymentReview(session);
+    scopes.approve.payments = { AND: [paymentSopScope, review] };
+    scopes.actionable.payments = { company_id: session.companyId, AND: [paymentSopScope],
+      OR: [review, { tai_khoan_lap_id: session.userId, trang_thai: "BO_SUNG" }] };
+  }
   if (actor) {
     const id = actor.person.id;
     const scope = taskScope(actor);
@@ -57,7 +65,9 @@ function inboxScopes(session: SessionUser, actor: TaskActor | null, cutoff: Date
     const mine = { nguoi_duoc_giao_id: personId, trang_thai: "PENDING" } as const;
     const actions: Prisma.ho_so_quy_trinhWhereInput[] = [];
     if (session.isActiveEmployee && canWorkflow(session.workflowActions, "APPROVE")) {
-      actions.push({ danh_sach_buoc: { some: { ...mine, buoc_mau: { loai_buoc: "APPROVAL" } } } });
+      const approval = { danh_sach_buoc: { some: { ...mine, buoc_mau: { loai_buoc: "APPROVAL" } } } } as const;
+      scopes.approve.flows = { company_id: session.companyId, trang_thai: "IN_PROGRESS", ...approval };
+      actions.push(approval);
     }
     if (session.isActiveEmployee && canWorkflow(session.workflowActions, "EXECUTE")) {
       actions.push({ danh_sach_buoc: { some: { ...mine, buoc_mau: { loai_buoc: "TASK" } } } });
@@ -70,7 +80,7 @@ function inboxScopes(session: SessionUser, actor: TaskActor | null, cutoff: Date
   return scopes;
 }
 
-function ticketStep(t: Ticket, actor: TaskActor, view: View) {
+export function ticketStep(t: Ticket, actor: TaskActor, view: View) {
   const actions = taskButtons(t, actor);
   const department = t.phong_ho_tro.ten_phong_ban;
   switch (t.trang_thai) {
@@ -83,13 +93,14 @@ function ticketStep(t: Ticket, actor: TaskActor, view: View) {
     default: return TASK_STATUS[t.trang_thai];
   }
 }
-function flowSteps(flow: Flow, session: SessionUser, view: View) {
+export function flowSteps(flow: Flow, session: SessionUser, view: View) {
   if (flow.trang_thai !== "IN_PROGRESS") return [WORKFLOW_STATUS[flow.trang_thai]];
   return flow.danh_sach_buoc.flatMap(step => {
     const approve = step.buoc_mau.loai_buoc === "APPROVAL";
     const blocked = step.trang_thai === "BLOCKED";
     const mine = !blocked && session.isActiveEmployee && step.nguoi_duoc_giao_id === session.employeeId &&
       canWorkflow(session.workflowActions, approve ? "APPROVE" : "EXECUTE");
+    if (view === "approve" && (!mine || !approve)) return [];
     if ((view === "actionable" && !mine) || (view === "coordination" && !blocked)) return [];
     const who = blocked ? "Chờ điều phối" : mine ? (approve ? "Tôi cần duyệt" : "Tôi cần thực hiện")
       : `Chờ ${step.nguoi_duoc_giao?.ho_ten ?? "phân công"}`;
@@ -102,17 +113,21 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
   const soon = now + 3 * DAY;
   const actor = session.isActiveEmployee && canTask(session.taskActions) ? await taskActor(db, session) : null;
   const scopes = inboxScopes(session, actor, new Date(now - 30 * DAY));
-  const aliases: Record<string, View> = { approve: "actionable", execute: "actionable", sent: "following", blocked: "coordination" };
-  const available = Boolean(actor || canWorkflow(session.workflowActions));
-  const views = (Object.keys(titles) as View[]).filter(key => (key !== "coordination" && key !== "draft") || scopes[key].tasks || scopes[key].flows);
+  const aliases: Record<string, View> = { execute: "actionable", sent: "following", blocked: "coordination" };
+  const generalInbox = Boolean(actor || canWorkflow(session.workflowActions));
+  const available = generalInbox || Boolean(scopes.actionable.payments);
+  const views = (Object.keys(titles) as View[]).filter(key => key === "actionable" ||
+    Boolean(scopes[key].tasks || scopes[key].flows || scopes[key].payments) ||
+    (generalInbox && (key === "following" || key === "ended")));
   const view = views.find(key => key === requested || key === aliases[requested ?? ""]) ?? "actionable";
   const filters = await Promise.all(views.map(async key => {
-    const { tasks, flows } = scopes[key];
-    const [tickets, records] = await Promise.all([
+    const { tasks, flows, payments } = scopes[key];
+    const [tickets, records, requests] = await Promise.all([
       tasks ? db.cong_viec_ho_tro.count({ where: tasks }) : 0,
       flows ? db.ho_so_quy_trinh.count({ where: flows }) : 0,
+      payments ? db.de_nghi_ke_toan.count({ where: payments }) : 0,
     ]);
-    return { key, title: titles[key], count: tickets + records };
+    return { key, title: titles[key], count: tickets + records + requests };
   }));
   const total = filters.find(f => f.key === view)!.count;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -121,24 +136,29 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
   const scope = scopes[view];
   const recent = [{ updated_at: "desc" }, { id: "desc" }] as const;
   // Prefixes suffice for a globally ordered page. Single-source views can page in SQL.
-  const mixed = Boolean(scope.flows && scope.tasks);
+  const mixed = Object.keys(scope).length > 1;
   const window = { skip: mixed ? 0 : offset, take: mixed ? offset + PAGE_SIZE : PAGE_SIZE };
   const priority = view === "actionable";
   const urgent = { han_hoan_thanh: { lte: new Date(soon) } };
   // Two ticket streams keep far-future deadlines from burying undated workflow steps.
   const split = priority && !!scope.tasks;
   const ticketWindow = split ? { take: offset + PAGE_SIZE } : window;
-  const [due, tickets, flows] = await Promise.all([
+  const [due, tickets, flows, payments] = await Promise.all([
     scope.tasks && split ? db.cong_viec_ho_tro.findMany({ where: { AND: [scope.tasks, urgent] }, select: taskSelect,
       orderBy: [{ han_hoan_thanh: "asc" }, ...recent], ...ticketWindow }) : [],
     scope.tasks ? db.cong_viec_ho_tro.findMany({ where: split ? { AND: [scope.tasks, { OR: [
       { han_hoan_thanh: null }, { han_hoan_thanh: { gt: new Date(soon) } },
     ] }] } : scope.tasks, select: taskSelect, orderBy: [...recent], ...ticketWindow }) : [],
     scope.flows ? db.ho_so_quy_trinh.findMany({ where: scope.flows, select: flowSelect, orderBy: [...recent], ...window }) : [],
+    scope.payments ? db.de_nghi_ke_toan.findMany({ where: scope.payments, orderBy: [...recent], ...window,
+      select: { id: true, ma: true, noi_dung: true, ten_nguoi_lap: true, trang_thai: true, updated_at: true } }) : [],
   ]);
   const rows: Row[] = [
     ...[...due, ...tickets].map((t): Row => ({ kind: "task", id: t.id, title: t.tieu_de,
       steps: [ticketStep(t, actor!, view)], deadline: t.han_hoan_thanh?.getTime() ?? null, updated: +t.updated_at })),
+    ...payments.map((p): Row => ({ kind: "payment", id: p.id, code: p.ma,
+      title: p.noi_dung.trim() || `Đề nghị thanh toán của ${p.ten_nguoi_lap}`,
+      steps: [paymentStatusLabels[p.trang_thai as PaymentRequestStatus]], deadline: null, updated: +p.updated_at })),
     ...flows.map((f): Row => ({ kind: "workflow", id: f.id, title: f.tieu_de, code: f.ma,
       steps: flowSteps(f, session, view), deadline: null, updated: +f.updated_at })),
   ];

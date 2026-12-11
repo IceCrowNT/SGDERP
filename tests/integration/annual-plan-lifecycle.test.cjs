@@ -17,11 +17,14 @@ const { db } = require("../../src/lib/db.ts");
 const { splitAnnualPoints } = require("../../src/lib/annual-plan.ts");
 const { todayVietnam } = require("../../src/lib/asset-depreciation.ts");
 const { createSessionToken } = require("../../src/lib/session-token.ts");
+const workflow = require("../../src/actions/workflow.ts");
+const { diagramFromSteps } = require("../../src/lib/workflow-diagram.ts");
 const {
   getAnnualPlans,
   getAnnualPlan,
   getAnnualWorkList,
   getAnnualItemHistory,
+  getAnnualLinkedWorkflows,
   mutateAnnualPlan,
 } = require("../../src/actions/annual-plan.ts");
 
@@ -193,6 +196,8 @@ test("Từ bản nháp đến việc cá nhân, điểm và thông báo theo quy
   const approvals = await Promise.all([send(director, approval), send(director, approval)]);
   approvals.forEach(ok);
   ok(await withItem(manager, privateItem, { kind: "progress", status: "DANG_THUC_HIEN", blocker: "Chờ xác nhận" }));
+  const startedPrivateItem = await item(privateItem);
+  assert.deepEqual(startedPrivateItem.actual, [{ start: todayVietnam(new Date(startedPrivateItem.updated)), end: null }]);
   for (const user of [manager, observer, director]) {
     const attention = (await overview(user)).attentionItems;
     assert.deepEqual(attention.filter(i => i.overdue).map(i => i.id), [parent]);
@@ -288,6 +293,8 @@ test("Từ bản nháp đến việc cá nhân, điểm và thông báo theo quy
     ),
   );
   assert.equal(progresses.filter((r) => r.success).length, 1);
+  const startedChild = await item(children[0]);
+  const childStart = todayVietnam(new Date(startedChild.updated));
   for (const [n, id] of children.entries()) {
     ok(
       await withItem(n === 2 ? peer : worker, id, {
@@ -309,9 +316,21 @@ test("Từ bản nháp đến việc cá nhân, điểm và thông báo theo quy
   assert.deepEqual((await overview(observer)).attentionItems.map(i => i.id), [privateItem]);
   assert.equal((await plan(worker)).total, 1);
   assert.equal((await plan(worker)).done, 1);
+  const finishedChild = await item(children[0]);
+  assert.deepEqual(finishedChild.actual, [{ start: childStart, end: todayVietnam(new Date(finishedChild.updated)) }]);
+  const closedParent = await item(parent);
+  const closedDay = todayVietnam(new Date(closedParent.updated));
+  assert.deepEqual(closedParent.actual, [{ start: null, end: closedDay }]);
+  assert.deepEqual((await plan(peer)).items.find(i => i.id === parent).actual, []);
+  assert.deepEqual((await plan(worker)).items.find(i => i.id === children[2]).actual, []);
   rejected(await withItem(worker, parent, { kind: "progress", status: "DANG_THUC_HIEN", reason: "bổ sung" }));
   rejected(await withItem(manager, parent, { kind: "progress", status: "DANG_THUC_HIEN" }));
   ok(await withItem(manager, parent, { kind: "progress", status: "DANG_THUC_HIEN", reason: "Bổ sung biên bản" }));
+  const reopenedParent = await item(parent);
+  assert.deepEqual(reopenedParent.actual, [
+    { start: null, end: closedDay },
+    { start: todayVietnam(new Date(reopenedParent.updated)), end: null },
+  ]);
   assert.equal(await notice("KE_HOACH_MO_LAI", worker), 1);
   assert.ok(
     ok(await as(worker, () => getAnnualItemHistory(planId, parent))).some((h) =>
@@ -372,6 +391,76 @@ test("Từ bản nháp đến việc cá nhân, điểm và thông báo theo quy
   rejected(await as(outsider, () => getAnnualPlan(planId)));
   rejected(await withItem(outsider, parent, { kind: "progress", status: "DANG_THUC_HIEN" }));
   rejected(await withItem(manager, parent, { kind: "assign", assigneeId: outsider.employee_id }));
+});
+
+test("Tổng quan tính tiến trình một lần cho mỗi nhánh công việc trong phạm vi người xem", async () => {
+  const company = await db.cong_ty.create({ data: { ten_cong_ty: "Thử tiến trình " + randomUUID() } });
+  const department = await db.phong_ban.create({
+    data: { company_id: company.id, ma_phong_ban: "QLDA", ten_phong_ban: "Ban quản lý dự án" },
+  });
+  const manager = await account(company, department, "HEAD", ["VIEW", "MANAGE"]);
+  const director = await account(company, department, "DIRECTOR", ["VIEW", "APPROVE"]);
+  const worker = await account(company, department, "EMPLOYEE", ["VIEW", "UPDATE"]);
+  await db.phong_ban.update({ where: { id: department.id }, data: { nguoi_phu_trach_id: manager.employee_id } });
+  const { planId } = ok(await send(manager, { kind: "createPlan", departmentId: department.id, year: 2027, title: "Kế hoạch 2027" }));
+  const plan = () => as(manager, () => getAnnualPlan(planId)).then(ok);
+  const overview = (user) => as(user, () => getAnnualPlans(2027)).then(ok);
+  async function add(title, parentId = null, fields = {}) {
+    const row = await db.muc_ke_hoach.create({ data: {
+      company_id: company.id, ke_hoach_id: planId, loai: "CONG_VIEC", tieu_de: title, parent_id: parentId, ...fields,
+    } });
+    return row.id;
+  }
+  async function update(itemId, status) {
+    const item = (await plan()).items.find(row => row.id === itemId);
+    ok(await send(manager, {
+      planId, kind: "progress", itemId, version: item.version, status,
+      ...(status === "HOAN_THANH" && { outcome: "Đã nghiệm thu" }),
+    }));
+  }
+  async function expectProgress(user, { done = 0, active = 0, notStarted = 0, unreported = 0 }) {
+    const row = (await overview(user)).plans.find(p => p.id === planId);
+    assert.deepEqual(row.progress, { active, notStarted, unreported });
+    assert.equal(row.done, done);
+    assert.equal(row.total, done + active + notStarted + unreported);
+  }
+
+  await expectProgress(manager, {});
+  const group = await add("Công trình", null, { loai: "NHOM" });
+  const main = await add("Xây trạm điện", group);
+  const branch = await add("Lắp thiết bị", main, { nguoi_thuc_hien_id: worker.employee_id });
+  const leaf = await add("Đấu dây", branch);
+  const sibling = await add("Chuẩn bị mặt bằng", main);
+  const other = await add("Khảo sát dự án", group);
+  await add("Việc chưa báo cáo");
+  await add("Việc đã gỡ", null, { deleted_at: new Date() });
+  await expectProgress(manager, { unreported: 3 });
+  assert.equal((await overview(worker)).plans.length, 0);
+  ok(await send(manager, { kind: "submitPlan", planId, planVersion: (await plan()).version }));
+  assert.equal((await overview(director)).plans[0].status, "CHO_DUYET");
+  ok(await send(director, { kind: "approvePlan", planId, planVersion: (await plan()).version }));
+  await expectProgress(manager, { unreported: 3 });
+  await expectProgress(worker, { unreported: 1 });
+
+  await update(other, "CHUA_THUC_HIEN");
+  await update(sibling, "DANG_THUC_HIEN");
+  await expectProgress(manager, { active: 1, notStarted: 1, unreported: 1 });
+  // Người được giao nhánh lắp thiết bị không thấy tiến độ của nhánh mặt bằng.
+  await expectProgress(worker, { unreported: 1 });
+  await update(sibling, "CHUA_THUC_HIEN");
+  await expectProgress(manager, { notStarted: 2, unreported: 1 });
+  await update(leaf, "DANG_THUC_HIEN");
+  await expectProgress(manager, { active: 1, notStarted: 1, unreported: 1 });
+  await expectProgress(worker, { active: 1 });
+  await update(leaf, "HOAN_THANH");
+  await expectProgress(worker, { active: 1 });
+  await update(branch, "HOAN_THANH");
+  await expectProgress(worker, { done: 1 });
+  await update(sibling, "HOAN_THANH");
+  // Cả hai việc con đã xong nhưng người phụ trách chưa báo xong công việc cha.
+  await expectProgress(manager, { active: 1, notStarted: 1, unreported: 1 });
+  await update(main, "HOAN_THANH");
+  await expectProgress(manager, { done: 1, notStarted: 1, unreported: 1 });
 });
 
 test("Chỉ lưu các gợi ý đã xác nhận trong bản nháp, nguyên lô và đúng một lần", async () => {
@@ -517,7 +606,16 @@ test("Chỉ lưu các gợi ý đã xác nhận trong bản nháp, nguyên lô v
   }));
   const afterAdjust = await plan();
   assert.deepEqual(afterAdjust.items.filter(row => row.parentId === parent.id).map(row => row.points).sort(), [0.51, 2.5]);
-  ok(await send(manager, { kind: "submitPlan", planId, planVersion: afterAdjust.version }));
+  const station = {
+    parentId: otherParent.id, title: "Xây dựng 5 trạm điện", target: "Bàn giao 5 trạm điện", points: 10,
+    children: [{ title: "Nghiệm thu các trạm", target: "Biên bản nghiệm thu", points: 10 }],
+  };
+  ok(await send(manager, { ...base, planVersion: afterAdjust.version, items: [station] }));
+  const expanded = await plan();
+  const savedStation = expanded.items.find(item => item.title === station.title);
+  assert.equal(savedStation.parentId, otherParent.id);
+  assert.equal(expanded.items.find(item => item.parentId === savedStation.id).points, 10);
+  ok(await send(manager, { kind: "submitPlan", planId, planVersion: expanded.version }));
   rejected(await send(manager, { ...base, planVersion: (await plan()).version, items: [first] }), /kế hoạch nháp/);
   ok(await send(director, { kind: "approvePlan", planId, planVersion: (await plan()).version }));
   rejected(await send(manager, { ...base, planVersion: (await plan()).version, items: [first] }), /kế hoạch nháp/);
@@ -525,6 +623,162 @@ test("Chỉ lưu các gợi ý đã xác nhận trong bản nháp, nguyên lô v
   await db.phong_ban.update({ where: { id: department.id }, data: { nguoi_phu_trach_id: null } });
   rejected(await send(manager, batch), /Quyền truy cập/);
   rejected(await send(manager, manual), /Quyền truy cập/);
+});
+
+test("Chuyển nhánh 0 điểm giữa hai mục có quỹ và giữ nguyên phân bổ", async () => {
+  const company = await db.cong_ty.create({ data: { ten_cong_ty: "Thử chuyển mục " + randomUUID() } });
+  const department = await db.phong_ban.create({
+    data: { company_id: company.id, ma_phong_ban: "QLDA", ten_phong_ban: "Ban quản lý dự án" },
+  });
+  const manager = await account(company, department, "HEAD", ["VIEW", "MANAGE"]);
+  await db.phong_ban.update({ where: { id: department.id }, data: { nguoi_phu_trach_id: manager.employee_id } });
+  const { planId } = ok(await send(manager, {
+    kind: "createPlan", departmentId: department.id, year: 2026, title: "Kế hoạch xây dựng",
+  }));
+  async function add(title, parentId, points) {
+    return db.muc_ke_hoach.create({
+      data: { company_id: company.id, ke_hoach_id: planId, loai: "CONG_VIEC", tieu_de: title, parent_id: parentId, diem_phan_bo: points },
+    });
+  }
+  const source = await add("Xây dựng", null, 50);
+  const target = await add("Xây nhà ăn", source.id, 5);
+  const other = await add("Các dự án khác", source.id, 45);
+  const branch = await add("Triển khai hai dự án", source.id, 0);
+  const child = await add("Khảo sát", branch.id, 0);
+  const move = (row, parentId) => send(manager, {
+    kind: "editItem", planId, itemId: row.id, version: row.version, title: row.tieu_de, parentId,
+  });
+  ok(await move(branch, target.id));
+  rejected(await move(other, target.id), /Phân bổ điểm ở mục cha/);
+  const plan = ok(await as(manager, () => getAnnualPlan(planId)));
+  assert.deepEqual(
+    plan.items.map(row => [row.id, row.parentId, row.points]).sort((a, b) => a[0] - b[0]),
+    [[source.id, null, 50], [target.id, source.id, 5], [other.id, source.id, 45],
+      [branch.id, target.id, 0], [child.id, branch.id, 0]],
+  );
+});
+
+test("Hạng mục VPP tổng hợp hồ sơ theo mẫu, kỳ đề nghị và quyền ở cả hai phân hệ", async () => {
+  const makeCompany = name => db.cong_ty.create({ data: { ten_cong_ty: name + " " + randomUUID() } });
+  const company = await makeCompany("Liên kết kế hoạch và quy trình");
+  const foreignCompany = await makeCompany("Đơn vị khác");
+  const makeDept = (tenant, code) => db.phong_ban.create({ data: {
+    company_id: tenant.id, ma_phong_ban: code, ten_phong_ban: code,
+  } });
+  const ownerDept = await makeDept(company, "HCNS");
+  const senderDept = await makeDept(company, "KD");
+  const foreignDept = await makeDept(foreignCompany, "HCNS");
+  const head = await account(company, ownerDept, "HEAD", ["VIEW", "MANAGE"]);
+  const director = await account(company, ownerDept, "DIRECTOR", ["VIEW", "APPROVE"]);
+  const requester = await account(company, senderDept, "REQUESTER", ["VIEW", "VIEW_ALL"]);
+  const workflowOnly = await account(company, senderDept, "WF_ONLY", []);
+  const siblingWorker = await account(company, ownerDept, "SIBLING", ["VIEW", "UPDATE"]);
+  const foreign = await account(foreignCompany, foreignDept, "FOREIGN", ["VIEW", "VIEW_ALL"]);
+  await db.phong_ban.update({ where: { id: ownerDept.id }, data: { nguoi_phu_trach_id: head.employee_id } });
+  async function grant(user, resource, action) {
+    const membership = await db.tai_khoan_vai_tro.findFirstOrThrow({ where: { account_id: user.id } });
+    const permission = await db.quyen.findFirstOrThrow({ where: { phan_he: resource, hanh_dong: action, pham_vi: "ALL" } });
+    await db.vai_tro_quyen.create({ data: { role_id: membership.role_id, permission_id: permission.id } });
+  }
+  for (const resource of ["WORKFLOW", "ACCOUNTS", "ROLES"]) await grant(head, resource, "MANAGE");
+  for (const action of ["VIEW", "CREATE", "EXECUTE"]) await grant(requester, "WORKFLOW", action);
+  for (const user of [workflowOnly, siblingWorker, foreign]) await grant(user, "WORKFLOW", "MANAGE");
+  function template(user, dept, code, status = "PUBLISHED", revision = 1) {
+    return db.mau_quy_trinh.create({ data: {
+      company_id: user.company_id, ma: code, ten: code, phien_ban: revision, trang_thai: status,
+      tai_khoan_tao_id: user.id, phong_chu_quan_id: dept.id,
+    } });
+  }
+  const v1 = await template(head, ownerDept, "VPP");
+  const otherTemplate = await template(head, ownerDept, "CONG_TAC");
+  const wrongDept = await template(head, senderDept, "MUA_HANG");
+  const unpublished = await template(head, ownerDept, "NHAP", "DRAFT");
+  const foreignTemplate = await template(foreign, foreignDept, "VPP");
+  const { planId } = ok(await send(head, { kind: "createPlan", departmentId: ownerDept.id, year: 2026, title: "Kế hoạch cấp VPP" }));
+  const detail = async () => ok(await as(head, () => getAnnualPlan(planId)));
+  const command = async (user, data) => send(user, { planId, planVersion: (await detail()).version, ...data });
+  assert.deepEqual((await detail()).workflowTemplates.map(t => t.id).sort(), [v1.id, otherTemplate.id].sort());
+  const { itemId } = ok(await command(head, { kind: "createItem", parentId: null, itemKind: "CONG_VIEC", title: "Quản lý VPP", workflowTemplateId: v1.id }));
+  const edit = async (user, workflowTemplateId) => {
+    const row = (await detail()).items.find(i => i.id === itemId);
+    return send(user, { kind: "editItem", planId, itemId, version: row.version, title: row.title, workflowTemplateId });
+  };
+  const list = (user, id = itemId, before) => as(user, () => getAnnualLinkedWorkflows(planId, id, before));
+  rejected(await list(head));
+  for (const forbidden of [wrongDept, unpublished, foreignTemplate]) rejected(await edit(head, forbidden.id));
+  rejected(await edit(requester, null));
+  ok(await edit(head, null));
+  assert.equal((await detail()).items.find(i => i.id === itemId).workflowTemplate, null);
+  ok(await edit(head, v1.id));
+  const { itemId: sibling } = ok(await command(head, { kind: "createItem", parentId: null, itemKind: "CONG_VIEC",
+    title: "Công tác", workflowTemplateId: otherTemplate.id, assigneeId: siblingWorker.employee_id }));
+  ok(await command(head, { kind: "submitPlan" }));
+  rejected(await edit(head, null));
+  rejected(await list(head));
+  ok(await command(director, { kind: "approvePlan" }));
+  rejected(await edit(head, otherTemplate.id));
+
+  function recordData(tpl, user, dept, title, sentAt, month) {
+    return {
+      company_id: user.company_id, mau_quy_trinh_id: tpl.id, tai_khoan_tao_id: user.id, nguoi_gui_id: user.employee_id,
+      phong_nguoi_gui_id: dept.id, tieu_de: title, noi_dung: "", trang_thai: sentAt ? "IN_PROGRESS" : "DRAFT",
+      thoi_diem_gui: sentAt ? new Date(sentAt) : null, ...(month && { du_lieu_khoi_tao: { thang_de_nghi_cap: month } }),
+    };
+  }
+  const record = (...args) => db.ho_so_quy_trinh.create({ data: recordData(...args) });
+  const december = "2025-12-20T09:00:00Z";
+  const january = "2026-01-02T09:00:00Z";
+  const iso = await record(v1, requester, senderDept, "Đề nghị tháng 1", december, "2026-01");
+  const legacy = await record(v1, requester, senderDept, "Mẫu cũ ghi 01/2026", december, "01/2026");
+  async function workflowCall(user, action, input) {
+    const result = await as(user, () => action(input));
+    assert.equal(result.success, true, result.message);
+    return result;
+  }
+  const v2 = await workflowCall(head, workflow.changeWorkflowTemplate, { id: v1.id, version: v1.updated_at.toISOString(), command: "COPY" });
+  const templateVersion = async () => (await db.mau_quy_trinh.findUniqueOrThrow({ where: { id: v2.id } })).updated_at.toISOString();
+  const diagram = diagramFromSteps([{ name: "Nhận VPP", instructions: "", kind: "TASK", assignment: "REQUESTER", employeeId: null }]);
+  diagram.nodes[0].formFields = [{ key: "thang_de_nghi_cap", label: "Tháng đề nghị cấp", type: "month", required: true }];
+  await workflowCall(head, workflow.saveWorkflowTemplate, { id: v2.id, version: await templateVersion(), code: "VPP", name: "VPP", description: "", diagram });
+  await workflowCall(head, workflow.changeWorkflowTemplate, { id: v2.id, version: await templateVersion(), command: "PUBLISH" });
+  const form = { templateId: v2.id, title: "Đăng ký cấp VPP", content: "" };
+  const malformed = await as(requester, () => workflow.saveWorkflowDraft({ ...form, formAnswers: { thang_de_nghi_cap: "2027-13" } }));
+  rejected(malformed, /Tháng đề nghị cấp/);
+  const draft = await workflowCall(requester, workflow.saveWorkflowDraft, form);
+  const recordVersion = async () => (await db.ho_so_quy_trinh.findUniqueOrThrow({ where: { id: draft.id } })).updated_at.toISOString();
+  const submit = async () => ({ id: draft.id, version: await recordVersion(), command: "SUBMIT", reason: "" });
+  const blank = await submit();
+  rejected(await as(requester, () => workflow.actOnWorkflow(blank)), /Tháng đề nghị cấp/);
+  await workflowCall(requester, workflow.saveWorkflowDraft, { ...form, id: draft.id, version: await recordVersion(), formAnswers: { thang_de_nghi_cap: "2027-01" } });
+  await workflowCall(requester, workflow.actOnWorkflow, await submit());
+  const localNewYear = await record(v2, head, ownerDept, "Không ghi kỳ, đã sang năm tại Việt Nam", "2025-12-31T17:00:00Z");
+  const other = await record(otherTemplate, head, ownerDept, "Hồ sơ công tác", january);
+  await record(v2, requester, senderDept, "Bản nháp tháng 1", null, "2026-01");
+  await record(v2, requester, senderDept, "Gửi tháng 1 cho tháng 12 năm trước", january, "2025-12");
+  await record(v2, requester, senderDept, "Chưa sang năm tại Việt Nam", "2025-12-31T16:59:59Z");
+  await record(v2, requester, senderDept, "Đã sang tháng 1 năm sau tại Việt Nam", "2026-12-31T17:00:00Z");
+  await record(foreignTemplate, foreign, foreignDept, "Cùng mã, khác công ty", january);
+
+  const participantRows = ok(await list(requester)).rows;
+  assert.deepEqual(participantRows.map(r => [r.id, r.period, r.department]), [
+    [legacy.id, "2026-01", senderDept.ten_phong_ban], [iso.id, "2026-01", senderDept.ten_phong_ban],
+  ]);
+  const managedRows = ok(await list(head)).rows;
+  assert.deepEqual(managedRows.map(r => r.id), [localNewYear.id, legacy.id, iso.id]);
+  assert.equal(managedRows[0].period, null);
+  rejected(await list(workflowOnly));
+  rejected(await list(director));
+  rejected(await list(foreign));
+  rejected(await list(siblingWorker));
+  assert.deepEqual(ok(await list(siblingWorker, sibling)).rows.map(r => r.id), [other.id]);
+  await db.ho_so_quy_trinh.createMany({ data: Array.from({ length: 15 }, (_, i) =>
+    recordData(v2, head, ownerDept, "Giao VPP " + i, january)) });
+  const firstPage = ok(await list(head));
+  assert.equal(firstPage.rows.length, 15);
+  assert.equal(firstPage.nextBefore, firstPage.rows.at(-1).id);
+  const secondPage = ok(await list(head, itemId, firstPage.nextBefore));
+  assert.deepEqual(secondPage.rows.map(r => r.id), managedRows.map(r => r.id));
+  assert.equal(secondPage.nextBefore, null);
 });
 
 test("Tự chia quỹ tới từng 0,01 điểm theo trọng số của những việc con được chọn", () => {

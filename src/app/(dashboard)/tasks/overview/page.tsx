@@ -67,7 +67,7 @@ function SupportOverview({ data }: { data: Extract<Awaited<ReturnType<typeof get
   const { department } = data;
   return (
     <section aria-labelledby="support-overview-heading" className="space-y-3">
-      <h2 id="support-overview-heading" className="text-lg font-semibold">Yêu cầu hỗ trợ</h2>
+      <h2 id="support-overview-heading" className="text-lg font-semibold">Phiếu giao việc</h2>
       {cards.length > 0 && (
         <nav aria-label="Công việc đến lượt tôi" className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col sm:gap-3">
           {cards.map(({ key, href, label, icon: Icon }) => {

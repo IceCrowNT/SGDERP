@@ -24,6 +24,7 @@ Nghiệp vụ hiện hành; tiến độ và thiết kế DB tại [Plan cá nh�
 ## Dashboard và điều hướng cá nhân
 
 - Dashboard là bàn làm việc của người đăng nhập, không mặc định dùng thống kê HR toàn công ty. Số đếm và danh sách cùng phạm vi quyền, đếm trên toàn bộ tập phù hợp, độc lập giới hạn 200 dòng của workspace; danh sách cá nhân phân trang 10 hồ sơ.
+- **Chờ tôi duyệt** hiển thị một dòng cho mỗi hồ sơ Quy trình hoặc ĐNTT đang đến lượt duyệt của tài khoản. ĐNTT dùng cùng điều kiện về công ty, người lập, phòng và quyền tại bước hiện hành như trong Tài chính. ĐNTT trả bổ sung về **Cần tôi xử lý** của người lập.
 - **Đến lượt tôi** mở ở **Cần tôi xử lý**. Mỗi dòng dẫn đến một ticket, một hồ sơ có bước đến lượt hoặc một việc chưa xong của kế hoạch có hiệu lực được giao đúng nhân sự. Việc kế hoạch ở góc nhìn này yêu cầu tài khoản có quyền xem và cập nhật. **Tôi đang theo dõi** hiện người/phòng và bước đang giữ yêu cầu mình gửi. **Đã kết thúc** hiện kết quả liên quan trong 30 ngày. Mỗi hồ sơ có một dòng trong mỗi góc nhìn, kể cả khi có nhiều bước song song.
 - Giữ nháp quy trình riêng. **Điều phối** chỉ mở theo quyền quản lý và phạm vi của phân hệ. Mỗi dòng mở hồ sơ gốc. Quy tắc ưu tiên hạn và dữ liệu nguồn tại [thiết kế bàn làm việc](../../docs/THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md#5-dashboard-là-bàn-làm-việc-của-chính-người-dùng).
 - Trợ lý AI mở mặc định tại Bàn làm việc. Hộp việc giữ nút yêu cầu hỗ trợ theo quyền tạo ticket và công việc AI đã lưu. Chuông chung mở theo quyền xem Công việc, Quy trình, Kế hoạch năm hoặc tiếp nhận ĐNTT.

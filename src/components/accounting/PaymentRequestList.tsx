@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { matchesSearchText } from "@/lib/search-text";
-import { paymentStatusLabels, type PaymentRequestStatus, type PaymentRequestSummary } from "@/lib/payment-request";
+import { paymentPriorities, paymentStatusLabels, type PaymentRequestStatus, type PaymentRequestSummary } from "@/lib/payment-request";
 import { formatRequestDate, formatRequestMoney, PaymentRequestHeading, paymentRequestsPath, PaymentStatus } from "./PaymentRequestLayout";
 
 export function PaymentRequestList({ rows, canReceive, received }: { rows: PaymentRequestSummary[]; canReceive: boolean; received: boolean }) {
@@ -49,7 +49,7 @@ export function PaymentRequestList({ rows, canReceive, received }: { rows: Payme
         </tr></thead>
         <tbody className="block divide-y @min-[46rem]:table-row-group">{visible.map(row => <tr key={row.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-3 py-2 hover:bg-muted/30 @min-[46rem]:table-row">
           <td className="@min-[46rem]:px-2.5"><Link className="inline-flex min-h-10 items-center font-semibold text-primary hover:underline @min-[46rem]:break-all" href={paymentRequestsPath + "/" + row.id}>{row.code}</Link></td>
-          <td className="col-span-2 row-start-2 min-w-0 [overflow-wrap:anywhere] @min-[46rem]:px-2.5 @min-[46rem]:py-1.5">{row.description || "—"}</td>
+          <td className="col-span-2 row-start-2 min-w-0 [overflow-wrap:anywhere] @min-[46rem]:px-2.5 @min-[46rem]:py-1.5">{row.description || "—"}<span className="block text-xs text-muted-foreground">{paymentPriorities[row.priority].label}{row.dueDate && " · Hạn " + formatRequestDate(row.dueDate)}</span></td>
           <td className="col-span-2 row-start-3 text-muted-foreground [overflow-wrap:anywhere] @min-[46rem]:px-2.5 @min-[46rem]:py-1.5">{(received ? row.authorName : row.beneficiary) || "—"}</td>
           <td className="col-start-2 row-start-1 text-right font-medium tabular-nums [overflow-wrap:anywhere] @min-[46rem]:px-2.5">{formatRequestMoney(row.total)}</td>
           <td className="row-start-4 text-xs whitespace-nowrap text-muted-foreground @min-[46rem]:px-2.5 @min-[46rem]:text-sm">{formatRequestDate(row.createdAt)}</td>

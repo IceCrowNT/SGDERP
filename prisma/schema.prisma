@@ -12,6 +12,7 @@ datasource db {
 // CORE & TENANT (Công ty thành viên / Chi nhánh trong Tập đoàn)
 // -----------------------------------------------------------------------------
 model cong_ty {
+  danh_sach_nha_cung_cap nha_cung_cap[]
   danh_sach_de_nghi_ke_toan de_nghi_ke_toan[]
   danh_sach_dong_chi_phi_de_nghi dong_chi_phi_de_nghi[]
   danh_sach_tep_de_nghi_ke_toan tep_de_nghi_ke_toan[]
@@ -93,14 +94,41 @@ model sop_ke_toan {
   @@schema("ke_toan")
 }
 
+model nha_cung_cap {
+  id Int @id @default(autoincrement())
+  company_id Int
+  ten String @db.VarChar(255)
+  dia_chi String @default("") @db.VarChar(500)
+  ma_so_thue String? @db.VarChar(50)
+  so_dien_thoai String @default("") @db.VarChar(50)
+  email String @default("") @db.VarChar(255)
+  so_tk_1 String? @db.VarChar(100)
+  ngan_hang_1 String? @db.VarChar(255)
+  so_tk_2 String? @db.VarChar(100)
+  ngan_hang_2 String? @db.VarChar(255)
+  so_tk_3 String? @db.VarChar(100)
+  ngan_hang_3 String? @db.VarChar(255)
+  dang_su_dung Boolean @default(true)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  updated_at DateTime @updatedAt @db.Timestamptz(3)
+  cong_ty cong_ty @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  danh_sach_de_nghi de_nghi_ke_toan[]
+  @@unique([id, company_id])
+  @@unique([company_id, ma_so_thue])
+  @@schema("ke_toan")
+}
+
 model de_nghi_ke_toan {
+  nha_cung_cap_id Int?
+  nha_cung_cap nha_cung_cap? @relation(fields: [nha_cung_cap_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
   so_tien_de_nghi Decimal? @db.Decimal(18,0)
   phieu_de_xuat_id Int?
   phieu_de_xuat ho_so_quy_trinh? @relation(fields: [phieu_de_xuat_id, company_id], references: [id, company_id], onUpdate: Restrict, onDelete: Restrict)
   lich_su_duyet luot_duyet_de_nghi[]
   id                    Int       @id @default(autoincrement())
   company_id            Int
-  sop_id                Int
+  sop_id                Int?
+  do_uu_tien            String    @default("THONG_THUONG") @db.VarChar(16)
   tai_khoan_lap_id      Int
   department_id         Int?
   ma_yeu_cau            String    @db.Uuid
@@ -124,7 +152,7 @@ model de_nghi_ke_toan {
   updated_at            DateTime  @updatedAt @db.Timestamptz(3)
 
   cong_ty        cong_ty       @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  sop            sop_ke_toan   @relation(fields: [sop_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  sop            sop_ke_toan?  @relation(fields: [sop_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
   tai_khoan_lap  tai_khoan     @relation(fields: [tai_khoan_lap_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
   phong_ban      phong_ban?    @relation(fields: [department_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
   danh_sach_dong dong_chi_phi_de_nghi[]
@@ -274,6 +302,7 @@ model nhat_ky_goi_ai {
 // ORGANIZATION (Phòng ban / Ban QLDA / Bộ phận trực thuộc)
 // -----------------------------------------------------------------------------
 model phong_ban {
+  danh_sach_mau_quy_trinh mau_quy_trinh[]
   danh_sach_de_nghi_ke_toan de_nghi_ke_toan[]
   danh_sach_ke_hoach_nam ke_hoach_nam[]
   khu_vuc_tai_lieu khu_vuc_tai_lieu[]
@@ -351,6 +380,7 @@ model nhan_su {
   id                           Int              @id(map: "nhan_su_pkey") @default(autoincrement())
   ma_nhan_su                   String           @default(dbgenerated("tao_ma_nhan_su()")) @db.VarChar(50)
   ho_ten                       String           @db.VarChar(255)
+  gioi_tinh                    String?          @db.VarChar(3)
   chuc_vu                      String?          @db.VarChar(100)
   thu_dien_tu                  String?          @db.VarChar(255)
   so_dien_thoai                String?          @db.VarChar(20)
@@ -585,7 +615,11 @@ model mau_quy_trinh {
   thoi_diem_phat_hanh DateTime?
   danh_sach_buoc      buoc_mau_quy_trinh[]
   danh_sach_ho_so     ho_so_quy_trinh[]
+  phong_chu_quan_id   Int?
+  phong_chu_quan      phong_ban?           @relation(fields: [phong_chu_quan_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "qt_mau_phong_chu_quan_fk")
+  danh_sach_muc_ke_hoach muc_ke_hoach[]
 
+  @@index([company_id, phong_chu_quan_id, trang_thai], map: "qt_mau_phong_chu_quan_idx")
   @@unique([id, company_id], map: "mau_quy_trinh_dinh_danh_dinh_danh_cong_ty_key")
   @@unique([company_id, ma, phien_ban], map: "mau_quy_trinh_dinh_danh_cong_ty_ma_phien_ban_key")
 
@@ -1359,6 +1393,7 @@ model muc_ke_hoach {
   id                     Int                  @id @default(autoincrement())
   company_id             Int
   ke_hoach_id            Int
+  mau_quy_trinh_id       Int?
   parent_id              Int?
   loai                   LoaiMucKeHoach
   la_viec_trien_khai     Boolean              @default(false)
@@ -1387,6 +1422,7 @@ model muc_ke_hoach {
   updated_at             DateTime             @updatedAt @db.Timestamptz(3)
 
   ke_hoach               ke_hoach_nam         @relation(fields: [ke_hoach_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+  mau_quy_trinh          mau_quy_trinh?        @relation(fields: [mau_quy_trinh_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "kh_muc_mau_quy_trinh_fk")
   muc_cha                muc_ke_hoach?        @relation("CayMucKeHoach", fields: [parent_id, ke_hoach_id, company_id], references: [id, ke_hoach_id, company_id], onDelete: Restrict, onUpdate: Restrict)
   danh_sach_muc_con      muc_ke_hoach[]       @relation("CayMucKeHoach")
   nguoi_thuc_hien        nhan_su?             @relation(fields: [nguoi_thuc_hien_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
@@ -1397,6 +1433,7 @@ model muc_ke_hoach {
   @@unique([id, ke_hoach_id, company_id])
   @@unique([company_id, ma_yeu_cau])
   @@index([ke_hoach_id, parent_id, thu_tu, id], map: "kh_tree_idx")
+  @@index([mau_quy_trinh_id, company_id], map: "kh_muc_mau_quy_trinh_idx")
   @@index([company_id, nguoi_thuc_hien_id, trang_thai, han_hoan_thanh], map: "kh_assigned_idx")
   @@schema("cong_viec")
 }

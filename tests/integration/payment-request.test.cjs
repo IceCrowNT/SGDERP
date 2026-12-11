@@ -39,6 +39,14 @@ async function account(companyId, module, departmentId) {
   const token = await createSessionToken({ userId: user.id, companyId, sessionVersion: user.phien_ban_dang_nhap });
   return Object.assign((fn, ...args) => request.run(token, () => fn(...args)), {employeeId:employee.id,accountId:user.id});
 }
+async function inDesk(who, id, view = "approve") {
+  const { getSession } = require("../../src/lib/auth.ts");
+  const { getDashboardInbox } = require("../../src/lib/dashboard-inbox.ts");
+  const inbox = await who(async () => getDashboardInbox(await getSession(), view));
+  assert.equal(inbox.view, view);
+  assert.equal(inbox.total, inbox.filters.find(f => f.key === view).count);
+  return inbox.rows.some(row => row.kind === "payment" && row.id === id);
+}
 function success(result) {
   assert.equal(result.success, true, result.message);
   return result;
@@ -69,11 +77,15 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     create:{phan_he:"WORKFLOW",hanh_dong:"VIEW",pham_vi:"ALL",ten_quyen:"QA"},update:{}});
   await db.vai_tro.create({data:{company_id:company.id,ma_vai_tro:"QA_WORKFLOW",ten_vai_tro:"Xem đề xuất",
     danh_sach_quyen:{create:{permission_id:workflowPermission.id}},danh_sach_tai_khoan:{create:{account_id:author.accountId}}}});
-  const template=await db.mau_quy_trinh.create({data:{company_id:company.id,ma:"QT_MUA_HD",ten:"QT đề xuất mua sắm",tai_khoan_tao_id:author.accountId}});
+  const template=await db.mau_quy_trinh.create({data:{company_id:company.id,ma:"QT_NGHIEM_THU",ten:"Quy trình nghiệm thu",tai_khoan_tao_id:author.accountId}});
   const proposalFields={company_id:company.id,mau_quy_trinh_id:template.id,tai_khoan_tao_id:author.accountId,
     nguoi_gui_id:author.employeeId,phong_nguoi_gui_id:dept.id,tieu_de:"Mua vật tư",noi_dung:"Thử liên kết"};
   const proposal=await db.ho_so_quy_trinh.create({data:{...proposalFields,trang_thai:"COMPLETED"}});
   const unapproved=await db.ho_so_quy_trinh.create({data:{...proposalFields,trang_thai:"DRAFT"}});
+  const privateWorkflow = await db.ho_so_quy_trinh.create({data:{
+    ...proposalFields, nguoi_gui_id:colleague.employeeId, tai_khoan_tao_id:colleague.accountId, trang_thai:"COMPLETED",
+  }});
+  assert.equal((await author(actions.savePaymentRequest,{...input,proposalId:privateWorkflow.id})).success,false);
   input.proposalId=proposal.id;
   assert.equal((await author(actions.savePaymentRequest,{...input,proposalId:unapproved.id})).success,false);
   assert.deepEqual((await colleague(actions.getPaymentRequestFormContext)).proposals,[]);
@@ -150,18 +162,57 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     const {readPaymentInvoices}=require("../../src/actions/payment-invoice.ts");
     assert.ok((await outsider(readPaymentInvoices,id,version)).error);
     assert.ok((await author(readPaymentInvoices,id,version-1)).error);
+    let expectedType="input_file";
+    const payee = {name:"NCC thử nghiệm",bankAccount:"001212",bankName:"Ngân hàng thử nghiệm"};
+    let metadata = {payees:[payee],sopCode:sop.ma};
     const calls=t.mock.method(global,"fetch",async(url,options)=>{
       assert.equal(url,"https://api.openai.com/v1/responses");
       const payload=JSON.parse(options.body);
       assert.equal(payload.store,false);
-      assert.equal(payload.input[0].content[0].type,"input_file");
+      const [prompt, attachment] = payload.input[0].content;
+      assert.equal(payload.text.format.type,"json_object");
+      assert.equal(prompt.type,"input_text");
+      assert.match(prompt.text,/JSON/);
+      assert.equal(attachment.type,expectedType);
+      if (expectedType === "input_image") {
+        assert.equal(attachment.detail,"high");
+        assert.match(attachment.image_url,/^data:image\/jpeg;base64,\/9j\//);
+      }
       return Response.json({id:"qa-response",status:"completed",usage:{input_tokens:9,output_tokens:3},
-        output:[{type:"message",content:[{type:"output_text",text:JSON.stringify({description:"Văn phòng phẩm",lines:[{...input.lines[0],amount:190000}]})}]}]});
+        output:[{type:"message",content:[{type:"output_text",text:JSON.stringify({...metadata,description:"Văn phòng phẩm",lines:[{...input.lines[0],amount:190000}]})}]}]});
     });
     const extracted=await author(readPaymentInvoices,id,version);
     assert.equal(extracted.data?.lines[0].amount,190000,extracted.error);
     assert.equal((await read(author)).total,200000);
-    assert.equal(calls.mock.callCount(),1);
+    expectedType="input_image";
+    const imageDraft=success(await author(actions.savePaymentRequest,{...input,token:randomUUID()}));
+    const image=await require("sharp")({create:{width:64,height:64,channels:3,background:"white"}}).jpeg().toBuffer();
+    const upload=form(randomUUID(),imageDraft.version,new File([image],"hoa-don.jpg",{type:"image/jpeg"}));
+    upload.set("requestId",String(imageDraft.id));
+    const added=success(await author(actions.uploadPaymentRequestFile,upload));
+    const fileRow=await db.tep_de_nghi_ke_toan.findFirstOrThrow({where:{de_nghi_id:imageDraft.id}});
+    t.after(()=>unlinkPaymentFile(fileRow.khoa_luu_tru));
+    const imageResult=await author(readPaymentInvoices,imageDraft.id,added.version);
+    assert.equal(imageResult.data?.lines[0].amount,190000,imageResult.error);
+    const {POST} = require("../../src/app/api/accounting/requests/read-invoices/route.ts");
+    function scanRequest() {
+      const body = new FormData();
+      body.append("file",new File([image],"scan.jpg",{type:"image/jpeg"}));
+      return new Request("http://erp.test/api/accounting/requests/read-invoices",{method:"POST",headers:{"x-dntt-read":"1"},body});
+    }
+    assert.equal((await POST(scanRequest())).status,401);
+    const before = await db.de_nghi_ke_toan.count();
+    const result = await (await author(POST,scanRequest())).json();
+    assert.equal(result.data?.sopId,sop.id,result.error);
+    assert.equal(result.data.supplier,payee.name);
+    assert.deepEqual(result.data.bank,payee);
+    assert.equal(await db.de_nghi_ke_toan.count(),before,"Đọc trước khi chọn SOP không tạo phiếu");
+    metadata = {payees:[payee,{...payee,bankAccount:"998822"}],sopCode:"SOP-KHONG-HOP-LE"};
+    const ambiguous = await (await author(POST,scanRequest())).json();
+    assert.equal(ambiguous.data?.sopId,null,ambiguous.error);
+    assert.equal(ambiguous.data.bank,null);
+    assert.equal(ambiguous.data.ambiguous,true);
+    assert.equal(calls.mock.callCount(),4);
   });
   await t.test("Ảnh, Word và bảng tính đính kèm đọc tại chỗ rồi in sau phiếu", async () => {
     const { Document, Packer, Paragraph } = require("docx");
@@ -200,6 +251,12 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
   assert.equal((await decide(chief,"APPROVE")).success,false);
   version=success(await decide(head,"RETURN","Bổ sung hóa đơn")).version;
   assert.equal((await read(author)).status,"BO_SUNG");
+  assert.equal((await getFile(head, fileId)).status, 200);
+  assert.equal((await getFile(colleague, fileId)).status, 404);
+  assert.equal(await read(outsider), null);
+  assert.equal(await inDesk(head, id), false);
+  assert.equal(await inDesk(author, id), false);
+  assert.equal(await inDesk(author, id, "actionable"), true);
   version=success(await decide(author,"SUBMIT")).version;
   version=success(await decide(head,"APPROVE")).version;
   const final=await read(author);
@@ -279,5 +336,195 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     assert.equal(pages.at(-4).getWidth(), 345);
     assert.ok(pages.at(-3).getWidth() > pages.at(-3).getHeight());
     for (const who of [head, accountant, chief, director]) assert.equal((await render(who)).status,200);
+  });
+
+  await t.test("ĐNTT thiếu SOP và dự án vẫn trình được, hạn bắt đầu từ lần duyệt cuối", async () => {
+    const { paymentDueDate } = require("../../src/lib/payment-request.ts");
+    for (const [priority, expected] of [["THONG_THUONG", "2027-01-08"], ["GAP", "2027-01-06"], ["KHAN_CAP", "2027-01-04"]]) {
+      assert.equal(paymentDueDate(new Date("2026-12-31T17:01:00Z"), priority).toISOString().slice(0, 10), expected);
+    }
+    const draft = { ...input, token: randomUUID(), sopId: null, project: undefined };
+    let saved = success(await author(actions.savePaymentRequest, draft));
+    const readDraft = () => author(actions.getPaymentRequest, saved.id);
+    assert.equal((await readDraft()).priority, "THONG_THUONG");
+    saved = success(await author(actions.savePaymentRequest, { ...draft, id: saved.id, version: saved.version, priority: "KHAN_CAP" }));
+    assert.equal((await readDraft()).sop, null);
+    assert.ok((await author(actions.listMyPaymentRequests)).some(row => row.id === saved.id));
+    assert.equal(await outsider(actions.getPaymentRequest, saved.id), null);
+    for (const actor of [author, head, accountant, chief, director]) {
+      for (const who of [author, head, accountant, chief, director, outsider, colleague]) {
+        assert.equal(await inDesk(who, saved.id), who === actor && actor !== author);
+      }
+      assert.equal(await inDesk(actor, saved.id, "actionable"), actor !== author);
+      assert.equal((await readDraft()).dueDate, "");
+      saved = success(await actor(actions.decidePaymentRequest, {
+        id: saved.id, version: saved.version, decision: actor === author ? "SUBMIT" : "APPROVE",
+      }));
+    }
+    assert.equal(await inDesk(director, saved.id), false);
+    const approved = await readDraft();
+    const decision = approved.decisions.find(d => d.step === "GIAM_DOC" && d.decision === "APPROVE");
+    assert.equal(approved.priority, "KHAN_CAP");
+    assert.equal(approved.dueDate, paymentDueDate(new Date(decision.at), "KHAN_CAP").toISOString().slice(0, 10));
+  });
+
+  await t.test("Danh mục nhà cung cấp, cặp tài khoản và ngưỡng chuyển khoản", async () => {
+    const {saveSupplier,getSupplierCatalog} = require("../../src/actions/accounting-supplier.ts");
+    await db.quyen.upsert({where:{phan_he_hanh_dong:{phan_he:"SUPPLIERS",hanh_dong:"MANAGE"}},
+      create:{phan_he:"SUPPLIERS",hanh_dong:"MANAGE",pham_vi:"ALL",ten_quyen:"Quản lý nhà cung cấp"},update:{}});
+    const manager = await account(company.id,"SUPPLIERS");
+    const banks = ["00123","00456","00789"].map((account,i)=>({account,bank:"Ngân hàng " + (i+1)}));
+    const supplier = {name:"Nhà cung cấp QA",taxCode:"QA001",email:"",phone:"",address:"",active:true,banks};
+    assert.ok((await author(saveSupplier,supplier)).error);
+    assert.ok((await manager(saveSupplier,{...supplier,banks:[banks[0],banks[1],{account:"009",bank:""}]})).error);
+    assert.equal((await manager(saveSupplier,supplier)).error,null);
+    const [row] = (await manager(getSupplierCatalog)).rows;
+    assert.deepEqual(row.banks,banks);
+    assert.equal((await outsider(getSupplierCatalog)).rows.length,0);
+    const payment = {...input,token:randomUUID(),sopId:null,proposalId:null,supplierId:row.id,beneficiary:supplier.name,
+      bankAccount:banks[2].account,bankName:banks[2].bank,amount:5000000,lines:[{...input.lines[0],amount:5000000}]};
+    assert.equal((await author(actions.savePaymentRequest,{...payment,method:"TIEN_MAT"})).success,false);
+    assert.equal((await author(actions.savePaymentRequest,{...payment,bankName:banks[1].bank})).success,false);
+    assert.equal((await outsider(actions.savePaymentRequest,payment)).success,false);
+    const draft = success(await author(actions.savePaymentRequest,payment));
+    success(await author(actions.decidePaymentRequest,{id:draft.id,version:draft.version,decision:"SUBMIT"}));
+    success(await author(actions.savePaymentRequest,{...payment,token:randomUUID(),amount:4999999,method:"TIEN_MAT"}));
+    assert.equal((await manager(saveSupplier,{...row,active:false})).error,null);
+    assert.ok((await manager(saveSupplier,{...row,name:"Bản cũ"})).error);
+    assert.equal((await author(actions.getPaymentRequestFormContext)).suppliers.length,0);
+    const saved = await author(actions.getPaymentRequest,draft.id);
+    assert.equal(saved.bankAccount,banks[2].account);
+    assert.equal(saved.bankName,banks[2].bank);
+  });
+});
+
+test("Thẻ chat ĐNTT gắn đúng tài khoản, chứng từ và phiên bản trước khi xác nhận", async t => {
+  const { execute, assertAccess } = require("../../src/lib/ai-payment-server.ts");
+  const { openPaymentExtension } = require("../../src/actions/ai-payment.ts");
+  const { getSession } = require("../../src/lib/auth.ts");
+  const { writeAttachment, removeAttachmentBytes } = require("../../src/lib/ai-attachment-storage.ts");
+  t.mock.method(globalThis, "fetch", async () => {throw Error("QA ngoại tuyến");});
+  const company = await db.cong_ty.create({data:{ten_cong_ty:"Kiểm thử thẻ ĐNTT"}});
+  const dept = await db.phong_ban.create({data:{company_id:company.id,ma_phong_ban:"HC",ten_phong_ban:"Hành chính"}});
+  const author = await account(company.id,undefined,dept.id);
+  const manager = await account(company.id);
+  const outsider = await account(company.id);
+  await db.phong_ban.update({where:{id:dept.id},data:{nguoi_phu_trach_id:manager.employeeId}});
+  const sop = await db.sop_ke_toan.create({data:{ma:"TT",ten:"Chi phí",company_id:company.id,trang_thai:"DA_PHAT_HANH",loai_nghiep_vu:"THANH_TOAN"}});
+  const deptChat = async who => db.hoi_thoai_ai.create({data:{company_id:company.id,account_id:who.accountId}});
+  const thread = await deptChat(author), other = await deptChat(outsider), approval = await deptChat(manager);
+  const session = await author(getSession);
+  async function propose(who,thread,name,input,files=[]) {
+    const requestId=randomUUID(), conversationId=thread.id;
+    const result=await execute(name,input,{session:await who(getSession),job:"GENERAL",requestId,conversationId,attachmentIds:files});
+    if (result.card) await db.tin_nhan_ai.create({data:{company_id:company.id,hoi_thoai_id:conversationId,
+      ma_yeu_cau:requestId,vai_tro:"TRO_LY",trang_thai:"HOAN_TAT",noi_dung:result.card.title,
+      du_lieu_kem_theo:{version:1,ngu_canh:[result.trace],extensionCard:result.card}}});
+    return {result,source:{conversationId,requestId}};
+  }
+  const pdf=await PDFDocument.create(); pdf.addPage();
+  const bytes=Buffer.from(await pdf.save()), storageKey=randomUUID();
+  const msg=await db.tin_nhan_ai.create({data:{company_id:company.id,hoi_thoai_id:thread.id,ma_yeu_cau:randomUUID(),vai_tro:"NGUOI_DUNG",trang_thai:"HOAN_TAT",noi_dung:"Hóa đơn"}});
+  await writeAttachment(storageKey,bytes,{note:"PDF"}); t.after(()=>removeAttachmentBytes(storageKey));
+  const file=await db.tep_dinh_kem_ai.create({data:{company_id:company.id,account_id:author.accountId,hoi_thoai_id:thread.id,tin_nhan_id:msg.id,
+    ma_tai_len:randomUUID(),ten_tep:"Hóa đơn.pdf",loai_tep:"pdf",dung_luong:bytes.length,khoa_luu_tru:storageKey,tom_tat:{note:"PDF"}}});
+  await assert.rejects(propose(outsider,other,"prepare_payment_draft",{fileIds:[file.id]}));
+  const {source,result}=await propose(author,thread,"prepare_payment_draft",{amount:1200},[file.id]);
+  assert.equal(await db.de_nghi_ke_toan.count({where:{company_id:company.id}}),0);
+  assert.deepEqual(result.card.data.files,["Hóa đơn.pdf"]);
+  const input={token:source.requestId,intent:"draft",sopId:sop.id,amount:1200,method:"TIEN_MAT",bankName:"",bankAccount:"",
+    project:"",dueDate:"",description:"Chi văn phòng",beneficiary:"Nhà cung cấp",lines:[{description:"Giấy",documentNumber:"001",documentDate:"",amount:1200}]};
+  assert.equal((await outsider(openPaymentExtension,source)).type,"error");
+  assert.equal((await outsider(actions.savePaymentRequest,input,source)).success,false);
+  await db.hoi_thoai_ai.update({where:{id:thread.id},data:{trang_thai:"LUU_TRU"}});
+  assert.equal((await author(actions.savePaymentRequest,input,source)).success,false);
+  await db.hoi_thoai_ai.update({where:{id:thread.id},data:{trang_thai:"DANG_MO"}});
+  await removeAttachmentBytes(storageKey);
+  assert.equal((await author(actions.savePaymentRequest,input,source)).success,false);
+  assert.equal(await db.de_nghi_ke_toan.count({where:{company_id:company.id}}),0);
+  await writeAttachment(storageKey,bytes,{note:"PDF"});
+  const [one,two]=await Promise.all([author(actions.savePaymentRequest,input,source),author(actions.savePaymentRequest,input,source)]);
+  assert.deepEqual(success(one),success(two));
+  const evidence=await db.tep_de_nghi_ke_toan.findMany({where:{de_nghi_id:one.id}});
+  assert.equal(evidence.length,1); t.after(()=>unlinkPaymentFile(evidence[0].khoa_luu_tru));
+  const savedCard = await author(openPaymentExtension, source);
+  assert.equal(savedCard.type, "savedDraft");
+  assert.equal(savedCard.detail.id, one.id);
+  assert.equal(savedCard.detail.files[0].name, file.ten_tep);
+  assert.equal((await outsider(openPaymentExtension, source)).type, "error");
+  const proposed=await propose(author,thread,"prepare_payment_decision",{id:one.id,decision:"SUBMIT"});
+  const decision={id:one.id,version:one.version,decision:"SUBMIT",reason:""};
+  assert.equal((await author(actions.decidePaymentRequest,{...decision,decision:"APPROVE"},proposed.source)).success,false);
+  const edit = {...input, id:one.id, version:one.version};
+  const otherDraft = success(await author(actions.savePaymentRequest, {...input, token:randomUUID()}));
+  assert.equal((await author(actions.savePaymentRequest, {...edit, id:otherDraft.id}, source)).success, false);
+  assert.equal((await author(actions.decidePaymentRequest, {...decision, id:otherDraft.id}, source)).success, false);
+  assert.equal((await author(actions.decidePaymentRequest, {...decision, decision:"APPROVE"}, source)).success, false);
+  await db.hoi_thoai_ai.update({where:{id:thread.id}, data:{trang_thai:"LUU_TRU"}});
+  assert.equal((await author(actions.savePaymentRequest,edit,source)).success,false);
+  assert.equal((await author(actions.decidePaymentRequest,decision,source)).success,false);
+  assert.equal((await author(actions.removePaymentRequestFile, {requestId:one.id, fileId:evidence[0].id, version:one.version}, source)).success, false);
+  await db.hoi_thoai_ai.update({where:{id:thread.id}, data:{trang_thai:"DANG_MO"}});
+  const updated=success(await author(actions.savePaymentRequest,edit,source));
+  assert.equal((await author(actions.decidePaymentRequest,decision,source)).success,false);
+  assert.equal((await author(actions.decidePaymentRequest,decision,proposed.source)).success,false);
+  const confirmSaved = {...decision, version:updated.version};
+  const sent=success(await author(actions.decidePaymentRequest,confirmSaved,source));
+  assert.equal((await author(actions.decidePaymentRequest,confirmSaved,source)).success,false);
+  const reopened = await author(openPaymentExtension, source);
+  assert.equal(reopened.type, "savedDraft");
+  assert.equal(reopened.detail.status, "TRUONG_PHONG");
+  assert.deepEqual(reopened.result, savedCard.result);
+  await assert.rejects(propose(author,thread,"prepare_payment_decision",{id:one.id,decision:"APPROVE"}));
+  const found=await propose(manager,approval,"search_payment_requests",{scope:"inbox"});
+  assert.equal(found.result.output.items[0].id,one.id);
+  const linkedDetail = await propose(manager, approval, "get_payment_request", { id: one.id });
+  const returned=await propose(manager,approval,"prepare_payment_decision",{id:one.id,decision:"RETURN"});
+  const fields={id:sent.id,version:sent.version,decision:"RETURN",reason:""};
+  assert.equal((await manager(actions.decidePaymentRequest,fields,returned.source)).success,false);
+  success(await manager(actions.decidePaymentRequest,{...fields,reason:"Bổ sung bảng kê"},returned.source));
+  await assertAccess(db, await manager(getSession), found.result.trace);
+  await assert.rejects(assertAccess(db, await outsider(getSession), found.result.trace));
+  const linked = await manager(openPaymentExtension, linkedDetail.source);
+  assert.equal(linked.type, "payment");
+  assert.equal(linked.detail.id, one.id);
+  assert.equal(linked.detail.status, "BO_SUNG");
+  assert.equal(linked.detail.canReview, false);
+  assert.equal(linked.detail.isOwner, false);
+  assert.equal((await manager(actions.decidePaymentRequest, {
+    id: one.id, version: linked.detail.version, decision: "APPROVE",
+  })).success, false);
+  await assertAccess(db,session,proposed.result.trace);
+  const resubmit=await propose(author,thread,"prepare_payment_decision",{id:one.id,decision:"SUBMIT"});
+  success(await author(actions.decidePaymentRequest,{...decision,version:resubmit.result.card.data.version},resubmit.source));
+  const approve=await propose(manager,approval,"prepare_payment_decision",{id:one.id,decision:"APPROVE"});
+  const approvalInput={...fields,decision:"APPROVE",version:approve.result.card.data.version};
+  assert.equal((await manager(actions.decidePaymentRequest,approvalInput,approve.source)).success,false);
+  await account(company.id,"PAYMENT_ACCOUNTANT");
+  const approved=success(await manager(actions.decidePaymentRequest,approvalInput,approve.source));
+  assert.equal((await db.de_nghi_ke_toan.findUnique({where:{id:approved.id}})).trang_thai,"KE_TOAN");
+  await assert.rejects(propose(author,thread,"search_accounting_sops",{}));
+  await t.test("bản sửa SOP gắn đúng phiên bản, còn quyền mới được phát hành, phát hành lặp trả cùng kết quả", async () => {
+    const {saveAccountingSop} = require("../../src/actions/accounting-sop.ts");
+    const grant = await db.quyen.upsert({where:{phan_he_hanh_dong:{phan_he:"ACCOUNTING_SOP",hanh_dong:"MANAGE"}},
+      create:{phan_he:"ACCOUNTING_SOP",hanh_dong:"MANAGE",pham_vi:"ALL",ten_quyen:"SOP"},update:{}});
+    const role = await db.vai_tro.create({data:{company_id:company.id,ma_vai_tro:"SOP",ten_vai_tro:"SOP",
+      danh_sach_quyen:{create:{permission_id:grant.id}},danh_sach_tai_khoan:{create:{account_id:manager.accountId}}}});
+    const edit = await propose(manager,approval,"prepare_accounting_sop_edit",{id:sop.id,changes:{notes:"Chứng từ gốc"}});
+    const panel = await manager(openPaymentExtension,edit.source);
+    assert.equal(panel.type,"sop");
+    const {version:sopVersion,status,...values} = panel.row;
+    assert.equal(sopVersion,1); assert.equal(status,"DA_PHAT_HANH");
+    const updated = {...values,notes:"Chứng từ gốc"};
+    assert.equal((await manager(saveAccountingSop,{...updated,updatedAt:new Date().toISOString()},edit.source)).success,false);
+    await db.tai_khoan_vai_tro.deleteMany({where:{account_id:manager.accountId,role_id:role.id}});
+    assert.equal((await manager(openPaymentExtension,edit.source)).type,"error");
+    assert.equal((await manager(saveAccountingSop,updated,edit.source)).success,false);
+    await db.tai_khoan_vai_tro.create({data:{account_id:manager.accountId,role_id:role.id}});
+    const [first,second] = await Promise.all([manager(saveAccountingSop,updated,edit.source),manager(saveAccountingSop,updated,edit.source)]);
+    assert.deepEqual(success(first),success(second));
+    assert.equal(await db.sop_ke_toan.count({where:{company_id:company.id,ma:sop.ma}}),2);
+    assert.equal((await manager(openPaymentExtension,edit.source)).result.id,first.id);
+    assert.equal((await outsider(openPaymentExtension,edit.source)).type,"error");
   });
 });

@@ -29,6 +29,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { AccountCredentials } from "@/components/accounts/AccountCredentials";
 import { usernameBase } from "@/lib/username";
+import { EMPLOYEE_GENDER_LABELS, employeeGenderLabel } from "@/lib/employee-gender";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -46,6 +47,7 @@ import {
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -650,6 +652,7 @@ export function EmployeeManager({
                     ["Điện thoại", selected.so_dien_thoai],
                     ["Email", selected.thu_dien_tu],
                     ["Địa chỉ", selected.dia_chi],
+                    ["Giới tính", employeeGenderLabel(selected.gioi_tinh)],
                     ["Ngày sinh", displayDate(selected.ngay_sinh)],
                     ["Ngày vào làm", displayDate(selected.ngay_vao_lam)],
                   ].map(([label, value]) => (
@@ -812,6 +815,9 @@ export function EmployeeForm({
       accountPassword: "",
       accountRoleIds: [],
       fullName: employee?.ho_ten ?? "",
+      gender: employee?.gioi_tinh === "NAM" || employee?.gioi_tinh === "NU"
+        ? employee.gioi_tinh
+        : null,
       position: employee?.chuc_vu ?? "",
       workLocationId: employee?.vi_tri_lam_viec_id ?? null,
       locationVersion: employee
@@ -940,18 +946,43 @@ export function EmployeeForm({
                         {f.label}
                       </FormLabel>
                       <FormControl>
-                        <Input
+                        {"type" in f ? <DatePicker {...field} label={f.label} value={field.value ?? ""} onValueChange={field.onChange} /> : <Input
                           {...field}
                           aria-required={f.name === "fullName" || undefined}
                           value={field.value ?? ""}
-                          type={"type" in f ? f.type : "text"}
-                        />
+                        />}
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
               ))}
+              <FormField
+                control={form.control}
+                name="gender"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Giới tính</FormLabel>
+                    <Select
+                      value={field.value ?? "UNSET"}
+                      onValueChange={(value) => field.onChange(value === "UNSET" ? null : value)}
+                    >
+                      <FormControl>
+                        <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="min-h-10 w-full text-base sm:text-sm">
+                          <SelectValue>{employeeGenderLabel(field.value)}</SelectValue>
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="UNSET" className="min-h-10">Chưa cập nhật</SelectItem>
+                        {Object.entries(EMPLOYEE_GENDER_LABELS).map(([value, label]) => (
+                          <SelectItem key={value} value={value} className="min-h-10">{label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
               <FormField
                 control={form.control}
                 name="departmentId"

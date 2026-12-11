@@ -1,6 +1,6 @@
-# Công việc và ticket hỗ trợ
+# Công việc và phiếu giao việc
 
-Cập nhật **02/12/2026**. **Đã triển khai tổng quan công việc cá nhân và điều phối phòng.** Kết quả kiểm tra giao việc, bàn giao và các màn hình công việc ở B.6 (CV14–CV17) và B.10–B.11. Pilot và nghiệm thu vận hành còn trong kế hoạch. [Quy tắc Công việc](../../.agents/rules/TASK-MANAGEMENT-RULES.md)
+Cập nhật **10/12/2026**. **Đã triển khai tổng quan công việc cá nhân và điều phối phòng.** Kết quả kiểm tra giao việc, bàn giao và các màn hình công việc ở B.6 (CV14–CV17) và B.10–B.11. Pilot và nghiệm thu vận hành còn trong kế hoạch. [Quy tắc Công việc](../../.agents/rules/TASK-MANAGEMENT-RULES.md)
 
 Phạm vi dự kiến của chỉ đạo và việc phát sinh từ đề xuất đã duyệt xem tại [plan tổng Công việc và Quy trình](TASK-WORKFLOW-COORDINATION-CHECKLIST.md).
 
@@ -10,17 +10,17 @@ Phạm vi dự kiến của chỉ đạo và việc phát sinh từ đề xuất
 
 ### A.1. Mục tiêu và phạm vi
 
-Người dùng gửi yêu cầu hỗ trợ từ dashboard cá nhân bằng form hoặc nhờ AI soạn rồi kiểm tra và bấm **Gửi yêu cầu**. Một đầu việc theo dõi xuyên suốt từ gửi yêu cầu, nhận việc, báo xong đến nghiệm thu và đóng; người liên quan nhận thông báo trong ứng dụng.
+Người giao mở **Giao việc** từ Bàn làm việc hoặc phân hệ Công việc, hoặc nhờ AI soạn nháp trong chat. Khi người dùng bấm **Gửi phiếu giao việc** thành công, hệ thống tạo một việc, ghi giờ bắt đầu và thông báo cho người liên quan. Phiếu theo dõi đến khi báo xong và nghiệm thu theo lựa chọn lúc giao.
 
 | Làm trong bản đầu | Để giai đoạn sau |
 | --- | --- |
-| Form yêu cầu, chọn người hoặc phòng hỗ trợ; hạng mục để lọc công việc | Báo cáo tuần, bảng Excel, xuất/in báo cáo |
+| Phiếu giao việc cho một người hoặc một phòng | Báo cáo tuần, bảng Excel, xuất/in báo cáo |
 | Việc của tôi, hàng đợi phòng ban, nhận/từ chối, báo xong, nghiệm thu | Công việc định kỳ tự sinh, dự án, nhiều người đồng thực hiện |
 | Thông báo, ảnh/tài liệu bằng chứng, lịch sử thay đổi | Email/push bên ngoài, chia sẻ công khai, tích hợp 1Office |
 
-Hạng mục ví dụ IT, Hành chính, Nhân sự chỉ phân loại công việc; không mặc định IT là một phòng riêng. Bản đầu dùng danh mục cấu hình cố định, chưa cần màn hình quản trị danh mục.
+Phiếu mới nhập tay có hạng mục Khác, tính chất Khác và mức độ Bình thường. Danh sách vẫn lọc được theo phân loại của các phiếu đã lưu. Ticket IT tối giản là nhu cầu riêng.
 
-**Minh họa kế hoạch phân cấp — 01/12/2026, đang thảo luận.** Đã tạo ba ảnh theo cùng ví dụ giả định: cây kế hoạch công ty → phòng → bộ phận → cá nhân; bảng trưởng phòng chia/giao việc con; chi tiết nhân viên cập nhật kết quả và báo xong. Người dùng yêu cầu ảnh để hình dung, chưa chốt nghiệp vụ hoặc yêu cầu triển khai. Tên người, bộ phận, số liệu, hạn và thao tác trong ảnh chỉ minh họa; không xác lập cơ cấu HR, quyền hoặc quy tắc bắt buộc mới. Phạm vi ticket hiện hành giữ theo đặc tả bên dưới; ảnh và kết quả rà soát tại B.7.
+**Minh họa kế hoạch phân cấp — 01/12/2026, đang thảo luận.** Đã tạo ba ảnh theo cùng ví dụ giả định: cây kế hoạch công ty → phòng → bộ phận → cá nhân; bảng trưởng phòng chia/giao việc con; chi tiết nhân viên cập nhật kết quả và báo xong. Người dùng yêu cầu ảnh để hình dung, chưa chốt nghiệp vụ hoặc yêu cầu triển khai. Tên người, bộ phận, số liệu, hạn và thao tác trong ảnh chỉ minh họa; không xác lập cơ cấu HR, quyền hoặc quy tắc bắt buộc mới. Phạm vi phiếu giao việc hiện hành giữ theo đặc tả bên dưới; ảnh và kết quả rà soát tại B.7.
 
 **Kế hoạch phòng ban.** Hai màn hình Công việc của tôi và Việc phòng ban có thêm mục Việc từ kế hoạch, kiểm quyền theo phân hệ. Chỉ hiển thị việc từ bản đã được giám đốc duyệt. Mỗi dòng mở mục kế hoạch gốc. [Plan Kế hoạch năm](ANNUAL-PLANNING-CHECKLIST.md)
 
@@ -28,8 +28,8 @@ Hạng mục ví dụ IT, Hành chính, Nhân sự chỉ phân loại công vi�
 
 | Vai trò trong đầu việc | Thao tác |
 | --- | --- |
-| Người yêu cầu | Tạo yêu cầu; đặt thời gian; theo dõi; nghiệm thu khi được chỉ định |
-| Người được yêu cầu hỗ trợ | Xác nhận nhận hoặc từ chối có lý do; thực hiện; báo xong và thêm bằng chứng |
+| Người giao việc | Lập phiếu, đặt hạn hoàn thành nếu cần, theo dõi và nghiệm thu khi được chỉ định |
+| Người nhận việc | Xác nhận nhận hoặc từ chối có lý do; thực hiện; báo xong và thêm bằng chứng |
 | Thành viên phòng được yêu cầu | Nhận thông báo, xem hàng đợi; quản lý giao cho một nhân viên theo D4 |
 | Quản lý trực tiếp hai bên | Nhận thông báo và theo dõi đầu việc liên quan; nghiệm thu nếu được chỉ định |
 | Người nghiệm thu | Chấp nhận hoặc yêu cầu bổ sung có lý do; người khác không bấm thay |
@@ -41,9 +41,9 @@ Hạng mục ví dụ IT, Hành chính, Nhân sự chỉ phân loại công vi�
 | --- | --- |
 | Thanh trên cùng của ERP | Chuông cạnh tài khoản gộp các cập nhật thành một mục cho mỗi việc. Dưới tiêu đề là hành động đang chờ người xem hoặc sự kiện gần nhất, kèm giờ/ngày ngắn gọn. Dấu chấm báo chưa đọc. Có bộ lọc **Cần bạn xử lý**. Mở một việc để xem hoặc đánh dấu đã đọc theo việc hay toàn bộ. Âm báo là tùy chọn. |
 | Bàn làm việc → Trợ lý AI | Tra cứu theo tên, trạng thái hoặc việc đến lượt mình. Mở hồ sơ cạnh chat để xem lịch sử, nhận việc, gửi bằng chứng, báo xong hoặc nghiệm thu theo quyền. Chuông mở đúng việc trong tab này. |
-| Bàn làm việc → Đến lượt tôi | Tạo yêu cầu hỗ trợ và xem ticket cùng các hồ sơ quy trình theo lượt xử lý, theo dõi hoặc kết quả. Việc kế hoạch đến lượt cập nhật cũng mở đúng hạng mục gốc từ đây. Bộ lọc điều phối dành cho người quản lý. |
+| Bàn làm việc → Đến lượt tôi | Lập phiếu giao việc và xem các việc cùng hồ sơ quy trình theo lượt xử lý, theo dõi hoặc kết quả. Việc kế hoạch đến lượt cập nhật cũng mở đúng hạng mục gốc từ đây. Bộ lọc điều phối dành cho người quản lý. |
 | Công việc → Tổng quan | Bấm tên phân hệ để mở các việc chờ nhận, chờ nghiệm thu và việc mình đang làm quá hạn. Mỗi ô mở đúng danh sách. Bảng **Việc cần chú ý** dẫn thẳng tới hồ sơ. Người điều phối có thêm số việc chờ phân công và biểu đồ theo nhân viên trong phòng phụ trách. |
-| Công việc → Công việc của tôi | Chọn nguồn phiếu hoặc việc kế hoạch khi có cả hai. Nguồn phiếu có ba nhóm **Cần tôi xử lý / Tôi yêu cầu / Tất cả**; tìm tiêu đề, mở bộ lọc hạng mục/trạng thái/quá hạn khi cần; lối vào Việc phòng ban riêng |
+| Công việc → Công việc của tôi | Chọn nguồn phiếu hoặc việc kế hoạch khi có cả hai. Nguồn phiếu có ba nhóm **Cần tôi xử lý / Việc tôi giao / Tất cả**; tìm tiêu đề, mở bộ lọc hạng mục/trạng thái/quá hạn khi cần; lối vào Việc phòng ban riêng |
 | Công việc → Phòng ban | Danh sách và Bảng trạng thái dùng chung bộ lọc. Bấm thẻ để mở việc, giao việc hoặc bàn giao theo quyền. Quản lý có thêm biểu đồ Theo nhân viên. |
 | Chi tiết công việc | Dải tiến trình nằm dưới tên việc trên cả khung chi tiết và trang riêng. Mốc đã qua có dấu tích, bước hiện tại có biểu tượng và vòng viền, bước sắp tới dùng nét đứt. Dải hiện người đang đến lượt. Khi cần bổ sung, lý do nằm ngay dưới dải. Mở Lịch sử xử lý để xem dòng thời gian từ mới đến cũ, gồm người thao tác, người được giao, thời điểm và lý do đã ghi. |
 
@@ -53,20 +53,19 @@ Hạng mục ví dụ IT, Hành chính, Nhân sự chỉ phân loại công vi�
 
 Bảng trạng thái có năm cột từ Chờ phân công tới Đã kết thúc. Mỗi cột đếm toàn bộ việc khớp bộ lọc và hiển thị tối đa năm thẻ mới cập nhật. Bấm Xem đủ để mở danh sách cả cột. Trong Theo nhân viên, bấm thanh để xem việc người đó đang giữ, hoặc bấm số quá hạn để xem riêng các việc trễ. Biểu đồ Gantt dành cho giai đoạn quản lý dự án có lịch và phụ thuộc giữa các việc.
 
-Danh sách cá nhân và phòng ban có thanh phân bố theo trạng thái. Nhãn dưới thanh cho biết số việc và cho lọc hoặc bỏ lọc bằng một lần bấm. Mỗi dòng dùng biểu tượng kèm nhãn trạng thái, hiện người đang đến lượt và đánh dấu hạn trễ. Bấm dòng để mở chi tiết. Bộ lọc/trang nằm trên URL để mở chi tiết và quay lại đúng danh sách. Tên việc là tiêu đề. Người yêu cầu và hạn đã đặt hiện ngay. Phòng hỗ trợ, những người tham gia và các mốc giờ có trong Thông tin thêm. Một nút chính theo trạng thái tại chân khung; bằng chứng và nghiệm thu nằm cùng nội dung báo xong, không cần bấm mở thêm biểu mẫu. Thông tin phụ/lịch sử thu gọn; thao tác quản lý và mở trang/copy/làm mới trong menu phụ. Tạo mới, nhận việc, báo xong và nghiệm thu có nút xác nhận rõ ràng; không gửi yêu cầu chỉ vì đổi một ô chọn. Lỗi giữ nội dung đã nhập.
+Danh sách cá nhân và phòng ban có thanh phân bố theo trạng thái. Nhãn dưới thanh cho biết số việc và cho lọc hoặc bỏ lọc bằng một lần bấm. Mỗi dòng dùng biểu tượng kèm nhãn trạng thái, hiện người đang đến lượt và đánh dấu hạn trễ. Bấm dòng để mở chi tiết. Bộ lọc/trang nằm trên URL để mở chi tiết và quay lại đúng danh sách. Tên việc là tiêu đề. Người giao việc và hạn đã đặt hiện ngay. Phòng nhận việc, những người tham gia và các mốc giờ có trong Thông tin thêm. Một nút chính theo trạng thái tại chân khung; bằng chứng và nghiệm thu nằm cùng nội dung báo xong, không cần bấm mở thêm biểu mẫu. Thông tin phụ/lịch sử thu gọn; thao tác quản lý và mở trang/copy/làm mới trong menu phụ. Tạo mới, nhận việc, báo xong và nghiệm thu có nút xác nhận rõ ràng; không gửi yêu cầu chỉ vì đổi một ô chọn. Lỗi giữ nội dung đã nhập.
 
 | Trường form | Hành vi |
 | --- | --- |
-| Người yêu cầu | Tự điền theo tài khoản/nhân sự đăng nhập; chưa hỗ trợ gửi thay người khác |
-| Tiêu đề, nội dung, hạng mục | Tiêu đề và nội dung bắt buộc; hạng mục dùng để tìm/lọc |
-| Gửi tới **Người / Phòng ban** | Chọn người thì tự điền phòng tương ứng; chọn phòng thì gửi thông báo tới thành viên đủ điều kiện |
-| Quản lý trực tiếp hai bên | Hiển thị người sẽ được thông báo để kiểm tra; nguồn xác định theo D2 |
-| Tính chất/mức độ và nghiệm thu | Cần lựa chọn người nghiệm thu hoặc không yêu cầu; chưa tự gợi ý theo mức độ (D1/D3) |
-| Thời gian bắt đầu | Mặc định thời điểm tạo; người yêu cầu có thể đặt lại |
-| Hạn hoàn thành | Tùy chọn, **mặc định để trống** |
-| Tệp mô tả | Tùy chọn, thêm tại chi tiết sau khi tạo thành công; bằng chứng thêm khi làm/bổ sung và chọn lúc báo xong |
+| Người giao việc | Tự điền theo nhân sự của tài khoản đăng nhập |
+| Tiêu đề và nội dung | Bắt buộc |
+| Giao cho **Một người / Phòng ban** | Chọn người để hệ thống xác định phòng, hoặc chọn phòng để đưa việc vào hàng đợi phân công |
+| Nghiệm thu và ảnh kết quả | Chọn cách nghiệm thu phù hợp với người giao và người nhận. Có thể yêu cầu ảnh khi báo xong |
+| Hạn hoàn thành | Tùy chọn, mặc định để trống |
+| Giờ bắt đầu | Hệ thống ghi khi gửi thành công. Xem lại mốc này trong chi tiết phiếu |
+| Tệp mô tả | Có thể thêm tại chi tiết sau khi tạo phiếu |
 
-Form chính giữ tiêu đề, nội dung, đích nhận, nghiệm thu và hạn hoàn thành. Hạng mục/tính chất/mức độ/bắt đầu/quản lý nằm trong **Thông tin thêm**; chỉ hiển thị đích nhận đủ điều kiện. Bằng chứng vừa tải khi thực hiện được chọn sẵn cho lần báo xong; có thể bỏ chọn. Bản nháp AI mở lại từ chat; nếu đã gửi thì mở đầu việc hiện có.
+Form tạo chỉ hiển thị thông tin cần để giao việc. Máy chủ xác định quản lý hai bên theo D2 để thông báo. Bản nháp AI mở lại từ chat, phiếu đã gửi mở đúng đầu việc hiện có.
 
 Đóng panel hoặc Back trong ứng dụng giữ phần đang nhập để mở lại; **Bỏ chỉnh sửa** mới bỏ nội dung có xác nhận. Tải lại toàn trang/đóng trình duyệt có cảnh báo: nháp nhập tay chưa gửi không lưu DB; nháp AI gốc vẫn có trong chat, phần sửa thêm chỉ giữ trong phiên giao diện.
 
@@ -75,7 +74,7 @@ Form chính giữ tiêu đề, nội dung, đích nhận, nghiệm thu và hạn
 ```mermaid
 flowchart TD
     subgraph requester["Người yêu cầu"]
-        A[Gửi yêu cầu] --> T{Gửi tới ai?}
+        A[Gửi phiếu giao việc] --> T{Giao cho ai?}
     end
     subgraph manager["Quản lý phòng hỗ trợ"]
         Q[Chờ phân công]
@@ -129,7 +128,7 @@ Người dùng đã yêu cầu triển khai; áp dụng D1–D5 dưới đây. D
 - [x] Khi cùng người làm và nghiệm thu, báo xong tạo một thông báo chờ nghiệm thu. Trả bổ sung tạo một thông báo cho lượt làm tiếp theo. Đóng việc kết thúc các lời nhắc cho người vừa nghiệm thu.
 
 - [x] Người yêu cầu giao đích danh cho mình và đủ quyền có thể chọn **Tôi nghiệm thu**. Báo xong đưa việc sang Chờ nghiệm thu. Xác nhận lần nữa để đóng việc và ghi thêm sự kiện nghiệm thu. Với **Không yêu cầu nghiệm thu**, báo xong đóng việc ngay.
-- [x] Khi lựa chọn nghiệm thu cần thay đổi, chat hiển thị nút cho từng phương án hợp lệ trên chính nháp đó. Bấm nút điền lựa chọn vào form. Chỉ **Gửi yêu cầu** mới tạo việc. Máy chủ kiểm tra lại quyền và đích nhận khi gửi.
+- [x] Khi lựa chọn nghiệm thu cần thay đổi, chat hiển thị nút cho từng phương án hợp lệ trên chính nháp đó. Bấm nút điền lựa chọn vào form. Chỉ **Gửi phiếu giao việc** mới tạo việc. Máy chủ kiểm tra lại quyền và đích nhận khi gửi.
 - [x] Ràng buộc `cv_nghiem_thu` cho phép người làm trùng người nghiệm thu nếu chính người đó là người yêu cầu, là đích nhận cá nhân và chế độ là Người yêu cầu nghiệm thu. Đã áp dụng migration trên PostgreSQL cục bộ.
 - [x] Kiểm chứng trên DB thử riêng gồm luồng tự giao từ nháp đến đóng, hai sự kiện lịch sử riêng, xung đột quản lý, quyền và bàn giao. Ca Chrome mở lại hội thoại, bấm phương án, kiểm tra nháp và đối chiếu DB trước/sau khi gửi đã đạt. Minh chứng tại `outputs/self-ticket-20261127/`.
 
@@ -137,7 +136,7 @@ Người dùng đã yêu cầu triển khai; áp dụng D1–D5 dưới đây. D
 
 | Mã | Kết quả người dùng phải quan sát được |
 | --- | --- |
-| CV01 | Tạo từ dashboard, mặc định đúng người gửi/thời gian; hạn trống được lưu; chọn người tự hiện đúng phòng |
+| CV01 | Phiếu nhập tay và phiếu từ nháp AI lấy đúng người giao và giờ máy chủ lúc gửi. Giờ bắt đầu bằng giờ tạo, giữ nguyên khi sửa và khi gửi lại. Hạn trống hợp lệ. |
 | CV02 | Người và quản lý liên quan nhận đúng tin. Chuông có trên các trang theo quyền tài khoản. Vào ERP chỉ hiện số chưa đọc. Tin mới hiện một lần và có âm báo nếu đã bật. |
 | CV03 | Hai quản lý cùng giao một yêu cầu: chỉ một cập nhật thành công; chỉ nhân viên được giao mới nhận việc |
 | CV04 | Từ chối có lý do, người yêu cầu được thông báo; từ chối cá nhân không đóng hàng đợi phòng theo D4 |
@@ -246,7 +245,7 @@ Quy ước bảng cột: `?` = cho phép NULL; không có `?` = NOT NULL. `Int` 
 
 | Cột | Kiểu / mặc định | Ý nghĩa và điều kiện |
 | --- | --- | --- |
-| `bat_dau_luc` | Time / giờ tạo | Thời gian người yêu cầu đặt; mặc định cùng mốc `created_at` |
+| `bat_dau_luc` | Time / giờ tạo | Máy chủ ghi cùng mốc `created_at` khi tạo phiếu. Các lần sửa phiếu giữ giờ bắt đầu đã lưu |
 | `han_hoan_thanh` | Time? / null | Không bắt buộc; nếu có phải ≥ `bat_dau_luc` |
 | `nhan_luc` | Time? / null | Giờ server lúc nhận việc thành công |
 | `bao_xong_luc` | Time? / null | Lần báo xong hiện hành; xóa về null khi bị trả lại, lần cũ giữ trong lịch sử |
@@ -471,9 +470,9 @@ Mỗi tài khoản nhận một thông báo cho mỗi sự kiện. Người vừ
 | Chờ nhận / Từ chối | Điều phối chuyển đích hợp lệ, ghi lý do và thông báo | Chờ nhận |
 | Chưa kết thúc | Điều phối hủy có lý do | Đã hủy |
 
-Không sửa nội dung/phạm vi khi đang chờ nghiệm thu hoặc đã đóng. Bản đầu chỉ cho người yêu cầu sửa mô tả/thời gian khi Chờ nhận; chuyển đích do điều phối. Chuyển người đang thực hiện cần thao tác riêng được đặc tả trước triển khai, chưa cho sửa trực tiếp FK.
+Không sửa nội dung/phạm vi khi đang chờ nghiệm thu hoặc đã đóng. Khi Chờ nhận, người giao được sửa tiêu đề, nội dung và hạn hoàn thành; chuyển đích do điều phối. Chuyển người đang thực hiện cần thao tác riêng được đặc tả trước triển khai, chưa cho sửa trực tiếp FK.
 
-- Thời gian lưu có múi giờ, hiển thị Asia/Ho_Chi_Minh; mặc định bắt đầu bằng giờ server tạo. Deadline null hợp lệ; nếu có phải ≥ bắt đầu. Báo xong lấy giờ server, không được trước thời gian bắt đầu.
+- Thời gian lưu có múi giờ, hiển thị Asia/Ho_Chi_Minh; máy chủ ấn định giờ bắt đầu tại lúc tạo thành công. Deadline null hợp lệ; nếu có phải ≥ bắt đầu. Báo xong lấy giờ server, không được trước thời gian bắt đầu.
 - `bao_xong_luc` khác `nghiem_thu_luc` và `dong_luc`. Trả lại để bổ sung xóa thời điểm hoàn thành hiệu lực, giữ lần cũ trong lịch sử; báo lại ghi thời điểm mới. Việc chưa nghiệm thu vẫn hiển thị “đã báo xong, chờ nghiệm thu”.
 - Thời gian hoàn thiện tính từ bắt đầu đến lần báo xong hợp lệ, không cộng thời gian chờ nghiệm thu sau đó. Đây là thời gian trôi qua, không phải số giờ lao động. Hạn trống không tính quá hạn.
 - Mỗi mutation khóa hàng việc, kiểm tra `version`, quyền và trạng thái, rồi cập nhật việc + lịch sử + thông báo trong một transaction. Hai quản lý giao cùng phiên bản chỉ một lượt thành công; nhận đích danh gửi lặp chỉ ghi một sự kiện; người còn lại nhận thông tin phiên bản mới, không ghi đè.
@@ -549,10 +548,11 @@ Log, ảnh và backup cục bộ: `outputs/task-implementation-20261120/`. Lần
 
 ### B.7. Checklist triển khai
 
+- [x] **Phiếu giao việc (10/12/2026).** Bàn làm việc, Tổng quan công việc và chat dùng chung luồng giao việc. Đã bỏ mục **Thông tin thêm** trên phiếu tạo. Máy chủ ghi thời điểm bắt đầu khi gửi thành công và giữ mốc này khi sửa hoặc gửi lại. Đã đạt 31 ca tích hợp PostgreSQL và 6 ca Chrome, gồm tự giao, giao cho phòng, nhận việc, báo xong, nghiệm thu và gửi bản nháp AI cũ. Minh chứng tại `outputs/task-dispatch-integration-rzq54w/` và `outputs/assignment-slip-qa-20261210/`.
 - [x] Tạo và xem ba ảnh minh họa kế hoạch phân cấp bằng imagegen: tổng quan công ty, phân việc HCNS, chi tiết cá nhân; kiểm tra chữ/nhãn, bố cục và số liệu minh họa nhất quán (12 việc, 7 hoàn thành; HCNS 5/8, Kế toán 2/4). PNG và bộ prompt chỉ lưu cục bộ tại `outputs/ke-hoach-giao-dien/2026-12-01/`, ngoài Git. Đây là ảnh tĩnh để thảo luận, chưa kiểm chứng tương tác và không thay mã nguồn/DB.
 - [x] Khảo sát 9 tệp kế hoạch của 6 phòng/ban: 7 Excel với 43 sheet (31 ẩn), 2 PDF/6 trang. Đã trích xuất nội dung, kiểm tra các bảng chính/công thức tổng điểm và xem bản render; báo cáo 8 trang có dẫn ô/trang nguồn, đề xuất vận hành và tham chiếu chính thức Odoo/Asana. Dùng runtime Spreadsheets có sẵn; 4 tệp `.xls` chuyển thành bản tạm bằng LibreOffice, hash 9 tệp gốc giữ nguyên. Báo cáo PDF/HTML, dữ liệu trích xuất, hash và ảnh chỉ lưu tại `outputs/phan-tich-ke-hoach-20261201/`. Chưa kiểm toán toàn bộ công thức dự toán/tham chiếu ngoài, xác minh phê duyệt hoặc thực hiện mới nhất; không suy tiến độ hiện tại từ chỉ tiêu kế hoạch.
 - [x] Tích hợp việc kế hoạch có hiệu lực vào hai màn hình công việc và chuông dùng chung. Nguồn dữ liệu và kiểm thử nghiệp vụ ở [plan Kế hoạch năm](ANNUAL-PLANNING-CHECKLIST.md).
-- [x] Tổng quan phân hệ có thẻ việc cá nhân, danh sách cần chú ý và biểu đồ theo nhân viên của phòng phụ trách. Các số mở danh sách đã lọc. Chi tiết, chuông và form tạo yêu cầu hỗ trợ nhận tổng quan làm đích quay về (CV17).
+- [x] Tổng quan phân hệ có thẻ việc cá nhân, danh sách cần chú ý và biểu đồ theo nhân viên của phòng phụ trách. Các số mở danh sách đã lọc. Chi tiết, chuông và phiếu giao việc nhận tổng quan làm đích quay về (CV17).
 - [x] Giao việc và đổi người nhận ngay trên trang chi tiết. Chrome đã kiểm tra giao A, đóng form, mở menu đổi sang B có lý do, giữ URL và kiểm tra lịch sử đến khi đóng việc. Ca nhân viên từ chối đã kiểm tra trưởng phòng thấy **Phân công lại**, giao người mới và form đóng. Hai bộ tích hợp đạt 24/24 trên PostgreSQL thử riêng, gồm thông báo cho người cũ/mới và chặn chọn lại cùng người khi đang chờ nhận. Minh chứng tại `outputs/task-recipient-20261130/`.
 - [x] Lập đặc tả A/B, DB chi tiết DB.1–DB.10; nhận yêu cầu triển khai và làm rõ D4 theo phản hồi người dùng.
 - [x] Schema bốn bảng, FK/CHECK/trigger/index; FK quản lý trực tiếp có giao diện HR, audit và chặn chu trình. Không tự backfill quản lý.
@@ -625,7 +625,7 @@ Danh sách lựa chọn nằm trong `du_lieu_kem_theo.ngu_canh[].supportTargets`
 | Khung Công việc cạnh chat | Nháp mở form tạo. Việc đã gửi mở chi tiết dùng chung với phân hệ Công việc, gồm bằng chứng, lịch sử và thao tác theo trạng thái |
 | Quyền | VIEW theo phạm vi cho việc đã có, VIEW + CREATE cho tìm đích và lập yêu cầu mới. LOOKUP chỉ đọc. Kiểm tra quyền/nguồn khi phục hồi chat và tại thao tác xác nhận |
 
-Người dùng xác nhận thay đổi bằng action Công việc hiện có và chọn bằng chứng trong khung chi tiết. Sau xác nhận, mở lại việc hoặc hỏi AI để xem trạng thái mới nhất. Hạn mặc định trống, bắt đầu mặc định lúc gửi thật; nghiệm thu mặc định người yêu cầu và hiển thị để sửa.
+Người dùng xác nhận thay đổi bằng action Công việc hiện có và chọn bằng chứng trong khung chi tiết. Sau xác nhận, mở lại việc hoặc hỏi AI để xem trạng thái mới nhất. Hạn mặc định trống, giờ bắt đầu do máy chủ ghi lúc gửi thật; nghiệm thu mặc định người yêu cầu và hiển thị để sửa.
 
 Kết quả 23/11 trên DB riêng; log tích hợp tại `outputs/task-ai-20261120/`, giao diện/build của đợt cải thiện tìm đích tại `outputs/ai-targets-20261123/`:
 
@@ -692,8 +692,8 @@ Người dùng cung cấp ảnh báo lỗi lưu tại công việc đổ mực H
 
 | Vùng | Thiết kế đã duyệt |
 | --- | --- |
-| Danh sách | Ba nhóm Cần tôi xử lý / Tôi yêu cầu / Tất cả; lối vào Việc phòng ban riêng. Nhóm đầu hợp việc cần nhận/đang làm/cần bổ sung (EXECUTE) và chờ mình nghiệm thu (ACCEPT) tại server; VIEW-only vẫn xem ở Tất cả. Phạm vi, số đếm và phân trang cùng điều kiện; giữ URL và bộ lọc trạng thái |
-| Đầu chi tiết | Dưới tên việc có dải tiến trình và người đang đến lượt. Người yêu cầu và hạn đã đặt ở ngay dưới. Phòng hỗ trợ nằm trong Thông tin thêm. Menu phụ chứa thao tác mở trang, sao chép liên kết và tải lại. |
+| Danh sách | Ba nhóm Cần tôi xử lý / Việc tôi giao / Tất cả; lối vào Việc phòng ban riêng. Nhóm đầu hợp việc cần nhận/đang làm/cần bổ sung (EXECUTE) và chờ mình nghiệm thu (ACCEPT) tại server; VIEW-only vẫn xem ở Tất cả. Phạm vi, số đếm và phân trang cùng điều kiện; giữ URL và bộ lọc trạng thái |
+| Đầu chi tiết | Dưới tên việc có dải tiến trình và người đang đến lượt. Người giao việc và hạn đã đặt ở ngay dưới. Phòng nhận việc nằm trong Thông tin thêm của trang chi tiết. Menu phụ chứa thao tác mở trang, sao chép liên kết và tải lại. |
 | Thao tác | Một nút chính theo trạng thái tại chân khung; khi đang làm, thông tin báo xong hiện ngay, bỏ bước mở form và nút chính trùng. Bằng chứng tải/chọn/gửi cùng một vùng; nghiệm thu bắt buộc vẫn rõ |
 | Thông tin phụ | Ghi chú nháp ngắn khi có thay đổi; thông tin bổ sung/lịch sử mở khi cần, giữ lỗi chặn và lý do cần bổ sung dễ thấy |
 | Phục hồi lỗi | Phân loại lỗi tải/lưu/tệp/quyền/xung đột/kết quả chưa rõ; log có mã tra cứu và dữ liệu tối thiểu ở server. Lỗi tại tác vụ, giữ nháp; thử lại/kiểm tra trạng thái theo đúng loại lỗi, không mặc định yêu cầu bỏ nội dung |

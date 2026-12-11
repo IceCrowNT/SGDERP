@@ -75,6 +75,7 @@ async function main() {
 
   // 3. Tạo Danh mục Quyền cơ bản (Permissions)
   const permissionDefs = [
+    { module: "SUPPLIERS", action: "MANAGE", name: "Quản lý nhà cung cấp", scope: "ALL" },
     { module: "PAYMENT_ACCOUNTANT", action: "MANAGE", name: "Duyệt ĐNTT · Kế toán", scope: "ALL" },
     { module: "PAYMENT_CHIEF", action: "MANAGE", name: "Duyệt ĐNTT · Kế toán trưởng", scope: "ALL" },
     { module: "PAYMENT_DIRECTOR", action: "MANAGE", name: "Duyệt ĐNTT · Giám đốc", scope: "ALL" },

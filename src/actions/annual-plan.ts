@@ -1,5 +1,6 @@
 "use server";
 
+import { readAnnualLinkedWorkflows, type AnnualWorkflowPage } from "@/lib/annual-linked-workflows";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -8,6 +9,8 @@ import { getSession } from "@/lib/auth";
 import { todayVietnam } from "@/lib/asset-depreciation";
 import { documentReadScope } from "@/lib/document-library";
 import {
+  readAnnualHistory,
+  annualAccessMap,
   AnnualError,
   type AnnualTx,
   type AnnualActor,
@@ -33,7 +36,8 @@ import {
   type AnnualHistory,
   type AnnualMutationData,
 } from "@/lib/annual-plan";
-import { applyAnnualChange } from "@/lib/annual-plan-mutations";
+import { annualWorkflowTemplateScope, applyAnnualChange } from "@/lib/annual-plan-mutations";
+import { annualActualPeriods, type AnnualProgressChange } from "@/lib/annual-plan-actual";
 
 function fail(error: unknown): { success: false; message: string } {
   if (error instanceof AnnualError) return { success: false, message: error.message };
@@ -89,27 +93,50 @@ function canReadFullPlan(a: AnnualActor, plan: PlanBase) {
   return a.managed.has(plan.department_id) || (a.all && plan.trang_thai === "CO_HIEU_LUC") || canReadReviewedPlan(a, plan);
 }
 
-function summary(a: AnnualActor, plan: PlanBase, items: CountRow[]): AnnualPlanSummary {
+function summary(a: AnnualActor, plan: PlanBase, items: CountRow[], access = annualAccessMap(
+  a, plan.department_id, items, canReadReviewedPlan(a, plan),
+)): AnnualPlanSummary {
   const canManage = a.managed.has(plan.department_id);
-  const all = canReadFullPlan(a, plan);
-  const live = items.filter((i) => i.deleted_at === null && i.loai === "CONG_VIEC");
-  const workIds = new Set(live.map((i) => i.id));
-  const viewable = all
-    ? live
-    : live.filter((i) => i.nguoi_thuc_hien_id === a.personId && a.homeBranches.has(plan.department_id));
-  const visibleIds = all ? workIds : new Set(viewable.map((i) => i.id));
-  const byId = new Map(items.map((i) => [i.id, i.parent_id]));
-  const counted = viewable.filter((i) => {
-    let parent = i.parent_id;
-    const seen = new Set<number>();
-    while (parent !== null && !seen.has(parent)) {
-      if (visibleIds.has(parent)) return false;
-      seen.add(parent);
-      parent = byId.get(parent) ?? null;
+  const children = new Map<number | null, CountRow[]>();
+  for (const item of items) {
+    if (item.deleted_at || !access.has(item.id)) continue;
+    const parentId = item.parent_id !== null && access.has(item.parent_id) ? item.parent_id : null;
+    const siblings = children.get(parentId) ?? [];
+    siblings.push(item);
+    children.set(parentId, siblings);
+  }
+  // Mỗi nhánh tính một đầu việc chính. Việc con chỉ đóng góp dấu hiệu triển khai;
+  // kể cả khi mọi việc con đã xong, việc cha vẫn cần được xác nhận hoàn thành.
+  const mainStatuses = new Map<number, CountRow["trang_thai"]>();
+  const queue: { item: CountRow; mainId: number | null }[] =
+    (children.get(null) ?? []).map(item => ({ item, mainId: null }));
+  let latestMs = 0;
+  for (const entry of queue) {
+    const { item } = entry;
+    let { mainId } = entry;
+    const scope = access.get(item.id);
+    if (item.loai === "CONG_VIEC" && (scope === "full" || scope === "progress")) {
+      if (scope === "full") latestMs = Math.max(latestMs, item.cap_nhat_ket_qua_luc?.getTime() ?? 0);
+      if (mainId === null) {
+        mainId = item.id;
+        mainStatuses.set(mainId, item.trang_thai);
+      } else if (item.trang_thai !== null) {
+        const status = mainStatuses.get(mainId);
+        if (status !== "HOAN_THANH" && status !== "DANG_THUC_HIEN") {
+          mainStatuses.set(mainId, item.trang_thai === "CHUA_THUC_HIEN" ? "CHUA_THUC_HIEN" : "DANG_THUC_HIEN");
+        }
+      }
     }
-    return true;
-  });
-  const latestMs = viewable.reduce((max, i) => Math.max(max, i.cap_nhat_ket_qua_luc?.getTime() ?? 0), 0);
+    for (const child of children.get(item.id) ?? []) queue.push({ item: child, mainId });
+  }
+  const progress = { active: 0, notStarted: 0, unreported: 0 };
+  let done = 0;
+  for (const status of mainStatuses.values()) {
+    if (status === "HOAN_THANH") done++;
+    else if (status === "DANG_THUC_HIEN") progress.active++;
+    else if (status === "CHUA_THUC_HIEN") progress.notStarted++;
+    else progress.unreported++;
+  }
   return {
     id: plan.id,
     year: plan.nam,
@@ -123,8 +150,9 @@ function summary(a: AnnualActor, plan: PlanBase, items: CountRow[]): AnnualPlanS
     title: plan.tieu_de,
     departmentId: plan.department_id,
     department: plan.phong_ban.ten_phong_ban,
-    total: counted.length,
-    done: counted.filter((i) => i.trang_thai === "HOAN_THANH").length,
+    total: mainStatuses.size,
+    done,
+    progress,
     latestUpdate: latestMs ? new Date(latestMs).toISOString() : null,
     canManage,
   };
@@ -192,38 +220,14 @@ export async function getAnnualPlans(year: number): Promise<AnnualResult<AnnualP
   });
 }
 
-const itemInclude = { nguoi_thuc_hien: { select: { ho_ten: true } } } as const;
-type DbItem = Prisma.muc_ke_hoachGetPayload<{ include: typeof itemInclude }>;
-function accessMap(a: AnnualActor, departmentId: number, items: DbItem[], review: boolean) {
-  const access = new Map<number, AnnualItem["access"]>();
-  if (a.all || review || a.managed.has(departmentId)) {
-    for (const i of items) access.set(i.id, "full");
-    return access;
-  }
-  if (!a.homeBranches.has(departmentId) || a.personId === null) return access;
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const children = new Map<number, number[]>();
-  const assigned = items.filter((i) => i.nguoi_thuc_hien_id === a.personId);
-  for (const i of items)
-    if (i.parent_id !== null) {
-      const list = children.get(i.parent_id) ?? [];
-      list.push(i.id);
-      children.set(i.parent_id, list);
-    }
-  const branch = new Set(assigned.map((i) => i.id));
-  for (const current of branch) for (const child of children.get(current) ?? []) branch.add(child);
-  for (const current of branch) access.set(current, "progress");
-  for (const i of assigned) {
-    access.set(i.id, "full");
-    let next = i.parent_id;
-    while (next !== null && !access.has(next)) {
-      access.set(next, "ancestor");
-      next = byId.get(next)?.parent_id ?? null;
-    }
-  }
-  return access;
+const templateSelect = { id: true, ma: true, ten: true } as const;
+const itemInclude = {
+  nguoi_thuc_hien: { select: { ho_ten: true } },
+  mau_quy_trinh: { select: templateSelect },
+} as const;
+function templateChoice(template: { id: number; ma: string; ten: string }) {
+  return { id: template.id, code: template.ma, name: template.ten };
 }
-
 function sourceLabel(value: Prisma.JsonValue) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return (
@@ -233,6 +237,30 @@ function sourceLabel(value: Prisma.JsonValue) {
       .join(" · ") || null
   );
 }
+
+async function progressChangesByItem(tx: AnnualTx, companyId: number, itemIds: number[]) {
+  const byItem = new Map<number, AnnualProgressChange[]>();
+  if (!itemIds.length) return byItem;
+  // Chỉ lấy mốc đổi trạng thái. Nội dung kết quả, người ghi và các hạng mục ngoài quyền xem không cần cho lịch.
+  const changes = await tx.$queryRaw<(AnnualProgressChange & { itemId: number })[]>`
+    SELECT substring(doi_tuong_id FROM 6)::int AS "itemId", created_at AS at,
+           du_lieu_cu #>> '{fields,status}' AS previous, du_lieu_moi #>> '{fields,status}' AS status
+    FROM he_thong.nhat_ky_hoat_dong
+    WHERE company_id = ${companyId} AND phan_he = 'ANNUAL_PLAN' AND hanh_dong = 'progress'
+      AND doi_tuong_id IN (${Prisma.join(itemIds.map((itemId) => "item:" + itemId))})
+      AND (du_lieu_cu #> '{fields,status}') IS NOT NULL
+      AND (du_lieu_moi #>> '{fields,status}') IN ('DANG_THUC_HIEN', 'CHUA_THUC_HIEN', 'HOAN_THANH')
+      AND (du_lieu_cu #>> '{fields,status}') IS DISTINCT FROM (du_lieu_moi #>> '{fields,status}')
+    ORDER BY id ASC
+  `;
+  for (const change of changes) {
+    const existing = byItem.get(change.itemId);
+    if (existing) existing.push(change);
+    else byItem.set(change.itemId, [change]);
+  }
+  return byItem;
+}
+
 export async function getAnnualPlan(planId: number): Promise<AnnualResult<AnnualPlanDetail>> {
   if (!id.safeParse(planId).success) return { success: false, message: "Kế hoạch không hợp lệ." };
   return read(async (tx, a) => {
@@ -248,13 +276,26 @@ export async function getAnnualPlan(planId: number): Promise<AnnualResult<Annual
     });
     if (!p) throw new AnnualError("Không tìm thấy kế hoạch trong phạm vi được xem.");
     const managed = a.managed.has(p.department_id);
+    const templates = managed && p.trang_thai === "NHAP"
+      ? await tx.mau_quy_trinh.findMany({
+          where: annualWorkflowTemplateScope(a.session.companyId, p.department_id),
+          select: templateSelect,
+          orderBy: [{ ten: "asc" }, { ma: "asc" }],
+        })
+      : [];
     const items = await tx.muc_ke_hoach.findMany({
       where: { company_id: a.session.companyId, ke_hoach_id: p.id, ...(managed ? {} : { deleted_at: null }) },
       include: itemInclude,
       orderBy: [{ thu_tu: "asc" }, { id: "asc" }],
     });
     const review = canReadReviewedPlan(a, p);
-    const access = accessMap(a, p.department_id, items, review);
+    const access = annualAccessMap(a, p.department_id, items, review);
+    const actualIds = new Set(
+      items.filter((item) =>
+        p.trang_thai === "CO_HIEU_LUC" && item.loai === "CONG_VIEC" && !item.deleted_at && access.get(item.id) === "full"
+      ).map((item) => item.id),
+    );
+    const changes = await progressChangesByItem(tx, a.session.companyId, [...actualIds]);
     const people =
       managed || a.all || review
         ? await tx.nhan_su.findMany({
@@ -297,6 +338,7 @@ export async function getAnnualPlan(planId: number): Promise<AnnualResult<Annual
         solution: full ? i.giai_phap : null,
         conditions: full ? i.dieu_kien : null,
         schedule: full ? i.thoi_gian_nguon : null,
+        actual: actualIds.has(i.id) ? annualActualPeriods(changes.get(i.id) ?? [], i.trang_thai, i.hoan_thanh_luc) : [],
         due: full ? (i.han_hoan_thanh?.toISOString().slice(0, 10) ?? null) : null,
         assigneeId: full ? i.nguoi_thuc_hien_id : null,
         assignee: full ? (i.nguoi_thuc_hien?.ho_ten ?? null) : null,
@@ -307,6 +349,7 @@ export async function getAnnualPlan(planId: number): Promise<AnnualResult<Annual
         sourcePoints: settings ? (i.diem_nguon?.toNumber() ?? null) : null,
         points: full ? (i.diem_phan_bo?.toNumber() ?? null) : null,
         source: settings ? sourceLabel(i.nguon) : null,
+        workflowTemplate: full && i.mau_quy_trinh ? templateChoice(i.mau_quy_trinh) : null,
         needsReassignment: settings && i.nguoi_thuc_hien_id !== null && !eligible.has(i.nguoi_thuc_hien_id),
         childCount: scope === "ancestor" ? 0 : (counts.get(i.id)?.count ?? 0),
         doneChildren: scope === "ancestor" ? 0 : (counts.get(i.id)?.done ?? 0),
@@ -335,7 +378,7 @@ export async function getAnnualPlan(planId: number): Promise<AnnualResult<Annual
             select: { id: true },
           })
         : null;
-    const info = summary(a, p, items);
+    const info = summary(a, p, items, access);
     return {
       ...info,
       canSubmit: managed && p.trang_thai === "NHAP",
@@ -346,6 +389,7 @@ export async function getAnnualPlan(planId: number): Promise<AnnualResult<Annual
       version: p.version,
       personId: a.personId,
       people: managed ? people.map((v) => ({ id: v.id, name: v.ho_ten })) : [],
+      workflowTemplates: templates.map(templateChoice),
       items: rows,
       documentId: doc?.id ?? null,
     };
@@ -443,60 +487,7 @@ export async function getAnnualItemHistory(
 ): Promise<AnnualResult<AnnualHistory[]>> {
   if (!id.safeParse(planId).success || !id.safeParse(itemId).success)
     return { success: false, message: "Mục không hợp lệ." };
-  return read(async (tx, a) => {
-    const i = await tx.muc_ke_hoach.findFirst({
-      where: { id: itemId, ke_hoach_id: planId, company_id: a.session.companyId },
-      select: {
-        deleted_at: true,
-        nguoi_thuc_hien_id: true,
-        ke_hoach: { select: { department_id: true, trang_thai: true, nguoi_duyet_id: true } },
-      },
-    });
-    if (!i) throw new AnnualError("Không có quyền xem lịch sử mục.");
-    const manages = a.managed.has(i.ke_hoach.department_id);
-    const reviews = canReadReviewedPlan(a, i.ke_hoach);
-    const seesDepartment = manages || reviews || (a.all && i.ke_hoach.trang_thai === "CO_HIEU_LUC");
-    const seesOwn =
-      i.ke_hoach.trang_thai === "CO_HIEU_LUC" &&
-      a.personId !== null &&
-      a.personId === i.nguoi_thuc_hien_id &&
-      a.homeBranches.has(i.ke_hoach.department_id);
-    if ((!seesDepartment && !seesOwn) || (i.deleted_at && !manages))
-      throw new AnnualError("Không có quyền xem lịch sử mục.");
-    const records = await tx.nhat_ky_hoat_dong.findMany({
-      where: { company_id: a.session.companyId, phan_he: "ANNUAL_PLAN", doi_tuong_id: "item:" + itemId },
-      orderBy: [{ created_at: "desc" }, { id: "desc" }],
-      select: {
-        id: true,
-        created_at: true,
-        hanh_dong: true,
-        ho_ten: true,
-        mo_ta: true,
-        du_lieu_cu: true,
-        du_lieu_moi: true,
-      },
-    });
-    const extract = (value: Prisma.JsonValue) => {
-      if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-      return typeof value.summary === "string" ? value.summary : null;
-    };
-    return records.map((r) => {
-      const latest = r.du_lieu_moi;
-      const fields = latest && typeof latest === "object" && !Array.isArray(latest) ? latest.fields : null;
-      const hasChildAllocations =
-        fields && typeof fields === "object" && !Array.isArray(fields) && "allocations" in fields;
-      const showValues = seesDepartment || !hasChildAllocations;
-      return {
-        id: r.id,
-        at: r.created_at.toISOString(),
-        actor: r.ho_ten,
-        action: r.hanh_dong,
-        message: r.mo_ta,
-        before: showValues ? extract(r.du_lieu_cu) : null,
-        after: showValues ? extract(r.du_lieu_moi) : null,
-      };
-    });
-  });
+  return read(async (tx, a) => (await readAnnualHistory(tx, a, planId, itemId)).rows);
 }
 
 export async function mutateAnnualPlan(input: unknown): Promise<AnnualResult<AnnualMutationData>> {
@@ -532,4 +523,10 @@ export async function mutateAnnualPlan(input: unknown): Promise<AnnualResult<Ann
   } catch (e) {
     return fail(e);
   }
+}
+
+export async function getAnnualLinkedWorkflows(planId: number, itemId: number, before?: number): Promise<AnnualResult<AnnualWorkflowPage>> {
+  if (!id.safeParse(planId).success || !id.safeParse(itemId).success || !id.optional().safeParse(before).success)
+    return { success: false, message: "Hạng mục hoặc trang hồ sơ không hợp lệ." };
+  return read((tx, actor) => readAnnualLinkedWorkflows(tx, actor, planId, itemId, before));
 }

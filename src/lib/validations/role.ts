@@ -33,6 +33,7 @@ export const RoleSchema = z
     aiActions: z.array(z.enum(AI_ACTIONS)).max(AI_ACTIONS.length).optional(),
     permissions: z
       .object({
+        SUPPLIERS: z.enum(["NONE", "MANAGE"]).optional(),
         PAYMENT_ACCOUNTANT: z.enum(["NONE", "MANAGE"]).optional(),
         PAYMENT_CHIEF: z.enum(["NONE", "MANAGE"]).optional(),
         PAYMENT_DIRECTOR: z.enum(["NONE", "MANAGE"]).optional(),

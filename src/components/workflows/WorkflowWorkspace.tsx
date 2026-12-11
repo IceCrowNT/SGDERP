@@ -230,6 +230,7 @@ export function WorkflowWorkspace({ data }: { data: Data }) {
               onDirtyChange={setDesignerDirty}
               onSavingChange={setDesignerSaving}
               people={data.people}
+              departments={data.departments}
               existingCodes={data.templates.map(template => template.code)}
               initial={
                 editing
@@ -239,6 +240,7 @@ export function WorkflowWorkspace({ data }: { data: Data }) {
                       code: editing.code,
                       name: editing.name,
                       description: editing.description,
+                      ownerDepartmentId: editing.ownerDepartmentId,
                       diagram: editing.diagram,
                       steps: editing.steps.map(
                         ({

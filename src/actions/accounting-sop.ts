@@ -6,6 +6,8 @@ import { isDeepStrictEqual } from "node:util";
 import { db } from "@/lib/db";
 import { getSession, hasPermission, type SessionUser } from "@/lib/auth";
 import { currentActor } from "@/lib/rbac-server";
+import { loadPaymentCard, PaymentCardError } from "@/lib/ai-payment-confirmation";
+import type { PaymentChatSource } from "@/lib/ai-payment";
 import { listOmegaTemplates } from "@/lib/accounting-omega-storage";
 import { findOmegaTemplate } from "@/lib/accounting-omega-templates";
 import {
@@ -111,6 +113,7 @@ async function write(work: (tx: Client, session: SessionUser) => Promise<number>
     revalidatePath(path);
     return { success: true, id };
   } catch (error) {
+    if (error instanceof PaymentCardError) return {success:false,message:error.message};
     if (error instanceof SopError) return {
       success: false, message: error.message,
       ...(error.field && { fieldErrors: { [error.field]: [error.message] } }),
@@ -121,7 +124,7 @@ async function write(work: (tx: Client, session: SessionUser) => Promise<number>
   }
 }
 
-export async function saveAccountingSop(input: unknown): Promise<WriteResult> {
+export async function saveAccountingSop(input: unknown, chat?: PaymentChatSource): Promise<WriteResult> {
   const parsed = saveSopSchema.safeParse(input);
   if (!parsed.success) {
     const fieldErrors: Record<string, string[]> = {};
@@ -133,6 +136,10 @@ export async function saveAccountingSop(input: unknown): Promise<WriteResult> {
   }
   const v = parsed.data;
   return write(async (tx, session) => {
+    const card = chat ? await loadPaymentCard(tx,session,chat,true) : undefined;
+    if (card && (card.data.mode !== "editSop" || v.id !== card.data.id || v.updatedAt !== card.data.updatedAt))
+      throw new SopError("Phiên bản SOP khác với bản đã rà soát trong chat.");
+    if (card?.result?.id) return card.result.id;
     const companyId = session.companyId;
     let draft: sop_ke_toan | null = null;
     let active: sop_ke_toan | null = null;
@@ -166,6 +173,7 @@ export async function saveAccountingSop(input: unknown): Promise<WriteResult> {
     }
     const data = content(v, mergeSopReference(reference, changes));
     const saved = await publish(tx, session, data, active, draft);
+    if (card) await card.record(saved.id,"Đã lưu SOP " + saved.ma + " · phiên bản " + saved.phien_ban + ".");
     return saved.id;
   });
 }

@@ -1,23 +1,35 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { decidePaymentRequest } from "@/actions/payment-request";
+import type { PaymentChatSource } from "@/lib/ai-payment";
 import {
   editablePayment, submissionIssue,
   type PaymentRequestDetail,
 } from "@/lib/payment-request";
-import { formatRequestMoney } from "./PaymentRequestLayout";
+import { formatRequestMoney, PaymentStatus } from "./PaymentRequestLayout";
 import { PaymentSlipPreview, PaymentEvidence } from "./PaymentPreview";
 
-export function PaymentReview({ detail: r }: { detail: PaymentRequestDetail }) {
+type EmbeddedReview = {
+  source: PaymentChatSource;
+  disabled: boolean;
+  onBusy: (busy: boolean) => void;
+  onEdit: () => void;
+  onDecided: () => void;
+  onReload: () => void;
+};
+
+export function PaymentReview({ detail: r, deskHref, embedded }: { detail: PaymentRequestDetail; deskHref?: string; embedded?: EmbeddedReview }) {
   const router = useRouter();
   const [busy, start] = useTransition();
+  const lock = useRef(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const editable = r.isOwner && editablePayment(r.status);
+  const canReview = !embedded && r.canReview;
   const sum = r.lines.reduce((n, line) => n + line.amount, 0);
   const issue = submissionIssue(r.total, r.lines, r.method, r.bankAccount, r.bankName);
   const match = r.total > 0 && sum === r.total;
@@ -26,6 +38,9 @@ export function PaymentReview({ detail: r }: { detail: PaymentRequestDetail }) {
     ?.filter((d) => d.decision === "RETURN")
     .at(-1);
   function decide(decision: "SUBMIT" | "APPROVE" | "RETURN") {
+    if (lock.current || embedded?.disabled) return;
+    lock.current = true;
+    embedded?.onBusy(true);
     setError("");
     start(async () => {
       try {
@@ -34,24 +49,30 @@ export function PaymentReview({ detail: r }: { detail: PaymentRequestDetail }) {
           version: r.version,
           decision,
           reason,
-        });
+        }, embedded?.source);
         if (!res.success) {
           setError(res.message);
           return;
         }
-        router.replace("/accounting/requests/" + r.id);
-        router.refresh();
+        if (embedded) embedded.onDecided();
+        else {
+          router.replace(deskHref ?? ("/accounting/requests/" + r.id));
+          router.refresh();
+        }
       } catch {
         setError("Kết nối gián đoạn. Mở lại hồ sơ để kiểm tra kết quả.");
+      } finally {
+        lock.current = false;
+        embedded?.onBusy(false);
       }
     });
   }
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">
-          {editable ? "Rà soát đề nghị thanh toán" : r.code}
-        </h1>
+        {embedded ? <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-semibold">{r.code}</h3><PaymentStatus status={r.status}/>
+        </div> : <h1 className="text-2xl font-semibold">{editable ? "Rà soát đề nghị thanh toán" : r.code}</h1>}
         {r.status === "DA_DUYET" && (
           <Button asChild variant="outline"><a href={path + "&format=pdf"}>In hồ sơ</a></Button>
         )}
@@ -70,12 +91,7 @@ export function PaymentReview({ detail: r }: { detail: PaymentRequestDetail }) {
       )}
       <PaymentSlipPreview detail={r} />
       {r.files.map(file => <PaymentEvidence key={file.id} requestId={r.id} file={file} />)}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      {r.canReview && (
+      {canReview && (
         <label className="grid gap-1 text-sm font-medium">
           Lý do trả bổ sung
           <Textarea
@@ -85,23 +101,30 @@ export function PaymentReview({ detail: r }: { detail: PaymentRequestDetail }) {
           />
         </label>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
+      {(editable || canReview) && <div className={"flex flex-wrap items-center justify-end gap-2" +
+        (embedded ? " sticky bottom-0 z-10 -mx-3 border-t bg-card px-3 py-2" : "")}>
+        {error && <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <p role="alert" className="text-sm text-destructive">{error}</p>
+          {embedded && <Button type="button" variant="outline" onClick={embedded.onReload} disabled={busy}>Tải lại phiếu</Button>}
+        </div>}
         {editable && (
           <>
-            <Button variant="outline" asChild>
-              <Link href={"/accounting/requests/" + r.id}>
+            {embedded ? <Button type="button" variant="outline" onClick={embedded.onEdit} disabled={busy || embedded.disabled}>
+              Chỉnh sửa
+            </Button> : <Button variant="outline" asChild>
+              <Link href={"/accounting/requests/" + r.id + (deskHref ? "?returnTo=" + encodeURIComponent(deskHref) : "")}>
                 Quay lại chỉnh sửa
               </Link>
-            </Button>
+            </Button>}
             <Button
-              disabled={Boolean(issue) || busy}
+              disabled={Boolean(issue) || busy || embedded?.disabled}
               onClick={() => decide("SUBMIT")}
             >
-              Xác nhận và gửi trưởng phòng
+              {busy ? "Đang gửi…" : "Xác nhận và gửi trưởng phòng"}
             </Button>
           </>
         )}
-        {r.canReview && (
+        {canReview && (
           <>
             <Button
               variant="outline"
@@ -115,7 +138,7 @@ export function PaymentReview({ detail: r }: { detail: PaymentRequestDetail }) {
             </Button>
           </>
         )}
-      </div>
+      </div>}
     </section>
   );
 }

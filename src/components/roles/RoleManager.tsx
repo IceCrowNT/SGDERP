@@ -1,36 +1,29 @@
 "use client";
-import { TASK_ACTIONS, TASK_LABELS, type TaskAction } from "@/lib/support-task";
-import { useId, useState, useTransition, useSyncExternalStore } from "react";
+import { TASK_LABELS, type TaskAction } from "@/lib/support-task";
+import { useState, useTransition, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { ShieldCheck, Plus, Search, Users, LockKeyhole, SlidersHorizontal, ArrowRight, KeyRound, Trash2 } from "lucide-react";
 import {
   getRoles,
-  saveRole,
   deleteRole,
   assignAccountRoles,
 } from "@/actions/role";
-import { RoleSchema, type RoleInput } from "@/lib/validations/role";
+import { assignedGroups } from "./permission-groups";
 import {
   ROLE_MODULES,
   LEVEL_LABELS,
-  WORKFLOW_ACTIONS,
   WORKFLOW_LABELS,
   type WorkflowAction,
-  AI_ACTIONS,
   AI_LABELS,
   type AiAction,
-  ANNUAL_PLAN_ACTIONS,
   ANNUAL_PLAN_LABELS,
   type AnnualPlanAction,
 } from "@/lib/role-catalog";
 import type { PermissionLevel } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -40,27 +33,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import {
-  Form,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormControl,
-  FormDescription,
-  FormMessage,
-  FormRequiredHint,
-} from "@/components/ui/form";
-
-import { moduleHelp, workflowHelp, taskHelp, annualPlanHelp, aiHelp } from "./permission-help";
-
 type Data = Extract<Awaited<ReturnType<typeof getRoles>>, { success: true }>;
 type Role = Data["roles"][number];
 type Account = Data["accounts"][number];
@@ -125,7 +98,6 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
     () => false,
   );
   const [search, setSearch] = useState("");
-  const [editing, setEditing] = useState<Role | null | undefined>();
   const [removing, setRemoving] = useState<Role | null>(null);
   const [account, setAccount] = useState<Account | null>(() => data.accounts.find(a => a.id === initialAccountId) ?? null);
   const [pending, start] = useTransition();
@@ -148,13 +120,8 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
           </p>
         </div>
         {data.canManage && (
-          <Button
-            className="h-10"
-            disabled={!ready}
-            onClick={() => setEditing(null)}
-          >
-            <Plus />
-            Thêm vai trò
+          <Button asChild className="h-10">
+            <Link href="/roles?role=new"><Plus />Thêm vai trò</Link>
           </Button>
         )}
       </div>
@@ -213,7 +180,7 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
                 <div className="flex items-start gap-3">
                   <span className="rounded-lg bg-muted p-2 text-primary"><ShieldCheck className="size-5" aria-hidden="true" /></span>
                   <div className="min-w-0 flex-1">
-                    <h2 className="font-semibold break-words">{role.name}</h2>
+                    <h2 className="font-semibold break-words"><Link className="hover:underline" href={`/roles?role=${role.id}`}>{role.name}</Link></h2>
                     <p className="text-xs text-muted-foreground break-all">{role.code}</p>
                   </div>
                   {role.system && <Badge variant="secondary" className="shrink-0"><LockKeyhole className="size-3" aria-hidden="true" /> Hệ thống</Badge>}
@@ -222,7 +189,7 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
                   <Users className="size-4" aria-hidden="true" />
                   {role.accountCount} tài khoản
                 </div>
-                <PermissionSummary levels={role.permissions} actions={role.workflowActions} ai={role.aiActions} tasks={role.taskActions} annualPlans={role.annualPlanActions} />
+                <p className="text-sm">{assignedGroups(role).join(" · ") || "Chưa cấp quyền trong ma trận"}</p>
                 {role.description && (
                   <details className="mt-3 text-sm text-muted-foreground">
                     <summary className="cursor-pointer focus-visible:outline-ring">Mô tả vai trò</summary>
@@ -231,15 +198,10 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
                 )}
                 <div className="mt-auto pt-4">
                   <div className="flex flex-wrap gap-2 border-t pt-3">
-                    <Button
-                      variant="outline"
-                      className="h-10"
-                      disabled={!ready}
-                      onClick={() => setEditing(role)}
-                      aria-label={`${data.canManage ? "Sửa" : "Xem"} vai trò ${role.name}`}
-                    >
-                      <SlidersHorizontal className="size-4" aria-hidden="true" />
-                      {data.canManage ? "Sửa quyền" : "Xem quyền"}
+                    <Button asChild variant="outline" className="h-10">
+                      <Link href={`/roles?role=${role.id}`} aria-label={`${data.canManage ? "Sửa" : "Xem"} vai trò ${role.name}`}>
+                        <SlidersHorizontal aria-hidden="true" />{data.canManage ? "Sửa quyền" : "Xem quyền"}
+                      </Link>
                     </Button>
                     {data.canManage && !role.system && (
                       <Button
@@ -302,34 +264,6 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
           )}
         </TabsContent>
       </Tabs>
-      <Dialog
-        open={editing !== undefined}
-        onOpenChange={(open) => {
-          if (!open) setEditing(undefined);
-        }}
-      >
-        <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {editing ? "Thông tin vai trò" : "Thêm vai trò"}
-            </DialogTitle>
-            <DialogDescription>
-              Thay đổi quyền áp dụng cho {editing?.accountCount ?? 0} tài khoản
-              đang gắn vai trò này.
-            </DialogDescription>
-          </DialogHeader>
-          {editing !== undefined && (
-            <RoleForm
-              role={editing}
-              canManage={data.canManage}
-              done={() => {
-                setEditing(undefined);
-                router.refresh();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
       <Dialog
         open={Boolean(removing)}
         onOpenChange={(open) => {
@@ -421,270 +355,6 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-function ActionChoices<T extends string>({ title, hint, actions, labels, help, value = [], onChange, disabled }: {
-  title: string;
-  hint?: string;
-  actions: readonly T[];
-  labels: Record<T, string>;
-  help: Record<T, string>;
-  value?: T[];
-  onChange: (next: T[]) => void;
-  disabled: boolean;
-}) {
-  const prefix = useId();
-  return (
-    <FormItem className="rounded-xl border p-3">
-      <fieldset>
-        <legend className="text-sm font-semibold">{title}</legend>
-        {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
-        <div className="mt-2 divide-y">
-          {actions.map(action => {
-            const id = `${prefix}-${action}`;
-            return (
-              <label key={action} htmlFor={id} className="flex items-start gap-3 py-2 text-sm">
-                <Checkbox id={id} className="mt-0.5" checked={value.includes(action)} disabled={disabled}
-                  aria-labelledby={`${id}-title`} aria-describedby={`${id}-help`}
-                  onCheckedChange={checked => onChange(checked === true ? [...value, action] : value.filter(a => a !== action))} />
-                <span>
-                  <span id={`${id}-title`} className="block font-medium">{labels[action]}</span>
-                  <span id={`${id}-help`} className="mt-0.5 block text-sm text-muted-foreground">{help[action]}</span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
-      <FormMessage />
-    </FormItem>
-  );
-}
-function RoleForm({
-  role,
-  canManage,
-  done,
-}: {
-  role: Role | null;
-  canManage: boolean;
-  done: () => void;
-}) {
-  const [pending, start] = useTransition();
-  const [error, setError] = useState("");
-  const form = useForm<RoleInput>({
-    resolver: zodResolver(RoleSchema),
-    defaultValues: {
-      id: role?.id,
-      version: role?.version,
-      code: role?.code ?? "",
-      name: role?.name ?? "",
-      description: role?.description ?? "",
-      workflowActions: role?.workflowActions ?? [],
-      aiActions: role?.aiActions ?? [],
-      taskActions: role?.taskActions ?? [],
-      annualPlanActions: role?.annualPlanActions ?? [],
-      permissions: {
-        PAYMENT_ACCOUNTANT: role?.permissions.PAYMENT_ACCOUNTANT === "MANAGE" ? "MANAGE" : "NONE",
-        PAYMENT_CHIEF: role?.permissions.PAYMENT_CHIEF === "MANAGE" ? "MANAGE" : "NONE",
-        PAYMENT_DIRECTOR: role?.permissions.PAYMENT_DIRECTOR === "MANAGE" ? "MANAGE" : "NONE",
-        ACCOUNTING_REQUEST: role?.permissions.ACCOUNTING_REQUEST === "VIEW" ? "VIEW" : "NONE",
-        ACCOUNTING_SOP: role?.permissions.ACCOUNTING_SOP ?? "NONE",
-        ASSETS: role?.permissions.ASSETS ?? "NONE",
-        DOCUMENT_COLLAB: role?.permissions.DOCUMENT_COLLAB === "MANAGE" ? "MANAGE" : "NONE",
-        DOCUMENTS: role?.permissions.DOCUMENTS ?? "NONE",
-        INVENTORY: role?.permissions.INVENTORY ?? "NONE",
-        LOCATIONS: role?.permissions.LOCATIONS ?? "NONE",
-        HR: role?.permissions.HR ?? "NONE",
-        ACCOUNTS: role?.permissions.ACCOUNTS === "MANAGE" ? "MANAGE" : "NONE",
-        ROLES: role?.permissions.ROLES ?? "NONE",
-        AUDIT: role?.permissions.AUDIT === "VIEW" ? "VIEW" : "NONE",
-      },
-    },
-  });
-  return (
-    <Form {...form}>
-      <form
-        noValidate
-        className="space-y-4"
-        onSubmit={form.handleSubmit(
-          (v) =>
-            start(async () => {
-              setError("");
-              const r = await saveRole(v);
-              if (!r.success) {
-                setError(r.message);
-                if (r.fieldErrors)
-                  for (const [field, messages] of Object.entries(r.fieldErrors))
-                    if (messages?.[0])
-                      form.setError(field as keyof RoleInput, {
-                        message: messages[0],
-                      });
-                toast.error(r.message);
-                return;
-              }
-              toast.success(r.message);
-              done();
-            }),
-          () => setError("Vui lòng điền đủ các trường bắt buộc."),
-        )}
-      >
-        <FormRequiredHint />
-        <div className="grid gap-4 sm:grid-cols-2">
-          {(
-            [
-              ["code", "Mã vai trò"],
-              ["name", "Tên vai trò"],
-            ] as const
-          ).map(([name, label]) => (
-            <FormField
-              key={name}
-              control={form.control}
-              name={name}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel required={name === "name" || !role}>
-                    {label}
-                  </FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      aria-required={name === "name" || !role}
-                      readOnly={
-                        !canManage || (name === "code" && Boolean(role))
-                      }
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          ))}
-        </div>
-        <FormField
-          control={form.control}
-          name="description"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Mô tả</FormLabel>
-              <FormControl>
-                <Textarea {...field} readOnly={!canManage} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Chọn “Không truy cập” để vai trò này không cấp quyền ở mục đó. Tài khoản vẫn hưởng các quyền do vai trò khác cấp.</p>
-          {ROLE_MODULES.map((m) => (
-            <FormField
-              key={m.code}
-              control={form.control}
-              name={`permissions.${m.code}`}
-              render={({ field }) => (
-                <FormItem className="rounded-xl border p-3">
-                  <div className="grid gap-3 sm:grid-cols-2 sm:items-center">
-                    <div>
-                      <FormLabel required>{m.label}</FormLabel>
-                    </div>
-                    <Select
-                      value={field.value}
-                      disabled={!canManage || pending}
-                      onValueChange={field.onChange}
-                    >
-                      <FormControl>
-                        <SelectTrigger
-                          ref={field.ref}
-                          onBlur={field.onBlur}
-                          aria-required="true"
-                          className="h-10 w-full"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {m.levels.map((level) => (
-                          <SelectItem key={level} value={level}>
-                            {m.code === "DOCUMENT_COLLAB" && level === "MANAGE" ? "Chỉnh sửa" : LEVEL_LABELS[level]}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <FormDescription className="space-y-1">
-                    {Object.entries(moduleHelp[m.code]).map(([level, effect]) => (
-                      <span key={level} className="block">
-                        <strong className="font-medium text-foreground">{level === "VIEW" ? LEVEL_LABELS.VIEW : m.code === "DOCUMENT_COLLAB" ? "Chỉnh sửa" : LEVEL_LABELS.MANAGE}</strong>
-                        {" · "}{effect}
-                      </span>
-                    ))}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          ))}
-        </div>
-        <FormField control={form.control} name="workflowActions" render={({ field }) => (
-          <ActionChoices title="Quy trình và duyệt công việc"
-            hint="Tạo, duyệt và thực hiện cần quyền xem hồ sơ. Quyền điều phối cũng bao gồm quyền xem."
-            actions={WORKFLOW_ACTIONS} labels={WORKFLOW_LABELS} help={workflowHelp}
-            value={field.value} onChange={field.onChange} disabled={!canManage || pending} />
-        )} />
-        <FormField control={form.control} name="taskActions" render={({ field }) => (
-          <ActionChoices title="Công việc và ticket hỗ trợ"
-            hint="Tài khoản cần quyền Xem công việc liên quan để dùng các quyền khác trong nhóm này."
-            actions={TASK_ACTIONS} labels={TASK_LABELS} help={taskHelp}
-            value={field.value} onChange={field.onChange} disabled={!canManage || pending} />
-        )} />
-        <FormField control={form.control} name="annualPlanActions" render={({ field }) => (
-          <ActionChoices title="Kế hoạch năm"
-            hint="Tài khoản cần quyền Xem việc kế hoạch được giao để dùng các quyền khác trong nhóm này."
-            actions={ANNUAL_PLAN_ACTIONS} labels={ANNUAL_PLAN_LABELS} help={annualPlanHelp}
-            value={field.value} onChange={field.onChange} disabled={!canManage || pending} />
-        )} />
-        <FormField control={form.control} name="aiActions" render={({ field }) => (
-          <ActionChoices title="Cài đặt AI"
-            hint="Các quyền này dành cho người cấu hình và theo dõi AI. Tài khoản dùng trợ lý thông thường có thể để trống cả ba ô."
-            actions={AI_ACTIONS} labels={AI_LABELS} help={aiHelp}
-            value={field.value} onChange={field.onChange} disabled={!canManage || pending} />
-        )} />
-        {Boolean(role?.retainedPermissions.length) && (
-          <details className="text-sm text-muted-foreground">
-            <summary className="cursor-pointer">
-              Quyền cũ được giữ nguyên ({role?.retainedPermissions.length})
-            </summary>
-            <p className="my-2">
-              Các quyền ngoài ma trận hiện hành chưa chỉnh tại đây.
-            </p>
-            <ul className="list-disc pl-5">
-              {role?.retainedPermissions.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={done}
-          >
-            Đóng
-          </Button>
-          {canManage && (
-            <Button type="submit" disabled={pending}>
-              {pending ? "Đang lưu…" : "Lưu vai trò"}
-            </Button>
-          )}
-        </div>
-      </form>
-    </Form>
   );
 }
 function AssignmentForm({

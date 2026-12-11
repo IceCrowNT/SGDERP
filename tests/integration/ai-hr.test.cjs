@@ -8,7 +8,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const Module = require("node:module");
 
-assert.match(new URL(process.env.DATABASE_URL).pathname, /^\/sdg_(?:ai_workflow|ai_hr)_test_\d+$/);
+assert.match(new URL(process.env.DATABASE_URL).pathname, /^\/sdg_(?:ai_workflow|ai_hr|hr_gender)_test_\d+$/);
 const session = new AsyncLocalStorage();
 const originalLoad = Module._load;
 Module._load = function (name, ...args) {
@@ -69,7 +69,7 @@ after(async () => {
   await db.$disconnect();
 });
 
-async function turn(user, name, args, { job = "GENERAL", conversationId, allowed = true } = {}) {
+async function turn(user, name, args, { job = "GENERAL", conversationId, allowed = true, message = "Kiểm tra nhân sự" } = {}) {
   const requestId = randomUUID();
   let output, firstInput, advertised, calls = 0;
   global.fetch = async (url, options) => {
@@ -86,7 +86,7 @@ async function turn(user, name, args, { job = "GENERAL", conversationId, allowed
     }
     return Response.json({ status: "completed", output: [item], usage: { input_tokens: 5, output_tokens: 2 } });
   };
-  const result = await as(user, () => askAi({ requestId, job, conversationId, message: "Kiểm tra nhân sự" }));
+  const result = await as(user, () => askAi({ requestId, job, conversationId, message }));
   assert.equal(advertised, allowed, name + ": " + (result.message || ""));
   assert.equal(result.success, allowed, result.message);
   return { keys: { conversationId: result.conversationId, requestId }, output, result, firstInput };
@@ -140,6 +140,54 @@ test("employee edits need owner confirmation and fresh versions, simultaneous co
   const employee = await db.nhan_su.findUniqueOrThrow({where:{id}});
   assert.equal(employee.vi_tri_lam_viec_id, place.id);
   assert.equal(employee.quan_ly_truc_tiep_id, person.id);
+});
+
+test("gender changes require confirmation, retain omitted values and stay in the private ERP profile", async () => {
+  const editor = await account("GENDER_MANAGER", [["HR", "MANAGE"]]);
+  const employee = await db.nhan_su.create({ data: {
+    company_id: company.id, department_id: department.id, ho_ten: "Hồ sơ giới tính " + run,
+    tinh_trang_lam_viec: "ACTIVE", gioi_tinh: "NAM",
+  } });
+  const auditWhere = { company_id: company.id, phan_he: "HR", doi_tuong_id: String(employee.id), hanh_dong: "UPDATE" };
+  const draft = await turn(editor, "prepare_hr_employee", {
+    id: employee.id, version: await latest(employee.id), gender: "NU",
+  }, { message: "Cập nhật giới tính của hồ sơ giới tính thành Nữ." });
+  // Đề xuất dừng tại ERP để xác nhận; không gửi dữ liệu trước/sau trở lại model.
+  assert.equal(draft.output, undefined);
+  assert.deepEqual(draft.result.hrProposal.changes, [{ label: "Giới tính", before: "Nam", after: "Nữ" }]);
+  assert.equal((await db.nhan_su.findUniqueOrThrow({ where: { id: employee.id } })).gioi_tinh, "NAM");
+  assert.equal(await db.nhat_ky_hoat_dong.count({ where: auditWhere }), 0);
+  assert.equal(ok(await confirm(editor, draft.keys)).id, employee.id);
+  assert.equal((await db.nhan_su.findUniqueOrThrow({ where: { id: employee.id } })).gioi_tinh, "NU");
+  const changed = await db.nhat_ky_hoat_dong.findFirstOrThrow({ where: auditWhere, orderBy: { id: "desc" } });
+  assert.equal(changed.account_id, editor.id);
+  assert.equal(changed.du_lieu_cu.gioi_tinh, "NAM");
+  assert.equal(changed.du_lieu_moi.gioi_tinh, "NU");
+
+  const read = await turn(reader, "get_hr_employee", { id: employee.id });
+  assert.doesNotMatch(JSON.stringify(read.output), /"gender"|"gioi_tinh"|"NU"|"Nữ"/);
+  const profile = ok(await as(reader, () => getAiHrPrivateProfile(employee.id)));
+  assert.deepEqual(profile.fields.find(field => field.label === "Giới tính"), { label: "Giới tính", value: "Nữ" });
+
+  const position = await turn(editor, "prepare_hr_employee", {
+    id: employee.id, version: await latest(employee.id), position: "Chuyên viên",
+  }, { message: "Cập nhật chức vụ của hồ sơ giới tính thành Chuyên viên." });
+  assert.equal(Object.hasOwn(position.result.hrProposal.values, "gender"), false);
+  ok(await confirm(editor, position.keys));
+  const retained = await db.nhan_su.findUniqueOrThrow({ where: { id: employee.id } });
+  assert.equal(retained.chuc_vu, "Chuyên viên");
+  assert.equal(retained.gioi_tinh, "NU");
+
+  const clear = await turn(editor, "prepare_hr_employee", {
+    id: employee.id, version: await latest(employee.id), gender: null,
+  }, { message: "Bỏ giá trị giới tính đã nhập của hồ sơ giới tính." });
+  assert.deepEqual(clear.result.hrProposal.changes, [{ label: "Giới tính", before: "Nữ", after: null }]);
+  assert.equal((await db.nhan_su.findUniqueOrThrow({ where: { id: employee.id } })).gioi_tinh, "NU");
+  ok(await confirm(editor, clear.keys));
+  assert.equal((await db.nhan_su.findUniqueOrThrow({ where: { id: employee.id } })).gioi_tinh, null);
+  const cleared = await db.nhat_ky_hoat_dong.findFirstOrThrow({ where: auditWhere, orderBy: { id: "desc" } });
+  assert.equal(cleared.du_lieu_cu.gioi_tinh, "NU");
+  assert.equal(cleared.du_lieu_moi.gioi_tinh, null);
 });
 
 test("department reference survives its own confirmed deletion, protection of occupied departments still applies", async () => {

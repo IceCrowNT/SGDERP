@@ -1,6 +1,6 @@
 # Kế hoạch quản lý vai trò và phân quyền
 
-Cập nhật ngày **07/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ.
+Cập nhật ngày **09/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ.
 
 Rule nghiệp vụ: [ROLE-MANAGEMENT-RULES](../../.agents/rules/ROLE-MANAGEMENT-RULES.md).
 
@@ -61,6 +61,7 @@ Quyền mới chỉ xuất hiện trong ma trận sau khi chức năng đã có 
 | Vị trí và không gian 3D | Không truy cập / Xem / Quản lý | Tách khỏi quyền xem hồ sơ nhân sự |
 | Tài sản | Không truy cập / Xem / Quản lý | Dùng quyền `ASSETS` riêng |
 | Vật tư và phụ kiện | Không truy cập / Xem / Quản lý | Dùng quyền `INVENTORY` riêng; chưa tự cấp cho vai trò nào |
+| Nhà cung cấp | Không cấp / Quản lý | `SUPPLIERS MANAGE` cho phép cập nhật danh mục và các tài khoản ngân hàng trong công ty. |
 | SOP kế toán | Không truy cập / Xem / Quản lý | `ACCOUNTING_SOP` áp dụng cho danh mục mẫu trong công ty. Quản trị chọn vai trò được cấp tại `/roles`. [Plan Kế toán](ACCOUNTING-REQUESTS-CHECKLIST.md) |
 | Tài khoản đăng nhập | Không truy cập / Quản lý | Không được gán quyền vượt quá quyền người thao tác |
 | Vai trò và phân quyền | Không truy cập / Xem / Quản lý | Quyền quản lý có thể cấp các quyền trong công ty |
@@ -109,6 +110,8 @@ erDiagram
 Mỗi vai trò thuộc một công ty; hệ thống kiểm tra tài khoản và vai trò phải cùng công ty. Nhật ký hoạt động được dùng lại để ghi người thao tác và dữ liệu trước–sau, không thêm bảng nhật ký riêng cho phân quyền.
 
 ### Trạng thái và việc cần quyết định
+
+**Trang cấu hình vai trò.** Danh sách tóm tắt theo phân hệ. Tạo, sửa và xem trên trang riêng trong `/roles`. [Mẫu trang chỉnh sửa của SAP Fiori](https://www.sap.com/design-system/fiori-design-web/v1-154/page-types/floorplans/object-page)
 
 | Nội dung | Trạng thái | Ý nghĩa |
 | --- | --- | --- |
@@ -243,7 +246,7 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 ### Giao diện và khả năng sử dụng
 
-- Danh sách vai trò dùng thẻ, nhãn quyền và số tài khoản thực tế; người quản lý sửa được ma trận quyền DEFAULT tại đây.
+- Danh sách vai trò dùng thẻ, tên các phân hệ được cấp và số tài khoản thực tế; người quản lý sửa được ma trận quyền DEFAULT tại đây.
 - Xóa vai trò tùy chỉnh hiển thị các tài khoản đang sử dụng và có lối sang đổi vai trò; chỉ cho xác nhận khi đã hết gán.
 - Ô chọn nhân sự khi tạo hoặc sửa tài khoản hỗ trợ tìm không dấu, lưu đúng ID và không nhận chữ nhập tự do.
 - Desktop và mobile không được tràn ngang; thông tin kỹ thuật như ID, version và metadata không cần thiết không hiển thị cho người dùng.
@@ -252,6 +255,10 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 ### Checklist triển khai và kiểm chứng
 
 #### Đã hoàn thành
+
+- [x] Từ thẻ AI có thể rà trước trạng thái đăng nhập, danh sách vai trò của một tài khoản hoặc một mức quyền của vai trò. Công việc, Quy trình, Kế hoạch năm và AI hỗ trợ cấp/gỡ từng quyền thao tác. Kiểm tra quyền hiện hành, phiên bản, quản trị viên cuối và ghi audit trong nghiệp vụ hiện có. Chrome trên DB thử đã xác nhận khóa tài khoản từ dashboard và hiển thị cùng biên nhận trước và sau khi tải lại.
+
+- [x] Trang tạo/sửa/xem quyền có điều hướng theo phân hệ, bộ chọn trên điện thoại và tìm kiếm không dấu trên mọi nhóm. Khi chuyển nhóm, form giữ thay đổi. Thanh lưu cho soát mức trước/sau và số tài khoản có vai trò. Bốn ca Chrome đạt: tạo và chỉ xem (1366×768, 390×844), sửa liên phân hệ và đối chiếu grant đã lưu, xem gán vai trò, gỡ gán trước khi xóa.
 
 - [x] Trang Vai trò có ba quyền duyệt ĐNTT độc lập cho kế toán, kế toán trưởng và giám đốc. Quản trị viên gán tài khoản theo [plan ĐNTT](ACCOUNTING-REQUESTS-CHECKLIST.md).
 

@@ -5,6 +5,7 @@ import { useFieldArray, useForm, useWatch, type Path } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import type { PaymentChatSource } from "@/lib/ai-payment";
 import { saveAccountingSop } from "@/actions/accounting-sop";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,6 +27,7 @@ const blank: SopInput = {
 
 type Props = {
   row?: SopRow;
+  chat?:PaymentChatSource;
   rows: SopRow[];
   accounts: { id: number; name: string }[];
   omegaTemplates: OmegaTemplateOption[];
@@ -34,7 +36,7 @@ type Props = {
   onBusy: (busy: boolean) => void;
 };
 
-export function AccountingSopEditor({ row, rows, accounts, omegaTemplates, onSaved, onDirty, onBusy }: Props) {
+export function AccountingSopEditor({ row, rows, accounts, omegaTemplates, onSaved, onDirty, onBusy, chat }: Props) {
   const reference = {
     "Mã SOP": row?.reference["Mã SOP"] ?? "",
     "SLA": row?.reference.SLA ?? "",
@@ -69,7 +71,7 @@ export function AccountingSopEditor({ row, rows, accounts, omegaTemplates, onSav
     if (submitting.current) return;
     submitting.current = true; setMessage("");
     try {
-      const result = await saveAccountingSop(values);
+      const result = await saveAccountingSop(values,chat);
       if (!result.success) {
         setMessage(result.message);
         const errors = Object.entries(result.fieldErrors ?? {});
@@ -227,7 +229,7 @@ export function AccountingSopEditor({ row, rows, accounts, omegaTemplates, onSav
     </fieldset>
     {message && <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{message}</p>}
     <div className="sticky bottom-0 flex justify-end border-t bg-background py-3">
-      <Button type="submit" className="min-h-10" disabled={isSubmitting || (row?.status === "DA_PHAT_HANH" && !isDirty)}>{isSubmitting ? "Đang lưu…" : "Lưu"}</Button>
+      <Button type="submit" className="min-h-10" disabled={isSubmitting || (row?.status === "DA_PHAT_HANH" && !isDirty && !chat)}>{isSubmitting ? "Đang lưu…" : chat ? "Lưu và phát hành SOP" : "Lưu"}</Button>
     </div>
   </form></Form>;
 }

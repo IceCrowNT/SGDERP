@@ -1,3 +1,5 @@
+import { extensionOwner } from "./ai-extension-registry";
+import { loadExtension } from "./ai-extension-server";
 import { AI_LIMITS } from "@/lib/ai-config";
 import { taskActor, taskScope } from "./support-task-access";
 import { AI_SUPPORT_TASK_TOOLS } from "./ai-support-task";
@@ -7,7 +9,8 @@ import { documentAreas, documentReadScope } from "./document-library";
 import { AI_HR_READ_TOOLS } from "./ai-hr-read";
 import { AI_HR_WRITE_TOOLS } from "./ai-hr-write";
 import { canDesignWorkflowTemplates, workflowRecordScope } from "./workflow-access";
-import { workflowActions } from "./role-catalog";
+import { taskActions } from "./support-task";
+import { aiActions, annualPlanActions, workflowActions } from "./role-catalog";
 import { assertAssignableRoles, currentAccountActor } from "./rbac-server";
 import type { Prisma, tin_nhan_ai } from "@prisma/client";
 import { hasPermission, type SessionUser } from "@/lib/auth";
@@ -19,11 +22,14 @@ const libraryToolNames = new Set(AI_LIBRARY_TOOLS.map(tool => tool.name));
 const hrToolNames = new Set([...AI_HR_READ_TOOLS, ...AI_HR_WRITE_TOOLS].map(tool => tool.name));
 
 // Integrity checks shared by read/send actions; mutations stay in Server Actions.
-export async function assertChatSources(tx: Prisma.TransactionClient, session: SessionUser, rows: Pick<tin_nhan_ai, "vai_tro" | "trang_thai" | "du_lieu_kem_theo">[]) {
+export async function assertChatSources(tx: Prisma.TransactionClient, session: SessionUser, rows: (Pick<tin_nhan_ai, "vai_tro" | "trang_thai"> & { du_lieu_kem_theo: unknown })[]) {
   const ids = { assets: new Set<number>(), locations: new Set<number>(), categories: new Set<number>(), departments: new Set<number>(), people: new Set<number>(), roles: new Set<number>(), libraryDocuments: new Set<number>(), files: new Set<number>(), inventoryItems: new Set<number>(), inventoryCategories: new Set<number>() };
+  const extensionTraces = new Map<string, ChatTrace>();
   const hrTraces: ChatTrace[] = [];
   const libraryTraces: ChatTrace[] = [];
   const libraryWriteAreas = new Set<string>();
+  const documentsRemovedHere = new Set<number>();
+  const locationsDeletedHere = new Set<number>();
   const departmentsDeletedHere = new Set<number>();
   const works = new Set<number>();
   const taskIds = new Set<number>();
@@ -42,6 +48,10 @@ export async function assertChatSources(tx: Prisma.TransactionClient, session: S
     // Generated files may survive a later model error: keep their source checks active.
     if (row.trang_thai !== "HOAN_TAT" && !(row.du_lieu_kem_theo && typeof row.du_lieu_kem_theo === "object" && "version" in row.du_lieu_kem_theo)) continue;
     const metadata = ChatMetadataSchema.parse(row.du_lieu_kem_theo);
+    const receiptId = metadata.extensionResult?.id;
+    const card = metadata.extensionCard;
+    if (receiptId && card?.domain === "library" && card.data.action === "remove" && card.data.documentId === receiptId) documentsRemovedHere.add(receiptId);
+    if (receiptId && card?.domain === "assets" && card.data.action === "deleteLocation") locationsDeletedHere.add(receiptId);
     if (metadata.supportTaskDraft) taskTools.add("prepare_support_ticket");
     if (metadata.libraryProposal) {
       ids.libraryDocuments.add(metadata.libraryProposal.sourceId);
@@ -61,7 +71,11 @@ export async function assertChatSources(tx: Prisma.TransactionClient, session: S
       const isTemplate = ["template", "publish"].includes(metadata.workflowProposal.kind);
       (isTemplate ? workflowTemplates : workflowRecords).add(metadata.workflowResult.id);
     }
+    if (metadata.extensionCard && !metadata.ngu_canh.some(trace => extensionOwner(trace.tool) === metadata.extensionCard?.domain)) throw Error("Thiếu nguồn của đề xuất.");
     for (const trace of metadata.ngu_canh) {
+      const owner = extensionOwner(trace.tool);
+      if (owner) extensionTraces.set(JSON.stringify([trace.tool, trace.filters, trace.extensionRefs]), trace);
+      else if (trace.extensionRefs?.length) throw Error("Nguồn hội thoại không còn hợp lệ.");
       const isTaskTool = supportToolNames.has(trace.tool);
       const isWorkflowTool = workflowToolNames.has(trace.tool);
       const isHrTool = hrToolNames.has(trace.tool);
@@ -78,7 +92,7 @@ export async function assertChatSources(tx: Prisma.TransactionClient, session: S
       // File-only traces are personal; business traces retain the rights required to obtain them.
       const businessSource = trace.references.some(ref => ref.kind !== "files") ||
         ["search_assets", "get_asset", "lookup", "prepare_asset", "prepare_location", "plan_category_depreciation"].includes(trace.tool) || trace.tool.includes("inventory");
-      if (!isTaskTool && !isWorkflowTool && !isHrTool && !isLibraryTool && businessSource && !canUseBusinessTool(session, "GENERAL", trace.tool, trace.filters))
+      if (!owner && !isTaskTool && !isWorkflowTool && !isHrTool && !isLibraryTool && businessSource && !canUseBusinessTool(session, "GENERAL", trace.tool, trace.filters))
         throw Error("Quyền truy cập dữ liệu ERP của hội thoại đã thay đổi.");
       for (const ref of trace.references) {
         const target = ref.kind === "workflowTemplates" ? workflowTemplates : ref.kind === "workflowRecords" ? workflowRecords : ids[ref.kind];
@@ -86,6 +100,19 @@ export async function assertChatSources(tx: Prisma.TransactionClient, session: S
       }
     }
     if (metadata.workId) works.add(metadata.workId);
+  }
+  if (extensionTraces.size) {
+    const actor = await currentAccountActor(tx, session);
+    const current = { ...session, permissions: actor.permissions, employeeId: actor.employeeId,
+      departmentId: actor.departmentId, isActiveEmployee: actor.isActiveEmployee,
+      taskActions: taskActions(actor.grants), workflowActions: workflowActions(actor.grants),
+      aiActions: aiActions(actor.grants), annualPlanActions: annualPlanActions(actor.grants) };
+    for (const trace of extensionTraces.values()) {
+      const domain = extensionOwner(trace.tool)!;
+      if (!canUseBusinessTool(current, "GENERAL", trace.tool, trace.filters))
+        throw Error("Quyền truy cập nguồn dữ liệu của cuộc chat đã thay đổi.");
+      await (await loadExtension(domain)).assertAccess(tx, current, trace);
+    }
   }
   // A department or assignee change can revoke a ticket even if the account still has VIEW.
   if (taskIds.size || taskTools.size) {
@@ -111,7 +138,10 @@ export async function assertChatSources(tx: Prisma.TransactionClient, session: S
       throw Error("Quyền truy cập thư viện tài liệu của cuộc chat đã thay đổi.");
     }
     if (ids.libraryDocuments.size && await tx.tai_lieu.count({
-      where: { ...documentReadScope(current), id: { in: [...ids.libraryDocuments] } },
+      where: { id: { in: [...ids.libraryDocuments] }, OR: [
+        documentReadScope(current),
+        { ...documentReadScope(current, true), id: { in: [...documentsRemovedHere] } },
+      ] },
     }) !== ids.libraryDocuments.size) throw Error("Tài liệu trong cuộc chat đã được gỡ hoặc chuyển ra ngoài phạm vi của bạn.");
   }
   if (hrTraces.length) {
@@ -147,6 +177,7 @@ export async function assertChatSources(tx: Prisma.TransactionClient, session: S
     if (values.size) checks.push(count().then(visible => visible === values.size));
   }
   verify(ids.assets, () => tx.tai_san.count({ where: where(ids.assets) }));
+  for (const id of locationsDeletedHere) ids.locations.delete(id);
   verify(ids.locations, () => tx.vi_tri.count({ where: where(ids.locations) }));
   verify(ids.categories, () => tx.loai_tai_san.count({ where: where(ids.categories) }));
   verify(ids.departments, () => tx.phong_ban.count({ where: where(ids.departments) }));
@@ -184,6 +215,7 @@ export function chatMessage(row: tin_nhan_ai): ChatMessage {
     ...(cards.size ? { supportTasks: [...cards.values()] } : {}),
     ...(links.size ? { workflowLinks: [...links.values()] } : {}),
     ...(libraryLinks.size ? { libraryLinks: [...libraryLinks.values()] } : {}),
+    ...(metadata?.extensionCard && { extensionCard: metadata.extensionCard, extensionResult: metadata.extensionResult }),
     ...(metadata?.libraryProposal && { libraryProposal: metadata.libraryProposal }),
     ...(metadata?.libraryResult && { libraryResult: metadata.libraryResult }),
     ...(hrLinks.size ? { hrLinks: [...hrLinks.values()] } : {}),
@@ -205,9 +237,14 @@ export function chatContext(rows: tin_nhan_ai[]) {
     const workflowContext = metadata && hasWorkflowContext(metadata);
     const references = metadata ? JSON.stringify({
       ngu_canh: metadata.ngu_canh.filter(trace => !workflowContext || trace.tool !== "lookup_support_targets")
-        .map(trace => (hrToolNames.has(trace.tool) || libraryToolNames.has(trace.tool)) ? { tool: trace.tool, references: trace.references } : trace),
+        .map(trace => {
+          if (extensionOwner(trace.tool)) return { tool: trace.tool, references: trace.references, extensionRefs: trace.extensionRefs };
+          if (hrToolNames.has(trace.tool) || libraryToolNames.has(trace.tool)) return { tool: trace.tool, references: trace.references };
+          return trace;
+        }),
       workId: metadata.workId ?? null, draft: metadata.draft ?? false, supportTaskRequestId: metadata.supportTaskDraft?.requestId,
       ...(metadata.workflowProposal && { workflowProposal: metadata.workflowProposal, workflowResult: metadata.workflowResult ?? null }),
+      ...(metadata.extensionCard && { proposal: metadata.extensionCard.title, outcome: metadata.extensionResult?.message }),
       ...(metadata.libraryProposal && { librarySourceId: metadata.libraryProposal.sourceId, libraryResultId: metadata.libraryResult?.id ?? null }),
       ...(metadata.hrProposal && { hrProposalKind: metadata.hrProposal.kind, hrResultId: metadata.hrResult?.id ?? null }),
     }) : "";

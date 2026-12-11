@@ -58,7 +58,7 @@ test("AI ticket: recover draft, edit, confirm, reopen saved ticket without dupli
   await page.reload();
   // History must restore the server-owned draft, not just component state.
   await chat
-    .getByRole("button", { name: "Mở yêu cầu hỗ trợ", exact: true })
+    .getByRole("button", { name: "Mở phiếu giao việc", exact: true })
     .click();
   await expect(panel.getByLabel("Tiêu đề", { exact: true })).toHaveValue(
     "Máy in cần hỗ trợ",
@@ -66,10 +66,9 @@ test("AI ticket: recover draft, edit, confirm, reopen saved ticket without dupli
   await expect(panel.getByLabel("Hạn hoàn thành", { exact: true })).toHaveValue(
     "",
   );
-  await expect(
-    panel.getByRole("combobox", { name: "Hạng mục", exact: true }),
-  ).not.toBeVisible();
-  await expect(panel.getByRole("button", { name: "Gửi yêu cầu", exact: true })).toBeEnabled();
+  await expect(panel.getByText(/^Thông tin thêm/)).toHaveCount(0);
+  await expect(panel.getByLabel(/^Bắt đầu/)).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Gửi phiếu giao việc", exact: true })).toBeEnabled();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(panel.getByLabel("Tiêu đề", { exact: true })).toBeVisible();
   expect(
@@ -86,11 +85,11 @@ test("AI ticket: recover draft, edit, confirm, reopen saved ticket without dupli
     .getByLabel("Tiêu đề", { exact: true })
     .fill("Máy in: đã kiểm tra nguồn điện");
   await panel.getByRole("button",{name:"Đóng bảng công việc",exact:true}).click();
-  await chat.getByRole("button",{name:"Yêu cầu hỗ trợ đang mở",exact:true}).click();
+  await chat.getByRole("button",{name:"Phiếu giao việc đang mở",exact:true}).click();
   await expect(panel.getByLabel("Tiêu đề",{exact:true})).toHaveValue("Máy in: đã kiểm tra nguồn điện");
   // Keyboard activation avoids the development-only Next Insight badge covering this mobile button.
   await panel.getByRole("button",{name:"Quay lại trao đổi",exact:true}).press("Enter");
-  await chat.getByRole("button",{name:"Mở yêu cầu hỗ trợ",exact:true}).click();
+  await chat.getByRole("button",{name:"Mở phiếu giao việc",exact:true}).click();
   await expect(panel.getByLabel("Tiêu đề",{exact:true})).toHaveValue("Máy in: đã kiểm tra nguồn điện");
   await panel.getByRole("button",{name:"Đóng bảng công việc",exact:true}).click();
   await page.setViewportSize({width:1440,height:1000});
@@ -98,10 +97,10 @@ test("AI ticket: recover draft, edit, confirm, reopen saved ticket without dupli
   await page.getByRole("link",{name:"Công việc của tôi",exact:true}).click();
   await expect(page).toHaveURL(/\/tasks$/, { timeout: 30000 });
   await page.goBack();
-  await chat.getByRole("button",{name:"Mở yêu cầu hỗ trợ",exact:true}).click();
+  await chat.getByRole("button",{name:"Mở phiếu giao việc",exact:true}).click();
   await expect(panel.getByLabel("Tiêu đề",{exact:true})).toHaveValue("Máy in: đã kiểm tra nguồn điện");
   await page.setViewportSize({width:390,height:844});
-  await panel.getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
+  await panel.getByRole("button", { name: "Gửi phiếu giao việc", exact: true }).click();
   await expect(panel.getByRole("heading", { name: "Máy in: đã kiểm tra nguồn điện", exact: true })).toBeVisible();
   await expect
     .poll(() =>
@@ -113,18 +112,19 @@ test("AI ticket: recover draft, edit, confirm, reopen saved ticket without dupli
   });
   expect(created.tieu_de).toBe("Máy in: đã kiểm tra nguồn điện");
   expect(created.han_hoan_thanh).toBeNull();
+  expect(created.bat_dau_luc.getTime()).toBe(created.created_at.getTime());
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.reload();
   await expect(panel.getByRole("heading", { name: created.tieu_de, exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Đóng bảng công việc", exact: true }).click();
   await expect(page).toHaveURL(url => !url.searchParams.has("aiTask"));
   await chat
-    .getByRole("button", { name: "Mở yêu cầu hỗ trợ", exact: true })
+    .getByRole("button", { name: "Mở phiếu giao việc", exact: true })
     .click();
   await expect(page).toHaveURL(url => url.searchParams.get("aiTask") === String(created.id));
   await expect(panel.getByRole("heading", { name: created.tieu_de, exact: true })).toBeVisible();
   await expect(
-    panel.getByRole("button", { name: "Gửi yêu cầu", exact: true }),
+    panel.getByRole("button", { name: "Gửi phiếu giao việc", exact: true }),
   ).toHaveCount(0);
   expect(
     await db.cong_viec_ho_tro.count({ where: { company_id: f.companyId } }),

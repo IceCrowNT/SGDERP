@@ -71,17 +71,14 @@ async function makeAccount(code: string, roleId: number) {
 }
 async function createViaUI(page: Page, code: string) {
   await page.goto("/roles");
-  await page.getByRole("button", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("link", { name: "Thêm vai trò", exact: true }).click();
   await page.getByLabel("Mã vai trò", { exact: true }).fill(code);
   await page.getByLabel("Tên vai trò", { exact: true }).fill(code);
-  await page
-    .getByRole("combobox", { name: "Nhân sự và phòng ban", exact: true })
-    .click();
-  await page.getByRole("option", { name: "Xem", exact: true }).click();
+  await page.getByRole("radiogroup", { name: "Nhân sự và phòng ban" }).getByRole("radio", { name: "Xem", exact: true }).check();
   const sent = page.waitForRequest(isAction);
-  await page.getByRole("button", { name: "Lưu vai trò", exact: true }).click();
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   const req = await sent;
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/roles$/);
   return req;
 }
 const perms = (HR: "NONE" | "VIEW" | "MANAGE" = "VIEW") => ({
@@ -157,8 +154,8 @@ test("required fields, role creation, desktop/mobile and read-only UI", async ({
 }) => {
   await signAccount(context, admin);
   await page.goto("/roles");
-  await page.getByRole("button", { name: "Thêm vai trò", exact: true }).click();
-  await page.getByRole("button", { name: "Lưu vai trò", exact: true }).click();
+  await page.getByRole("link", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   await expect(
     page.getByText("Nhập mã vai trò", { exact: true }),
   ).toBeVisible();
@@ -169,6 +166,20 @@ test("required fields, role creation, desktop/mobile and read-only UI", async ({
   await page
     .getByLabel("Tên vai trò", { exact: true })
     .fill("Kiểm thử vai trò");
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const search = page.getByRole("searchbox", { name: "Tìm quyền trong mọi phân hệ" });
+  await search.fill("ke toan truong");
+  await page.getByRole("button", { name: /Duyệt ĐNTT · Kế toán trưởng/ }).click();
+  const approval = page.getByRole("checkbox", { name: "Duyệt ĐNTT · Kế toán trưởng" });
+  await approval.check();
+  await page.getByRole("navigation", { name: "Phân hệ quyền" }).getByRole("button", { name: "Nhân sự", exact: true }).click();
+  await page.getByRole("radio", { name: "Xem", exact: true }).check();
+  await page.getByRole("navigation", { name: "Phân hệ quyền" }).getByRole("button", { name: "Kế toán", exact: true }).click();
+  await expect(approval).toBeChecked();
+  await page.getByText(/Cấp 2 · Thu hồi 0/).click();
+  await expect(page.getByText("Nhân sự › Nhân sự và phòng ban · Không cấp → Xem")).toBeVisible();
+  await page.getByText(/Cấp 2 · Thu hồi 0/).click();
+  await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toBeInViewport();
   await page.screenshot({ path: "outputs/role-management/form-desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
@@ -177,22 +188,40 @@ test("required fields, role creation, desktop/mobile and read-only UI", async ({
     ),
   ).toBe(true);
   await page.screenshot({ path: "outputs/role-management/form-mobile.png" });
-  await page.getByRole("button", { name: "Lưu vai trò", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await expect(page).toHaveURL(/\/roles$/);
   await signAccount(context, viewer);
   await page.goto("/roles");
   await expect(
-    page.getByRole("button", { name: "Thêm vai trò", exact: true }),
+    page.getByRole("link", { name: "Thêm vai trò", exact: true }),
   ).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Xem vai trò Kiểm thử vai trò", exact: true })
+    .getByRole("link", { name: "Xem vai trò Kiểm thử vai trò", exact: true })
     .click();
   await expect(
-    page.getByRole("button", { name: "Lưu vai trò", exact: true }),
+    page.getByRole("button", { name: "Lưu thay đổi", exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("combobox", { name: "Nhân sự và phòng ban", exact: true }),
+    page.getByRole("radiogroup", { name: "Nhân sự và phòng ban" }).getByRole("radio", { name: "Xem", exact: true }),
   ).toBeDisabled();
+});
+test("grouped role edit persists grants and revocations across modules", async ({ page, context }) => {
+  const roleId = await makeRole("GROUPED_EDIT", [["HR", "MANAGE"]]);
+  await signAccount(context, admin);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(`/roles?role=${roleId}`);
+  await page.getByRole("radio", { name: "Xem", exact: true }).check();
+  await page.getByRole("searchbox", { name: "Tìm quyền trong mọi phân hệ" }).fill("duyet");
+  await page.getByRole("button", { name: /Duyệt ĐNTT · Kế toán trưởng/ }).click();
+  await page.getByRole("checkbox", { name: "Duyệt ĐNTT · Kế toán trưởng" }).check();
+  const summary = page.getByText("Cấp 1 · Thu hồi 1", { exact: true });
+  await summary.click();
+  await expect(page.getByText("Nhân sự › Nhân sự và phòng ban · Quản lý → Xem")).toBeVisible();
+  await expect(page.getByText("Kế toán › Duyệt ĐNTT · Kế toán trưởng · Không cấp → Cấp")).toBeVisible();
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(page).toHaveURL(/\/roles$/);
+  const grants = await db.vai_tro_quyen.findMany({ where: { role_id: roleId }, include: { quyen: true } });
+  expect(grants.map(({ quyen }) => [quyen.phan_he, quyen.hanh_dong]).sort()).toEqual([["HR", "VIEW"], ["PAYMENT_CHIEF", "MANAGE"]]);
 });
 test("server guards, strict payloads, tenants and no implicit ADMIN privileges", async ({
   page,

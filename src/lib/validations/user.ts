@@ -24,6 +24,7 @@ export const EmployeeFieldsSchema = z
       .min(2, "Họ và tên phải có ít nhất 2 ký tự")
       .max(255, "Họ và tên tối đa 255 ký tự"),
     position: z.string().trim().max(100).optional().nullable(),
+    gender: z.enum(["NAM", "NU"], { invalid_type_error: "Chọn giới tính hợp lệ" }).nullable().optional(),
     workLocationId: z
       .number()
       .int()

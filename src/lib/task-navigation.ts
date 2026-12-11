@@ -11,10 +11,12 @@ export function annualOverviewFilter(value: string | null): AnnualOverviewFilter
   return value === "pending" || value === "overdue" || value === "blocked" ? value : "all";
 }
 
-export function annualOverviewHref(year: number, view: AnnualOverviewFilter, search: string) {
+export function annualOverviewHref(year: number, view: AnnualOverviewFilter, search: string, planId?: number) {
   const params = new URLSearchParams({ year: String(year) });
   if (view !== "all") params.set("view", view);
   if (search) params.set("q", search.slice(0, 255));
+  if (view === "overdue" && planId !== undefined && Number.isSafeInteger(planId) && planId > 0)
+    params.set("planId", String(planId));
   return `/plans?${params}`;
 }
 
@@ -189,7 +191,7 @@ function recognizedReturnHref(value: string | string[] | null | undefined) {
   if (pathname === "/plans") {
     const year = Number(params.get("year"));
     return Number.isInteger(year) && year >= 1900 && year <= 2200
-      ? annualOverviewHref(year, annualOverviewFilter(params.get("view")), params.get("q") ?? "")
+      ? annualOverviewHref(year, annualOverviewFilter(params.get("view")), params.get("q") ?? "", Number(params.get("planId")))
       : "/plans";
   }
   if (pathname === "/tasks" || pathname === "/tasks/department") {

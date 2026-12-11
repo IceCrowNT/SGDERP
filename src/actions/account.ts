@@ -1,4 +1,5 @@
 "use server";
+import { confirmAdminCard, type AdminConfirmation } from "@/lib/ai-admin-extension-confirmation";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { randomBytes } from "node:crypto";
@@ -9,6 +10,8 @@ import { getSession } from "@/lib/auth";
 import { AccountSchema, type AccountInput } from "@/lib/validations/user";
 import { assertAssignableRoles, ensureAdministrator } from "@/lib/rbac-server";
 import { canManageAccounts } from "@/lib/account-access";
+
+const accountStatusReceipt = "Đã cập nhật trạng thái đăng nhập.";
 
 export async function getAccounts() {
   const session = await getSession();
@@ -39,7 +42,7 @@ export async function getAccounts() {
   });
   return { success: true as const, data };
 }
-export async function saveAccount(input: AccountInput) {
+export async function saveAccount(input: AccountInput, chat?: AdminConfirmation) {
   const session = await getSession();
   if (!session || !canManageAccounts(session))
     return { success: false, message: "Không có quyền quản lý tài khoản." };
@@ -74,6 +77,8 @@ export async function saveAccount(input: AccountInput) {
             where: { id: v.id, company_id: session.companyId },
             select: {
               id: true,
+              updated_at: true,
+              ten_hien_thi: true,
               ten_dang_nhap: true,
               employee_id: true,
               cho_phep_dang_nhap: true,
@@ -81,6 +86,29 @@ export async function saveAccount(input: AccountInput) {
             },
           })
         : null;
+      if (chat !== undefined) {
+        if (
+          !previous ||
+          v.password ||
+          previous.employee_id !== v.employeeId ||
+          previous.ten_hien_thi !== v.displayName ||
+          previous.danh_sach_vai_tro.length !== v.roleIds.length ||
+          previous.danh_sach_vai_tro.some((r) => !v.roleIds.includes(r.role_id))
+        )
+          throw Error("Đề xuất chỉ áp dụng cho trạng thái đăng nhập.");
+        await confirmAdminCard(
+          tx,
+          session,
+          chat,
+          {
+            action: "access",
+            accountId: previous.id,
+            active: v.isActive,
+            version: previous.updated_at.toISOString(),
+          },
+          accountStatusReceipt,
+        );
+      }
       if (v.id && !previous) throw Error("Không tìm thấy tài khoản.");
       if (v.id === session.userId && !v.isActive)
         throw Error("Không thể tự khóa tài khoản đang sử dụng.");
@@ -150,17 +178,19 @@ export async function saveAccount(input: AccountInput) {
           username: account.ten_dang_nhap,
           password: initialPassword,
         };
-      await tx.tai_khoan_vai_tro.deleteMany({
-        where: { account_id: account.id },
-      });
-      if (ids.length)
-        await tx.tai_khoan_vai_tro.createMany({
-          data: ids.map((roleId, i) => ({
-            account_id: account.id,
-            role_id: roleId,
-            la_vai_tro_chinh: i === 0,
-          })),
+      if (chat === undefined) {
+        await tx.tai_khoan_vai_tro.deleteMany({
+          where: { account_id: account.id },
         });
+        if (ids.length)
+          await tx.tai_khoan_vai_tro.createMany({
+            data: ids.map((roleId, i) => ({
+              account_id: account.id,
+              role_id: roleId,
+              la_vai_tro_chinh: i === 0,
+            })),
+          });
+      }
       await ensureAdministrator(tx, session.companyId);
       await tx.nhat_ky_hoat_dong.create({
         data: {
@@ -188,7 +218,7 @@ export async function saveAccount(input: AccountInput) {
     return {
       success: true,
       credentials,
-      message: "Đã lưu tài khoản.",
+      message: chat ? accountStatusReceipt : "Đã lưu tài khoản.",
     };
   } catch (error) {
     return {

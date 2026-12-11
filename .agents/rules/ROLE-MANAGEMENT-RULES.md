@@ -4,6 +4,7 @@ Nghiệp vụ hiện hành; thiết kế DB, phạm vi còn kế hoạch và k�
 
 - Quyền hiệu lực lấy từ tài khoản → vai trò → quyền trong DB. Không có JSON permissions trên role; không suy đặc quyền từ mã ADMIN/IT_ADMIN, chức vụ hay head. Không cộng quyền giữa các tài khoản cùng nhân sự.
 - `permissionLevels` hợp nhất VIEW/MANAGE có `pham_vi=ALL`; không nâng grant theo phạm vi hẹp thành toàn công ty. Catalog tại `role-catalog.ts`. MANAGE gồm VIEW cho các nhóm dùng hai mức này; quyền workflow theo [rule workflow](WORKFLOW-RULES.md).
+- Thẻ quản trị trong chat hiển thị tác động trước khi người dùng xác nhận. Mỗi lần đổi quyền của vai trò chỉ thay một mức hoặc một quyền thao tác. Kiểm tra lại vai trò, nguồn hội thoại, quyền quản trị và phiên bản trước khi ghi cùng biên nhận và lịch sử hoạt động.
 - `/accounts` cần ACCOUNTS MANAGE; `/roles` cần ROLES VIEW/MANAGE; nhật ký cần AUDIT VIEW. HR MANAGE chỉ quản lý hồ sơ/cơ cấu, không tự cấp quyền tài khoản.
 - Người chỉ quản lý tài khoản không được sửa tài khoản hoặc gán role có quyền vượt quyền của mình; kiểm tra cả quyền cũ và mới, kể cả đặt lại mật khẩu. ROLES MANAGE được quản lý ma trận và cấp quyền trong công ty.
 - Luôn giữ ít nhất một tài khoản sử dụng được có cả ACCOUNTS MANAGE và ROLES MANAGE; hai quyền có thể đến từ hai role. Chặn mọi thay đổi/nghỉ việc làm mất quản trị cuối cùng.
@@ -26,5 +27,6 @@ Nghiệp vụ hiện hành; thiết kế DB, phạm vi còn kế hoạch và k�
 
 - Bên dưới mỗi lựa chọn quyền, ghi bằng tiếng Việt thao tác được phép, phạm vi dữ liệu và quyền cần có kèm theo. Tab Gán vai trò hiển thị thông tin tài khoản và tên vai trò hiện có. Form đánh dấu vai trò thêm/gỡ so với lần lưu trước. Quyền tổng hợp theo lựa chọn nằm trong mục thu gọn, mô tả chi tiết thuộc tab Danh sách vai trò. Cập nhật chú thích cùng lúc với thay đổi cách máy chủ kiểm tra quyền.
 
-- Danh sách vai trò ưu tiên thẻ, nhãn quyền, số tài khoản và biểu tượng; hướng dẫn/mô tả dài chỉ mở khi cần. Không dùng thống kê mẫu.
+- Danh sách vai trò tóm tắt các phân hệ được cấp và số tài khoản đang gắn. Tạo, sửa và xem quyền dùng trang riêng. Chọn phân hệ hoặc tìm không dấu trên toàn bộ quyền để mở đúng lựa chọn. Mức quyền loại trừ nhau dùng nút chọn một. Các thao tác độc lập dùng ô tích.
+- Giữ bản nháp khi chuyển phân hệ. Trước khi lưu, cho xem từng lựa chọn trước và sau, số quyền cấp hoặc thu hồi và số tài khoản đang gắn vai trò. Mức “Không cấp” chỉ có hiệu lực trên vai trò đang sửa.
 - Nút xóa role tùy chỉnh mở xác nhận hoặc danh sách tài khoản cần gỡ; có lối vào đổi vai trò từng tài khoản. Chặn xác nhận khi còn gán, không tự gỡ quyền. Role hệ thống ghi rõ lý do không xóa; người có ROLES MANAGE được chỉnh quyền của DEFAULT. Khi tạo tài khoản, kiểm tra quyền được phép cấp cả khi ERP tự chọn DEFAULT.

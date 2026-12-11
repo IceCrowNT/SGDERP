@@ -134,7 +134,7 @@ export function TaskBoard({
   }
   const tabs = {
     actionable: "Cần tôi xử lý",
-    requested: "Tôi yêu cầu",
+    requested: "Việc tôi giao",
     all: "Tất cả",
   };
   // Old dashboard/bookmarked URLs retain their exact server-side scope.

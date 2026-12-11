@@ -1,6 +1,6 @@
 # Kiến trúc thông tin và điều hướng SDG ERP
 
-Cập nhật **09/12/2026**. **Đã triển khai khung điều hướng chung và đợt đầu Tài sản & vật tư; chờ người dùng dùng thử.** Đây là plan điều phối thiết kế nhiều phân hệ, không phải phân hệ nghiệp vụ mới. Chuẩn kỹ thuật/UX tiếp tục theo [Frontend](../../.agents/rules/FRONTEND-RULES.md); nghiệp vụ và kiểm thử riêng thuộc plan từng phân hệ.
+Cập nhật **10/12/2026**. **Đã triển khai khung điều hướng chung và đợt đầu Tài sản & vật tư; chờ người dùng dùng thử.** Đây là plan điều phối thiết kế nhiều phân hệ, không phải phân hệ nghiệp vụ mới. Chuẩn kỹ thuật/UX tiếp tục theo [Frontend](../../.agents/rules/FRONTEND-RULES.md); nghiệp vụ và kiểm thử riêng thuộc plan từng phân hệ.
 
 Đọc nhanh: [A. Tổng quan](#a-tổng-quan) · [B. Trình tự áp dụng](#b-trình-tự-áp-dụng) · [Kiểm chứng](#kiểm-chứng).
 
@@ -174,6 +174,12 @@ Plan này sở hữu sơ đồ điều hướng liên phân hệ. [Plan tài s�
 - [ ] Tiếp tục rà mẫu trang riêng theo thứ tự HR/phòng ban → tài khoản/vai trò/cài đặt → workflow; không gian/3D theo tác vụ riêng.
 - [ ] Tách thành phần dùng chung khi mẫu đầu đã kiểm chứng và có nhu cầu tái sử dụng; không tạo tầng framework bố cục mới chỉ để chuẩn hóa.
 - [ ] Mỗi đợt cập nhật plan sở hữu, kiểm tra hồi quy và trạng thái thực tế. Giữ ngoại lệ có lý do; không tuyên bố mọi trang tuân thủ chỉ vì dùng cùng component.
+
+### Bộ chọn ngày dùng chung
+
+- [x] Áp dụng mẫu A được duyệt cho ngày sinh, ngày vào làm, ngày mua tài sản, hết hạn bảo hành, hạn hoàn thành kế hoạch năm và ngày chứng từ thanh toán. Một ô cho phép nhập hoặc dán ngày dạng `dd/mm/yyyy` và mở lịch để chọn. Biểu mẫu nhận ngày hợp lệ ở dạng `yyyy-mm-dd`.
+- [x] Lịch bắt đầu tuần vào thứ Hai, có chọn tháng/năm, phím điều hướng và nút **Hôm nay**. Ngày được chọn dùng màu chính của ERP, ngày hiện tại có viền. Hạn công việc có cả giờ dùng trường ngày–giờ riêng.
+- [x] Playwright trên Chrome đã kiểm tra nhập ngày sai, ngày nhuận, chọn bằng bàn phím, Hôm nay, xóa ngày và đóng bằng Esc trong form HR, cùng giới hạn khung lịch ở 375 px. Luồng thử kế toán đã lưu nháp và hiển thị lại đúng ngày chứng từ trên phiếu.
 
 ### Thiết kế DB cần giữ
 

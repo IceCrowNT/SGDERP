@@ -6,13 +6,17 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getSession, hasPermission, type SessionUser } from "@/lib/auth";
 import { currentAccountActor } from "@/lib/rbac-server";
-import { availablePaymentProposals, pendingPaymentReview, readablePaymentRequest } from "@/lib/payment-request-access";
+import { paymentSopScope, availablePaymentProposals, pendingPaymentReview, readablePaymentRequest } from "@/lib/payment-request-access";
+import { supplierBanks } from "@/lib/accounting-supplier";
 import { notifyPaymentStage } from "@/lib/payment-request-notification";
 import { storePaymentFile, unlinkPaymentFile } from "@/lib/payment-request-storage";
 import { validateTaskFile } from "@/lib/support-task-storage";
+import type { PaymentChatSource } from "@/lib/ai-payment";
+import { loadPaymentCard, copyPaymentEvidence, cleanupPaymentEvidence, PaymentCardError } from "@/lib/ai-payment-confirmation";
 import { TaskError } from "@/lib/support-task-access";
+import { AiError } from "@/lib/ai-model-call";
 import {
-  editablePayment, submissionIssue, approvalSteps, paymentId, paymentRequestInputSchema, type PaymentMethod, type PaymentRequestDetail,
+  transferMinimum, transferRequiredMessage, paymentDueDate, paymentPrioritySchema, editablePayment, submissionIssue, approvalSteps, paymentId, paymentRequestInputSchema, type PaymentMethod, type PaymentRequestDetail,
   type PaymentRequestFormContext, type PaymentRequestResult, type PaymentRequestSummary,
   type PaymentSopOption,
 } from "@/lib/payment-request";
@@ -36,10 +40,12 @@ function sopOption(row: Prisma.sop_ke_toanGetPayload<{select: typeof sopSelect}>
 
 const summarySelect = {
   id: true, ma: true, trang_thai: true, noi_dung: true, ten_ben_thu_huong: true, ten_nguoi_lap: true,
-  so_tien_de_nghi: true, created_at: true, updated_at: true, danh_sach_dong: { select: { so_tien_ke_khai: true } },
+  do_uu_tien: true, han_thanh_toan: true, so_tien_de_nghi: true, created_at: true, updated_at: true, danh_sach_dong: { select: { so_tien_ke_khai: true } },
 } satisfies Prisma.de_nghi_ke_toanSelect;
 function summary(row: Prisma.de_nghi_ke_toanGetPayload<{select: typeof summarySelect}>): PaymentRequestSummary {
   return {
+    priority: paymentPrioritySchema.parse(row.do_uu_tien),
+    dueDate: row.trang_thai === "DA_DUYET" ? row.han_thanh_toan?.toISOString().slice(0, 10) ?? "" : "",
     id: row.id, code: row.ma, status: row.trang_thai as PaymentRequestSummary["status"],
     description: row.noi_dung, beneficiary: row.ten_ben_thu_huong ?? "", authorName: row.ten_nguoi_lap,
     total: row.so_tien_de_nghi?.toNumber() ?? row.danh_sach_dong.reduce((sum, line) => sum + line.so_tien_ke_khai.toNumber(), 0),
@@ -49,7 +55,7 @@ function summary(row: Prisma.de_nghi_ke_toanGetPayload<{select: typeof summarySe
 
 async function list(where: Prisma.de_nghi_ke_toanWhereInput) {
   const rows = await db.de_nghi_ke_toan.findMany({
-    where: { ...where, sop: { loai_nghiep_vu: "THANH_TOAN" } }, select: summarySelect,
+    where: { AND: [where, paymentSopScope] }, select: summarySelect,
     orderBy: [{ updated_at: "desc" }, { id: "desc" }],
   });
   return rows.map(summary);
@@ -77,6 +83,10 @@ export async function getPaymentRequestFormContext(): Promise<PaymentRequestForm
   });
   return {
     authorName: session.fullName, departmentName: session.departmentName ?? "", sops: sops.map(sopOption),
+    suppliers: (await db.nha_cung_cap.findMany({where:{company_id:session.companyId, dang_su_dung:true},
+      select:{id:true, ten:true, ma_so_thue:true, so_tk_1:true, ngan_hang_1:true, so_tk_2:true, ngan_hang_2:true, so_tk_3:true, ngan_hang_3:true},
+      orderBy:[{ten:"asc"},{id:"asc"}],
+    })).map(r=>({id:r.id, name:r.ten, taxCode:r.ma_so_thue ?? "", banks:supplierBanks(r).filter(p=>p.account)})),
     proposals: await db.ho_so_quy_trinh.findMany({where: availablePaymentProposals(session),
       select: {id:true, ma:true, tieu_de:true}, orderBy:{created_at:"desc"}}),
   };
@@ -99,13 +109,13 @@ export async function getPaymentRequest(id: number): Promise<PaymentRequestDetai
   });
   if (!row) return null;
   return {
-    ...summary(row), proposal: row.phieu_de_xuat,
+    ...summary(row), supplierId: row.nha_cung_cap_id, proposal: row.phieu_de_xuat,
     canReview: Boolean(await db.de_nghi_ke_toan.findFirst({where:{id,...pendingPaymentReview(session)},select:{id:true}})),
     decisions: row.lich_su_duyet.map(d=>({step:d.buoc, decision:d.quyet_dinh, name:d.ho_ten, employeeId:d.nhan_su_id, at:d.created_at.toISOString(), round:d.lan_trinh, reason:d.ly_do})),
-    version: row.phien_ban_ghi, sop: sopOption(row.sop),
+    version: row.phien_ban_ghi, sop: row.sop ? sopOption(row.sop) : null,
     isOwner: row.tai_khoan_lap_id === session.userId, companyName: row.ten_cong_ty,
     departmentName: row.ten_phong_ban ?? "", requestedDate: row.ngay_de_nghi.toISOString().slice(0, 10),
-    project: row.du_an ?? "", dueDate: row.han_thanh_toan?.toISOString().slice(0, 10) ?? "",
+    project: row.du_an ?? "",
     method: (row.phuong_thuc_de_nghi ?? "") as PaymentMethod,
     bankAccount: row.so_tk_thu_huong ?? "", bankName: row.ngan_hang_thu_huong ?? "",
     submittedAt: row.gui_luc?.toISOString() ?? null, submissionCount: row.lan_trinh,
@@ -128,7 +138,7 @@ async function lockOwned(tx: Client, session: SessionUser, id: number) {
   await tx.$queryRaw`SELECT id FROM ke_toan.de_nghi_ke_toan
     WHERE id = ${id} AND company_id = ${session.companyId} AND tai_khoan_lap_id = ${session.userId} FOR UPDATE`;
   const record = await tx.de_nghi_ke_toan.findFirst({ where: {
-    id, company_id: session.companyId, tai_khoan_lap_id: session.userId, sop: { loai_nghiep_vu: "THANH_TOAN" },
+    id, company_id: session.companyId, tai_khoan_lap_id: session.userId, AND: [paymentSopScope],
   }, select: stateSelect });
   if (!record) throw new RequestError(unavailable);
   return record;
@@ -137,6 +147,11 @@ async function lockOwned(tx: Client, session: SessionUser, id: number) {
 function assertDraft(record: RequestState, version: number) {
   if (!editablePayment(record.trang_thai)) throw new RequestError("Hồ sơ đã gửi kế toán.");
   if (record.phien_ban_ghi !== version) throw new RequestError(changed);
+}
+
+function assertSavedDraftCard(card: Awaited<ReturnType<typeof loadPaymentCard>>, id: number) {
+  if (card.data.mode !== "draft" || card.result?.id !== id)
+    throw new RequestError("Phiếu không khớp với bản nháp đã lưu từ thẻ này.");
 }
 
 async function audit(tx: Client, s: SessionUser, record: RequestState, action: string, message: string) {
@@ -154,43 +169,55 @@ function filledFields(error: z.ZodError): PaymentRequestResult {
 }
 
 function fail(error: unknown): PaymentRequestResult {
-  return { success: false, message: error instanceof RequestError || error instanceof TaskError
+  return { success: false, message: error instanceof RequestError || error instanceof PaymentCardError || error instanceof TaskError || error instanceof AiError
     ? error.message : "Chưa lưu được thay đổi. Vui lòng tải lại hồ sơ và thử lại." };
 }
 
-function saved(record: RequestState): PaymentRequestResult {
+function saved(record: Pick<RequestState, "id" | "phien_ban_ghi">): PaymentRequestResult {
   revalidatePath(basePath);
   revalidatePath(basePath + "/" + record.id);
   return { success: true, id: record.id, version: record.phien_ban_ghi };
 }
 
-export async function savePaymentRequest(input: unknown): Promise<PaymentRequestResult> {
+export async function savePaymentRequest(input: unknown, chat?: PaymentChatSource): Promise<PaymentRequestResult> {
   const s = await getSession();
   if (!s) return { success: false, message: signedOut };
   const parsed = paymentRequestInputSchema.safeParse(input);
   if (!parsed.success) return filledFields(parsed.error);
   const v = parsed.data;
   if (v.intent === "submit") return {success:false, message:"Mở bản xem trước để xác nhận và gửi đúng phiên bản đã rà soát."};
+  const staged: string[] = [];
   try {
     const record = await db.$transaction(async tx => {
+      const card = chat ? await loadPaymentCard(tx,s,chat,true) : undefined;
+      if (card) {
+        if (v.id) {
+          assertSavedDraftCard(card, v.id);
+        } else {
+          if (card.data.mode !== "draft" || v.token !== chat!.requestId)
+            throw new RequestError("Thẻ này không dùng để lưu bản nháp mới.");
+          if (card.result?.id) return {id:card.result.id,phien_ban_ghi:1};
+        }
+      }
       const actor = await currentAccountActor(tx, s);
       // Cùng người bấm tạo hai lần sẽ nhận lại đúng mã đề nghị đã cấp.
       if (!v.id) await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id = ${s.userId} AND company_id = ${s.companyId} FOR NO KEY UPDATE`;
       const owner = { company_id: s.companyId, tai_khoan_lap_id: s.userId };
       const fields = {
-        phieu_de_xuat_id: v.proposalId ?? null, so_tien_de_nghi: v.amount ?? 0,
-        sop_id: v.sopId, noi_dung: v.description, ten_ben_thu_huong: v.beneficiary || s.fullName,
+        nha_cung_cap_id: v.supplierId ?? null, phieu_de_xuat_id: v.proposalId ?? null, so_tien_de_nghi: v.amount ?? 0,
+        sop_id: v.sopId ?? null, noi_dung: v.description, ten_ben_thu_huong: v.beneficiary || s.fullName,
         phuong_thuc_de_nghi: v.method || "TIEN_MAT", du_an: v.project || null,
         so_tk_thu_huong: v.method === "CHUYEN_KHOAN" ? v.bankAccount || null : null,
         ngan_hang_thu_huong: v.method === "CHUYEN_KHOAN" ? v.bankName || null : null,
-        han_thanh_toan: v.dueDate ? new Date(v.dueDate) : null,
+        do_uu_tien: v.priority ?? (v.id ? undefined : "THONG_THUONG"),
       };
       const prior = v.id
         ? await lockOwned(tx, s, v.id)
         : await tx.de_nghi_ke_toan.findFirst({ where: { ...owner, ma_yeu_cau: v.token }, select: stateSelect });
       if (v.proposalId && !await tx.ho_so_quy_trinh.findFirst({where:{...availablePaymentProposals(s), AND:[{id:v.proposalId}]},select:{id:true}}))
-        throw new RequestError("Phiếu đề xuất chưa được duyệt hoặc nằm ngoài quyền xem.");
+        throw new RequestError("Quy trình chưa hoàn thiện hoặc nằm ngoài quyền xem.");
       if (prior && !v.id) {
+        if (card) throw new RequestError("Mã xác nhận đã được dùng cho phiếu khác. Hãy mở một bản nháp mới.");
         if (prior.trang_thai !== "NHAP" || prior.phien_ban_ghi !== 1) throw new RequestError(changed);
         const previous = await tx.de_nghi_ke_toan.findFirst({
           where: { id: prior.id, ...owner, ...fields },
@@ -207,16 +234,23 @@ export async function savePaymentRequest(input: unknown): Promise<PaymentRequest
         return prior;
       }
       if (prior) assertDraft(prior, v.version!);
-      if (prior?.sop_id !== v.sopId && !await tx.sop_ke_toan.findFirst({
+      if (v.sopId != null && prior?.sop_id !== v.sopId && !await tx.sop_ke_toan.findFirst({
         where: { id: v.sopId, company_id: s.companyId, trang_thai: "DA_PHAT_HANH", loai_nghiep_vu: "THANH_TOAN" },
         select: { id: true },
       })) throw new RequestError("Chọn SOP thanh toán đã phát hành của công ty.");
+      if (v.supplierId) {
+        const supplier = await tx.nha_cung_cap.findFirst({where:{id:v.supplierId, company_id:s.companyId, dang_su_dung:true}});
+        if (!supplier || supplier.ten !== v.beneficiary)
+          throw new RequestError("Thông tin nhà cung cấp đã thay đổi. Hãy chọn lại từ danh mục.");
+        if (v.method === "CHUYEN_KHOAN" && (v.bankAccount || v.bankName) &&
+            !supplierBanks(supplier).some(p=>p.account === v.bankAccount && p.bank === v.bankName))
+          throw new RequestError("Chọn đúng tài khoản và ngân hàng trong danh mục nhà cung cấp.");
+      }
       const company = await tx.cong_ty.findUniqueOrThrow({ where: { id: s.companyId }, select: { ten_cong_ty: true } });
       const data = {
         ...fields,
         ten_nguoi_lap: s.fullName, ten_cong_ty: company.ten_cong_ty,
         department_id: actor.departmentId, ten_phong_ban: s.departmentName ?? null,
-
       };
       const result = prior
         ? await tx.de_nghi_ke_toan.update({ where: { id: prior.id }, data: { ...data, phien_ban_ghi: { increment: 1 } }, select: stateSelect })
@@ -230,18 +264,25 @@ export async function savePaymentRequest(input: unknown): Promise<PaymentRequest
         so_luong: line.quantity || null, don_gia: line.unitPrice || null, so_chung_tu: line.documentNumber || null, ngay_chung_tu: line.documentDate ? new Date(line.documentDate) : null,
         so_tien_ke_khai: line.amount,
       })) });
+      if (!v.id && card?.data.mode === "draft" && chat) {
+        await copyPaymentEvidence(tx,s,chat.conversationId,card.data.fileIds,result.id,staged);
+        await card.record(result.id,"Đã lưu nháp " + result.ma + ".");
+      }
       await audit(tx, s, result, prior ? "UPDATE" : "CREATE", "Lưu nháp đề nghị thanh toán.");
       return result;
-    });
+    }, chat ? {timeout:30000} : undefined);
     return saved(record);
-  } catch (error) { return fail(error); }
+  } catch (error) {
+    await cleanupPaymentEvidence(staged);
+    return fail(error);
+  }
 }
 
 const uploadSchema = z.object({
   requestId: z.coerce.number().pipe(paymentId), version: z.coerce.number().pipe(paymentId), token: z.string().uuid(),
 });
 
-export async function uploadPaymentRequestFile(form: FormData): Promise<PaymentRequestResult> {
+export async function uploadPaymentRequestFile(form: FormData, chat?: PaymentChatSource): Promise<PaymentRequestResult> {
   const s = await getSession();
   if (!s) return { success: false, message: signedOut };
   if (!(form instanceof FormData)) return { success: false, message: "Dữ liệu chứng từ không hợp lệ." };
@@ -255,6 +296,7 @@ export async function uploadPaymentRequestFile(form: FormData): Promise<PaymentR
     if (!await db.de_nghi_ke_toan.findFirst({ where: owner, select: { id: true } })) throw new RequestError(unavailable);
     const checked = await validateTaskFile(file, { allowExcelPrintSettings: true });
     const record = await db.$transaction(async tx => {
+      if (chat) assertSavedDraftCard(await loadPaymentCard(tx, s, chat, true), v.requestId);
       await currentAccountActor(tx, s);
       const row = await lockOwned(tx, s, v.requestId);
       if (!editablePayment(row.trang_thai)) throw new RequestError("Hồ sơ đã gửi kế toán.");
@@ -288,7 +330,7 @@ export async function uploadPaymentRequestFile(form: FormData): Promise<PaymentR
 }
 
 const removeSchema = z.object({ requestId: paymentId, fileId: paymentId, version: paymentId }).strict();
-export async function removePaymentRequestFile(input: unknown): Promise<PaymentRequestResult> {
+export async function removePaymentRequestFile(input: unknown, chat?: PaymentChatSource): Promise<PaymentRequestResult> {
   const s = await getSession();
   if (!s) return { success: false, message: signedOut };
   const parsed = removeSchema.safeParse(input);
@@ -296,6 +338,7 @@ export async function removePaymentRequestFile(input: unknown): Promise<PaymentR
   const v = parsed.data;
   try {
     const { record, key } = await db.$transaction(async tx => {
+      if (chat) assertSavedDraftCard(await loadPaymentCard(tx, s, chat, true), v.requestId);
       await currentAccountActor(tx, s);
       const row = await lockOwned(tx, s, v.requestId);
       assertDraft(row, v.version);
@@ -314,23 +357,36 @@ export async function removePaymentRequestFile(input: unknown): Promise<PaymentR
 const decisionSchema = z.object({id:paymentId, version:paymentId,
   decision:z.enum(["SUBMIT","APPROVE","RETURN"]), reason:z.string().trim().max(2000).default("")}).strict();
 
-export async function decidePaymentRequest(input: unknown): Promise<PaymentRequestResult> {
+export async function decidePaymentRequest(input: unknown, chat?: PaymentChatSource): Promise<PaymentRequestResult> {
   const session = await getSession();
   const parsed = decisionSchema.safeParse(input);
   if (!session || !parsed.success) return {success:false,message:session ? "Thông tin xác nhận không hợp lệ." : signedOut};
   const {id, version, decision, reason} = parsed.data;
   try {
     const result = await db.$transaction(async tx => {
+      const card = chat ? await loadPaymentCard(tx,session,chat,true) : undefined;
+      if (card) {
+        if (card.data.mode === "draft" && decision === "SUBMIT") {
+          assertSavedDraftCard(card, id);
+        } else {
+          if (card.data.mode !== "decision" || card.data.id !== id || card.data.version !== version || card.data.decision !== decision)
+            throw new RequestError("Hành động hoặc phiên bản phiếu khác với nội dung đã rà soát.");
+          if (card.result?.id) return {id:card.result.id,phien_ban_ghi:version+1};
+        }
+      }
       const actor = await currentAccountActor(tx,session);
       const live = {...session,employeeId:actor.employeeId,permissions:actor.permissions};
       if (!actor.employeeId) throw new RequestError("Tài khoản cần gắn nhân sự để xác nhận phiếu.");
       await tx.$queryRaw`SELECT id FROM ke_toan.de_nghi_ke_toan WHERE id=${id} AND company_id=${session.companyId} FOR UPDATE`;
       const row = await tx.de_nghi_ke_toan.findFirst({where:{id,...(decision === "SUBMIT"
         ? {company_id:session.companyId,tai_khoan_lap_id:session.userId}
-        : pendingPaymentReview(live)),sop:{loai_nghiep_vu:"THANH_TOAN"}},
+        : pendingPaymentReview(live)),AND:[paymentSopScope]},
         include:{phong_ban:{select:{nguoi_phu_trach_id:true}},danh_sach_dong:true}});
       if (!row) throw new RequestError("Hồ sơ không thuộc bước được giao cho bạn.");
       if (row.phien_ban_ghi !== version) throw new RequestError(changed);
+      const total = row.so_tien_de_nghi?.toNumber() ?? row.danh_sach_dong.reduce((sum, line) => sum + line.so_tien_ke_khai.toNumber(), 0);
+      if (decision === "APPROVE" && total >= transferMinimum && row.phuong_thuc_de_nghi !== "CHUYEN_KHOAN")
+        throw new RequestError(transferRequiredMessage + " Hãy trả lại phiếu để người lập bổ sung.");
       const submitting = decision === "SUBMIT";
       const round = row.lan_trinh + (submitting ? 1 : 0);
       let next: "BO_SUNG" | "DA_DUYET" | typeof approvalSteps[number];
@@ -347,18 +403,22 @@ export async function decidePaymentRequest(input: unknown): Promise<PaymentReque
         const index = approvalSteps.findIndex(s=>s===row.trang_thai);
         if (index<0) throw new RequestError("Hồ sơ không ở bước duyệt.");
         if (decision==="RETURN" && !reason) throw new RequestError("Nhập lý do trả bổ sung.");
-        next = decision==="RETURN" ? "BO_SUNG" : approvalSteps[index+1] ?? "DA_DUYET";
+        next = decision==="RETURN" ? "BO_SUNG" : approvalSteps.at(index + 1) ?? "DA_DUYET";
       }
       const warning = await notifyPaymentStage(tx,session.companyId,row,next);
       if (warning) throw new RequestError(warning);
-      await tx.luot_duyet_de_nghi.create({data:{company_id:session.companyId,de_nghi_id:id,tai_khoan_id:session.userId,
+      const decisionRow = await tx.luot_duyet_de_nghi.create({select:{created_at:true},data:{company_id:session.companyId,de_nghi_id:id,tai_khoan_id:session.userId,
         nhan_su_id:actor.employeeId,ho_ten:session.fullName,lan_trinh:round,buoc:submitting?"NGUOI_LAP":row.trang_thai,
         quyet_dinh:decision,ly_do:decision==="RETURN"?reason:""}});
-      const updated = await tx.de_nghi_ke_toan.update({where:{id},data:{trang_thai:next,phien_ban_ghi:{increment:1},
+      const updated = await tx.de_nghi_ke_toan.update({where:{id},data:{trang_thai:next,
+        ...(next === "DA_DUYET" && {han_thanh_toan: paymentDueDate(decisionRow.created_at, paymentPrioritySchema.parse(row.do_uu_tien))}),
+        phien_ban_ghi:{increment:1},
         ...(submitting && {lan_trinh:round, gui_luc:new Date()})},select:stateSelect});
       await audit(tx,session,updated,decision,"Xử lý ĐNTT – "+next);
+      if (card?.data.mode === "decision") await card.record(id,decision === "RETURN" ? "Đã trả phiếu để bổ sung." : decision === "SUBMIT" ? "Đã trình trưởng phòng." : "Đã duyệt phiếu.");
       return updated;
     });
+    revalidatePath("/");
     return saved(result);
   } catch(e) {return fail(e);}
 }

@@ -14,7 +14,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
 
 const subscribe = () => () => {};
-export function AiSettings({ initialSettings, onSaved, onDirtyChange, onBusyChange }: { initialSettings: AiSettingsView; onSaved?: (settings: AiSettingsView) => void; onDirtyChange?: (dirty: boolean) => void; onBusyChange?: (busy: boolean) => void }) {
+export function AiSettings({ initialSettings, onSaved, onDirtyChange, onBusyChange, chat }: { initialSettings: AiSettingsView; chat?: import("@/lib/ai-admin-extension-confirmation").AdminConfirmation; onSaved?: (settings: AiSettingsView) => void; onDirtyChange?: (dirty: boolean) => void; onBusyChange?: (busy: boolean) => void }) {
   const ready = useSyncExternalStore(subscribe, () => true, () => false);
   const [settings, setSettings] = useState(initialSettings);
   const form = useForm<AiSettingsInput>({ resolver: zodResolver(SaveAiSettingsSchema), defaultValues: { target: settings.target, name: settings.name, version: settings.version, apiKey: "", model: settings.model, enabled: settings.enabled } });
@@ -66,7 +66,7 @@ export function AiSettings({ initialSettings, onSaved, onDirtyChange, onBusyChan
   const submit = (event: FormEvent<HTMLFormElement>) => form.handleSubmit(values => start(async () => {
     setError("");
     try {
-      const result = await saveAiSettings(values);
+      const result = await saveAiSettings(values, chat);
       if (!result.success) {
         setError(result.message);
         if ("fieldErrors" in result && result.fieldErrors) for (const [field, messages] of Object.entries(result.fieldErrors))

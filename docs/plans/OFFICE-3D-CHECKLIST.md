@@ -47,6 +47,8 @@ Mô hình người biểu thị phân công chỗ làm việc, không phải ch�
 
 ## B. Chi tiết triển khai
 
+- [x] Trong chat, người quản lý có thể kiểm tra phòng, liên kết vị trí còn trống, xem trước mặt bằng và xác nhận việc đặt hoặc di chuyển bàn, điểm đặt thiết bị. [Công cụ nghiệp vụ trong chat](AI-ASSISTANT-CHECKLIST.md#công-cụ-nghiệp-vụ-trong-chat).
+
 ### Mẫu bàn Tổng giám đốc
 
 - [x] Thêm `BAN_TONG_GIAM_DOC` vào **Mẫu hiển thị** khi thêm/chỉnh bàn: kích thước mặc định 2,4 × 1,2 m, mặt gỗ dày, yếm và chân dạng tấm, mặt phụ bên hông cùng cao độ. Đây là mẫu minh họa, chưa phải số đo bàn thực tế; không tự đổi các bàn đã có.

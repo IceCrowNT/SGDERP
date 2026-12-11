@@ -1,6 +1,7 @@
 "use server";
 import { z } from "zod";
-import { attachmentView } from "@/lib/ai-attachment-storage";
+import { Prisma } from "@prisma/client";
+import { attachmentView, removeAttachmentBytes } from "@/lib/ai-attachment-storage";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { currentAccountActor } from "@/lib/rbac-server";
@@ -9,12 +10,44 @@ import { assertChatSources, chatMessage } from "@/lib/ai-chat-server";
 import { RenameChatSchema, chatTitle, ChatListCursorSchema, type ChatSummary } from "@/lib/ai-chat";
 
 const denied = () => ({ success: false as const, message: "Không mở được hội thoại. Kiểm tra quyền hoặc mở chat mới nếu nguồn dữ liệu cũ không còn hợp lệ." });
+
+const chatDeletion = { phan_he: "AI", hanh_dong: "AI_CHAT_DELETE" };
+const cleanupMetadata = z.object({ pendingFileKeys: z.array(z.string().uuid()) });
+
+async function cleanDeletedChatFiles(owner: { company_id: number; account_id: number }, receiptId?: number) {
+  // Chỉ dọn tệp sau khi giao dịch xóa đã hoàn tất. Biên nhận giữ các UUID cần thử lại
+  // nếu máy chủ dừng giữa chừng hoặc ổ đĩa tạm thời chưa cho phép xóa.
+  try {
+    const pending = await db.nhat_ky_hoat_dong.findMany({
+      where: { ...owner, ...chatDeletion, id: receiptId, du_lieu_moi: { not: Prisma.DbNull } },
+      select: { id: true, du_lieu_moi: true },
+    });
+    let complete = true;
+    for (const receipt of pending) {
+      const metadata = cleanupMetadata.safeParse(receipt.du_lieu_moi);
+      if (!metadata.success) {
+        complete = false;
+        continue;
+      }
+      const removed = await Promise.allSettled(metadata.data.pendingFileKeys.map(removeAttachmentBytes));
+      if (removed.some(file => file.status === "rejected")) {
+        complete = false;
+        continue;
+      }
+      await db.nhat_ky_hoat_dong.update({ where: { id: receipt.id }, data: { du_lieu_moi: Prisma.DbNull } });
+    }
+    return complete;
+  } catch {
+    return false;
+  }
+}
+
 export async function listAiChats(input: unknown = {}) {
   try {
     const session = await getSession(); if (!session || !canUseAiChat(session)) return denied();
     const v = z.object({ archived: z.boolean().default(false), cursor: ChatListCursorSchema.optional() }).strict().safeParse(input);
     if (!v.success) return denied();
-    return await db.$transaction(async tx => {
+    const result = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM chung.cong_ty WHERE id = ${session.companyId} FOR UPDATE`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(260126, ${session.companyId}::int)`;
       const current = await currentAccountActor(tx, session);
@@ -42,6 +75,8 @@ export async function listAiChats(input: unknown = {}) {
       }
       return { success: true as const, chats, nextCursor: rows.length > 20 ? { id: rows[19].id, updatedAt: rows[19].updated_at.toISOString() } : null };
     }, { timeout: 15000 });
+    if (result.success && !v.data.cursor) await cleanDeletedChatFiles({ company_id: session.companyId, account_id: session.userId });
+    return result;
   } catch { return denied(); }
 }
 export async function getAiChat(input: unknown) {
@@ -86,6 +121,55 @@ export async function archiveAiChat(input: unknown) {
     });
     return { success: true as const };
   } catch { return denied(); }
+}
+
+export async function deleteAiChat(input: unknown) {
+  const parsed = z.object({ id: z.number().int().positive() }).strict().safeParse(input);
+  if (!parsed.success) return { success: false as const, message: "Cuộc trò chuyện cần xóa không hợp lệ." };
+  const { id } = parsed.data;
+  try {
+    const session = await getSession();
+    if (!session || !canUseAiChat(session)) return denied();
+    const owner = { company_id: session.companyId, account_id: session.userId };
+    const event = { ...owner, ...chatDeletion, doi_tuong_id: `hoi_thoai_ai:${id}` };
+    const result = await db.$transaction(async tx => {
+      // Dùng cùng thứ tự khóa với lượt chat và giữ khóa hội thoại cho đến khi các thẻ nghiệp vụ đã ghi xong.
+      await tx.$queryRaw`SELECT id FROM chung.cong_ty WHERE id = ${session.companyId} FOR UPDATE`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(260126, ${session.companyId}::int)`;
+      const actor = await currentAccountActor(tx, session);
+      if (!canUseAiChat({ ...session, permissions: actor.permissions })) return denied();
+      const rows = await tx.$queryRaw<{ id: number }[]>`SELECT id FROM ai.hoi_thoai_ai
+        WHERE id = ${id} AND company_id = ${session.companyId} AND account_id = ${session.userId} FOR UPDATE`;
+      if (!rows.length) {
+        // Mất kết nối ngay sau khi xóa: chủ hội thoại có thể gửi lại cùng yêu cầu.
+        const prior = await tx.nhat_ky_hoat_dong.findFirst({ where: event, select: { id: true } });
+        return prior ? { success: true as const, receiptId: prior.id } :
+          { success: false as const, message: "Không tìm thấy cuộc trò chuyện trong lịch sử của bạn." };
+      }
+      const running = await tx.tin_nhan_ai.findFirst({
+        where: { company_id: session.companyId, hoi_thoai_id: id, trang_thai: "DANG_XU_LY", het_han_xu_ly: { gt: new Date() } },
+        select: { id: true },
+      });
+      if (running) return { success: false as const, message: "AI đang trả lời trong cuộc trò chuyện này. Hãy chờ hoàn tất rồi xóa." };
+
+      // Chỉ cần xác minh chủ sở hữu để xóa lịch sử riêng, kể cả khi quyền đọc hồ sơ ERP đã thay đổi.
+      const fileScope = { ...owner, hoi_thoai_id: id };
+      const files = await tx.tep_dinh_kem_ai.findMany({ where: fileScope, select: { khoa_luu_tru: true } });
+      await tx.tep_dinh_kem_ai.deleteMany({ where: fileScope });
+      await tx.hoi_thoai_ai.delete({ where: { id, ...owner } }); // FK xóa cả tin nhắn và bối cảnh của hội thoại.
+      const audit = await tx.nhat_ky_hoat_dong.create({ data: {
+        ...event, ten_dang_nhap: session.username, ho_ten: session.fullName, mo_ta: "Xóa cuộc trò chuyện riêng.",
+        ...(files.length > 0 && { du_lieu_moi: { pendingFileKeys: files.map(file => file.khoa_luu_tru) } }),
+      }, select: { id: true } });
+      return { success: true as const, receiptId: files.length ? audit.id : null };
+    }, { timeout: 15000 });
+    if (!result.success) return result;
+    const complete = result.receiptId === null || await cleanDeletedChatFiles(owner, result.receiptId);
+    if (complete) return { success: true as const };
+    return { success: true as const, warning: "Đã xóa cuộc trò chuyện. Hệ thống sẽ dọn lại tệp khi bạn mở lịch sử." };
+  } catch {
+    return { success: false as const, message: "Chưa xóa được cuộc trò chuyện. Hãy thử lại." };
+  }
 }
 
 export async function renameAiChat(input: unknown) {

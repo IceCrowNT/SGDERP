@@ -181,9 +181,9 @@ const changeLabels: Record<string, string> = {
   nguoi_duoc_yeu_cau_id: "Người được giao",
   nguoi_thuc_hien_id: "Người thực hiện",
   nguoi_nghiem_thu_id: "Người nghiệm thu",
-  quan_ly_nguoi_yeu_cau_id: "Quản lý người yêu cầu",
-  quan_ly_ben_ho_tro_id: "Quản lý bên hỗ trợ",
-  phong_ho_tro_id: "Phòng hỗ trợ",
+  quan_ly_nguoi_yeu_cau_id: "Quản lý bên giao việc",
+  quan_ly_ben_ho_tro_id: "Quản lý bên nhận việc",
+  phong_ho_tro_id: "Phòng nhận việc",
 };
 function FailureNotice({
   failure,
@@ -1029,7 +1029,7 @@ export function TaskDetail({
               )}
               {b.edit && !edit && (
                 <DropdownMenuItem disabled={blocked} onSelect={showEdit}>
-                  Sửa nội dung và thời gian
+                  Sửa nội dung và hạn hoàn thành
                 </DropdownMenuItem>
               )}
               {b.assign && waitingForRecipient && (
@@ -1148,7 +1148,7 @@ export function TaskDetail({
             </div>
           )}
           <div>
-            <dt className="inline text-muted-foreground">Người yêu cầu: </dt>
+            <dt className="inline text-muted-foreground">Người giao việc: </dt>
             <dd className="inline break-words">{t.nguoi_yeu_cau.ho_ten}</dd>
           </div>
           {t.han_hoan_thanh && (
@@ -1166,10 +1166,10 @@ export function TaskDetail({
               editValues ?? {
                 title: t.tieu_de,
                 description: t.noi_dung,
-                startAt: t.bat_dau_luc?.toISOString() ?? null,
                 deadline: t.han_hoan_thanh?.toISOString() ?? null,
               }
             }
+            startedAt={t.bat_dau_luc.toISOString()}
             pending={blocked || !b.edit}
             onSave={(v) => act("SUA", v)}
             onCancel={discard}
@@ -1178,7 +1178,7 @@ export function TaskDetail({
             restoredDirty={Boolean(editValues)}
           />
         ) : (
-          <section className="space-y-2" aria-label="Nội dung yêu cầu">
+          <section className="space-y-2" aria-label="Nội dung công việc">
             <p
               className={cn(
                 "whitespace-pre-wrap break-words text-sm",
@@ -1432,8 +1432,8 @@ export function TaskDetail({
                   onChange={setAcceptance}
                   options={{
                     KHONG_CAN: "Không cần",
-                    NGUOI_YEU_CAU: "Người yêu cầu nghiệm thu",
-                    QUAN_LY: "Quản lý người yêu cầu nghiệm thu",
+                    NGUOI_YEU_CAU: "Người giao việc nghiệm thu",
+                    QUAN_LY: "Quản lý của người giao việc nghiệm thu",
                   }}
                 />
               ) : (
@@ -1458,7 +1458,7 @@ export function TaskDetail({
           </summary>
           <dl className="grid gap-3 px-3 pb-3 text-sm sm:grid-cols-2">
             {[
-              ["Phòng hỗ trợ", t.phong_ho_tro.ten_phong_ban],
+              ["Phòng nhận việc", t.phong_ho_tro.ten_phong_ban],
               ["Người xử lý", t.nguoi_thuc_hien?.ho_ten ?? t.nguoi_duoc_yeu_cau?.ho_ten ?? "Chưa có người nhận"],
               ...(t.nguoi_nghiem_thu ? [["Người nghiệm thu", t.nguoi_nghiem_thu.ho_ten]] : []),
               ...(!t.han_hoan_thanh ? [["Hạn hoàn thành", "Không đặt hạn"]] : []),
@@ -1468,11 +1468,11 @@ export function TaskDetail({
               ["Nghiệm thu", date(t.nghiem_thu_luc)],
               ["Đóng việc", date(t.dong_luc)],
               [
-                "Quản lý bên yêu cầu",
+                "Quản lý bên giao việc",
                 t.quan_ly_nguoi_yeu_cau?.ho_ten ?? "Chưa xác định",
               ],
               [
-                "Quản lý bên hỗ trợ",
+                "Quản lý bên nhận việc",
                 t.quan_ly_ben_ho_tro?.ho_ten ?? "Chưa xác định",
               ],
             ].map(([label, v]) => (
@@ -1915,7 +1915,7 @@ function TaskActionForm({
             <>
               {personField("reviewer", "Người nghiệm thu thay thế", reviewers)}
               <p className="text-xs text-muted-foreground">
-                Người yêu cầu hoặc quản lý hiện hành có quyền nghiệm thu.
+                Người giao việc hoặc quản lý hiện hành có quyền nghiệm thu.
               </p>
             </>
           )}
@@ -1939,10 +1939,10 @@ function TaskActionForm({
                       </FormControl>
                       <SelectContent>
                         <SelectItem value="REQUESTER" className="min-h-10">
-                          Bên yêu cầu
+                          Bên giao việc
                         </SelectItem>
                         <SelectItem value="SUPPORT" className="min-h-10">
-                          Bên hỗ trợ
+                          Bên nhận việc
                         </SelectItem>
                       </SelectContent>
                     </Select>

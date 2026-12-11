@@ -18,6 +18,7 @@ export type AnnualPlanSummary = {
   canApprove: boolean;
   total: number;
   done: number;
+  progress: { active: number; notStarted: number; unreported: number };
   latestUpdate: string | null;
   canManage: boolean;
 };
@@ -36,6 +37,8 @@ export type AnnualPlanIndex = {
     blocker: string | null;
   }[] | null;
 };
+export type AnnualActualPeriod = { start: string | null; end: string | null };
+export type AnnualWorkflowTemplate = { id: number; code: string; name: string };
 export type AnnualItem = {
   planItem: boolean;
   id: number;
@@ -49,6 +52,7 @@ export type AnnualItem = {
   solution: string | null;
   conditions: string | null;
   schedule: string | null;
+  actual: AnnualActualPeriod[];
   due: string | null;
   assigneeId: number | null;
   assignee: string | null;
@@ -66,6 +70,7 @@ export type AnnualItem = {
   canUpdate: boolean;
   canSplit: boolean;
   source: string | null;
+  workflowTemplate: AnnualWorkflowTemplate | null;
 };
 export type AnnualPlanDetail = AnnualPlanSummary & {
   canSubmit: boolean;
@@ -76,6 +81,7 @@ export type AnnualPlanDetail = AnnualPlanSummary & {
   version: number;
   personId: number | null;
   people: AnnualChoice[];
+  workflowTemplates: AnnualWorkflowTemplate[];
   items: AnnualItem[];
   documentId: number | null;
 };
@@ -189,6 +195,7 @@ export const annualCommand = z.discriminatedUnion("kind", [
       parentId: id.nullable(),
       itemKind: z.enum(["NHOM", "CONG_VIEC"]),
       title,
+      workflowTemplateId: id.nullable().optional(),
       assigneeId: id.nullable().optional(),
       points: annualSuggestedChild.shape.points,
       children: annualSuggestedItem.shape.children,
@@ -200,6 +207,7 @@ export const annualCommand = z.discriminatedUnion("kind", [
       kind: z.literal("editItem"),
       ...itemRef,
       title,
+      workflowTemplateId: id.nullable().optional(),
       parentId: id.nullable().optional(),
       points: points.optional(),
       ...meta,

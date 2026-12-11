@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { PrismaClient } from "@prisma/client";
 import { signAccount } from "../helpers/account-fixture";
+import { seedOverdueTask } from "../helpers/overdue-task-fixture";
 const db = new PrismaClient();
 const f = JSON.parse(
   readFileSync(
@@ -33,7 +34,7 @@ test("list filters survive navigation; in-memory edits reopen and explicit disca
   });
   await expect(groups.getByRole("button")).toHaveCount(3);
   await expect(
-    groups.getByRole("button", { name: "Tôi yêu cầu", exact: true }),
+    groups.getByRole("button", { name: "Việc tôi giao", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("combobox", { name: "Hạng mục", exact: true }),
@@ -79,11 +80,12 @@ test("list filters survive navigation; in-memory edits reopen and explicit disca
     .getByRole("button", { name: "Thao tác khác", exact: true })
     .click();
   await page
-    .getByRole("menuitem", { name: "Sửa nội dung và thời gian", exact: true })
+    .getByRole("menuitem", { name: "Sửa nội dung và hạn hoàn thành", exact: true })
     .click();
   const originalTitle = await detail
     .getByLabel("Tiêu đề", { exact: true })
     .inputValue();
+  await expect(detail.getByLabel(/^Bắt đầu/)).toHaveCount(0);
   await detail
     .getByLabel("Tiêu đề", { exact: true })
     .fill("Tiêu đề tạm cần bỏ");
@@ -168,7 +170,7 @@ test("handoff is available above long content and the replacement receives befor
   await signAccount(context, f.accounts.requester);
   await page.goto("/tasks");
   await page
-    .getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true })
+    .getByRole("button", { name: "Giao việc", exact: true })
     .click();
   const form = page.getByRole("dialog");
   const title = "Bàn giao trình duyệt " + Date.now();
@@ -177,10 +179,10 @@ test("handoff is available above long content and the replacement receives befor
     .getByLabel("Nội dung", { exact: true })
     .fill("Kiểm tra kết nối máy in và in thử tài liệu.\n".repeat(60));
   await form
-    .getByRole("combobox", { name: "Người hỗ trợ *", exact: true })
+    .getByRole("combobox", { name: "Người nhận việc *", exact: true })
     .click();
   await page.getByRole("option", { name: "worker", exact: true }).click();
-  await form.getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
+  await form.getByRole("button", { name: "Gửi phiếu giao việc", exact: true }).click();
   await expect(page).toHaveURL(/\/tasks\/\d+\?returnTo=%2Ftasks$/, { timeout: 30000 });
   const url = page.url(),
     id = Number(new URL(url).pathname.split("/").at(-1));
@@ -291,7 +293,7 @@ async function createUiTask(
   await signAccount(context, f.accounts.requester);
   await page.goto("/tasks");
   await page
-    .getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true })
+    .getByRole("button", { name: "Giao việc", exact: true })
     .click();
   const form = page.getByRole("dialog");
   const title = "QA giản lược " + acceptance + " " + Date.now();
@@ -300,7 +302,7 @@ async function createUiTask(
     .getByLabel("Nội dung", { exact: true })
     .fill("Kiểm tra máy in và xác nhận kết quả.");
   await form
-    .getByRole("combobox", { name: "Người hỗ trợ *", exact: true })
+    .getByRole("combobox", { name: "Người nhận việc *", exact: true })
     .click();
   await page.getByRole("option", { name: recipient, exact: true }).click();
   if (acceptance !== "NGUOI_YEU_CAU") {
@@ -309,7 +311,7 @@ async function createUiTask(
       exact: true,
     }).check();
   }
-  await form.getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
+  await form.getByRole("button", { name: "Gửi phiếu giao việc", exact: true }).click();
   await expect(page).toHaveURL(/\/tasks\/\d+\?returnTo=%2Ftasks$/, { timeout: 30000 });
   return {
     url: page.url(),
@@ -322,7 +324,7 @@ async function beginEdit(page: import("@playwright/test").Page) {
     .getByRole("button", { name: "Thao tác khác", exact: true })
     .click();
   await page
-    .getByRole("menuitem", { name: "Sửa nội dung và thời gian", exact: true })
+    .getByRole("menuitem", { name: "Sửa nội dung và hạn hoàn thành", exact: true })
     .click();
 }
 
@@ -905,20 +907,8 @@ test("lost upload response survives panel reopen and reselecting the same file r
 
 test("department board and workload drill into the same scoped tasks", async ({ page, context }) => {
   const otherTask = await createUiTask(page, context, "NGUOI_YEU_CAU", "worker2");
-  await signAccount(context, f.accounts.requester);
-  await page.goto("/tasks");
-  await page.getByRole("button", { name: "Yêu cầu hỗ trợ", exact: true }).click();
-  const form = page.getByRole("dialog");
   const title = "Kiểm tra máy in quá hạn " + Date.now();
-  await form.getByLabel("Tiêu đề", { exact: true }).fill(title);
-  await form.getByLabel("Nội dung", { exact: true }).fill("In thử sau khi thay mực.");
-  await form.getByRole("combobox", { name: "Người hỗ trợ *", exact: true }).click();
-  await page.getByRole("option", { name: "worker", exact: true }).click();
-  await form.getByText(/Thông tin thêm ·/).click();
-  await form.getByLabel(/Bắt đầu \(trống/).fill("2025-01-01T08:00");
-  await form.getByLabel("Hạn hoàn thành", { exact: true }).fill("2025-01-02T08:00");
-  await form.getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
-  await expect(page).toHaveURL(/\/tasks\/\d+\?returnTo=/);
+  await seedOverdueTask(db, f, title);
 
   await signAccount(context, f.accounts.supportManager);
   await page.goto("/tasks/department");

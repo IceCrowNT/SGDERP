@@ -1,6 +1,6 @@
 # Trợ lý AI trên dashboard và cá nhân hóa
 
-Cập nhật: **01/12/2026**. Trạng thái: **đã có bản thử, quản lý nhiều key/model, bảng duyệt công việc, lịch sử/bối cảnh chat, cá nhân hóa profile, định tuyến model theo tác vụ, hạn mức/usage nội bộ và tệp ảnh/Word/Excel trong chat; chưa nghiệm thu API thật; thiết kế đầy đủ bên dưới chưa triển khai**. Phạm vi bản thử và kết quả tại [Bản thử cho tài khoản quản trị](#bản-thử-cho-tài-khoản-quản-trị--16112026) và [bảng công việc chờ duyệt](#bảng-công-việc-ai-và-duyệt-thực-hiện--16112026).
+Cập nhật: **09/12/2026**. Trạng thái: **đã có bản thử, quản lý nhiều key/model, bảng duyệt công việc, lịch sử/bối cảnh chat, cá nhân hóa profile, định tuyến model theo tác vụ, hạn mức/usage nội bộ và tệp ảnh/Word/Excel trong chat; chưa nghiệm thu API thật; thiết kế đầy đủ bên dưới chưa triển khai**. Xem [36 công cụ bổ sung trong chat](#công-cụ-nghiệp-vụ-trong-chat) và [cách xác nhận, kiểm chứng](#xác-nhận-và-kiểm-chứng-công-cụ). Phạm vi bản thử và kết quả tại [Bản thử cho tài khoản quản trị](#bản-thử-cho-tài-khoản-quản-trị--16112026) và [bảng công việc chờ duyệt](#bảng-công-việc-ai-và-duyệt-thực-hiện--16112026).
 
 Rule phân hệ: [AI-ASSISTANT-RULES](../../.agents/rules/AI-ASSISTANT-RULES.md). Plan này sở hữu thiết kế AI; [plan cá nhân](PROFILE-DASHBOARD-CHECKLIST.md), [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md) và [plan phân quyền](ROLE-MANAGEMENT-CHECKLIST.md) tiếp tục sở hữu nghiệp vụ nền.
 
@@ -10,6 +10,7 @@ Rule phân hệ: [AI-ASSISTANT-RULES](../../.agents/rules/AI-ASSISTANT-RULES.md)
 
 ## Nhân sự trong chat
 
+- [x] Ngày 09/12/2026: công cụ HR hiện có nhận giới tính do người dùng cung cấp, xem trước bằng nhãn và xác nhận trước lưu; sửa trường khác giữ giá trị cũ. Chi tiết giới tính chỉ hiển thị trong hồ sơ riêng tư ERP; không suy từ tên/ảnh/chức vụ. Phạm vi dữ liệu và kiểm chứng theo [plan HR](HR-CHECKLIST.md#giới-tính-nhân-sự--09122026).
 - [x] Bản xem trước cấp tài khoản kiểm tra quyền của người cấp trên cả vai trò mặc định khi bỏ trống lựa chọn. [Quy tắc vai trò mặc định](PROFILE-DASHBOARD-CHECKLIST.md#thiết-kế-db-cần-giữ)
 
 **A. Đặc tả yêu cầu.** Người dùng tra hồ sơ, cơ cấu, người quản lý, vị trí và thống kê trong hội thoại. Câu hỏi về người nhận bước cần phân biệt hồ sơ lao động, liên kết tài khoản và điều kiện của loại bước. HR VIEW đọc dữ liệu của công ty. HR MANAGE lập đề xuất thay đổi và kiểm tra trước khi xác nhận. Cấp kèm tài khoản yêu cầu thêm ACCOUNTS MANAGE và quyền đối với vai trò được chọn.
@@ -30,7 +31,7 @@ Rule phân hệ: [AI-ASSISTANT-RULES](../../.agents/rules/AI-ASSISTANT-RULES.md)
 
 | Mã | Tiêu chí nghiệm thu |
 | --- | --- |
-| CHAT-01 | DEFAULT không có grant mở chat, gửi tiếp, đổi tên, lưu trữ/khôi phục, xem mức dùng riêng; không phụ thuộc biến bind pilot. |
+| CHAT-01 | Tài khoản DEFAULT mở chat, gửi tiếp, đổi tên, lưu trữ, khôi phục hoặc xóa từng cuộc trò chuyện của mình và xem mức dùng riêng. |
 | CHAT-02 | DEFAULT tải lên/đọc/tạo/tải xuống tệp riêng; không đọc chat/tệp người khác hoặc công ty khác. |
 | CHAT-03 | Công cụ ERP theo quyền VIEW/MANAGE thực tế; không có quyền vẫn chat được nhưng không tra/sửa ERP, duyệt công việc hoặc quản trị AI. Thu hồi quyền chặn nguồn lịch sử ERP. |
 | CHAT-04 | Phiên hết hiệu lực, khóa tài khoản, buộc đổi mật khẩu vẫn bị chặn. Hạn mức 0 chặn gọi API; NULL không giới hạn. |
@@ -64,6 +65,20 @@ Mục lục:
 
 ## A. Tổng quan để duyệt
 
+### Công cụ nghiệp vụ trong chat
+
+Người dùng có thể bắt đầu bằng một câu như “Hôm nay tôi cần xử lý việc gì?”. Trợ lý dùng tài khoản đang đăng nhập để tra cứu. Với yêu cầu thay đổi, người dùng xem hồ sơ hoặc bảng dự kiến ở cạnh chat và xác nhận bằng thao tác của phân hệ.
+
+| Đợt | Công việc người dùng làm được | Phạm vi |
+| --- | --- | --- |
+| 1 | Xem những việc đến lượt mình, lọc theo nguồn và hạn, mở đúng việc | [Công việc hỗ trợ, Quy trình, Kế hoạch năm và ĐNTT](PROFILE-DASHBOARD-CHECKLIST.md) |
+| 2 | Tìm ĐNTT/SOP, lập nháp từ tệp chat, rà bảng kê và chứng từ ngay cạnh chat, chỉnh sửa và gửi phiếu, duyệt hoặc trả bổ sung, đề xuất chỉnh sửa SOP | [Theo vai trò ở từng bước kế toán](ACCOUNTING-REQUESTS-CHECKLIST.md) |
+| 3 | Đưa tệp kết quả vào thư viện, tạo thư mục, đổi tên, sao chép, di chuyển, gỡ và khôi phục | [Theo quyền ở khu vực nguồn và đích](DOCUMENT-MANAGEMENT-CHECKLIST.md) |
+| 4 | Tra kế hoạch năm và lịch sử một đầu việc, chọn gợi ý của AI, lập/chỉnh kế hoạch, giao việc và cập nhật tiến độ | [Theo trạng thái kế hoạch và người phụ trách](ANNUAL-PLANNING-CHECKLIST.md) |
+| 5 | Kiểm tra và cập nhật nhiều tài sản, xem lịch sử, sửa loại tài sản/vật tư, xem trước xóa vị trí, liên kết phòng và bố trí bàn/điểm thiết bị trên mặt bằng | [Bảng cập nhật tài sản](#kiểm-tra-và-cập-nhật-nhiều-tài-sản) · [Mặt bằng 3D](OFFICE-3D-CHECKLIST.md) |
+| 6 | Xem chuông cá nhân, tìm nhật ký, tra tài khoản/vai trò, chuẩn bị khóa/mở, gán vai trò, thay quyền hoặc cấu hình kết nối/model theo tác vụ | [Phân quyền](ROLE-MANAGEMENT-CHECKLIST.md) · [Cài đặt hệ thống](SYSTEM-SETTINGS-CHECKLIST.md) |
+
+
 **23/11 — Office web:** đã chọn trình soạn thảo đầy đủ trong panel cạnh chat; mã tích hợp đang kiểm chứng, runtime Lima/Docker đã chạy Document Server thật; Word/Excel sửa/lưu và xuất PDF đã kiểm chứng local. Phạm vi/tiêu chí và bước còn lại tại [Mở tài liệu cạnh chat](#mở-tài-liệu-cạnh-chat--23112026).
 
 ### Mục tiêu và yêu cầu đã ghi nhận
@@ -86,7 +101,7 @@ Nhu cầu mở rộng mới: [bảng công việc và duyệt thực hiện](#b�
 
 Quản trị API đang mở rộng theo [đợt 17/11](#quản-trị-api-openai-mở-rộng--17112026): hạn mức tùy chọn trên tài khoản, kết nối/model theo tác vụ và sổ sử dụng.
 
-Phân tích mở rộng ngày 17/11: [công cụ kiểm tra và cập nhật nhiều tài sản](#đề-xuất-công-cụ-kiểm-tra-và-cập-nhật-nhiều-tài-sản--17112026), đang là đề xuất, chưa triển khai.
+Cập nhật ngày 09/12/2026. Người quản lý đã có thể [kiểm tra và cập nhật nhiều tài sản trong chat](#kiểm-tra-và-cập-nhật-nhiều-tài-sản).
 
 Hướng tiếp theo đã tạm lưu theo yêu cầu: [đối soát OpenAI qua Admin API](#chuyển-sang-đối-soát-admin-api-và-rà-soát-dữ-liệu-cũ--17112026), lấy token/chi phí theo Organization/project/key và rà soát phần cấu hình giá cũ. Chưa triển khai; giữ nguyên hạn mức không giới hạn, key và dữ liệu hiện có.
 
@@ -103,7 +118,8 @@ Bố cục đã triển khai và kiểm chứng ngày 17/11: [dashboard làm nơ
 | Tra cứu tài sản | Hỏi bằng tiếng Việt, chọn kết quả, hỏi tiếp | Câu trả lời ngắn, thẻ/danh sách và liên kết hồ sơ thật |
 | Ghi nhận hàng vừa mua | Nói tên/số lượng, bổ sung nơi giữ nếu thiếu, xem bảng rồi xác nhận | Tạo loại/mặt hàng thiếu và nhập hàng trong một lần; áp dụng nhiều mặt hàng, xem lại kết quả sau reload |
 | Liên kết không gian | Chọn “Xem trên 3D” khi được hỗ trợ | Mở vị trí đã ánh xạ và được phép xem |
-| Lưu trữ cuộc chat | Đưa cuộc chat khỏi danh sách đang mở, mở lại | Giữ nội dung; không đồng nghĩa xóa dữ liệu |
+| Lưu trữ cuộc chat | Chọn **Lưu trữ chat**, sau đó có thể khôi phục | Chuyển sang danh sách **Đã lưu trữ**, giữ nội dung |
+| Xóa cuộc chat | Mở menu của cuộc chat đang mở hoặc đã lưu trữ, chọn xóa và xác nhận | Gỡ cuộc chat cùng tin nhắn và tệp riêng khỏi ERP. Hồ sơ đã lập và tài liệu đã lưu vào thư viện tiếp tục sử dụng được |
 | Theo dõi API | Hệ thống ghi nhận mỗi lần gọi | Kiểm soát mức sử dụng, lỗi và chi phí ước tính |
 | Quản trị kết nối | Người được cấp quyền thêm/thay khóa, chọn model, tạm dừng | Khóa ở kho bí mật, UI chỉ hiện thông tin che bớt; không tự chuyển nguồn chi |
 | Hạn mức tài khoản | Người quản lý sửa một mức ngân sách tháng trên tài khoản; user xem phần của mình | Mức đã đối chiếu lấy từ log, còn khả dụng được tính; model/tốc độ dùng cấu hình kết nối chung |
@@ -151,7 +167,7 @@ erDiagram
     tai_khoan ||--o{ hoi_thoai_ai : "sở hữu"
     hoi_thoai_ai ||--o{ tin_nhan_ai : "chứa"
     tai_khoan ||--o{ nhat_ky_goi_ai : "sử dụng"
-    tin_nhan_ai o|--o{ nhat_ky_goi_ai : "tham chiếu tùy chọn"
+    hoi_thoai_ai o|--o{ tep_dinh_kem_ai : "tệp đã gửi hoặc tạo trong chat"
     ket_noi_ai ||--o{ nhat_ky_goi_ai : "nguồn thực tế"
 
     cong_ty {
@@ -181,7 +197,7 @@ erDiagram
         int id PK "Bảng mới"
         int company_id FK
         int account_id FK
-        int tin_nhan_id FK "Có thể trống"
+        uuid ma_yeu_cau "Mã lượt gọi"
         string model
         string trang_thai
     }
@@ -210,7 +226,7 @@ erDiagram
 | Đối soát OpenAI | Usage/Costs cần credential quản trị phù hợp; số dư prepaid chưa xác minh endpoint | Chỉ đọc khi được cấp phạm vi; không hứa có số dư/quota thời gian thực |
 | Nhóm dùng thử | Một nhóm IT/HCNS được cấp quyền rõ | Chưa có danh sách tài khoản/người nghiệm thu |
 | Dữ liệu gửi ra ngoài | Chỉ dữ liệu đã được phép và ẩn danh theo quy định nội bộ | Cần chốt trường dữ liệu, cách ẩn danh và mẫu thử |
-| Thời hạn lưu/xóa | Phân biệt lưu trữ, xóa nội dung và giữ metadata chi phí | Cần chốt thời hạn cho chat, log, backup và xử lý yêu cầu xóa |
+| Thời hạn lưu/xóa | Chủ hội thoại tự xóa theo [phạm vi đã chốt](#liên-kết-lưu-trữ-và-xóa) | Thời hạn dọn tự động và thời hạn giữ bản sao lưu còn chờ quyết định |
 | Giao diện | Chat trong dashboard, lịch sử thu gọn; giữ vùng việc cá nhân | Chưa có bản giao diện được nghiệm thu |
 
 Các lựa chọn còn mở được giải quyết trong bước thiết kế/pilot tương ứng; không tự dùng dữ liệu thật hoặc gọi API trả phí để mặc định chốt chúng. [Bối cảnh AI theo phòng](../strategy/BOI-CANH-HIEN-TAI-VA-DINH-HUONG-SO-HOA.md#5-bối-cảnh-sử-dụng-ai-theo-phòng-ban) là nguồn về giới hạn dữ liệu và định hướng kết nối trước đây.
@@ -241,6 +257,16 @@ Các lựa chọn còn mở được giải quyết trong bước thiết kế/p
 - [x] Kiểm chứng đợt hoàn thiện: 9 integration, TypeScript, lint phạm vi sửa và diff-check đạt; bao gồm giao dịch gốc ở trang lịch sử cũ, thu hồi vượt số đang giữ, gửi lặp, VIEW/LOOKUP, thu hồi quyền và dữ liệu khác công ty. PostgreSQL thử độc lập khôi phục từ backup có sẵn do Postgres.app chặn tiến trình kết nối DB local; không thay cấu hình quyền kết nối đó. Không gọi OpenAI thật, không ghi DB vận hành. Không sửa bố cục hoặc chạy lại E2E/build trong đợt này; kết quả tại `outputs/ai-inventory-followup/`.
 
 ## B. Chi tiết triển khai
+
+### Xác nhận và kiểm chứng công cụ
+
+- [x] Đăng ký 36 công cụ mới trong [danh mục](../../src/lib/ai-extension-registry.ts). Mỗi công cụ khai báo quyền, phạm vi dữ liệu, nguồn cần kiểm tra lại và biểu mẫu xác nhận nếu có ghi. Tác vụ Tra cứu chỉ dùng công cụ đọc. Kết nối và model vẫn theo cấu hình của tác vụ đang chọn.
+- [x] **Thiết kế DB cần giữ.** Dùng metadata của tin nhắn để lưu đề xuất và biên nhận cùng ID nguồn. Các form người dùng xác nhận gọi logic nghiệp vụ của phân hệ, kiểm tra quyền hiện hành, giữ audit và thông báo của thao tác đó. Khóa API và mật khẩu dùng ô nhập bảo mật của ERP. Việc bổ sung công cụ dùng schema và dependencies hiện có.
+- [x] Kiểm tra trên PostgreSQL thử riêng với các vai trò và phạm vi dữ liệu khác nhau, gồm thu hồi quyền, gửi lặp, chọn một phần đề xuất và hồ sơ thay đổi trước khi lưu. Luồng đặt bàn, liên kết phòng và xóa vị trí đã qua kiểm thử tích hợp. Bộ kiểm thử đơn vị đạt 37/37, gồm chuyển đổi Word/Excel/PDF với LibreOffice.
+- [x] Kiểm tra trên Chrome từ Bàn làm việc. Người dùng đã lưu nháp, rà soát và trình ĐNTT ngay cạnh chat, chọn một đầu việc từ hai gợi ý, cập nhật một tài sản từ hai dòng, lưu PDF từ chat vào thư viện rồi đổi tên và xác nhận khóa một tài khoản thử. Tải lại cuộc chat hiển thị đúng kết quả đã lưu. Các lượt thử dùng dữ liệu riêng và đề xuất tái tạo được.
+- [x] Bản build production bằng webpack trên bản sao riêng đã hoàn tất. TypeScript và ESLint trên các tệp đã sửa đều đạt. Next.js 16.4.0 hiện cảnh báo bảo mật phiên bản khi build.
+- [ ] Nghiệm thu với model thật và chứng từ được phép sử dụng. Bước nghiệm thu cuối KH10 phụ thuộc chức năng của phân hệ kế hoạch năm.
+
 
 ### Ghi nhận hàng vừa mua — 19/11/2026
 
@@ -450,6 +476,7 @@ Trang có lớp chữ tối đa 30.000 ký tự; chuyển tự động tối đa
 **Triển khai:** [Bộ khởi chạy và cấu hình](../../deploy/office/README.md), môi trường tại [Kiến trúc](../ARCHITECTURE.md#office-web-trong-chat--đang-triển-khai-23112026). Compose thử nghiệm có JWT, volume riêng, localhost:8088; secret tự tạo ngoài Git, không sửa env hiện tại khi chưa có Docker. Không dùng dịch vụ demo/cloud cho tài liệu riêng. Edition/giấy phép dùng thực tế cần chọn trước triển khai công ty. Nút Lưu native của editor chỉ đồng bộ Office; nút Lưu bản mới của ERP đợi callback. Menu Tệp của editor tải/xuất trực tiếp; muốn AI đọc bản export đó cần đính kèm lại hoặc dùng công cụ xuất trong chat.
 
 - [x] Bổ sung panel/editor, mở tệp riêng và tải xuống riêng, preview ảnh, giữ bản nháp ERP, chuyển vùng/mobile, trạng thái lỗi và mở rộng.
+- [x] Khi mở Word cạnh chat trên desktop, ERP dành chiều cao theo khổ A4 dọc và thêm chỗ cho thanh công cụ. Người dùng cuộn vùng Word hoặc chọn **Vừa cửa sổ** và **Cao một trang** trong cùng phiên. Chế độ toàn màn hình và bố cục một cột dùng chiều cao cửa sổ. Word trên máy tính mặc định vừa trang theo [cấu hình zoom của ONLYOFFICE](https://api.onlyoffice.com/docs/docs-api/usage-api/config/editor/customization/customization-standard-branding/#zoom).
 - [x] Lưu bản mới, kiểm tra JWT/quyền/nguồn và callback, cặp tin nhắn/audit cùng transaction, chống ghi lặp; bảo vệ chỉnh sửa chưa lưu.
 - [x] Chuẩn bị Compose + script khởi chạy + env mẫu; chạy thử script đã xác nhận máy thiếu Docker và không thay env ERP.
 - [x] Unit 4 ca và integration DB thật 4 ca đạt: capability/purpose/chữ ký, giới hạn tải/URL, chủ/chat/phiên, Word+Excel, callback lặp, nguồn bất biến và audit; Office HTTP được mô phỏng.
@@ -474,8 +501,8 @@ Trang có lớp chữ tối đa 30.000 ký tự; chuyển tự động tối đa
 | Hội thoại | Tệp mở từ thanh tiêu đề, văn bản có chiều rộng dễ đọc, bảng giữ vùng rộng; mở/đóng tệp không mất nội dung nhập/vị trí đọc |
 | Đổi tên | Dùng cột `hoi_thoai_ai.tieu_de` hiện có; schema chung, kiểm tra chủ/công ty/nguồn, chống ghi đè tên đã đổi, audit cùng transaction; không gọi model hoặc migration |
 
-- [x] Quản lý không gian 25/11. Chat và tài liệu dùng chiều cao còn lại dưới header, cuộn riêng. Khi xem lịch sử cũ, giữ vị trí qua phân trang và có nút về tin mới nhất. Thanh hỗ trợ nằm ở tab **Đến lượt tôi**. Tên tệp và các nút thao tác cùng hàng. Phóng to/thu nhỏ giữ phiên soạn thảo. DOCX mặc định vừa chiều ngang. Khi sửa Word trên máy tính, ONLYOFFICE mở thanh công cụ đầy đủ và thước theo cm để chỉnh đoạn và lề trang. Phiên chỉ xem và các định dạng khác dùng thanh gọn. Đã thử trên Chrome với ONLYOFFICE thật: nhập lề trên 3 cm trong Bố cục → Lề → Tùy chỉnh lề và chọn căn đều ở Trang chủ. Bốn ca tích hợp Office đạt trên DB thử riêng.
-- [x] Kiểm chứng trên Chrome với DB thử và Office mô phỏng. 4 ca tài liệu/hội thoại đạt, gồm kéo vạch chia, phóng to khi có sửa đổi, lưu, xem trên mobile và giữ vị trí đọc qua 85 tin nhắn. 3 ca công việc hỗ trợ đạt. TypeScript, ESLint và diff-check đạt. Đo tại cửa sổ 1600 × 800, khung tài liệu cao 621 px.
+- [x] Quản lý không gian 25/11. Chat và tài liệu dùng chiều cao còn lại dưới header, cuộn riêng. Khi xem lịch sử cũ, giữ vị trí qua phân trang và có nút về tin mới nhất. Thanh hỗ trợ nằm ở tab **Đến lượt tôi**. Tên tệp và các nút thao tác cùng hàng. Phóng to/thu nhỏ giữ phiên soạn thảo. Khi sửa Word trên máy tính, ONLYOFFICE mở thanh công cụ đầy đủ và thước theo cm để chỉnh đoạn và lề trang. Phiên chỉ xem và các định dạng khác dùng thanh gọn. Đã thử trên Chrome với ONLYOFFICE thật: nhập lề trên 3 cm trong Bố cục → Lề → Tùy chỉnh lề và chọn căn đều ở Trang chủ. Bốn ca tích hợp Office đạt trên DB thử riêng.
+- [x] Kiểm chứng trên Chrome với DB thử và Office mô phỏng. 4 ca tài liệu/hội thoại đạt, gồm kéo vạch chia, phóng to khi có sửa đổi, lưu, xem trên mobile và giữ vị trí đọc qua 85 tin nhắn. 3 ca công việc hỗ trợ đạt. Ngày 10/12 chạy lại 4 ca Office trên Chrome và 4 ca tích hợp. Đã kiểm tra cuộn cuối khung dọc trong khi ô chat vẫn hiện, đổi giữa hai chiều cao khi Word có sửa đổi, lưu phiên bản mới, xem trên điện thoại, lỗi kết nối và chat dài. Trên Chrome 1600 × 900 với ONLYOFFICE thật, khung Word cao 1.315 px ở chế độ một trang và 672 px ở chế độ vừa cửa sổ. Cuộn 643 px đến đáy giữ ô gửi tại chỗ. Đổi chế độ giữ cùng iframe. TypeScript, ESLint và diff-check đạt.
 - [x] Gom tiêu đề/tab, composer, nhóm ngày lịch sử, menu riêng từng chat, nút mở tệp và văn bản tối đa 72ch; thêm đổi tên với kiểm tra nguồn/tên cũ, giữ thứ tự hoạt động.
 - [x] Theo xác nhận 19/11: Enter gửi qua submit hiện có, Shift+Enter xuống dòng; bỏ qua IME đang ghép chữ/keyCode 229 và không gửi lặp khi giữ Enter. Chỉ đổi ô nhập chat, không đổi textarea nghiệp vụ hoặc dữ liệu. TypeScript, lint component và diff-check đạt; chưa kiểm chứng bàn phím/IME trên thiết bị thật, không gọi API trong lượt này.
 - [x] Đo local cùng viewport 1512×982: composer 233→118px, vùng đọc 462→601px (+30%), đầu chat y=196→148px. Smoke chỉ đọc desktop/mobile không tràn ngang hoặc lỗi JS; E2E xác nhận cùng số đo với chat dài/tệp. Đã xem ảnh desktop sáng và mobile 390×844 tối, ảnh/JSON tại `outputs/ai-workspace-compact/`.
@@ -519,7 +546,7 @@ Tên điểm vào đề xuất là **Bàn làm việc**, giữ URL `/`. Trong tr
 | Đợt | Giá trị cho người dùng | Trạng thái/phụ thuộc |
 | --- | --- | --- |
 | 1. Dọn bố cục | Chat chiếm vùng chính, lịch sử thu gọn, panel bản nháp/công việc và Việc của tôi; giữ chức năng sẵn có | Đã triển khai và kiểm chứng; sắp xếp UI, không mở rộng quyền hoặc tool |
-| 2. Làm việc với nhóm hồ sơ | Tìm/đối chiếu 10 điện thoại, chỉ ra thiếu/sai, lập bảng sửa các trường đã chọn, duyệt và xem kết quả | Chưa có tool cập nhật nhóm hồ sơ; theo [đề xuất công cụ nhóm](#đề-xuất-công-cụ-kiểm-tra-và-cập-nhật-nhiều-tài-sản--17112026), cần backend/validation/migration CHECK của công việc |
+| 2. Làm việc với nhóm hồ sơ | Tìm/đối chiếu 10 điện thoại, chỉ ra thiếu/sai, lập bảng sửa các trường đã chọn, duyệt và xem kết quả | Đã có [bảng đối chiếu và chọn dòng](#kiểm-tra-và-cập-nhật-nhiều-tài-sản), biên nhận lưu theo tin nhắn |
 | 2. Theo dõi tiến trình thực | Biết đang tra cứu nguồn nào, chờ làm rõ/chờ duyệt, đã ghi gì; hỏi tiếp hoặc mở lại công việc | Cần sự kiện/trạng thái backend và công cụ đọc kết quả; không hiển thị suy luận nội bộ hoặc tự suy tiến độ từ thời gian chờ |
 | 3. Tài liệu và báo cáo | Đính kèm Excel/PDF để trích dữ liệu, kiểm tra trùng, xem trước nhập; bảng tổng hợp/biểu đồ/xuất theo yêu cầu | Ý tưởng chưa triển khai; cần phạm vi file/quyền/lưu trữ, công cụ và nguồn dữ liệu được duyệt; không đặt nút đính kèm/xuất giả ở đợt 1 |
 | 4. Công việc định kỳ | Rà tài sản sắp hết bảo hành, báo cáo định kỳ, đề xuất việc cần xử lý | Ý tưởng; cần lịch chạy, phạm vi, chi phí, bật/tắt và duyệt theo nghiệp vụ. Không tự chạy nền hoặc gửi thông báo bên ngoài từ việc duyệt bố cục |
@@ -618,32 +645,13 @@ Phạm vi mã dự kiến: `AiGovernanceForms.tsx` (tự tải/tự lưu/giữ b
 - [ ] Sau duyệt: triển khai luồng tự tải/tự lưu cấu hình tác vụ và xác minh model phía server; đồng bộ thông báo để không còn hướng dẫn nhập tay khi lỗi tải ở luồng này.
 - [ ] Kiểm chứng: mở form không ghi; chọn nguồn/model tự tải/lưu đúng; không gửi chuỗi tìm kiếm; tên giả và danh sách nguồn cũ bị chặn; lỗi mạng/quyền/đổi key giữ cấu hình; đổi nhanh/hai tab không ghi đè mới bằng cũ; nhóm giá không lưu dở; trạng thái pending/lỗi khi đóng; bàn phím/mobile/sáng/tối và hồi quy chat/định tuyến/ngân sách.
 
-### Đề xuất công cụ kiểm tra và cập nhật nhiều tài sản — 17/11/2026
+<a id="đề-xuất-công-cụ-kiểm-tra-và-cập-nhật-nhiều-tài-sản--17112026"></a>
+### Kiểm tra và cập nhật nhiều tài sản
 
-**Đã phân tích theo yêu cầu; chưa được yêu cầu triển khai.** Hiện `search_assets` đọc danh sách tối thiểu, `get_asset` đọc từng hồ sơ, `prepare_asset` soạn một form. Công việc tài sản hỗ trợ `KHAU_HAO_LOAI` (công việc nhập vật tư riêng đã bổ sung theo đợt 19/11); chưa có kiểm tra nhiều hồ sơ theo giá trị mong muốn hoặc cập nhật nhóm hồ sơ tài sản. Không đổi mã/DB/quyền trong đợt phân tích này.
-
-| Công cụ đề xuất | Trách nhiệm | Ghi dữ liệu |
-| --- | --- | --- |
-| `inspect_assets` | Nhận bộ lọc rõ hoặc ID từ nguồn đã kiểm chứng, các trường cần xem và giá trị mong muốn tùy chọn; đọc nhóm hồ sơ, trả từng dòng/phiên bản, đúng/thiếu/khác, tổng và phạm vi | Chỉ đọc |
-| `prepare_asset_changes` | Lập bảng trước–sau cho một hoặc nhiều tài sản đã xác định; chỉ những trường yêu cầu, tách giữ nguyên/cần sửa/không hợp lệ; lưu kế hoạch có chủ và phiên bản | Chỉ lưu công việc chờ duyệt |
-| `get_work_status` | Đọc kế hoạch/kết quả đã lưu của đúng chủ; biết chờ duyệt, hủy, hoàn tất, cần làm mới | Chỉ đọc; nối tới action trạng thái hiện có |
-| `get_asset_change_history` | Đọc lịch sử nghiệp vụ theo hồ sơ/phạm vi được phép, đối chiếu trường/thời gian/công việc khi có; tái sử dụng `getAssetHistory` | Chỉ đọc; triển khai sau ba công cụ đầu nếu cần truy vết ai/lúc nào |
-
-Hành động thực thi nằm phía máy chủ, gọi bởi nút Duyệt; không đưa công cụ tự duyệt hoặc chạy SQL cho model. Mở rộng `approveAiWork`/hủy/làm mới hiện có để xử lý loại công việc cập nhật tài sản. Quyền tài khoản là giới hạn trên; còn cần công cụ đúng nghiệp vụ, trường/phạm vi hợp lệ và duyệt đúng kế hoạch. Không dùng một công cụ nhận tên bảng/cột hoặc SQL tùy ý.
-
-- **Kịch bản đầu:** kiểm tra nhóm 10 điện thoại với ngày mua 01/01/2019, hết bảo hành 01/01/2022, thời gian khấu hao 60 tháng. Các giá trị này phải lấy từ yêu cầu đã rõ; không tự suy từ loại tài sản. Đề xuất đợt đầu hỗ trợ đúng ba trường này, tối đa 50 hồ sơ/kế hoạch; giới hạn là đề xuất cần kiểm chứng tải. Tạo nhiều tài sản, giá mua và gán/chuyển người/vị trí triển khai sau theo nghiệp vụ tương ứng.
-- “Đã đạt giá trị yêu cầu” khác “đã được lưu bởi công việc này”. Đúng/thiếu/khác lấy từ dữ liệu hiện hành; đã thực hiện lấy từ kết quả commit của công việc; ai/lúc nào/nguồn thao tác lấy từ audit. Không kết luận chưa lưu chỉ vì giá trị hiện tại khác, hoặc khẳng định AI đã cập nhật vì giá trị đã trùng.
-- Bộ lọc trả tổng số và phạm vi rõ, không lấy trang đầu làm toàn bộ. Nếu tên loại/vị trí mơ hồ hoặc từ khóa khớp nhiều nhóm, làm rõ trước khi lập bảng. Chốt tập ID/phiên bản đã trình bày; yêu cầu “tất cả” phải kiểm tra tập khớp bộ lọc còn như lúc lập kế hoạch trước khi duyệt. Tập chọn đích danh chỉ tác động các ID đó. Không tự nới phạm vi hoặc chia nhiều đợt ghi sau một duyệt mơ hồ.
-- Bản đầu nguyên tử cả nhóm: kiểm tra lại chủ/công ty/quyền/phiên bản và ràng buộc nghiệp vụ; lỗi một dòng hoặc audit thì không cập nhật dòng nào. Loại đã đúng giữ nguyên, không ghi audit cập nhật giả. Dữ liệu đổi thì làm mới bảng và duyệt lại; gửi duyệt lặp trả kết quả cũ. Điều chỉnh danh sách/trường/mức mới vô hiệu bản duyệt cũ.
-- Tái sử dụng validation/ràng buộc của tài sản với kiểu thay đổi chỉ chứa trường được yêu cầu. Không gọi `saveAsset` 10 lần như 10 giao dịch độc lập rồi báo thành công cả nhóm; action nhóm dùng Prisma trực tiếp trong một transaction, cùng thứ tự khóa và audit nghiệp vụ. Trường không đề cập giữ nguyên; xóa giá trị cần ý định rõ.
-- Cần nối bằng chứng thực thi vào bối cảnh: bổ sung công cụ đọc trạng thái công việc, không chỉ nút đọc trên UI. Với form đơn, thông báo `saved()` hiện là state giao diện và không là bằng chứng được lưu vào hội thoại; khi hợp nhất luồng, liên kết bản nháp/công việc với mutation và audit từ server sau commit, không tin client báo “đã lưu”. Không suy ngược công việc cũ từ câu trả lời AI.
-- Giữ giới hạn vòng gọi có kiểm soát; ưu tiên một lần đọc nhóm thay cho tìm danh sách rồi đọc từng hồ sơ. Truy vấn nhóm trả dữ liệu cần thiết và bảng dựng từ server. Sau đo thực tế mới cân nhắc nâng số vòng; nếu chạm trần thì phản hồi rõ phần chưa hoàn tất, không báo đã sửa.
-
-**Thiết kế DB đề xuất:** mở rộng `cong_viec_ai` bằng loại cập nhật hồ sơ tài sản, snapshot JSON có phiên bản chứa tập ID/phiên bản, phạm vi lựa chọn, các trường trước–sau và kết quả từng dòng; tiếp tục dùng `tin_nhan_ai` cho tham chiếu và `nhat_ky_hoat_dong` cho audit. Không cần bảng mới cho nhóm nhỏ. CHECK `cong_viec_ai_kind_check` hiện nhận `KHAU_HAO_LOAI` và `NHAP_VAT_TU`, nên khi triển khai cập nhật hàng loạt tài sản phải thêm migration mở rộng CHECK, hợp đồng đọc JSON/UI và giữ tương thích công việc cũ; không sửa migration đã áp dụng. Kế hoạch lớn/chạy nền là phạm vi riêng, chưa thiết kế trạng thái thành công một phần trong đợt đầu.
-
-- [x] Đối chiếu công cụ AI, action tài sản/lịch sử, luồng duyệt và ràng buộc DB; xác định thiếu đọc/so sánh nhóm, lập kế hoạch hồ sơ và đọc bằng chứng thực thi trong chat.
-- [ ] Khi có yêu cầu triển khai: thêm đọc/so sánh nhóm, lập bảng cập nhật ba trường, mở rộng duyệt/kết quả và bối cảnh; kiểm thử quyền/chủ/công ty, tập chọn, xung đột, no-op, rollback/audit, lặp duyệt và giữ công việc cũ.
-- [ ] Sau nghiệm thu đợt đầu: xem xét lịch sử thay đổi qua AI, tạo nhiều tài sản và các nhóm trường có liên kết người/vị trí/loại. Không coi các hạng mục này đã được duyệt triển khai.
+- [x] `search_assets` xác định ID từ bộ lọc. `inspect_assets` đọc những trường cần đối chiếu cho tối đa 100 ID trong công ty. `prepare_bulk_asset_update` lập bảng giá trị cũ và mới, bỏ dòng đã đúng. Các trường hỗ trợ có trong [hợp đồng công cụ](../../src/lib/ai-asset-extension.ts).
+- [x] Người dùng chọn dòng ngay trong bảng. Máy chủ kiểm tra phiên bản của từng tài sản được chọn và ghi toàn bộ tập chọn cùng biên nhận trong một giao dịch. Nếu một dòng này đã đổi, hệ thống yêu cầu lập bảng mới. Xác nhận lặp trả lại kết quả đã ghi. Khi tải lại, dấu chọn thể hiện đúng các dòng đã cập nhật.
+- [x] `get_asset_history` và `get_location_history` đọc lịch sử của phân hệ. Giá trị hiện tại, biên nhận của lần xác nhận và lịch sử thao tác cho biết ba thông tin khác nhau.
+- [ ] Tạo tài sản hàng loạt hoặc giao dịch nền cho các tập lớn hơn thuộc phạm vi phát triển sau.
 
 ### Căn cứ và ranh giới sở hữu
 
@@ -740,7 +748,7 @@ Unique `(id, company_id)`; index `(company_id, account_id, updated_at, id)`; dan
 | Trường | Kiểu / quy tắc |
 | --- | --- |
 | `id`, `company_id`, `account_id` | Int; PK, công ty và tài khoản sử dụng |
-| `tin_nhan_id` | Int nullable; FK tới tin trả lời cùng công ty |
+| `ma_yeu_cau`, `buoc` | Mã UUID của lượt và thứ tự lần gọi model trong lượt, dùng để đối chiếu thống kê sử dụng |
 | `ma_lan_goi` | UUID unique; mỗi lần thử gọi API có mã riêng |
 | `ma_yeu_cau_nha_cung_cap` | Varchar nullable; mã đối chiếu bên ngoài, không là FK nội bộ |
 | `model`, `phien_ban_huong_dan` | Model thực tế và phiên bản quy tắc ứng dụng |
@@ -750,15 +758,18 @@ Unique `(id, company_id)`; index `(company_id, account_id, updated_at, id)`; dan
 | `created_at`, `ket_thuc_at` | Thời điểm bắt đầu và kết thúc nullable |
 
 - Một câu hỏi có thể phát sinh nhiều lần gọi API; mỗi lần thử có dòng riêng. Không ghi API key, header, prompt đầy đủ, nội dung cá nhân hóa hoặc tool payload thô.
-- FK account cùng công ty; FK tin nhắn cùng công ty. Nếu có tin nhắn, kiểm tra chủ hội thoại đúng `account_id` bằng ràng buộc/trigger khi triển khai. Index `(company_id, account_id, created_at)` và `(tin_nhan_id)`.
+- Nhật ký liên kết với tài khoản và kết nối trong công ty. Khóa duy nhất gồm công ty, tài khoản, mã lượt và bước gọi.
 - Bản ghi được cập nhật trong vòng đời một lần gọi, chốt khi biết kết quả; đây là nhật ký vận hành, tách audit nghiệp vụ. Timeout chưa biết mức sử dụng để null/chưa xác định, không ghi 0 hoặc tự gọi lại như chưa phát sinh chi phí.
 - Nếu cần phân bổ chi phí theo phòng trong pilot, phải chốt nguồn phòng chịu phí và lưu dấu tại thời điểm sử dụng; không tính ngược theo phòng hiện tại của nhân sự. Chưa thêm thiết kế kết nối riêng từng phòng.
 
 #### Liên kết, lưu trữ và xóa
 
-- FK từ dữ liệu AI tới tài khoản/công ty dùng Restrict. Tin nhắn là dữ liệu con có thể Cascade khi cuộc chat được xóa theo chính sách đã chốt; bản đầu UI chỉ lưu trữ/mở lại.
-- FK từ nhật ký gọi tới tin nhắn dùng Restrict trong thiết kế ban đầu. Luồng xóa sau khi được chốt phải gỡ `tin_nhan_id` trong transaction trước khi xóa nội dung, giữ metadata chi phí; không Cascade xóa log rồi làm mất số liệu hạn mức.
-- Không xây cron xóa hoặc nút “Xóa vĩnh viễn” trước khi chốt thời hạn, phạm vi backup và quyền xóa. Không quảng bá thao tác lưu trữ là xóa. Lưu/xóa phía ERP không tự xóa mọi dữ liệu phía nhà cung cấp.
+- Người dùng xác nhận xóa từng hội thoại từ menu. Máy chủ kiểm tra phiên và chủ sở hữu cùng công ty. Thao tác áp dụng cho cả hai trạng thái đang mở và đã lưu trữ. Hộp xác nhận cho biết phạm vi mất dữ liệu. [Mẫu hộp thoại xác nhận của W3C](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/)
+- Tin nhắn cùng bối cảnh dẫn xuất nằm trong quan hệ Cascade của hội thoại. Tệp riêng có FK Restrict và được dọn cùng hội thoại. Các bản sao đã lưu vào thư viện, chứng từ kế toán, công việc và sổ sử dụng AI thuộc bản ghi độc lập.
+- Nếu AI đang trả lời, người dùng có thể xóa khi lượt đó kết thúc hoặc hết hạn xử lý. Máy chủ ghi một lần xóa trong nhật ký và dọn tệp trên đĩa sau khi giao dịch thành công. Nếu dọn tệp bị gián đoạn, lần mở lại lịch sử hoặc gửi lại thao tác xóa sẽ thử tiếp. Nhật ký chỉ giữ tạm mã thư mục cần dọn.
+- Phạm vi xóa là dữ liệu hội thoại trong ERP đang vận hành. Bản sao lưu và hệ thống của nhà cung cấp tuân theo chính sách lưu giữ riêng. Thời hạn tự dọn còn chờ quyết định.
+- [x] [Kiểm thử quyền và dữ liệu khi xóa chat](../../tests/integration/ai-chat-delete.test.cjs) đã đạt trên PostgreSQL và thư mục tệp dành riêng cho kiểm thử. Bao gồm xóa chat đã lưu trữ, từ chối tài khoản khác, giữ phiếu ĐNTT và số token, từ chối khi lượt AI còn chạy, thử lại sau lỗi ổ đĩa.
+- [x] [Kiểm thử giao diện xóa chat](../../tests/e2e/ai-chat-delete.spec.ts) đã đạt trên Chrome ở kích thước desktop và điện thoại. Hủy xóa giữ nguyên hội thoại. Xóa chat đã lưu trữ giữ được tin nhắn đang soạn ở chat khác. Xóa chat đang xem mở Chat mới và tải lại trang cho thấy lịch sử đã cập nhật.
 - Không lưu API key rõ trong DB/profile/chat/log. Bảng kết nối giữ tham chiếu kho bí mật và metadata theo [thiết kế quản trị](../THIET-KE-QUAN-TRI-AI.md#5-quản-lý-khóa-và-đối-soát); nguồn thanh toán/phạm vi phải được chốt.
 
 ### Quản trị AI và hạn mức
@@ -774,7 +785,7 @@ Phương án bản đầu: quyền `AI USE` cùng các quyền quản trị đ�
 | Tác vụ | Kiểm tra dự kiến |
 | --- | --- |
 | Sửa cá nhân hóa | Phiên hợp lệ, đúng tài khoản; là khả năng tự quản lý profile |
-| Gửi câu hỏi, đọc/lưu trữ/mở lại chat | `AI USE` và chủ sở hữu cùng công ty |
+| Gửi câu hỏi, đọc, lưu trữ, mở lại hoặc xóa chat | Tài khoản hợp lệ, đúng chủ sở hữu và công ty. Khi đọc lại nội dung, kiểm tra thêm quyền đối với dữ liệu nguồn |
 | Tra cứu hồ sơ, loại, lịch sử tài sản | Thêm ASSETS VIEW/MANAGE theo chính sách tài sản hiện có |
 | Mở viewer hoặc tra cứu cây vị trí riêng | Thêm LOCATIONS VIEW/MANAGE theo chính sách vị trí/3D |
 | Dữ liệu nhân sự | Theo quyền HR cùng công ty, kiểm tra quyền riêng khi cấp tài khoản hoặc tra điều kiện nhận bước. Xem [Nhân sự trong chat](#nhân-sự-trong-chat) |

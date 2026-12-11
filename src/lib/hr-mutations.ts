@@ -86,6 +86,8 @@ export async function writeHrEmployee(
     });
   }
   const data = {
+    // Biểu mẫu cũ hoặc công cụ chỉ sửa trường khác không được xóa giới tính đã có.
+    ...(v.gender !== undefined ? { gioi_tinh: v.gender } : {}),
     ...(v.workLocationId !== undefined ? { vi_tri_lam_viec_id: v.workLocationId } : {}),
     ho_ten: v.fullName,
     chuc_vu: v.position || null,

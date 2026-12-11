@@ -67,6 +67,9 @@ export function aiProviderError(status: number, body: unknown): string {
   const error = body && typeof body === "object" && "error" in body ? body.error : null;
   const code = error && typeof error === "object" && "code" in error ? error.code : null;
   if (status === 400 && code === "context_length_exceeded") return "Ngữ cảnh quá dài so với khả năng xử lý của model.";
+  if (status === 400 && ["invalid_image", "invalid_base64_image", "invalid_image_format", "image_parse_error"].includes(typeof code === "string" ? code : ""))
+    return "OpenAI không đọc được dữ liệu ảnh đã gửi. Hãy thử một ảnh JPG hoặc PNG khác.";
+  if (status === 400 && code === "image_too_large") return "Ảnh vượt giới hạn của OpenAI. Hãy giảm kích thước ảnh rồi thử lại.";
   if (status === 429 && code === "insufficient_quota") return "OpenAI báo hết hạn mức sử dụng của kết nối.";
   if (status === 429 && code === "rate_limit_exceeded") return "OpenAI đang giới hạn tốc độ gửi yêu cầu.";
   if (status === 429) return "Dịch vụ AI đang giới hạn lượt gọi hoặc đã hết hạn mức.";

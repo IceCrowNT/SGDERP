@@ -1,8 +1,8 @@
-# Công việc và ticket hỗ trợ
+# Công việc và phiếu giao việc
 
-Phạm vi: yêu cầu hỗ trợ tạo từ dashboard, nhận việc cá nhân/phòng, báo xong và nghiệm thu. **Đã có bản thử nghiệm, chưa nghiệm thu vận hành.** Đặc tả, quyết định áp dụng, DB, quyền và tiến độ do [plan công việc](../../docs/plans/TASK-MANAGEMENT-CHECKLIST.md) sở hữu. Đọc cả phần A và B trước sửa mã.
+Phạm vi: phiếu giao việc tạo từ Bàn làm việc hoặc phân hệ Công việc, nhận việc cá nhân/phòng, báo xong và nghiệm thu. **Đã có bản thử nghiệm, chưa nghiệm thu vận hành.** Đặc tả, quyết định áp dụng, DB, quyền và tiến độ do [plan công việc](../../docs/plans/TASK-MANAGEMENT-CHECKLIST.md) sở hữu. Đọc cả phần A và B trước sửa mã.
 
-Mục **Công việc** mở tổng quan. Danh sách cá nhân và phòng ban cho chọn nguồn yêu cầu hỗ trợ hoặc việc từ kế hoạch theo quyền. Việc từ kế hoạch mở đúng hạng mục gốc. Cách tổ chức menu và Bàn làm việc nằm trong [plan điều hướng](../../docs/plans/INFORMATION-ARCHITECTURE-CHECKLIST.md).
+Mục **Công việc** mở tổng quan. Danh sách cá nhân và phòng ban cho chọn nguồn phiếu giao việc hoặc việc từ kế hoạch theo quyền. Việc từ kế hoạch mở đúng hạng mục gốc. Cách tổ chức menu và Bàn làm việc nằm trong [plan điều hướng](../../docs/plans/INFORMATION-ARCHITECTURE-CHECKLIST.md).
 
 ## Trình bày trực quan
 
@@ -22,7 +22,7 @@ Dùng nhãn tiếng Việt và đối chiếu với [chuẩn trực quan chung](
 - Ưu tiên công việc; báo cáo tuần, Excel và công việc định kỳ tự sinh nằm ngoài bản đầu. Không dùng dữ liệu báo cáo tuần hoặc `cong_viec_ai` thay công việc nhân sự.
 - Gửi tới người thì xác định phòng từ HR phía server; gửi tới phòng phải thể hiện rõ ai được thông báo và ai đã nhận. Hạng mục IT không mặc nhiên là phòng IT.
 - Người yêu cầu và người thao tác phải được xác thực; chưa hỗ trợ gửi thay. Quản lý hiệu lực theo [HR](HR-RULES.md): chỉ định riêng trước, sau đó người phụ trách phòng; trưởng phòng tìm người phụ trách khác mình ở cấp trên. Nguồn thiếu/không hợp lệ phải báo rõ; không tự ghi ngược quan hệ vào HR.
-- Hạn hoàn thành tùy chọn, mặc định null. Thời điểm báo xong, nghiệm thu và đóng là các mốc riêng; không lấy ngày nghiệm thu thay ngày hoàn thành.
+- Form giao việc gồm tiêu đề, nội dung, người/phòng nhận, lựa chọn nghiệm thu, yêu cầu ảnh và hạn hoàn thành. Máy chủ ghi giờ bắt đầu cùng lúc tạo phiếu thành công, giữ mốc này khi sửa hoặc gửi lại. Hạn hoàn thành tùy chọn, mặc định null. Thời điểm báo xong, nghiệm thu và đóng là các mốc riêng; không lấy ngày nghiệm thu thay ngày hoàn thành.
 - Bằng chứng và lịch sử có cùng phạm vi bảo vệ với đầu việc. Mọi thay đổi đã lưu phải có người làm, thời gian và hành động/nội dung thay đổi; thông báo và đường dẫn tệp không cấp quyền mới.
 - Gửi cả phòng: thông báo mọi thành viên hoạt động có tài khoản và VIEW, cảnh báo phần chưa có tài khoản/quyền. Việc treo tại hàng đợi; người phụ trách phòng có VIEW + MANAGE giao nhân viên rồi nhân viên xác nhận. Không cho cá nhân tự tranh nhận. Bảng trạng thái dùng đúng phạm vi xem việc. Biểu đồ theo nhân viên và danh sách mở từ biểu đồ chỉ dành cho người có MANAGE trong phòng mình phụ trách (CV16).
 - Công việc lưu người quản lý tại lúc tạo/giao/nhận; thay HR không tự cập nhật việc cũ. Khi nhận việc, xác định lại quản lý bên hỗ trợ theo cơ cấu hiện hành và ghi lịch sử. Chỉ head phòng gốc thực sự mới có thể không có cấp trên; chế độ Quản lý nghiệm thu luôn cần người cụ thể có ACCEPT. Người yêu cầu có ACCEPT được tự nghiệm thu việc giao đích danh cho mình ở chế độ Người yêu cầu nghiệm thu. Báo xong và nghiệm thu là hai thao tác riêng. Các việc khác cần người nghiệm thu độc lập với người làm. Khi đổi người nghiệm thu, chỉ chọn người yêu cầu hoặc quản lý hiệu lực bên yêu cầu và bảo toàn yêu cầu nghiệm thu bắt buộc. Chi tiết tại A.5/DB.9 của plan; chưa tự cấp grant pilot.
@@ -36,10 +36,10 @@ Chuông gộp các sự kiện theo công việc. Bộ lọc **Cần bạn xử 
 
 ## Ticket qua trợ lý AI
 
-- AI tra đích nhận cùng công ty theo tên/mã/chức danh/tên viết tắt; IT không mặc nhiên là tên phòng, nơi cần hỗ trợ không mặc nhiên là bên tiếp nhận. Nhiều đích thì hiển thị để chọn; đích chưa đủ điều kiện phải có lý do; không yêu cầu người dùng tự tìm tên ở màn hình khác. Sau đó soạn nháp; người dùng xem/sửa form và bấm Gửi yêu cầu. Không tạo đầu việc hoặc thông báo chỉ bằng tool call; dùng action tạo chung, không cho AI gửi thay.
+- AI tra đích nhận cùng công ty theo tên/mã/chức danh/tên viết tắt; IT không mặc nhiên là tên phòng, nơi cần hỗ trợ không mặc nhiên là bên tiếp nhận. Nhiều đích thì hiển thị để chọn; đích chưa đủ điều kiện phải có lý do; không yêu cầu người dùng tự tìm tên ở màn hình khác. Sau đó soạn nháp; người dùng xem/sửa form và bấm **Gửi phiếu giao việc**. Không tạo đầu việc hoặc thông báo chỉ bằng tool call; dùng action tạo chung, không cho AI gửi thay.
 - Khi cần chọn cách nghiệm thu, hiển thị các phương án hợp lệ bằng nút ngay dưới câu hỏi. Nút mở đúng nháp với lựa chọn đã điền để người dùng kiểm tra trước khi gửi.
 - Tra đích nhận và lập yêu cầu mới cần VIEW + CREATE. Tra hồ sơ công việc đã có cần VIEW và phạm vi xem trên từng việc. Tác vụ LOOKUP chỉ cho tra cứu. Bản nháp và nguồn được kiểm tra khi đọc lại chat, xác nhận kiểm tra lại quản lý/đích/quyền. Không tự cấp grant.
-- Từ hội thoại có thể xem tiến độ, lịch sử và chuẩn bị thao tác cho một việc cụ thể. Hiển thị đúng hồ sơ trong khung chi tiết để người dùng kiểm tra và xác nhận. Kiểm tra lại quyền, vai trò trên việc và trạng thái khi ghi. Mở lại nháp đã gửi phải dẫn tới ticket hiện có theo request ID. Hạn trống và bắt đầu lúc gửi là mặc định; AI không tự bỏ nghiệm thu, không tự mang tệp chat sang bằng chứng. Thiết kế và giới hạn theo [B.9 của plan](../../docs/plans/TASK-MANAGEMENT-CHECKLIST.md#b9-ticket-hỗ-trợ-qua-ai-và-tinh-gọn-thao-tác--23112026).
+- Từ hội thoại có thể xem tiến độ, lịch sử và chuẩn bị thao tác cho một việc cụ thể. Hiển thị đúng hồ sơ trong khung chi tiết để người dùng kiểm tra và xác nhận. Kiểm tra lại quyền, vai trò trên việc và trạng thái khi ghi. Mở lại nháp đã gửi phải dẫn tới ticket hiện có theo request ID. Hạn mặc định để trống. Giờ bắt đầu do máy chủ ghi khi gửi phiếu; AI không tự bỏ nghiệm thu, không tự mang tệp chat sang bằng chứng. Thiết kế và giới hạn theo [B.9 của plan](../../docs/plans/TASK-MANAGEMENT-CHECKLIST.md#b9-ticket-hỗ-trợ-qua-ai-và-tinh-gọn-thao-tác--23112026).
 
 ## Ranh giới và tài liệu liên quan
 

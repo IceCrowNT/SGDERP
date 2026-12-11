@@ -14,6 +14,7 @@ import { annualParentMonths, annualScheduleIssue } from "@/lib/annual-plan-sched
 import { AnnualSchedulePicker } from "./AnnualSchedulePicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect, type SearchableOption } from "@/components/ui/searchable-select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -31,9 +32,10 @@ function TextEntry({ name, label, required, type = "text", disabled }: TextProps
     const common = { ...field, value: field.value == null ? "" : String(field.value), "aria-required": required, disabled };
     const numeric = type === "integer" || type === "points";
     return <FormItem><FormLabel required={required}>{label}</FormLabel><FormControl>{type === "memo" ?
-      <Textarea {...common} rows={2} maxLength={10000} /> :
+      <Textarea {...common} rows={2} maxLength={10000} /> : type === "date" ?
+      <DatePicker {...common} label={label} onValueChange={value => field.onChange(value || null)} /> :
       <Input {...common} className="h-10" type={numeric ? "number" : type} min={numeric ? 0 : undefined}
-        step={type === "points" ? "0.01" : undefined} onChange={e => field.onChange(e.target.value === "" && (numeric || type === "date") ? null :
+        step={type === "points" ? "0.01" : undefined} onChange={e => field.onChange(e.target.value === "" && numeric ? null :
           numeric ? Number(e.target.value) : e.target.value)} />}
     </FormControl><FormMessage /></FormItem>;
   }} />;
@@ -162,6 +164,13 @@ export function AnnualPlanEditor({ initial, plan, departments = [], onClose, onS
     } catch { setError("Chưa nhận được kết quả lưu. Hãy thử lại, nội dung đang nhập vẫn được giữ."); }
   }
   const assignees = snapshot?.canManage ? pick(snapshot.people) : snapshot?.personId ? [{ value: String(snapshot.personId), label: "Tôi" }] : [];
+  const boundTemplate = item?.workflowTemplate;
+  const templateOptions = [
+    { value: "none", label: "Không gắn mẫu" },
+    ...(boundTemplate ? [{ value: String(boundTemplate.id), label: boundTemplate.name, description: boundTemplate.code }] : []),
+    ...(snapshot?.workflowTemplates ?? []).filter(template => template.code !== boundTemplate?.code)
+      .map(template => ({ value: String(template.id), label: template.name, description: template.code })),
+  ];
   const parentOptions = useMemo(() => {
     if (initial.kind !== "editItem" || !item || !snapshot) return [];
     const blocked = new Set<number>([item.id]);
@@ -201,6 +210,10 @@ export function AnnualPlanEditor({ initial, plan, departments = [], onClose, onS
           {(initial.kind === "createItem" || initial.kind === "editItem") && <>
             <TextEntry name="title" label={isNewGroup || item?.kind === "NHOM" ? "Tên nhóm" : "Tên công việc"} required />
             <TextEntry name="target" label="Kết quả cần đạt" type="memo" />
+            {snapshot?.status === "NHAP" && snapshot.canManage && <>
+              <ChoiceEntry name="workflowTemplateId" label="Mẫu quy trình của phòng" numeric options={templateOptions} />
+              {templateOptions.length === 1 && <p className="text-sm text-muted-foreground">Phòng chưa có mẫu quy trình đã phát hành.</p>}
+            </>}
             {canSuggestChildren && <div className="space-y-3">
               <Button variant="outline" type="button" disabled={busy} onClick={() => void suggestChildren()}>
                 {generating ? <LoaderCircle aria-hidden className="animate-spin" /> : <Sparkles aria-hidden />}

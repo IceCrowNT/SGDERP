@@ -36,7 +36,7 @@ test('recovery guidance distinguishes actionable failures without guessing inter
   assert.match(aiChatFeedback('Chưa xử lý được yêu cầu AI. Kiểm tra quyền hoặc thử lại sau.').reason, /chưa xác định/);
 });
 test('provider categories use status and allowlisted code, never raw provider content', () => {
-  for (const [status, code, pattern] of [[429,'insufficient_quota',/hết hạn mức/],[429,'rate_limit_exceeded',/giới hạn tốc độ/],[429,null,/hoặc/],[401,null,/Khóa API/],[403,null,/quyền truy cập/],[404,null,/Model/],[503,null,/sự cố/],[400,null,/chưa xác định/]] as const) {
+  for (const [status, code, pattern] of [[429,'insufficient_quota',/hết hạn mức/],[429,'rate_limit_exceeded',/giới hạn tốc độ/],[429,null,/hoặc/],[401,null,/Khóa API/],[403,null,/quyền truy cập/],[404,null,/Model/],[503,null,/sự cố/],[400,'invalid_image',/dữ liệu ảnh/],[400,'image_too_large',/kích thước ảnh/],[400,null,/chưa xác định/]] as const) {
     const message = aiProviderError(status, {error:{code,message:'SECRET-RAW-PROVIDER-DETAIL'}});
     assert.match(message, pattern); assert(!message.includes('SECRET')); assert(aiChatFeedback(message).suggestion);
   }

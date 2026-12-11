@@ -134,7 +134,16 @@ export async function callAiProvider(options: {
       // Nhà cung cấp có thể chỉ trả mã HTTP.
       const providerError = await response.json().catch(() => null);
       await settleCall(session, pendingCall, null, "LOI", undefined, response.status); pendingCall = null;
-      await db.nhat_ky_hoat_dong.create({ data: auditData(session, requestId, "AI_API_ERROR", { step, model, httpStatus: response.status, status: "unknown" }) });
+      // Chỉ lưu mã tra soát và mã lỗi kỹ thuật, tránh ghi nội dung chứng từ hoặc thông báo gốc.
+      const providerRequestId = response.headers.get("x-request-id");
+      const providerCode = providerError?.error?.code;
+      await db.nhat_ky_hoat_dong.create({ data: auditData(session, requestId, "AI_API_ERROR", {
+        step, model, httpStatus: response.status, status: "unknown",
+        ...(providerRequestId && /^req_[a-zA-Z0-9_-]{1,100}$/.test(providerRequestId) && { providerRequestId }),
+        ...(typeof providerCode === "string" && ["invalid_image", "invalid_base64_image", "invalid_image_format", "image_parse_error",
+          "image_too_large", "missing_required_parameter", "invalid_value", "invalid_request_error",
+          "unsupported_parameter", "context_length_exceeded"].includes(providerCode) && { providerCode }),
+      }) });
       throw new AiError(aiProviderError(response.status, providerError));
     }
     const raw = responseSchema.safeParse(responseBody);

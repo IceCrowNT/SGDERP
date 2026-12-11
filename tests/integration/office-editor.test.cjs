@@ -33,6 +33,7 @@ after(async()=>{global.fetch=originalFetch;await db.$disconnect();});
 test('DEFAULT opens own file; cross-account/chat and unauthenticated actions denied',async()=>{
  const toolbar=configuration.config.editorConfig.customization;
  assert.equal(toolbar.compactToolbar,false);
+ assert.equal(toolbar.zoom,-1);
  assert.equal(toolbar.hideRulers,false);
  assert.equal(toolbar.unit,'cm');
  assert(configuration.editable);assert(!JSON.stringify(configuration).includes(process.env.OFFICE_JWT_SECRET));

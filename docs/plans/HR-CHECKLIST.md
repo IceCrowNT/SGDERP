@@ -1,6 +1,6 @@
 # Kế hoạch nhân sự, phòng ban và tài khoản
 
-Cập nhật: **01/12/2026**. Nền chức năng đã triển khai, đang ở mức thử nghiệm. Đã đối chiếu `/employees`, `/departments`, actions HR và DB: hồ sơ/cơ cấu, người phụ trách và FK vị trí đều có; số liệu hiện tại tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Các con số backup/reset trong biên bản bên dưới là lịch sử, không phải trạng thái vận hành cố định.
+Cập nhật: **09/12/2026**. Nền chức năng đã triển khai, đang ở mức thử nghiệm. Đã đối chiếu `/employees`, `/departments`, actions HR và DB: hồ sơ/cơ cấu, người phụ trách và FK vị trí đều có; số liệu hiện tại tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Các con số backup/reset trong biên bản bên dưới là lịch sử, không phải trạng thái vận hành cố định.
 
 Rule nghiệp vụ: [HR-RULES](../../.agents/rules/HR-RULES.md).
 
@@ -81,6 +81,9 @@ Rule nghiệp vụ: [HR-RULES](../../.agents/rules/HR-RULES.md).
 
 ## Việc tiếp theo
 
+- [x] Ghi nhận yêu cầu ngày 09/12/2026 tại [plan Ngày công và đơn xin nghỉ](HR-ATTENDANCE-CHECKLIST.md): quản lý công từng người, lập đơn có ngày/lý do và tự ghi nhận tác động công. Chỉ lưu kế hoạch; loại nghỉ, lịch, nguồn công và thẩm quyền chờ chốt. Chưa triển khai tính năng/DB.
+- [x] Đối chiếu ngày 09/12/2026 xác nhận hồ sơ chưa có giới tính; người phụ trách đã yêu cầu bổ sung ở lượt tiếp theo. Triển khai và kiểm chứng theo [mục giới tính](#giới-tính-nhân-sự--09122026).
+
 - [x] Ghi nhận nhu cầu quản lý KPI từng nhân sự ngày 19/11/2026; đã rà rule HR, plan và tìm trong mã nguồn/schema, chưa thấy chức năng KPI cá nhân. KPI cá nhân nằm ngoài phạm vi bản đầu của [báo cáo tuần](WEEKLY-REPORT-CHECKLIST.md). Hiện ở bước khảo sát nhu cầu, chưa chốt thiết kế hoặc triển khai.
 - [ ] Làm rõ mẫu KPI đang dùng, kỳ đánh giá, người giao/chấm/chốt và cách tính điểm. Sau khi rõ phạm vi, lập plan KPI riêng theo quy chuẩn, liên kết hồ sơ nhân sự hiện có; phương án chức năng, quyền và DB cần phân biệt đề xuất với quyết định đã thống nhất.
 
@@ -109,7 +112,33 @@ Rule nghiệp vụ: [HR-RULES](../../.agents/rules/HR-RULES.md).
 - [x] Kiểm chứng vị trí mới ngày 20/11: TypeScript/lint đạt; Chrome xác nhận `/hr` có khối KPI và thẻ mở nhanh, lọc/chọn đúng, desktop/mobile 390px không tràn ngang hoặc lỗi JavaScript; đã xem ảnh sáng/tối. Bàn làm việc không còn tab/nội dung KPI kể cả URL cũ `/?desk=kpi`; AI/Việc của tôi và Back vẫn hoạt động. Lọc/chọn KPI không có POST. Phiên ẩn danh mới bị chuyển về login; guard HR giữ nguyên trong server page, chưa kiểm tra bằng tài khoản thiếu HR do không có tài khoản phù hợp sẵn. Bằng chứng `outputs/kpi-preview/hr-*` ngoài Git.
 - [ ] Người phụ trách góp ý bố cục; việc triển khai quản lý KPI thật phụ thuộc khảo sát nghiệp vụ ở trên.
 
+## Giới tính nhân sự — 09/12/2026
+
+### A. Đặc tả yêu cầu
+
+**Đã được yêu cầu triển khai.** Thêm trường tùy chọn Giới tính vào form tạo/sửa HR và chi tiết hồ sơ; Hồ sơ của tôi xem cùng dữ liệu, chỉ đọc. Lựa chọn Nam/Nữ/Chưa cập nhật, dữ liệu cũ để Chưa cập nhật; không suy từ tên/ảnh hoặc nhập hàng loạt. HR MANAGE sửa, HR VIEW xem theo quyền hiện có; không cấp thêm quyền. Lưu theo form HR đang dùng, không tạo bảng danh mục riêng hoặc bộ lọc mới.
+
+Tiêu chí: GT-01 tạo/sửa/xóa lựa chọn rồi tải lại giữ đúng; GT-02 client cũ/AI sửa trường khác giữ giới tính; GT-03 sai giá trị/quyền/công ty bị từ chối, audit đúng và rollback; GT-04 chi tiết/profile, desktop/mobile sáng/tối đọc đúng nhãn.
+
+**Căn cứ:** tái sử dụng form HR, Zod và mutation dùng chung. Trường nullable theo [Prisma ORM v6 — optional fields](https://www.prisma.io/docs/orm/v6/prisma-schema/data-model/models) giữ được dữ liệu chưa xác minh; NAM/NU là quy ước riêng cho yêu cầu này, null không phải một giới tính. Dùng chuỗi ngắn + CHECK theo mẫu đang có trong DB để giới hạn giá trị mà không tạo danh mục/quan hệ mới. AI HR hiện có có thể lập thay đổi khi người dùng cung cấp rõ, giữ bước xác nhận; không suy đoán. Không tạo thông báo chuông cho chỉnh một thuộc tính hồ sơ: phản hồi lưu cho người thao tác, audit theo HR hiện có.
+
+### B. Thiết kế kỹ thuật
+
+**Thiết kế DB cần giữ:** thêm `chung.nhan_su.gioi_tinh String? @db.VarChar(3)`, CHECK chỉ NAM/NU/null, không default giới tính, không thêm FK/bảng. API nhận `gender` optional nullable enum; thiếu trường thì giữ giá trị khi sửa, null chủ động bỏ lựa chọn. Create thiếu trường lưu null. Ghi và audit chung transaction/khóa HR; getMyProfile chỉ bổ sung select, không mở quyền tự sửa. Form dùng Select hiện có, nhãn dùng helper client-safe; EmployeeForm được tái sử dụng trong 3D. AI dùng cùng validation/mutation, chi tiết giới tính thuộc hồ sơ riêng tư trong ERP, không tự đưa vào dữ liệu gửi model.
+
+- [x] Rà quy chuẩn và hiện trạng, thêm schema/validation/luồng ghi bảo toàn trường khi bị bỏ qua; UI chọn và nhãn xem tại HR/profile.
+- [x] Sao lưu và khôi phục DB riêng; migration `20261209031153_nhan_su_gioi_tinh` giữ fingerprint toàn bộ 48 bảng (không tính cột mới), 72 hồ sơ có giới tính null. Đã generate Prisma Client.
+- [x] 5/5 ca tích hợp HR đạt trên DB riêng: tạo/sửa/bỏ lựa chọn, client cũ giữ giá trị, sai enum bị action/DB CHECK chặn, HR VIEW/khác công ty/ẩn danh không sửa, profile cá nhân chỉ đọc, audit và rollback nguyên tử. Bộ kiểm tra: `tests/integration/hr-gender.test.cjs` có guard chỉ dùng DB tạm. TypeScript và ESLint phần thay đổi đạt.
+- [x] Áp dụng migration local sau backup mới; 48 bảng giữ nguyên dữ liệu cũ, 72 hồ sơ có giới tính null; không seed hoặc thay quyền/tài khoản.
+- [x] GT-02: 9/9 ca hồi quy AI HR đạt trên DB riêng và nhà cung cấp giả lập, gồm đề xuất chưa ghi trước xác nhận, audit Nam→Nữ, sửa chức vụ giữ giới tính, null xóa và hồ sơ riêng tư không rò giá trị vào kết quả công cụ gửi model. Giữ nguyên bước xác nhận và quyền HR, làm mới `/profile` sau lưu. Chưa nghiệm thu bằng model thật.
+- [x] Prisma migrate diff sau triển khai không có khác biệt. Web local cổng 4000 đã khởi động lại với client mới, trang đăng nhập trả HTTP 200; các trang đang mở tải lại thành công. Next.js vẫn báo cảnh báo nâng cấp bảo mật và middleware đã có từ trước; không đổi dependency trong phạm vi bổ sung trường.
+- [x] GT-04: Chrome trên DB riêng đạt 19 kiểm tra tạo/sửa NAM/NU/null, tải lại, chi tiết HR/profile cùng nhãn, profile chỉ đọc và HR VIEW không có thao tác ghi. Đã xem ảnh desktop/mobile sáng/tối, ô chọn và các lựa chọn cao tối thiểu 40px, không tràn ngang hoặc lỗi JavaScript chặn luồng. Có warning React state-before-mount nền; warning hydration khi chụp profile chỉ khác `caret-color` do công cụ ẩn caret, không sửa mã sản phẩm theo warning này. Chưa kiểm chứng điện thoại thật.
+
+Không đổi quan hệ DB hoặc luồng tệp. Đã dừng máy chủ và dọn DB kiểm thử; giữ web local cổng 4000 hoạt động. Script/backup/ảnh kiểm chứng lưu tại `outputs/hr-gender/` ngoài Git; `git diff --check` và đối chiếu 225 liên kết tài liệu cục bộ đạt.
+
 ## Thiết kế DB cần giữ
+
+- Giới tính nullable trên `chung.nhan_su`, giá trị NAM/NU; thiết kế và kiểm chứng tại [mục giới tính](#giới-tính-nhân-sự--09122026).
 
 - `nhan_su.vi_tri_lam_viec_id` nullable → `vi_tri(id, company_id)`, Restrict, không unique: mỗi người một vị trí chính, một vị trí có thể nhiều người. Chỉ gán mới người ACTIVE vào PHONG/KHU_VUC/CHO_NGOI với cả nhánh đang dùng; nghỉ việc giữ liên kết nhưng không hiện là người đang ngồi trên 3D. Chuyển phòng ban không tự chuyển vị trí.
 - Gán vị trí khóa công ty, kiểm tra quyền hiện hành và phiên bản hồ sơ khi đổi liên kết, lưu cùng audit HR. Client cũ không gửi trường này thì giữ nguyên liên kết. Ngừng dùng/đổi sang loại không hợp lệ vẫn chặn người tham chiếu. Xóa vị trí có xác nhận sẽ tự gỡ liên kết mọi người (kể cả đã nghỉ), theo plan vị trí; giữ FK Restrict và audit nguyên tử. Nghỉ việc riêng không tự giải phóng chỗ.

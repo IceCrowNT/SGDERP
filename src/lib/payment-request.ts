@@ -1,4 +1,8 @@
 import { z } from "zod";
+import type { SupplierChoice } from "./accounting-supplier";
+
+export const transferMinimum = 5_000_000;
+export const transferRequiredMessage = "Đề nghị từ 5.000.000 đồng phải thanh toán bằng chuyển khoản.";
 
 export const paymentId = z.number().int().positive().max(2_147_483_647);
 const isoDate = z.string().refine(value => {
@@ -10,6 +14,24 @@ const isoDate = z.string().refine(value => {
 
 export const paymentMethodSchema = z.enum(["", "TIEN_MAT", "CHUYEN_KHOAN"]);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
+export const paymentPriorities = {
+  THONG_THUONG: {label: "Thông thường", days: 7},
+  GAP: {label: "Gấp", days: 5},
+  KHAN_CAP: {label: "Khẩn cấp", days: 3},
+} as const;
+export const paymentPrioritySchema = z.enum(["THONG_THUONG", "GAP", "KHAN_CAP"]);
+export type PaymentPriority = z.infer<typeof paymentPrioritySchema>;
+
+// PostgreSQL DATE stores the Vietnamese calendar date, represented at UTC midnight by Prisma.
+export function paymentDueDate(approval: Date, priority: PaymentPriority) {
+  const localDate = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Ho_Chi_Minh",
+  }).format(approval);
+  const due = new Date(localDate + "T00:00:00Z");
+  due.setUTCDate(due.getUTCDate() + paymentPriorities[priority].days);
+  return due;
+}
+
 export const approvalSteps = ["TRUONG_PHONG","KE_TOAN","KE_TOAN_TRUONG","GIAM_DOC"] as const;
 export type ApprovalStep = typeof approvalSteps[number];
 export type PaymentRequestStatus = "NHAP" | "CHO_KIEM_TRA" | "BO_SUNG" | "DA_DUYET" | ApprovalStep;
@@ -35,19 +57,22 @@ export const paymentRequestInputSchema = z.object({
   version: paymentId.optional(),
   token: z.string().uuid(),
   intent: z.enum(["draft", "submit"]),
-  sopId: z.number({ required_error: "Chọn nghiệp vụ thanh toán.", invalid_type_error: "Chọn nghiệp vụ thanh toán." }).pipe(paymentId),
+  sopId: paymentId.nullish(),
+  supplierId: paymentId.nullish(),
+  priority: paymentPrioritySchema.optional(),
   description: z.string().trim().max(4000),
   beneficiary: z.string().trim().max(255),
   method: paymentMethodSchema,
   bankAccount: z.string().trim().max(100),
   bankName: z.string().trim().max(255),
-  project: z.string().trim().max(255),
-  dueDate: isoDate,
+  project: z.string().trim().max(255).optional(),
+  dueDate: isoDate.optional(), // Accepted from older clients; the server computes the deadline.
   amount: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   proposalId: paymentId.nullable().optional(),
   lines: z.array(lineSchema).max(500, "Bảng kê vượt quá 500 dòng."),
 }).strict().superRefine((value, ctx) => {
   const issue = (path: (string | number)[], message: string) => ctx.addIssue({code:"custom", path, message});
+  if ((value.amount ?? 0) >= transferMinimum && value.method !== "CHUYEN_KHOAN") issue(["method"], transferRequiredMessage);
   if (Boolean(value.id) !== Boolean(value.version)) issue(["version"], "Hãy mở lại hồ sơ để tiếp tục.");
   if (!Number.isSafeInteger(value.lines.reduce((total, line) => total + line.amount, 0)))
     issue(["lines"], "Tổng tiền vượt giới hạn biểu diễn chính xác của phiếu.");
@@ -60,6 +85,7 @@ export const paymentRequestInputSchema = z.object({
 export function submissionIssue(amount: number | undefined, lines: {description:string; amount:number}[],
   method: string | null, bankAccount: string | null, bankName: string | null) {
   if (!amount || !Number.isSafeInteger(amount) || amount < 0) return "Nhập số tiền đề nghị lớn hơn 0 đồng.";
+  if (amount >= transferMinimum && method !== "CHUYEN_KHOAN") return transferRequiredMessage;
   if (!lines.length) return "Đọc hóa đơn hoặc bổ sung hạng mục để đối chiếu số tiền.";
   if (lines.some(l=>!l.description.trim() || l.amount<=0)) return "Kiểm tra diễn giải và thành tiền của từng hạng mục.";
   if (lines.reduce((sum,l)=>sum+l.amount,0)!==amount) return "Tổng bảng kê phải khớp với số tiền đề nghị.";
@@ -71,18 +97,25 @@ export type PaymentRequestInput = z.infer<typeof paymentRequestInputSchema>;
 export type PaymentRequestLine = z.infer<typeof lineSchema>;
 export type PaymentSopOption = { id: number; code: string; name: string; version: number; documents: string[]; notes: string };
 export type PaymentRequestFile = { id: number; name: string; size: number; mime: string };
-export type PaymentRequestFormContext = { authorName: string; departmentName: string; sops: PaymentSopOption[]; proposals: PaymentProposal[] };
+export type PaymentRequestFormContext = { authorName: string; departmentName: string; sops: PaymentSopOption[]; proposals: PaymentProposal[]; suppliers: SupplierChoice[] };
 export type PaymentProposal = { id: number; ma: string; tieu_de: string };
 export type PaymentDecision = { step: string; decision: string; name: string; employeeId: number | null; at: string; round: number; reason: string };
 export type PaymentRequestSummary = {
   id: number; code: string; status: PaymentRequestStatus; description: string; beneficiary: string;
+  priority: PaymentPriority; dueDate: string;
   authorName: string; total: number; createdAt: string; updatedAt: string;
 };
 export type PaymentRequestDetail = PaymentRequestSummary & {
-  version: number; sop: PaymentSopOption; method: PaymentMethod; bankAccount: string; bankName: string;
-  project: string; dueDate: string; requestedDate: string; isOwner: boolean; departmentName: string; companyName: string;
+  version: number; supplierId: number | null; sop: PaymentSopOption | null; method: PaymentMethod; bankAccount: string; bankName: string;
+  project: string; requestedDate: string; isOwner: boolean; departmentName: string; companyName: string;
   proposal?: PaymentProposal | null; decisions?: PaymentDecision[]; canReview?: boolean;
   submittedAt: string | null; submissionCount: number; lines: PaymentRequestLine[]; files: PaymentRequestFile[];
 };
 export type PaymentRequestResult = {success:true; id:number; version:number} |
   {success:false; message:string; fieldErrors?: Record<string,string[]|undefined>};
+
+export type SupplierBank = {name: string; bankName: string; bankAccount: string};
+export type InvoiceReading = {
+  description: string; lines: PaymentRequestLine[]; sopId: number | null;
+  supplier: string; bank: SupplierBank | null; ambiguous: boolean;
+};

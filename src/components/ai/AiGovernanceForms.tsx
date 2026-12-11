@@ -41,7 +41,7 @@ export function AiPolicyForm({ row, done }: { row: GovernanceData["connections"]
   </form></Form>;
 }
 
-export function AiJobForm({ initial, connections, done }: { initial: AiJobInput; connections: GovernanceData["connections"]; done: () => void }) {
+export function AiJobForm({ initial, connections, done, chat }: { initial: AiJobInput; chat?: import("@/lib/ai-admin-extension-confirmation").AdminConfirmation; connections: GovernanceData["connections"]; done: () => void }) {
   const form = useForm<AiJobInput>({ resolver: zodResolver(SaveAiJobSchema), defaultValues: initial });
   const [pending, start] = useTransition(), [error, setError] = useState(""), [models, setModels] = useState<string[]>([]), [manual, setManual] = useState(false);
   const connectionId = useWatch({ control: form.control, name: "connectionId" }), model = useWatch({ control: form.control, name: "model" });
@@ -52,7 +52,7 @@ export function AiJobForm({ initial, connections, done }: { initial: AiJobInput;
     form.setValue("prices", null, { shouldDirty: true });
   }
   return <Form {...form}><form noValidate className="space-y-4" onSubmit={form.handleSubmit(values => start(async () => {
-    setError(""); try { const result = await saveAiJob(values); if (!result.success) { setError(result.message); return; } toast.success(result.message); done(); } catch { setError("Chưa xác nhận lưu. Tải lại trước khi thử tiếp."); }
+    setError(""); try { const result = await saveAiJob(values, chat); if (!result.success) { setError(result.message); return; } toast.success(result.message); done(); } catch { setError("Chưa xác nhận lưu. Tải lại trước khi thử tiếp."); }
   }))}>
     <p className="text-sm text-muted-foreground">{AI_JOB_LABELS[initial.job]}. Người dùng chọn tác vụ trước khi gửi chat; kết nối được giữ trong cả lượt.</p>
     <FormField control={form.control} name="connectionId" render={({ field }) => <FormItem><FormLabel>Kết nối</FormLabel><FormControl><SearchableSelect ref={field.ref} onBlur={field.onBlur} label="Kết nối tác vụ" value={field.value?.toString() ?? "default"} disabled={pending} onValueChange={value => { field.onChange(value === "default" ? null : Number(value)); setModels([]); }} options={[{ value: "default", label: "Kế thừa kết nối mặc định" }, ...connections.map(row => ({ value: String(row.id), label: row.name, description: row.enabled ? row.model : "Đang tạm dừng", disabled: !row.enabled }))]} /></FormControl><FormMessage /></FormItem>} />

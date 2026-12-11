@@ -30,7 +30,7 @@ export const AiWorkflowRecordRead = AiWorkflowReadSchema.extend({ historyPage: p
 export const AiWorkflowTemplateSearch = z.object({ search, page, status: templateStatus.optional() }).strict();
 export const AiWorkflowRecordSearch = z.object({ search, page, scope: scope.default("visible"), status: recordStatus.optional(), stepKind: stepKind.optional() }).strict();
 export const AiWorkflowAssigneeSearch = z.object({ search, page, kind: stepKind, departmentHeadOnly: z.boolean().default(false) }).strict();
-export const AiWorkflowDesign = WorkflowDiagramTemplateSchema.omit({ diagram: true }).extend({
+export const AiWorkflowDesign = WorkflowDiagramTemplateSchema.omit({ diagram: true, ownerDepartmentId: true }).extend({
   id: id.optional(), version: z.string().datetime().optional(), description: z.string().trim().max(4000).default(""),
   steps: z.array(toolStep).min(1).max(20).optional(),
   diagram: z.object({ nodes: z.array(node).min(3).max(64), edges: diagramSchema.shape.edges }).strict().optional(),
@@ -82,7 +82,7 @@ const tool = (name: string, description: string, parameters: ReturnType<typeof o
 const stepProperties = { name: text, kind: enumProperty(stepKind.options), assignment: enumProperty(assignment.options), employeeId: { type: ["integer", "null"], minimum: 1 }, instructions: text,
   qrSignature: { type: "boolean", description: "Bật trên bước TASK hoặc APPROVAL khi mẫu cần người xử lý ký xác nhận bằng QR nhân sự." } };
 const formFields = { type: "array", maxItems: 32, items: object({
-  key: text, label: text, type: enumProperty(["text", "textarea"]), required: { type: "boolean" },
+  key: text, label: text, type: { ...enumProperty(["text", "textarea", "month"]), description: "month dùng ở START với key thang_de_nghi_cap và required=true." }, required: { type: "boolean" },
 }, ["key", "label", "type", "required"]) };
 const nodeProperties = { ...stepProperties, id: text, kind: enumProperty(diagramSchema.shape.nodes.element.shape.kind.options), joinId: text, output: text, endStatus: enumProperty(["COMPLETED", "REJECTED"]), formFields };
 const edgeProperties = { id: text, from: text, to: text, label: text, requiredNoteLabel: text, isDefault: { type: "boolean" },

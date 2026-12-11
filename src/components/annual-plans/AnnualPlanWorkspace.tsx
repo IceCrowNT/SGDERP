@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Archive, ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, Folder, Layers, ListTodo, Pencil, Plus, Search } from "lucide-react";
 import { getAnnualItemHistory } from "@/actions/annual-plan";
 import type { AnnualHistory, AnnualItem, AnnualKind, AnnualMutationData, AnnualPlanCommand, AnnualPlanDetail } from "@/lib/annual-plan";
+import { todayVietnam } from "@/lib/asset-depreciation";
 import { createRequestId } from "@/lib/request-id";
 import { matchesSearchText } from "@/lib/search-text";
 import { Button } from "@/components/ui/button";
@@ -15,13 +16,37 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetHeader } from "
 import { cn } from "@/lib/utils";
 import { AnnualReadError, dueLabel, PlanStatus, pointLabel, updateTime, WorkStatus, workStatuses } from "./AnnualPlanDisplay";
 import { AnnualPlanEditor } from "./AnnualPlanEditor";
+import { AnnualLinkedWorkflows } from "./AnnualLinkedWorkflows";
 import { AnnualPlanSuggestions } from "./AnnualPlanSuggestions";
 import { AnnualInlineAssignee } from "./AnnualInlineAssignee";
 import { AnnualPlanTimeline, AnnualTimelineHeading } from "./AnnualPlanTimeline";
 import { annualReturnHref, taskReturnLabel } from "@/lib/task-navigation";
 
 const pendingEditNotice = "Kế hoạch đang chờ Giám đốc duyệt nên không thể thêm, sửa hoặc xóa hạng mục.";
-const planColumns = "lg:grid-cols-[minmax(0,1fr)_8rem_minmax(13rem,24%)_8rem]";
+const planColumns = "lg:grid-cols-[minmax(0,1fr)_8rem_minmax(13rem,24%)_8rem_5rem]";
+
+// One clock for all open rows, including tabs that resume after the day changes.
+function subscribeVietnamDay(refresh: () => void) {
+  let timer: number;
+  function schedule() {
+    window.clearTimeout(timer);
+    const now = new Date();
+    const midnight = Date.parse(todayVietnam(now) + "T00:00:00+07:00");
+    timer = window.setTimeout(sync, midnight + 86_400_000 - now.getTime());
+  }
+  function sync() {
+    refresh();
+    schedule();
+  }
+  schedule();
+  window.addEventListener("focus", sync);
+  document.addEventListener("visibilitychange", sync);
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("focus", sync);
+    document.removeEventListener("visibilitychange", sync);
+  };
+}
 
 function canChooseAssignee(plan: AnnualPlanDetail, item: AnnualItem) {
   return plan.canManage && (plan.status === "NHAP" || plan.status === "CO_HIEU_LUC") && item.access === "full" &&
@@ -54,7 +79,16 @@ function DetailLine({ label, text }: { label: string; text: string | null }) {
   return text ? <div className="space-y-1"><dt className="text-xs font-medium text-muted-foreground">{label}</dt><dd className="whitespace-pre-wrap break-words text-sm">{text}</dd></div> : null;
 }
 
-export function AnnualPlanWorkspace({ plan }: { plan: AnnualPlanDetail }) {
+function ChildProgress({ item, effective }: { item: AnnualItem; effective: boolean }) {
+  if (item.kind !== "CONG_VIEC" || !item.childCount) return null;
+  const awaitingParent = effective && !item.archived && item.status !== "HOAN_THANH" && item.doneChildren === item.childCount;
+  return <span className="max-w-full whitespace-normal text-xs font-normal text-muted-foreground">
+    {item.doneChildren}/{item.childCount} việc con đã xong{awaitingParent && " · Chờ xác nhận hoàn thành việc cha"}
+  </span>;
+}
+
+export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDetail; initialToday: string }) {
+  const today = useSyncExternalStore(subscribeVietnamDay, todayVietnam, () => initialToday);
   const params = useSearchParams();
   const selectedId = Number(params.get("item"));
   const returnHref = annualReturnHref(params.get("returnTo"), plan.id);
@@ -125,15 +159,16 @@ export function AnnualPlanWorkspace({ plan }: { plan: AnnualPlanDetail }) {
     if (r.itemId && command?.kind === "createItem") openItem(r.itemId);
     if (command?.kind === "archive" || command?.kind === "restore") openItem(null);
   }
-  function createItem(kind: AnnualKind, parent: AnnualItem | null) {
+  function createItem(kind: AnnualKind, parent: AnnualItem | null, title = "") {
     setCommand({ ...planRef, requestId: createRequestId(), kind: "createItem", itemKind: kind,
-      title: "", parentId: parent?.id ?? null, ...(kind === "CONG_VIEC" ? { assigneeId: active && parent?.assigneeId === plan.personId ? plan.personId : null } : {}) });
+      title, parentId: parent?.id ?? null, ...(kind === "CONG_VIEC" ? { assigneeId: active && parent?.assigneeId === plan.personId ? plan.personId : null } : {}) });
   }
   function editItem(item: AnnualItem) {
     const parent = item.parentId ? itemsById.get(item.parentId) : undefined;
     setCommand({ kind: "editItem", requestId: createRequestId(), planId: plan.id, itemId: item.id, version: item.version,
       title: item.title, parentId: item.parentId, description: item.description, target: item.target, solution: item.solution,
       conditions: item.conditions, schedule: item.schedule, due: item.due?.slice(0,10) ?? null,
+      ...(draft ? { workflowTemplateId: item.workflowTemplate?.id ?? null } : {}),
       ...(draft && (!parent || parent.points == null) ? { points: item.points } : {}) });
   }
   const ancestorNames: string[] = [];
@@ -172,7 +207,7 @@ export function AnnualPlanWorkspace({ plan }: { plan: AnnualPlanDetail }) {
         </SelectContent></Select>
       {plan.canManage && <Button variant={showArchived ? "secondary" : "outline"} aria-pressed={showArchived} onClick={() => setShowArchived(!showArchived)} className="h-10"><Archive />Đã gỡ</Button>}
       {showPlanEdits && <div className="flex flex-wrap gap-2 sm:ml-auto">
-        {draft && <AnnualPlanSuggestions plan={plan} />}
+        {draft && <AnnualPlanSuggestions plan={plan} onUseGoal={(title, parent) => createItem("CONG_VIEC", parent, title)} />}
         <Button variant="outline" {...planEditLock} onClick={() => createItem("NHOM", null)}><Folder />Thêm nhóm</Button>
         <Button {...planEditLock} onClick={() => createItem("CONG_VIEC", null)}><Plus />Thêm đầu việc</Button>
       </div>}
@@ -181,19 +216,20 @@ export function AnnualPlanWorkspace({ plan }: { plan: AnnualPlanDetail }) {
     {visibleRows.length ? <div className="overflow-hidden rounded-xl border bg-card">
       {plan.canManage && draft && !showArchived && <p className="border-b px-4 py-2 text-sm text-muted-foreground">Chọn tên nhóm hoặc đầu việc để sửa hoặc gỡ mục.</p>}
       <div className={cn("hidden items-center gap-3 bg-muted/50 px-3 py-3 text-xs font-semibold text-muted-foreground lg:grid", planColumns)}>
-        <span>Nội dung kế hoạch</span><span>Người thực hiện</span><AnnualTimelineHeading year={plan.year} /><span>Trạng thái</span></div>
+        <span>Nội dung kế hoạch</span><span>Người thực hiện</span><AnnualTimelineHeading year={plan.year} actual={active} /><span>Trạng thái</span>
+        <span className="text-right" title="Điểm đã phân bổ">Điểm</span></div>
       <ul className="divide-y">{visibleRows.map(({item,level}) => {
         const hasChildren = (children.get(item.id) ?? []).some(child => showArchived || !child.archived);
         const isGroup = item.kind === "NHOM", hiddenDetail = item.access === "ancestor";
-        return <li key={item.id} className={cn("grid gap-x-3 gap-y-1 px-3 py-2 lg:items-center", planColumns, isGroup && "bg-muted/30")}>
+        return <li key={item.id} className={cn("grid grid-cols-1 gap-x-3 gap-y-1 px-3 py-2 lg:items-center", planColumns, isGroup && "bg-muted/30")}>
           <div className="flex min-w-0 items-center" style={{paddingInlineStart: `min(${Math.min(level, 6)}rem, 12vw)`}}>
             {hasChildren && !filtered ? <Button variant="ghost" size="icon-lg" className="shrink-0" aria-expanded={!collapsed.has(item.id)} aria-label={`${collapsed.has(item.id) ? "Mở rộng" : "Thu gọn"} ${item.title}`}
               onClick={() => setCollapsed(prev => { const next = new Set(prev); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })}>
               {collapsed.has(item.id) ? <ChevronRight /> : <ChevronDown />}</Button> : <span className="grid w-8 shrink-0 place-items-center text-muted-foreground">{isGroup ? <Layers className="size-4" /> : <ListTodo className="size-4" />}</span>}
             {hiddenDetail ? <span className="px-1 text-sm text-muted-foreground">{item.title}</span> :
-              <Button variant="ghost" className="h-auto min-h-10 min-w-0 flex-col items-start gap-0.5 whitespace-normal px-1 py-1 text-left" onClick={() => openItem(item.id)}>
+              <Button variant="ghost" className="h-auto min-h-10 min-w-0 shrink flex-col items-start gap-0.5 whitespace-normal px-1 py-1 text-left" onClick={() => openItem(item.id)}>
                 <span className={cn("break-words", (hasChildren || isGroup) && "font-semibold")}>{item.title}{item.archived && " · Đã gỡ"}</span>
-                {!isGroup && item.childCount > 0 && <span className="text-xs font-normal text-muted-foreground">{item.doneChildren}/{item.childCount} việc con đã xong</span>}
+                <ChildProgress item={item} effective={active} />
               </Button>}
           </div>
           {!isGroup && !hiddenDetail && <div className="min-w-0 pl-8 text-sm lg:pl-0">
@@ -202,9 +238,13 @@ export function AnnualPlanWorkspace({ plan }: { plan: AnnualPlanDetail }) {
               <>{item.access === "full" ? item.assignee ?? "Chưa giao" : "—"}{item.needsReassignment && <span className="block text-xs text-warning-ink">Cần giao lại</span>}</>}
           </div>}
           {!hiddenDetail && (!isGroup || item.schedule || item.due) && <div className="min-w-0 pl-8 lg:col-start-3 lg:pl-0">
-            <AnnualPlanTimeline schedule={item.schedule} due={item.due} year={plan.year} />
+            <AnnualPlanTimeline schedule={item.schedule} due={item.due} year={plan.year} today={today}
+              actual={active && !isGroup && !item.archived && item.access === "full" ? item.actual : null} />
           </div>}
           {!isGroup && !hiddenDetail && <div className="pl-8 lg:pl-0"><WorkStatus status={item.status} /></div>}
+          {item.access === "full" && <div className="pl-8 text-sm tabular-nums wrap-anywhere lg:col-start-5 lg:pl-0 lg:text-right">
+            <span className="text-muted-foreground lg:sr-only">Điểm </span>{item.points == null ? "—" : pointLabel(item.points)}
+          </div>}
         </li>;
       })}</ul></div> : <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">{filtered ? "Không có mục phù hợp với bộ lọc." : "Chưa có mục kế hoạch trong phạm vi xem."}</p>}
     {plan.documentId && <Link href={`/documents/${plan.documentId}`} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">Mở tài liệu nguồn <ArrowUpRight className="size-4" /></Link>}
@@ -228,6 +268,7 @@ export function AnnualPlanWorkspace({ plan }: { plan: AnnualPlanDetail }) {
               <DetailLine label="Nội dung" text={selected.description} /><DetailLine label="Giải pháp" text={selected.solution} />
               <DetailLine label="Điều kiện thực hiện" text={selected.conditions} /><DetailLine label="Điểm nguồn tham khảo" text={selected.sourcePoints != null ? pointLabel(selected.sourcePoints) : null} />
               <DetailLine label="Nguồn" text={selected.source} />
+              <DetailLine label="Mẫu quy trình" text={selected.workflowTemplate?.name ?? null} />
               <DetailLine label="Kết quả thực tế (tự khai báo)" text={selected.outcome} /><DetailLine label="Vướng mắc" text={selected.blocker} />
               <DetailLine label="Cập nhật kết quả gần nhất" text={selected.updated ? updateTime(selected.updated) : null} />
             </dl>}
@@ -247,11 +288,14 @@ export function AnnualPlanWorkspace({ plan }: { plan: AnnualPlanDetail }) {
               })}>Phân bổ điểm</Button>}
             </div>
             {childRows.length > 0 && <div className="space-y-2 rounded-lg border p-3"><h3 className="text-sm font-semibold">Các mục con</h3>
+              <ChildProgress item={selected} effective={active} />
               {showItemEdits && hasChildrenToMove && !pending && <p id="archive-children-notice" className="text-sm text-muted-foreground">
                 Còn {childRows.length} mục con trực tiếp nên chưa thể gỡ mục này. Để giữ mục con, chọn tên bên dưới rồi vào <strong>Sửa mục → Mục cha</strong> để chuyển sang vị trí khác. Với mục con cần bỏ, chọn <strong>Gỡ mục</strong>.
               </p>}
               {childRows.map(row => <div key={row.id} className="flex flex-wrap items-center gap-2"><Button variant="link" className="h-auto min-h-9 min-w-0 flex-1 justify-start whitespace-normal p-0 text-left" onClick={() => openItem(row.id)}>{row.title}</Button>{row.kind === "CONG_VIEC" && <WorkStatus status={row.status} />}</div>)}
             </div>}
+            {active && editableScope && selected.workflowTemplate && <AnnualLinkedWorkflows
+              key={`${plan.id}-${selected.id}-${selected.workflowTemplate.id}`} planId={plan.id} itemId={selected.id} />}
             {selected.access === "full" && <ItemHistory key={`${selected.id}-${selected.version}`} planId={plan.id} itemId={selected.id} />}
           </div>}
       </SheetContent>

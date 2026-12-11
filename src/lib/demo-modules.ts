@@ -12,7 +12,7 @@ export const demoModules = [
     slug: "ke-toan", title: "Tài chính", icon: Calculator,
     sections: [
       { slug: "ho-so", href: "/accounting/requests", title: "Hồ sơ đề nghị", icon: Receipt },
-      { slug: "nha-cung-cap", title: "Nhà cung cấp", icon: Truck },
+      { slug: "nha-cung-cap", href: "/accounting/suppliers", title: "Nhà cung cấp", icon: Truck },
     ],
   },
   {

@@ -60,14 +60,14 @@ export function AiSupportTicket({
         if (active)
           setState({
             loading: false,
-            error: "Chưa kiểm tra được yêu cầu đã gửi. Hãy mở lại bản nháp.",
+            error: "Chưa kiểm tra được phiếu giao việc đã gửi. Hãy mở lại bản nháp.",
           });
       });
     return () => {
       active = false;
     };
   }, [draft.requestId, cache]);
-  if (state.loading) return <p role="status">Đang kiểm tra yêu cầu…</p>;
+  if (state.loading) return <p role="status">Đang kiểm tra phiếu giao việc…</p>;
   if (state.error)
     return (
       <p role="alert" className="text-sm text-destructive">

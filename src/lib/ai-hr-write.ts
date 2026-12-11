@@ -72,6 +72,11 @@ const identityFields = { id: identifier, version: { type: "string", format: "dat
 const employeeFields = {
   ...identityFields,
   fullName: text,
+  gender: {
+    ...nullableText,
+    enum: ["NAM", "NU", null],
+    description: "Giới tính do người dùng cung cấp rõ ràng: NAM (Nam), NU (Nữ), null để bỏ giá trị. Không suy từ tên, ảnh hoặc chức vụ; không gửi trường này nếu người dùng không yêu cầu đổi.",
+  },
   departmentId: identifier,
   employmentStatus: { type: "string", enum: ["ACTIVE", "LEFT", "UNKNOWN"] },
   position: nullableText,

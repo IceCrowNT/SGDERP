@@ -29,4 +29,5 @@ Hồ sơ đề nghị là chức năng thật của [phân hệ Tài chính](ACC
 - [x] Kiểm tra Chrome ở bản minh họa ban đầu: menu thu gọn mở cả ba tổng quan, sáu danh sách hoạt động sau tải lại, tìm “tam ung” trên khung 390 px mở và đánh dấu đúng hồ sơ. Khách chưa đăng nhập được chuyển tới đăng nhập. Chín kiểm thử điều hướng đạt.
 - [x] A4. Trước khi thay thẻ ĐNTT, đã kiểm tra cả sáu thẻ trên Chrome, gồm Kế toán ở chiều rộng 390 px. Bấm thẻ mở đúng danh sách và số dòng khớp với số trên thẻ. Tải lại giữ bộ lọc, chọn “Xem tất cả” mở đủ các dòng mẫu.
 - [x] Đã kiểm tra thứ tự thẻ trên tổng quan Tài chính ở 390 px và 1440 px. **Hồ sơ đề nghị** luôn đứng đầu. Với quyền Xem hoặc Quản lý SOP, thẻ **Quản lý SOP** đứng thứ hai và mở `/accounting/sops`. **Nhà cung cấp** đứng cuối ở cả ba trường hợp quyền.
+- [x] Mục Nhà cung cấp mở danh mục Tài chính tại `/accounting/suppliers`. Đường dẫn minh họa cũ chuyển sang danh mục thật.
 - [ ] Lấy ý kiến ba đơn vị về tên mục, trường cần xem và nghiệp vụ thực sự cần triển khai.

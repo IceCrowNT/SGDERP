@@ -217,7 +217,7 @@ export async function resolveTaskTarget(
   if (type === "CA_NHAN") {
     const p = await eligiblePerson(tx, companyId, targetId, "EXECUTE");
     if (!p.department_id)
-      throw new TaskError("Người hỗ trợ chưa được gắn phòng ban.");
+      throw new TaskError("Người nhận việc chưa được gắn phòng ban.");
     const manager = await resolveTaskManager(tx, companyId, p.id);
     return {
       loai_dich_nhan: type,
@@ -229,7 +229,7 @@ export async function resolveTaskTarget(
   const department = await tx.phong_ban.findFirst({
     where: { id: targetId, company_id: companyId },
   });
-  if (!department) throw new TaskError("Phòng hỗ trợ không hợp lệ.");
+  if (!department) throw new TaskError("Phòng nhận việc không hợp lệ.");
   // The explicitly assigned department head coordinates the queue; not inferred as individual line manager.
   const manager = await eligiblePerson(
     tx,
@@ -244,7 +244,7 @@ export async function resolveTaskTarget(
     },
   });
   if (!count)
-    throw new TaskError("Phòng hỗ trợ chưa có tài khoản nhận thông báo.");
+    throw new TaskError("Phòng nhận việc chưa có tài khoản nhận thông báo.");
   return {
     loai_dich_nhan: type,
     phong_ho_tro_id: department.id,
@@ -269,13 +269,12 @@ export async function resolveTaskDraft(
       v.targetType,
       v.targetId,
     );
-  const now = new Date(),
-    start = v.startAt ? new Date(v.startAt) : now,
-    deadline = v.deadline ? new Date(v.deadline) : null;
-  if (deadline && deadline < start)
-    throw new TaskError("Hạn hoàn thành phải từ thời gian bắt đầu trở đi.");
+  const now = new Date();
+  const deadline = v.deadline ? new Date(v.deadline) : null;
+  if (deadline && deadline < now)
+    throw new TaskError("Hạn hoàn thành phải từ thời điểm gửi phiếu trở đi.");
 
-  return { manager, target, now, start, deadline };
+  return { manager, target, now, deadline };
 }
 
 export async function validateTaskCreation(

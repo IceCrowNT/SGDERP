@@ -99,6 +99,8 @@ Mức 2 cần chốt phạm vi và thiết kế trước khi triển khai. Ưu t
 
 ## B. Thiết kế kỹ thuật
 
+- [x] Chat hỗ trợ kiểm tra nhóm tài sản, chọn từng dòng trong bảng thay đổi, xem lịch sử và đề xuất tạo/sửa loại tài sản. [Công cụ nghiệp vụ trong chat](AI-ASSISTANT-CHECKLIST.md#công-cụ-nghiệp-vụ-trong-chat).
+
 ### Kiến trúc và điểm vào
 
 Dùng Next.js hiện có, Server Actions truy cập Prisma trực tiếp. Trang tổng quan `/asset-management` truy vấn số liệu theo quyền; `/assets` dùng bảng/panel tương tác. Không tạo REST API hoặc repository riêng cho hồ sơ tài sản.

@@ -43,7 +43,7 @@ export function availableAcceptanceModes(
 
 export const TASK_LABELS: Record<TaskAction, string> = {
   VIEW: "Xem công việc liên quan",
-  CREATE: "Tạo yêu cầu hỗ trợ",
+  CREATE: "Tạo phiếu giao việc",
   EXECUTE: "Nhận và thực hiện",
   ACCEPT: "Nghiệm thu việc được chỉ định",
   MANAGE: "Điều phối phòng phụ trách",
@@ -64,11 +64,11 @@ export const TASK_CATEGORIES = {
   KHAC: "Khác",
 } as const;
 export const TASK_EVENTS: Record<string, string> = {
-  TAO: "Tạo yêu cầu",
+  TAO: "Tạo phiếu giao việc",
   SUA: "Sửa nội dung",
   NHAN: "Nhận việc",
   TU_CHOI_CA_NHAN: "Cá nhân từ chối",
-  TU_CHOI_YEU_CAU: "Từ chối yêu cầu",
+  TU_CHOI_YEU_CAU: "Từ chối phiếu giao việc",
   CHUYEN_DICH: "Chuyển người/phòng nhận",
   DOI_NGUOI_NGHIEM_THU: "Đổi người nghiệm thu",
   DOI_QUAN_LY: "Đổi quản lý",
@@ -112,14 +112,21 @@ export const TaskFields = z
     nature: z.enum(["HO_TRO", "SUA_CHUA", "KHAC"]),
     priority: z.enum(["BINH_THUONG", "KHAN"]),
     targetType: z.enum(["CA_NHAN", "PHONG_BAN"]),
-    targetId: z.number().int().min(1, "Chọn người hoặc phòng hỗ trợ"),
+    targetId: z.number().int().min(1, "Chọn người hoặc phòng nhận việc"),
     acceptance: z.enum(["KHONG_CAN", "NGUOI_YEU_CAU", "QUAN_LY"]),
     requirePhoto: z.boolean().optional(),
     startAt: date,
     deadline: date,
   })
   .strict();
-export const CreateTaskSchema = TaskFields.extend({
+export const TaskCreationFields = TaskFields.extend({
+  category: TaskFields.shape.category.default("KHAC"),
+  nature: TaskFields.shape.nature.default("KHAC"),
+  priority: TaskFields.shape.priority.default("BINH_THUONG"),
+  startAt: TaskFields.shape.startAt.default(null),
+  deadline: TaskFields.shape.deadline.default(null),
+});
+export const CreateTaskSchema = TaskCreationFields.extend({
   requestId: z.string().uuid(),
 }).strict().refine(v => !v.requirePhoto || v.acceptance !== "KHONG_CAN", {
   path: ["acceptance"], message: "Chọn người nghiệm thu khi yêu cầu ảnh kết quả.",

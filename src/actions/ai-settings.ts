@@ -1,4 +1,5 @@
 "use server";
+import { confirmAdminCard, type AdminConfirmation } from "@/lib/ai-admin-extension-confirmation";
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -58,7 +59,7 @@ export async function getAiSettings(target?: unknown) {
   } catch (error) { return failure(error); }
 }
 
-export async function saveAiSettings(input: unknown) {
+export async function saveAiSettings(input: unknown, chat?: AdminConfirmation) {
   try {
     const session = await actor(), parsed = SaveAiSettingsSchema.safeParse(input);
     if (!parsed.success) return { success: false as const, message: "Kiểm tra thông tin cài đặt.", fieldErrors: parsed.error.flatten().fieldErrors };
@@ -78,6 +79,7 @@ export async function saveAiSettings(input: unknown) {
     const environmentReference = preserveEnvironment ? await storeAiSecret(session.companyId, environment!.apiKey!) : null;
     const saved = await db.$transaction(async tx => {
       await lock(tx, session);
+      await confirmAdminCard(tx, session, chat, { action: "connection", connectionId: v.target === "new" ? null : v.target }, "Đã lưu kết nối OpenAI.");
       const before = await selected(tx, session.companyId, v.target, v.version);
       let count = await tx.ket_noi_ai.count({ where: { company_id: session.companyId } });
       if (!count && environmentReference) {

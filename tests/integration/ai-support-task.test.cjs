@@ -199,7 +199,10 @@ test("model lookup -> draft -> persisted chat -> concurrent confirm creates exac
   transport = async (body) => {
     const names = body.tools.map((t) => t.name);
     assert(names.includes("lookup_support_targets"));
-    assert(names.includes("prepare_support_ticket"));
+    const prepare = body.tools.find((tool) => tool.name === "prepare_support_ticket");
+    assert(prepare);
+    for (const field of ["startAt", "category", "nature", "priority"])
+      assert(!Object.hasOwn(prepare.parameters.properties, field));
     if (calls++ === 0)
       return reply("lookup_support_targets", {
         kind: "people",
@@ -225,6 +228,9 @@ test("model lookup -> draft -> persisted chat -> concurrent confirm creates exac
   assert.equal(r.draft.kind, "support-ticket");
   assert.equal(r.draft.values.deadline, null);
   assert.equal(r.draft.values.startAt, null);
+  assert.equal(r.draft.values.category, "KHAC");
+  assert.equal(r.draft.values.nature, "KHAC");
+  assert.equal(r.draft.values.priority, "BINH_THUONG");
   assert.equal(
     await db.cong_viec_ho_tro.count({ where: { company_id: f.companyId } }),
     before,
@@ -261,6 +267,7 @@ test("model lookup -> draft -> persisted chat -> concurrent confirm creates exac
   assert.equal(row.nguoi_yeu_cau_id, f.people.requester.id);
   assert.equal(row.tieu_de, input.title);
   assert.equal(row.han_hoan_thanh, null);
+  assert.equal(+row.bat_dau_luc, +row.created_at);
   assert.equal(
     await db.lich_su_cong_viec.count({ where: { cong_viec_id: row.id } }),
     1,
@@ -463,7 +470,7 @@ test("chat looks up submitted work, opens a scoped proposal and rechecks access 
     }
     const task = JSON.parse(body.input.find(entry => entry.type === "function_call_output").output);
     assert(task.availableActions.includes("NHAN"));
-    assert.equal(task.history[0].event, "Tạo yêu cầu");
+    assert.equal(task.history[0].event, "Tạo phiếu giao việc");
     assert.equal(task.title, title);
     for (const field of ["files", "du_lieu_truoc", "du_lieu_sau", "request_hash", "request_id"]) assert(!JSON.stringify(task).includes(field));
     return reply("prepare_support_task_action", { id, action: "NHAN" });

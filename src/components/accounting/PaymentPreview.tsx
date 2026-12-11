@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
-import { editablePayment, type PaymentRequestDetail, type PaymentRequestFile } from "@/lib/payment-request";
+import { paymentPriorities, editablePayment, type PaymentRequestDetail, type PaymentRequestFile } from "@/lib/payment-request";
 import { vietnameseDongWords } from "@/lib/vietnamese-money";
 import { workflowSignerPath } from "@/lib/workflow-signatures";
 import { formatRequestDate, formatRequestMoney } from "./PaymentRequestLayout";
@@ -36,9 +36,10 @@ export function PaymentSlipPreview({ detail: r }: { detail: PaymentRequestDetail
       <p>Người đề nghị: <b>{r.authorName}</b></p><p>Phòng ban: {r.departmentName}</p>
       <p>Bên thụ hưởng: {r.beneficiary}</p><p>Hình thức: {r.method === "CHUYEN_KHOAN" ? "Chuyển khoản" : "Tiền mặt"}</p>
       {r.method === "CHUYEN_KHOAN" && <><p>Số tài khoản: {r.bankAccount}</p><p>Ngân hàng: {r.bankName}</p></>}
+      <p>Độ ưu tiên: {paymentPriorities[r.priority].label}</p>
       {r.project && <p>Dự án: {r.project}</p>}{r.dueDate && <p>Hạn thanh toán: {formatRequestDate(r.dueDate)}</p>}
     </div>
-    <div className="space-y-1"><p>Nghiệp vụ: {r.sop.code} · {r.sop.name}</p>
+    <div className="space-y-1">{r.sop && <p>Nghiệp vụ: {r.sop.code} · {r.sop.name}</p>}
       <p><b>Số tiền đề nghị: {formatRequestMoney(r.total)}</b></p><p>Bằng chữ: {vietnameseDongWords(r.total)}</p>
       {r.description && <p className="whitespace-pre-line">Nội dung: {r.description}</p>}
       {r.proposal && <p className="flex items-center gap-2">Phiếu đề xuất: {r.proposal.ma}<Qr path={"/workflows/" + r.proposal.id} label={"QR " + r.proposal.ma}/></p>}

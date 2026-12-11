@@ -422,17 +422,15 @@ test("location permission is configured centrally in the role matrix", async ({
 }) => {
   await signAccount(context, roleAdmin);
   await page.goto("/roles");
-  await page.getByRole("button", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("link", { name: "Thêm vai trò", exact: true }).click();
+  await page.getByRole("navigation", { name: "Phân hệ quyền" }).getByRole("button", { name: "Quản trị hệ thống", exact: true }).click();
   await page.getByLabel("Mã vai trò", { exact: true }).fill("LOCATION_PILOT");
   await page
     .getByLabel("Tên vai trò", { exact: true })
     .fill("Quản lý không gian thử nghiệm");
-  await page
-    .getByRole("combobox", { name: "Vị trí & không gian", exact: true })
-    .click();
-  await page.getByRole("option", { name: "Quản lý", exact: true }).click();
-  await page.getByRole("button", { name: "Lưu vai trò", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("radiogroup", { name: "Vị trí & không gian", exact: true }).getByRole("radio", { name: "Quản lý", exact: true }).check();
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await expect(page).toHaveURL(/\/roles$/);
   const role = await db.vai_tro.findFirstOrThrow({
     where: { company_id: company, ma_vai_tro: "LOCATION_PILOT" },
     include: { danh_sach_quyen: { include: { quyen: true } } },

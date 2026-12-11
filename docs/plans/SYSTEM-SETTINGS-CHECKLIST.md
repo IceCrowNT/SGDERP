@@ -68,6 +68,10 @@ Theo yêu cầu người phụ trách: mặc định ô Model là danh sách tì
 - [x] Cấp riêng quyền kết nối cho role hiện chỉ gán tài khoản pilot (1 tài khoản), giữ grant cũ và ghi audit cùng transaction. Mở trang cài đặt/AI và checkbox quyền ở local đạt; chat không còn form cài đặt, không sửa key/model hoặc gọi API thật.
 - [x] TypeScript/lint cuối, 226 liên kết/anchor trong 11 tài liệu và `git diff --check` đạt. Đã đồng bộ rule/plan/kiến trúc/từ điển DB, giữ ba rule kỹ thuật chung. Đã dừng app thử và dọn đúng DB tạm; backup/log/ảnh giữ cục bộ.
 
+### Quản trị từ chat
+
+- [x] Quản trị viên có quyền MANAGE_CONNECTIONS mở biểu mẫu kết nối và cấu hình từng tác vụ ngay trong chat. Khóa đi từ ô bảo mật tới Server Action quản lý kết nối. Trợ lý có thể điền trước kết nối và model cho một tác vụ. Thẻ chỉ lưu dữ liệu cấu hình công khai và biên nhận. Kịch bản xác nhận tác vụ và chặn sai đích đã thử trên PostgreSQL riêng.
+
 ### Model theo tác vụ — triển khai 17/11/2026
 
 Đã có mã chọn kết nối/model cho GENERAL (tổng hợp), LOOKUP (chỉ đọc) và DRAFT (soạn hồ sơ/công việc). Người dùng chọn tác vụ trước khi gửi chat. Tác vụ chưa cấu hình kế thừa kết nối/model mặc định; model riêng có đơn giá tùy chọn, không tự xoay key khi lỗi. Dropdown tải từ đúng kết nối; có nhập thủ công. Chi tiết DB/ngân sách và tiến độ nghiệm thu quản lý tại [đợt quản trị API](AI-ASSISTANT-CHECKLIST.md#quản-trị-api-openai-mở-rộng--17112026), không duy trì checklist trùng.

@@ -1,5 +1,6 @@
 "use client";
 import { prepareImageUpload } from "@/lib/prepare-image-upload";
+import { employeeGenderLabel } from "@/lib/employee-gender";
 import { AiPreferences } from "@/components/profile/AiPreferences";
 import { useState, useTransition } from "react";
 import { UserRound, Building2, BriefcaseBusiness, BadgeCheck, ContactRound, LockKeyhole } from "lucide-react";
@@ -41,6 +42,7 @@ export function ProfileManager({ data, returnTo }: { data: Profile; returnTo?: s
         "Mã nhân sự": p.ma_nhan_su,
         "Phòng ban": p.phong_ban?.ten_phong_ban,
         "Chức vụ": p.chuc_vu,
+        "Giới tính": employeeGenderLabel(p.gioi_tinh),
         "Ngày sinh": date(p.ngay_sinh),
         "Ngày vào làm": date(p.ngay_vao_lam),
         "Tình trạng":
