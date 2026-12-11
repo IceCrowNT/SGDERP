@@ -212,6 +212,16 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
     assert.deepEqual(choice.draft.acceptanceChoices, ["NGUOI_YEU_CAU", "KHONG_CAN"]);
     bad(await as(accounts.requester, () => A.createSupportTask({ ...invalid, requestId: randomUUID() })));
   });
+  await t.test("Người lập được phân công lại có thể báo xong và nghiệm thu theo lượt", async () => {
+    const { id } = await create({ targetType: "PHONG_BAN", targetId: requestDept.id });
+    ok(await mutation("requestManager", id, "CHUYEN_DICH", {
+      targetType: "CA_NHAN", targetId: people.requester.id, reason: "Giao người lập xử lý",
+    }));
+    ok(await mutation("requester", id, "NHAN"));
+    bad(await mutation("requester", id, "NGHIEM_THU"));
+    ok(await mutation("requester", id, "BAO_XONG"));
+    ok(await mutation("requester", id, "NGHIEM_THU"));
+  });
   let task, firstFile;
   await t.test(
     "strict validation, identity, missing manager and retry",

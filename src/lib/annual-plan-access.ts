@@ -34,17 +34,6 @@ export async function readAnnualActor(tx: AnnualTx, session: SessionUser, write 
   });
   const personId = account.isActiveEmployee ? account.employeeId : null;
   const approve = personId !== null && actions.has("APPROVE");
-  // Account ownership can change while a plan awaits a decision. Match the submitter at the time of submission.
-  const submitted = approve
-    ? await tx.$queryRaw<{ id: number }[]>`
-    SELECT p.id FROM cong_viec.ke_hoach_nam p
-    WHERE p.company_id = ${session.companyId} AND p.trang_thai = 'CHO_DUYET' AND EXISTS (
-      SELECT 1 FROM he_thong.nhat_ky_hoat_dong l WHERE l.company_id = p.company_id AND l.phan_he = 'ANNUAL_PLAN'
-        AND l.hanh_dong = 'submitPlan' AND l.doi_tuong_id = 'plan:' || p.id
-        AND l.du_lieu_moi->'fields'->>'version' = p.version::text
-        AND l.du_lieu_moi->'fields'->>'submitterEmployeeId' = ${String(personId)}
-    )`
-    : [];
   const managed = new Set(
     departments
       .filter((d) => personId !== null && actions.has("MANAGE") && d.nguoi_phu_trach_id === personId)
@@ -58,7 +47,6 @@ export async function readAnnualActor(tx: AnnualTx, session: SessionUser, write 
     managed,
     canUpdate: personId !== null && actions.has("UPDATE"),
     approve,
-    submitted: new Set(submitted.map((p) => p.id)),
     all: actions.has("VIEW_ALL"),
     homeBranches: departmentAncestors(departments, personId === null ? null : account.departmentId),
   };
@@ -169,15 +157,7 @@ export async function annualNoticeScope(tx: AnnualTx, session: SessionUser) {
   const planActionable: Prisma.ke_hoach_namWhereInput = {
     company_id: session.companyId,
     OR: [
-      ...(a.approve
-        ? [
-            {
-              trang_thai: "CHO_DUYET" as const,
-              id: { notIn: [...a.submitted] },
-              nguoi_trinh: { isNot: { employee_id: a.personId } },
-            },
-          ]
-        : []),
+      ...(a.approve ? [{ trang_thai: "CHO_DUYET" as const }] : []),
       { trang_thai: "NHAP", department_id: { in: [...a.managed] }, ly_do_tra_lai: { not: null } },
     ],
   };

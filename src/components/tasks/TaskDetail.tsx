@@ -905,7 +905,7 @@ export function TaskDetail({
     (p) =>
       p.departmentId === t.phong_ho_tro_id &&
       p.canReceive &&
-      p.id !== t.nguoi_nghiem_thu_id &&
+      (p.id === t.nguoi_yeu_cau_id || p.id !== t.nguoi_nghiem_thu_id) &&
       (!changingRecipient || p.id !== t.nguoi_duoc_yeu_cau_id) &&
       (effectiveAction !== "BAN_GIAO" || p.id !== t.nguoi_thuc_hien_id),
   );

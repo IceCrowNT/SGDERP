@@ -21,7 +21,6 @@ export async function notifyPaymentStage(
   else if (next === "TRUONG_PHONG")
     recipient.employee_id = record.phong_ban?.nguoi_phu_trach_id ?? -1;
   else if (next in paymentGrants) {
-    recipient.id = { not: record.tai_khoan_lap_id };
     recipient.danh_sach_vai_tro = {
       some: {
         vai_tro: {

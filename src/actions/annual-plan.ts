@@ -71,9 +71,8 @@ const summarySelect = {
   tieu_de: true,
   nam: true,
   trang_thai: true,
-  nguoi_trinh_id: true,
   nguoi_duyet_id: true,
-  nguoi_trinh: { select: { employee_id: true, ten_hien_thi: true } },
+  nguoi_trinh: { select: { ten_hien_thi: true } },
   department_id: true,
   phong_ban: { select: { ten_phong_ban: true } },
 } as const;
@@ -141,12 +140,7 @@ function summary(a: AnnualActor, plan: PlanBase, items: CountRow[], access = ann
     id: plan.id,
     year: plan.nam,
     status: plan.trang_thai,
-    canApprove:
-      plan.trang_thai === "CHO_DUYET" &&
-      a.approve &&
-      !a.submitted.has(plan.id) &&
-      plan.nguoi_trinh_id !== a.session.userId &&
-      plan.nguoi_trinh?.employee_id !== a.personId,
+    canApprove: a.approve && plan.trang_thai === "CHO_DUYET",
     title: plan.tieu_de,
     departmentId: plan.department_id,
     department: plan.phong_ban.ten_phong_ban,

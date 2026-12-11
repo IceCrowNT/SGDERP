@@ -92,8 +92,7 @@ export function actionableTasks(actor: TaskActor): Prisma.cong_viec_ho_troWhereI
       trang_thai: "CHO_NGHIEM_THU", nguoi_nghiem_thu_id: personId,
       OR: [
         { nguoi_thuc_hien_id: null }, { nguoi_thuc_hien_id: { not: personId } },
-        { che_do_nghiem_thu: "NGUOI_YEU_CAU", loai_dich_nhan: "CA_NHAN",
-          nguoi_duoc_yeu_cau_id: personId, nguoi_yeu_cau_id: personId },
+        { nguoi_yeu_cau_id: personId },
       ],
     });
   }
@@ -110,10 +109,6 @@ export const taskButtonFields = {
   nguoi_thuc_hien_id: true,
   nguoi_nghiem_thu_id: true,
 } as const satisfies Prisma.cong_viec_ho_troSelect;
-
-export function isSelfAssigned(t: Pick<cong_viec_ho_tro, "loai_dich_nhan" | "nguoi_yeu_cau_id" | "nguoi_duoc_yeu_cau_id">) {
-  return t.loai_dich_nhan === "CA_NHAN" && t.nguoi_duoc_yeu_cau_id === t.nguoi_yeu_cau_id;
-}
 
 export function taskButtons(t: Pick<cong_viec_ho_tro, keyof typeof taskButtonFields>, a: TaskActor) {
   const active = ["DANG_THUC_HIEN", "CAN_BO_SUNG"].includes(t.trang_thai),
@@ -138,7 +133,7 @@ export function taskButtons(t: Pick<cong_viec_ho_tro, keyof typeof taskButtonFie
       t.trang_thai === "CHO_NGHIEM_THU" &&
       t.nguoi_nghiem_thu_id === a.person.id &&
       (t.nguoi_thuc_hien_id !== a.person.id ||
-        (t.che_do_nghiem_thu === "NGUOI_YEU_CAU" && isSelfAssigned(t) && t.nguoi_yeu_cau_id === a.person.id)),
+        t.nguoi_yeu_cau_id === a.person.id),
     edit:
       canTask(a.actions, "CREATE") &&
       t.trang_thai === "CHO_NHAN" &&
@@ -293,7 +288,7 @@ export async function validateTaskCreation(
           v.acceptance === "NGUOI_YEU_CAU" ? a.person.id : manager?.id,
           "ACCEPT",
         );
-  if (v.acceptance === "QUAN_LY" && reviewer && reviewer.id === target.nguoi_duoc_yeu_cau_id)
+  if (v.acceptance === "QUAN_LY" && reviewer && reviewer.id !== a.person.id && reviewer.id === target.nguoi_duoc_yeu_cau_id)
     throw new TaskError(
       "Người thực hiện không được tự nghiệm thu. Chọn chế độ nghiệm thu khác.",
     );

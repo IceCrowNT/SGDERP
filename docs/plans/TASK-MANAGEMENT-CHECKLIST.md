@@ -129,7 +129,7 @@ Người dùng đã yêu cầu triển khai; áp dụng D1–D5 dưới đây. D
 
 - [x] Người yêu cầu giao đích danh cho mình và đủ quyền có thể chọn **Tôi nghiệm thu**. Báo xong đưa việc sang Chờ nghiệm thu. Xác nhận lần nữa để đóng việc và ghi thêm sự kiện nghiệm thu. Với **Không yêu cầu nghiệm thu**, báo xong đóng việc ngay.
 - [x] Khi lựa chọn nghiệm thu cần thay đổi, chat hiển thị nút cho từng phương án hợp lệ trên chính nháp đó. Bấm nút điền lựa chọn vào form. Chỉ **Gửi phiếu giao việc** mới tạo việc. Máy chủ kiểm tra lại quyền và đích nhận khi gửi.
-- [x] Ràng buộc `cv_nghiem_thu` cho phép người làm trùng người nghiệm thu nếu chính người đó là người yêu cầu, là đích nhận cá nhân và chế độ là Người yêu cầu nghiệm thu. Đã áp dụng migration trên PostgreSQL cục bộ.
+- [x] Ràng buộc `cv_nghiem_thu` cho phép người làm trùng người nghiệm thu khi chính người đó là người yêu cầu và được giao nghiệm thu, kể cả khi họ nhận việc qua phân công lại.
 - [x] Kiểm chứng trên DB thử riêng gồm luồng tự giao từ nháp đến đóng, hai sự kiện lịch sử riêng, xung đột quản lý, quyền và bàn giao. Ca Chrome mở lại hội thoại, bấm phương án, kiểm tra nháp và đối chiếu DB trước/sau khi gửi đã đạt. Minh chứng tại `outputs/self-ticket-20261127/`.
 
 ### A.6. Tiêu chí nghiệm thu

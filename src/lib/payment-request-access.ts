@@ -26,7 +26,7 @@ export function pendingPaymentReview(
   return {
     company_id: session.companyId,
     OR: [
-      { trang_thai: { in: stages }, tai_khoan_lap_id: { not: session.userId } },
+      { trang_thai: { in: stages } },
       {
         trang_thai: "TRUONG_PHONG",
         phong_ban: { nguoi_phu_trach_id: session.employeeId ?? -1 },

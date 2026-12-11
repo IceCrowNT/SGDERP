@@ -399,12 +399,22 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     assert.equal(approved.dueDate, paymentDueDate(new Date(decision.at), "KHAN_CAP").toISOString().slice(0, 10));
   });
 
-  await t.test("Trưởng phòng lập phiếu và xác nhận riêng ở bước trưởng phòng", async () => {
+  await t.test("Phòng một người lập phiếu và duyệt từng bước theo quyền", async () => {
+    const singleCompany = await db.cong_ty.create({ data: { ten_cong_ty: "Phòng một người" } });
     const department = await db.phong_ban.create({ data: {
-      company_id: company.id, ma_phong_ban: "TP", ten_phong_ban: "Phòng tự lập phiếu",
+      company_id: singleCompany.id, ma_phong_ban: "TP", ten_phong_ban: "Phòng tự lập phiếu",
     } });
-    const manager = await account(company.id, "PAYMENT_ACCOUNTANT", department.id);
+    const manager = await account(singleCompany.id, "PAYMENT_ACCOUNTANT", department.id);
     await db.phong_ban.update({ where: { id: department.id }, data: { nguoi_phu_trach_id: manager.employeeId } });
+    const financeGrants = await db.quyen.findMany({ where: {
+      phan_he: { in: ["PAYMENT_CHIEF", "PAYMENT_CFO", "PAYMENT_DIRECTOR"] }, hanh_dong: "MANAGE", pham_vi: "ALL",
+    } });
+    assert.equal(financeGrants.length, 3);
+    await db.vai_tro.create({ data: {
+      company_id: singleCompany.id, ma_vai_tro: "FINANCE", ten_vai_tro: "Duyệt tài chính",
+      danh_sach_quyen: { create: financeGrants.map(p => ({ permission_id: p.id })) },
+      danh_sach_tai_khoan: { create: { account_id: manager.accountId } },
+    } });
     const draft = success(await manager(actions.savePaymentRequest, { ...input, token: randomUUID(), sopId: null, proposalId: null }));
     const id = draft.id;
     const submitted = success(await manager(actions.decidePaymentRequest, { id, version: draft.version, decision: "SUBMIT" }));
@@ -422,10 +432,22 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
       ["NGUOI_LAP", "SUBMIT", manager.employeeId, 1], ["TRUONG_PHONG", "APPROVE", manager.employeeId, 1],
     ]);
     assert.equal(record.status, "KE_TOAN");
-    assert.equal(record.canReview, false);
+    assert.equal((await manager(actions.decidePaymentRequest, approval)).success, false);
+    let version = approved.version;
+    const steps = ["KE_TOAN", "KE_TOAN_TRUONG", "GIAM_DOC_TAI_CHINH", "GIAM_DOC"];
+    for (const step of steps) {
+      const current = await manager(actions.getPaymentRequest, id);
+      assert.equal(current.status, step);
+      assert.equal(current.canReview, true);
+      assert.equal(await inDesk(manager, id), true);
+      assert.ok(success(await manager(bell.getTaskNotifications, 1, undefined, true)).rows.some(n => n.targetId === id));
+      version = success(await manager(actions.decidePaymentRequest, { id, version, decision: "APPROVE" })).version;
+    }
+    const done = await manager(actions.getPaymentRequest, id);
+    assert.equal(done.status, "DA_DUYET");
+    assert.deepEqual(done.decisions.map(d => d.step), ["NGUOI_LAP", "TRUONG_PHONG", ...steps]);
+    assert.ok(done.decisions.every(d => d.employeeId === manager.employeeId));
     assert.equal(await inDesk(manager, id), false);
-    assert.equal(await inDesk(accountant, id), true);
-    assert.equal((await manager(actions.decidePaymentRequest, { ...approval, version: approved.version })).success, false);
   });
 
   await t.test("Danh mục nhà cung cấp, cặp tài khoản và ngưỡng chuyển khoản", async () => {

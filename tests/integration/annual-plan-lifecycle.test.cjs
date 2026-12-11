@@ -169,18 +169,16 @@ test("Từ bản nháp đến việc cá nhân, điểm và thông báo theo quy
   assert.ok((await overview(director)).plans.some(p => p.id === planId && p.status === "CHO_DUYET"));
   assert.equal((await overview(observer)).plans.length, 0);
   assert.equal(await notice("KE_HOACH_TRINH_DUYET", director), 1);
-  assert.equal(await notice("KE_HOACH_TRINH_DUYET", samePerson), 0);
-  rejected(await withPlan(manager, { kind: "approvePlan" }), /tự duyệt/);
-  rejected(await withPlan(samePerson, { kind: "approvePlan" }), /tự duyệt/);
-  await db.tai_khoan.update({ where: { id: manager.id }, data: { employee_id: peer.employee_id } });
-  assert.equal((await plan(samePerson)).canReview, false);
-  rejected(await withPlan(samePerson, { kind: "approvePlan" }), /tự duyệt/);
-  await db.tai_khoan.update({ where: { id: manager.id }, data: { employee_id: samePerson.employee_id } });
+  assert.equal(await notice("KE_HOACH_TRINH_DUYET", manager), 1);
+  assert.equal(await notice("KE_HOACH_TRINH_DUYET", samePerson), 1);
+  assert.equal((await plan(manager)).canReview, true);
+  assert.equal((await plan(samePerson)).canReview, true);
+  rejected(await withPlan(worker, { kind: "approvePlan" }));
   rejected(await withPlan(noView, { kind: "approvePlan" }));
   rejected(await withItem(manager, parent, { kind: "editItem", title: "Sửa khi đang duyệt" }));
   assert.equal((await plan(director)).canReview, true);
   assert.equal((await plan(director)).items.find((i) => i.id === parent).needsReassignment, false);
-  ok(await withPlan(director, { kind: "returnPlan", reason: "Bổ sung nội dung" }));
+  ok(await withPlan(manager, { kind: "returnPlan", reason: "Bổ sung nội dung" }));
   assert.equal((await plan()).returnReason, "Bổ sung nội dung");
   assert.equal(await notice("KE_HOACH_TRA_LAI", manager), 1);
   assert.equal(await notice("KE_HOACH_GIAO_VIEC", worker), 0);
@@ -789,4 +787,22 @@ test("Tự chia quỹ tới từng 0,01 điểm theo trọng số của những 
   assert.deepEqual(splitAnnualPoints(1.01, []), []);
   const shares = splitAnnualPoints(9999999999.99, [99, 100, 71, 42, 13]);
   assert.equal(shares.reduce((sum, value) => sum + Math.round(value * 100), 0), 999999999999);
+});
+
+test("Phòng một người trình và tự duyệt kế hoạch bằng hai thao tác", async () => {
+  const company = await db.cong_ty.create({ data: { ten_cong_ty: "Phòng một người" } });
+  const department = await db.phong_ban.create({ data: {
+    company_id: company.id, ma_phong_ban: "QA", ten_phong_ban: "Phòng thử nghiệm",
+  } });
+  const head = await account(company, department, "HEAD", ["VIEW", "MANAGE", "APPROVE"]);
+  await db.phong_ban.update({ where: { id: department.id }, data: { nguoi_phu_trach_id: head.employee_id } });
+  const { planId } = ok(await send(head, { kind: "createPlan", departmentId: department.id, year: 2026, title: "Kế hoạch" }));
+  const plan = () => as(head, () => getAnnualPlan(planId)).then(ok);
+  const act = async command => ok(await send(head, { planId, planVersion: (await plan()).version, ...command }));
+  await act({ kind: "createItem", parentId: null, itemKind: "CONG_VIEC", title: "Đối chiếu công nợ" });
+  await act({ kind: "submitPlan" });
+  assert.equal((await plan()).canReview, true);
+  await act({ kind: "approvePlan" });
+  const saved = await db.ke_hoach_nam.findUniqueOrThrow({ where: { id: planId } });
+  assert.deepEqual([saved.trang_thai, saved.nguoi_trinh_id, saved.nguoi_duyet_id], ["CO_HIEU_LUC", head.id, head.id]);
 });

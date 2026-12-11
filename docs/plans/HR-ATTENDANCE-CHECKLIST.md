@@ -36,7 +36,7 @@ Phân biệt **ngày thực tế làm việc**, **ngày được tính công** v
 | Nguồn công | Nhập công, máy chấm công hay lịch chuẩn trừ ngoại lệ? Khi chưa chốt, không coi người không có đơn nghỉ là đã đi làm |
 | Lịch và quy đổi | Ngày làm việc, ca, cuối tuần/ngày lễ, giờ mỗi công và nửa ngày; không mặc định tháng nào cũng 26 công |
 | Chính sách nghỉ | Loại nào giảm công, vẫn tính công, trừ phép năm; chế độ khác theo chính sách và quy định áp dụng được xác minh |
-| Duyệt đơn | Ai duyệt, một/nhiều cấp, tự duyệt, chứng từ cần thiết; công thay đổi lúc gửi hay sau duyệt |
+| Duyệt đơn | Cấp duyệt, người phụ trách, chứng từ cần thiết và thời điểm ghi nhận công. Người lập đến lượt xử lý theo [quy ước phân quyền](../../.agents/rules/ROLE-MANAGEMENT-RULES.md) |
 | Ngoại lệ | Nghỉ hồi tố, đơn qua nhiều tháng, sửa/hủy, thiếu phép, đổi lịch sau duyệt và điều chỉnh kỳ đã chốt |
 
 ### A.3. Tham chiếu và đề xuất AI

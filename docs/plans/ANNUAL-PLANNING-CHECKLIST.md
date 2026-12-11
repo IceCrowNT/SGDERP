@@ -85,7 +85,7 @@ Tháng tô màu và chu kỳ từ nguồn giữ dưới dạng diễn giải. Ch
 | Mã | Hành vi cần đạt |
 | --- | --- |
 | KH01 | Chạy lại nhập thử giữ nguyên ID, dữ liệu nháp và nguồn từng mục. Chữ ký hoặc màu ô không tự trở thành người nhận, kết quả hay hạn ngày. |
-| KH02 | Tạo tay từng mục, sửa khi nháp, trình, trả có lý do, sửa và trình lại. Chỉ người đủ quyền độc lập mới duyệt được. |
+| KH02 | Tạo tay từng mục, sửa khi nháp, trình, trả có lý do, sửa và trình lại. Người trình đủ quyền duyệt được duyệt hoặc trả lại ở lượt riêng. |
 | KH03 | Trước khi duyệt, nhân viên chưa thấy nháp/chờ duyệt trong danh sách hoặc khi mở URL. Sau duyệt hiện đúng nguồn và có thể mở từ chuông theo quyền hiện hành. |
 | KH04 | Một lần phân công chuyển mục chờ từ hàng đợi phòng sang danh sách cá nhân. Thu hồi quyền/chuyển phòng được kiểm tra khi đọc và ghi. |
 | KH05 | Người nhận tách việc lớn, tự nhận hoặc để trống. Cha giữ người chịu trách nhiệm. Thống kê tổng đầu việc chỉ tính một lần cho mỗi nguồn. |
@@ -168,13 +168,13 @@ Bộ chọn tháng ghi vào `thoi_gian_nguon` khi người dùng thay đổi l�
 
 ### B.3. Quyền và phạm vi
 
-`ANNUAL_PLAN` cần `VIEW` làm nền. Trưởng phòng cần `MANAGE` và đúng người phụ trách phòng trong HR. Người thực hiện cần `UPDATE`, nhân sự đang làm việc, tài khoản hợp lệ và thuộc phòng hoặc nhánh con. Giám đốc cần `APPROVE` và nhân sự đang làm việc độc lập với người trình. `VIEW_ALL` đọc kế hoạch có hiệu lực cùng công ty. Tài khoản quản trị phân quyền trong `/roles`; migration chỉ đăng ký quyền trong danh mục. [Phạm vi phía server](../../src/lib/annual-plan-access.ts)
+`ANNUAL_PLAN` cần `VIEW` làm nền. Trưởng phòng cần `MANAGE` và đúng người phụ trách phòng trong HR. Người thực hiện cần `UPDATE`, nhân sự đang làm việc, tài khoản hợp lệ và thuộc phòng hoặc nhánh con. Giám đốc cần `APPROVE` và nhân sự đang làm việc, kể cả khi chính họ đã trình. `VIEW_ALL` đọc kế hoạch có hiệu lực cùng công ty. Tài khoản quản trị phân quyền trong `/roles`; migration chỉ đăng ký quyền trong danh mục. [Phạm vi phía server](../../src/lib/annual-plan-access.ts)
 
 ### B.4. Mutation, đồng thời và thông báo
 
 **Khoảng cách cần xử lý cho KH10.** Bản thử hiện ghi hoàn thành trực tiếp khi có kết quả và mọi con đang dùng đã xong, rồi báo người quản lý phòng. Cần tách lần báo xong khỏi quyết định nghiệm thu, lưu căn cứ và thời điểm của từng lần, xác định đúng tài khoản Tổng giám đốc theo công ty và kiểm quyền khi duyệt hoặc trả. [Xử lý mục hiện tại](../../src/lib/annual-plan-mutations.ts)
 
-Lệnh ghi kiểm tra quyền, quan hệ, trạng thái, phiên bản và ID yêu cầu trong cùng transaction. Ràng buộc bảo vệ cây, bản đã trình và điểm đã khóa. Trình báo các tài khoản có quyền duyệt độc lập. Trả lại hoặc duyệt báo trưởng phòng. Phân công có hiệu lực báo người nhận, việc con chờ giao báo người phụ trách. Chuông gộp theo hồ sơ/mục, mở đúng dòng, tính lại khả năng hành động theo quyền hiện tại. [Server Actions](../../src/actions/annual-plan.ts) · [Logic ghi](../../src/lib/annual-plan-mutations.ts)
+Lệnh ghi kiểm tra quyền, quan hệ, trạng thái, phiên bản và ID yêu cầu trong cùng transaction. Ràng buộc bảo vệ cây, bản đã trình và điểm đã khóa. Trình báo các tài khoản có quyền duyệt, bao gồm cả người trình đủ quyền. Trả lại hoặc duyệt báo trưởng phòng. Phân công có hiệu lực báo người nhận, việc con chờ giao báo người phụ trách. Chuông gộp theo hồ sơ/mục, mở đúng dòng, tính lại khả năng hành động theo quyền hiện tại. [Server Actions](../../src/actions/annual-plan.ts) · [Logic ghi](../../src/lib/annual-plan-mutations.ts)
 
 **AI lập hạng mục.** Máy chủ đọc bản nháp đúng phòng do người dùng quản lý. Theo mục tiêu phòng, nội dung gửi gồm mục tiêu vừa nhập, năm, tên phòng, cùng cây nhóm/việc, kết quả cần đạt và lịch nguồn đang dùng. Khi người dùng đang soạn riêng một mục, AI đọc tên việc, đầu ra, năm và tên phòng. Lượt gợi ý dùng kết nối, model, hạn mức và sổ usage chung của tác vụ `DRAFT`. Máy chủ xác định các mục cha hợp lệ từ bản nháp đang dùng, giới hạn lựa chọn trong phản hồi có cấu trúc và kiểm lại khi lưu. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs/)
 
@@ -189,7 +189,7 @@ HCNS, KHĐT và Ban QLDA dùng script cục bộ từ tệp nguồn đã đối 
 ### B.6. Các bước triển khai và kiểm chứng
 
 - [x] Tạo hai bảng, bổ sung liên kết audit/chuông và danh mục quyền. Kiểm tra Prisma và áp bản migration lên PostgreSQL tách riêng.
-- [x] Triển khai giao diện, thao tác nhập tay, duyệt độc lập, hai danh sách việc và chia điểm thủ công.
+- [x] Triển khai giao diện, thao tác nhập tay, duyệt theo quyền kể cả với người trình, hai danh sách việc và chia điểm thủ công.
 - [x] KH09 đã kiểm tra trên Chrome với PostgreSQL riêng và nhà cung cấp AI mô phỏng. Trên trang kế hoạch, trưởng phòng xem hai gợi ý, chọn và sửa một mục rồi xác nhận. Tải lại trang vẫn thấy đúng một mục mới. Đã thử mục tiêu “xây dựng 5 trạm điện” trên nhánh “Xây Dựng” có sẵn ba việc con, kết quả rỗng, mục trùng, sai mục cha, quyền theo phòng, phiên bản, gửi lặp và lịch sử từng mục. [Ảnh gợi ý cho nhánh Xây Dựng](../../outputs/plan-ai-goal-ui/goi-y-5-tram.png) [Ảnh màn hình dùng thử](../../outputs/plan-draft-ai-qa/goi-y-hang-muc.png) · [Kiểm thử gợi ý](../../tests/integration/annual-plan-ai.test.cjs) · [Kiểm thử lưu và vòng đời](../../tests/integration/annual-plan-lifecycle.test.cjs)
 - [x] KH07 và KH09 đã thử cả hai đường tạo nhánh với AI mô phỏng. Đã kiểm tra việc đơn giản, chọn/bỏ con, chỉnh trọng số, quỹ chưa xác nhận, điểm lẻ, quỹ của nhóm, bản nháp thay đổi và gửi lặp. Các kiểm thử vòng đời và chuông kế hoạch đạt trên PostgreSQL riêng. [Ảnh tạo đầu việc kèm điểm](../../outputs/plan-ai-parent-children/tao-dau-viec-va-chia-diem.png)
 - [ ] Trưởng phòng đánh giá độ hữu ích của đầu việc, việc con và trọng số từ model thật trên mục tiêu nghiệp vụ đã chọn.

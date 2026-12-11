@@ -30,7 +30,6 @@ import {
   taskScope,
   taskButtons,
   taskButtonFields,
-  isSelfAssigned,
   eligiblePerson,
   resolveTaskTarget,
   validateTaskCreation,
@@ -907,7 +906,7 @@ export async function mutateSupportTask(input: unknown) {
             a.person.id,
           );
           if (t.nguoi_nghiem_thu_id === a.person.id &&
-              !(t.che_do_nghiem_thu === "NGUOI_YEU_CAU" && isSelfAssigned(t)))
+              t.nguoi_yeu_cau_id !== a.person.id)
             throw new TaskError(
               "Cần đổi người nghiệm thu trước khi nhận việc.",
             );
@@ -964,7 +963,8 @@ export async function mutateSupportTask(input: unknown) {
           if (t.trang_thai === "CHO_NHAN" && v.targetType === "CA_NHAN" &&
               target.nguoi_duoc_yeu_cau_id === t.nguoi_duoc_yeu_cau_id)
             throw new TaskError("Chọn người nhận khác người đang chờ nhận việc.");
-          if (target.nguoi_duoc_yeu_cau_id === t.nguoi_nghiem_thu_id)
+          if (target.nguoi_duoc_yeu_cau_id !== null && target.nguoi_duoc_yeu_cau_id !== t.nguoi_yeu_cau_id &&
+              target.nguoi_duoc_yeu_cau_id === t.nguoi_nghiem_thu_id)
             throw new TaskError(
               "Cần chọn người nghiệm thu khác người thực hiện.",
             );
@@ -984,7 +984,8 @@ export async function mutateSupportTask(input: unknown) {
           );
           if (target.phong_ho_tro_id !== t.phong_ho_tro_id)
             throw new TaskError("Chọn người tiếp nhận thuộc phòng đang xử lý.");
-          if (target.nguoi_duoc_yeu_cau_id === t.nguoi_nghiem_thu_id)
+          if (target.nguoi_duoc_yeu_cau_id !== null && target.nguoi_duoc_yeu_cau_id !== t.nguoi_yeu_cau_id &&
+              target.nguoi_duoc_yeu_cau_id === t.nguoi_nghiem_thu_id)
             throw new TaskError(
               "Người nghiệm thu không được tự thực hiện công việc.",
             );
@@ -1064,7 +1065,7 @@ export async function mutateSupportTask(input: unknown) {
               "ACCEPT",
             );
             if (person.id === a.person.id &&
-                !(mode === "NGUOI_YEU_CAU" && isSelfAssigned(t) && t.nguoi_yeu_cau_id === a.person.id))
+                t.nguoi_yeu_cau_id !== a.person.id)
               throw new TaskError("Người thực hiện không được tự nghiệm thu.");
           }
           Object.assign(data, {

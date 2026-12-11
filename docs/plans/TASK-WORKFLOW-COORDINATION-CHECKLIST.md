@@ -81,7 +81,7 @@ Trong ví dụ, trên việc hiển thị **“Người thực hiện: Nam”** 
 | **Người nghiệm thu** | Việc đã báo xong và yêu cầu nghiệm thu | Người yêu cầu hoặc quản lý trực tiếp bên yêu cầu kiểm tra đầu ra, chấp nhận để đóng hoặc trả có lý do. Nếu người yêu cầu giao đích danh cho mình và chọn Tôi nghiệm thu, chính người đó được xác nhận sau khi báo xong. |
 | **Quản trị quyền/mẫu và điều phối hồ sơ** | Thiết lập tuyến, thiếu người, nghỉ việc hoặc vắng mặt | Quản trị hệ thống có quyền quản lý quy trình tạo, sửa và phát hành mẫu. Nhân viên gọi mẫu có sẵn. Điều phối chuyển giao có lý do cho người đủ thẩm quyền. Quyền quản trị không cho phép duyệt thay. |
 
-Trưởng phòng có thể là người đề xuất, phòng gửi và phòng thực hiện có thể trùng nhau. Khi bước kiểm tra độc lập rơi vào cùng một người, phải chuyển người khác đủ thẩm quyền. Hai tài khoản của một nhân sự vẫn tính là một người.
+Trưởng phòng có thể là người đề xuất, phòng gửi và phòng thực hiện có thể trùng nhau. Người đề xuất được xử lý bước duyệt của mình theo [quyền và phân công của bước](../../.agents/rules/ROLE-MANAGEMENT-RULES.md). Mỗi quyết định được xác nhận riêng.
 
 ### A.3. Một đề xuất đi qua các phòng như thế nào?
 
@@ -150,7 +150,7 @@ flowchart TB
 
 | Quyết định cần chốt | Ai chốt? | Mốc cần có |
 | --- | --- | --- |
-| **D1.** Bảng loại đề xuất × đơn vị × mức chi × cấp duyệt cuối × tham vấn bắt buộc. Xác định tuyến độc lập khi trưởng phòng hoặc TGĐ tự đề xuất. | TGĐ/người phụ trách phân cấp và trưởng các phòng liên quan | Trước khi cấu hình mẫu |
+| **D1.** Bảng loại đề xuất × đơn vị × mức chi × cấp duyệt cuối × tham vấn bắt buộc. | TGĐ/người phụ trách phân cấp và trưởng các phòng liên quan | Trước khi cấu hình mẫu |
 | **D2.** Chọn phòng, nhân sự thử, người thay thế, căn cứ và thời hạn ủy quyền. Chốt chức danh nào được chỉ đạo và phạm vi giao. | Lãnh đạo phụ trách và HR | Nhóm thử trước đợt 1, thẩm quyền trước đợt 2 |
 | **D3.** Chốt đầu ra, người nghiệm thu, một mẫu đề xuất, một đích nhận và cách xử lý thay đổi sau duyệt. | Trưởng phòng gửi và trưởng phòng thực hiện | Trước khi thử bàn giao |
 | **D4.** Chọn một loại việc cần quy trình, một mẫu được phép, mốc phải chờ, người được mở và điều kiện cuối được tính là đạt. Chốt cách xử lý từ chối hoặc hủy. | Chủ quy trình nghiệp vụ và trưởng phòng thực hiện | Trước đợt thử thủ tục trong việc |

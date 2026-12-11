@@ -354,12 +354,10 @@ async function transition(
       await tx.muc_ke_hoach.count({ where: { ke_hoach_id: plan.id, deleted_at: null, loai: "CONG_VIEC" } }),
       "Hãy thêm ít nhất một công việc trước khi trình duyệt.",
     );
-    const recipients = (await accounts(tx, a, "APPROVE"))
-      .filter((r) => r.employee_id !== a.personId)
-      .map((r) => r.id);
+    const recipients = (await accounts(tx, a, "APPROVE")).map((r) => r.id);
     requireChange(
       recipients.length,
-      "Chưa có người duyệt độc lập đang hoạt động. Vui lòng kiểm tra quyền duyệt kế hoạch.",
+      "Chưa có người có quyền duyệt đang hoạt động. Vui lòng kiểm tra quyền duyệt kế hoạch.",
     );
     await tx.ke_hoach_nam.update({
       where: { id: plan.id },
@@ -387,16 +385,6 @@ async function transition(
     );
   }
   requireChange(a.approve && plan.trang_thai === "CHO_DUYET", "Bạn chưa được phép xử lý bản kế hoạch này.");
-  const submitter = plan.nguoi_trinh_id
-    ? await tx.tai_khoan.findUnique({ where: { id: plan.nguoi_trinh_id }, select: { employee_id: true } })
-    : null;
-  requireChange(
-    !a.submitted.has(plan.id) &&
-      plan.nguoi_trinh_id !== a.session.userId &&
-      submitter &&
-      submitter.employee_id !== a.personId,
-    "Người trình không được tự duyệt hoặc tự trả lại kế hoạch.",
-  );
   const head = a.departments.find((d) => d.id === plan.department_id)?.nguoi_phu_trach_id ?? null;
   const recipients = (await accounts(tx, a, "MANAGE", head)).map((r) => r.id);
   const status = c.kind === "returnPlan" ? "NHAP" : "CO_HIEU_LUC";

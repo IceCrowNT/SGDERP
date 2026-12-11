@@ -131,9 +131,11 @@ test("Hộp việc theo quyền và đề xuất kế hoạch xác nhận độc
   await assert.rejects(() => read(peer, "get_annual_plan", { planId }));
   const submit = await draft(head, { kind: "submitPlan", planId, planVersion: 2 });
   assert.equal((await head.as(() => confirmAiDeskProposal(submit))).success, true);
-  await assert.rejects(() => draft(head, { kind: "approvePlan", planId, planVersion: 3 }));
+  await assert.rejects(() => draft(peer, { kind: "approvePlan", planId, planVersion: 3 }));
+  const authorApproval = await draft(head, { kind: "approvePlan", planId, planVersion: 3 });
   const approve = await draft(director, { kind: "approvePlan", planId, planVersion: 3 });
   assert.equal((await director.as(() => confirmAiDeskProposal(approve))).success, true);
+  assert.equal((await head.as(() => confirmAiDeskProposal(authorApproval))).success, false);
   const inbox = await read(peer, "list_my_work", {});
   assert.equal(inbox.output.groups.length, 4);
   assert.deepEqual(

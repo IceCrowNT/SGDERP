@@ -332,7 +332,7 @@ Tính theo **từng ĐNTƯ gốc**, sau đó cộng theo người được cấp
 
 ### Tiếp nhận ĐNTT đang áp dụng
 
-Người lập sửa hồ sơ ở Nháp hoặc Cần bổ sung. Trưởng phòng lấy từ phòng người lập. Khi chính trưởng phòng lập phiếu, họ nhận lại phiếu trong **Chờ tôi duyệt** và xác nhận lần thứ hai trước khi chuyển Kế toán. Kế toán, kế toán trưởng, Giám Đốc Tài Chính và Tổng Giám Đốc dùng bốn quyền riêng ở trang Vai trò. Hàng đợi lọc theo đúng bước. Máy chủ khóa bản ghi, kiểm tra phiên bản, ghi quyết định và báo người nhận trong cùng giao dịch. Quyền tiếp nhận cũ áp dụng cho các hồ sơ đã gửi trực tiếp đến kế toán.
+Người lập sửa hồ sơ ở Nháp hoặc Cần bổ sung. Trưởng phòng lấy từ phòng người lập. Khi chính trưởng phòng lập phiếu, họ nhận lại phiếu trong **Chờ tôi duyệt** và xác nhận lần thứ hai trước khi chuyển Kế toán. Kế toán, kế toán trưởng, Giám Đốc Tài Chính và Tổng Giám Đốc dùng bốn quyền riêng ở trang Vai trò. Hàng đợi và chuông bao gồm cả người lập khi họ có quyền duyệt bước hiện tại. Mỗi lần chuyển cấp cần một quyết định riêng. Máy chủ khóa bản ghi, kiểm tra phiên bản, ghi quyết định và báo người nhận trong cùng giao dịch. Quyền tiếp nhận cũ áp dụng cho các hồ sơ đã gửi trực tiếp đến kế toán.
 
 Tệp PDF, JPG/PNG, DOCX và XLSX tối đa 10 MiB mỗi tệp ở `var/accounting-requests/`. Sao lưu DB và kho tệp cùng nhau. Tổng tiền đề nghị lưu độc lập với tổng bảng kê.
 
