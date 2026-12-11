@@ -767,7 +767,7 @@
     "version": 1,
     "code": "QT_DE_NGHI_THANH_TOAN",
     "name": "Đề nghị thanh toán",
-    "description": "Người đề nghị, trưởng phòng, kế toán trưởng và tổng giám đốc lần lượt ký xác nhận bằng QR nhân sự. Chọn kế toán trưởng và tổng giám đốc trước khi phát hành.",
+    "description": "Người đề nghị, trưởng phòng, kế toán trưởng và Tổng Giám Đốc lần lượt ký xác nhận bằng QR nhân sự. Chọn kế toán trưởng và Tổng Giám Đốc trước khi phát hành.",
     "diagram": {
       "orientation": "vertical",
       "nodes": [
@@ -853,7 +853,7 @@
         {
           "id": "director",
           "kind": "APPROVAL",
-          "name": "Tổng giám đốc",
+          "name": "Tổng Giám Đốc",
           "x": 64,
           "y": 692,
           "instructions": "",

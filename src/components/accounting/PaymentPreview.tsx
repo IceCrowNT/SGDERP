@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
-import { paymentPriorities, editablePayment, type PaymentRequestDetail, type PaymentRequestFile } from "@/lib/payment-request";
+import { paymentPriorities, paymentSigners, editablePayment, type PaymentRequestDetail, type PaymentRequestFile } from "@/lib/payment-request";
 import { vietnameseDongWords } from "@/lib/vietnamese-money";
 import { workflowSignerPath } from "@/lib/workflow-signatures";
 import { formatRequestDate, formatRequestMoney } from "./PaymentRequestLayout";
@@ -22,10 +22,8 @@ function Qr({ path, label }: { path: string; label: string }) {
   </a>;
 }
 
-const signatureTitles = [["NGUOI_LAP", "Người đề nghị"], ["TRUONG_PHONG", "Trưởng phòng ban"],
-  ["KE_TOAN", "Kế toán"], ["KE_TOAN_TRUONG", "Kế toán trưởng"], ["GIAM_DOC", "Giám đốc"]] as const;
-
 export function PaymentSlipPreview({ detail: r }: { detail: PaymentRequestDetail }) {
+  const signers = paymentSigners(r);
   return <article aria-label="Phiếu đề nghị thanh toán" className="space-y-4 rounded-lg border bg-white p-4 text-[15px] leading-snug text-slate-950 sm:p-7 [font-family:'Times_New_Roman',serif]">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex items-center gap-2 font-bold text-red-800"><Image src="/logo.png" alt="" width={46} height={32} className="h-auto w-[46px]" /> SAO ĐỎ GROUP</div>
@@ -51,7 +49,7 @@ export function PaymentSlipPreview({ detail: r }: { detail: PaymentRequestDetail
         <td>{line.documentNumber}</td><td>{line.documentDate && formatRequestDate(line.documentDate)}</td><td>{line.quantity}</td><td>{line.unitPrice}</td><td className="text-right">{formatRequestMoney(line.amount)}</td></tr>)}</tbody>
       <tfoot><tr><th colSpan={6}>Tổng bảng kê</th><td className="text-right font-bold">{formatRequestMoney(r.lines.reduce((sum,line)=>sum+line.amount,0))}</td></tr></tfoot>
     </table></div>
-    <div className="overflow-x-auto"><div className="grid min-w-[30rem] grid-cols-5 divide-x border text-center text-sm">{signatureTitles.map(([step,title]) => {
+    <div className="overflow-x-auto"><div className={`grid divide-x border text-center text-sm ${signers.length === 6 ? "min-w-[36rem] grid-cols-6" : "min-w-[30rem] grid-cols-5"}`}>{signers.map(([step,title]) => {
       const signed = !editablePayment(r.status) && r.decisions?.find(d => d.step === step && d.round === r.submissionCount && d.decision !== "RETURN");
       return <div key={step} className="space-y-1 p-1.5"><b className="block">{title}</b>
         {signed && <>{signed.employeeId && <Qr path={workflowSignerPath(signed.employeeId)} label={"QR " + signed.name}/>}<p>{signed.name}</p><p>{formatRequestDate(signed.at)}</p></>}

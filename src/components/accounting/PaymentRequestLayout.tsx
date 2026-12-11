@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Check, ChevronDown, ChevronRight, FileText } from "lucide-react";
 import { Badge, statusColors } from "@/components/ui/badge";
-import { editablePayment, paymentStatusLabels, type PaymentRequestDetail, type PaymentRequestStatus } from "@/lib/payment-request";
+import { editablePayment, paymentSigners, paymentStatusLabels, type PaymentRequestDetail, type PaymentRequestStatus } from "@/lib/payment-request";
 
 export const paymentRequestsPath = "/accounting/requests";
 
@@ -11,7 +11,7 @@ type Progress = Pick<PaymentRequestDetail, "status" | "authorName"> &
 function PaymentRequestSteps({ progress }: { progress: Progress }) {
   const waiting = !editablePayment(progress.status) && progress.status !== "DA_DUYET";
   const legacy=progress.status==="CHO_KIEM_TRA";
-  const steps=[["NGUOI_LAP","Người đề nghị"],["TRUONG_PHONG","Trưởng phòng ban"],["KE_TOAN","Kế toán"],["KE_TOAN_TRUONG","Kế toán trưởng"],["GIAM_DOC","Giám đốc"]].map(([key,title])=>{
+  const steps=paymentSigners(progress).map(([key,title])=>{
     const event=progress.decisions?.find(d=>d.step===key && d.round===progress.submissionCount);
     const current=key==="NGUOI_LAP"?editablePayment(progress.status):progress.status===key || (legacy && key==="KE_TOAN");
     const done=Boolean(event && event.decision!=="RETURN" && !editablePayment(progress.status)) || (legacy && key==="NGUOI_LAP");

@@ -343,7 +343,7 @@ export function PaymentRequestEditor({ context, detail, deskHref, chat, embedded
                   <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full"><SelectValue/></SelectTrigger>
                 </FormControl><SelectContent>{Object.entries(paymentPriorities).map(([key, p]) =>
                   <SelectItem key={key} value={key}>{p.label} · {p.days} ngày</SelectItem>)}</SelectContent></Select>
-                <p className="text-xs text-muted-foreground">Tính từ ngày Tổng Giám đốc duyệt.</p><FormMessage/>
+                <p className="text-xs text-muted-foreground">Tính từ ngày Tổng Giám Đốc duyệt.</p><FormMessage/>
               </FormItem>}/>
             </div>
           </PaymentRequestSection>

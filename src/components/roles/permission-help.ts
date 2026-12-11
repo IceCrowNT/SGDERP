@@ -9,6 +9,7 @@ export const moduleHelp = {
   SUPPLIERS: { MANAGE: "Thêm, sửa thông tin thụ hưởng và ngừng sử dụng nhà cung cấp trong công ty." },
   PAYMENT_ACCOUNTANT: { MANAGE: "Kiểm tra và duyệt hoặc trả bổ sung sau khi trưởng phòng ban duyệt." },
   PAYMENT_CHIEF: { MANAGE: "Duyệt hoặc trả bổ sung ở bước kế toán trưởng." },
+  PAYMENT_CFO: { MANAGE: "Duyệt hoặc trả bổ sung ở bước Giám Đốc Tài Chính." },
   PAYMENT_DIRECTOR: { MANAGE: "Phê duyệt cuối cùng hoặc trả bổ sung hồ sơ thanh toán." },
   ACCOUNTING_REQUEST: { VIEW: "Xem hồ sơ ĐNTT đã gửi và chứng từ kèm theo trong công ty. Khi có hồ sơ mới, người tiếp nhận được báo qua chuông." },
   ACCOUNTING_SOP: {

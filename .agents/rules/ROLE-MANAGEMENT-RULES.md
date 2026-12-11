@@ -15,7 +15,7 @@ Nghiệp vụ hiện hành; thiết kế DB, phạm vi còn kế hoạch và k�
 
 ## Vai trò mẫu và mở rộng quyền
 
-- Quyền tiếp nhận cũ áp dụng cho ĐNTT gửi trực tiếp đến kế toán. Ba quyền `PAYMENT_ACCOUNTANT`, `PAYMENT_CHIEF`, `PAYMENT_DIRECTOR` mức `MANAGE` cho xử lý đúng cấp tương ứng. Trưởng phòng xác định theo phòng của người lập. [Hồ sơ kế toán](ACCOUNTING-REQUESTS-RULES.md)
+- Quyền tiếp nhận cũ áp dụng cho ĐNTT gửi trực tiếp đến kế toán. Bốn quyền `PAYMENT_ACCOUNTANT`, `PAYMENT_CHIEF`, `PAYMENT_CFO`, `PAYMENT_DIRECTOR` mức `MANAGE` cho xử lý đúng cấp tương ứng. Trưởng phòng xác định theo phòng của người lập. [Hồ sơ kế toán](ACCOUNTING-REQUESTS-RULES.md)
 - `ACCOUNTING_SOP VIEW` cho tra cứu bộ mẫu kế toán trong công ty. `MANAGE` cho tạo và chỉnh mẫu. Bấm Lưu phát hành phiên bản đang dùng. Quản trị cấp qua ma trận tại `/roles`. [Quy tắc Kế toán](ACCOUNTING-REQUESTS-RULES.md)
 
 - `AI MANAGE_CONNECTIONS` quản lý kết nối/model/tác vụ/ngân sách kết nối; `AI MANAGE_LIMITS` sửa hạn mức tài khoản; `AI VIEW_USAGE` xem metadata sử dụng tại `/settings/ai`. Đối chiếu khoản chưa rõ cần cả MANAGE_LIMITS và VIEW_USAGE. Các quyền này độc lập quyền chat và tài sản/vị trí. Ma trận chỉ có hành động AI đã triển khai; payload cũ thiếu `aiActions` giữ grant, mảng rỗng thu hồi. Điều hướng theo [rule cài đặt](SYSTEM-SETTINGS-RULES.md).

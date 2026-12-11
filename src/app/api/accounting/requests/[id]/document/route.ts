@@ -20,7 +20,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!origin) return new Response("Không xác định được địa chỉ ERP.", { status: 400 });
 
   try {
-    const bytes = await cachedPaymentPdf(`final:${origin}:${id}:${record.version}`, async () => {
+    const bytes = await cachedPaymentPdf(`final:v2:${origin}:${id}:${record.version}`, async () => {
       const files = await db.tep_de_nghi_ke_toan.findMany({
         where: { de_nghi_id: record.id }, orderBy: { id: "asc" },
         select: { id: true, khoa_luu_tru: true, ten_tep_goc: true, loai_mime: true },

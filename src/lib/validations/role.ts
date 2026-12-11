@@ -36,6 +36,7 @@ export const RoleSchema = z
         SUPPLIERS: z.enum(["NONE", "MANAGE"]).optional(),
         PAYMENT_ACCOUNTANT: z.enum(["NONE", "MANAGE"]).optional(),
         PAYMENT_CHIEF: z.enum(["NONE", "MANAGE"]).optional(),
+        PAYMENT_CFO: z.enum(["NONE", "MANAGE"]).optional(),
         PAYMENT_DIRECTOR: z.enum(["NONE", "MANAGE"]).optional(),
         ACCOUNTING_REQUEST: z.enum(["NONE", "VIEW"]).optional(),
         ACCOUNTING_SOP: level.optional(),

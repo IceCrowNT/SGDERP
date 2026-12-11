@@ -18,29 +18,27 @@ export async function notifyPaymentStage(
   const recipient: Prisma.tai_khoanWhereInput = {};
   if (next === "BO_SUNG" || next === "DA_DUYET")
     recipient.id = record.tai_khoan_lap_id;
-  else {
+  else if (next === "TRUONG_PHONG")
+    recipient.employee_id = record.phong_ban?.nguoi_phu_trach_id ?? -1;
+  else if (next in paymentGrants) {
     recipient.id = { not: record.tai_khoan_lap_id };
-    if (next === "TRUONG_PHONG")
-      recipient.employee_id = record.phong_ban?.nguoi_phu_trach_id ?? -1;
-    else if (next in paymentGrants)
-      recipient.danh_sach_vai_tro = {
-        some: {
-          vai_tro: {
-            company_id: companyId,
-            danh_sach_quyen: {
-              some: {
-                quyen: {
-                  phan_he: paymentGrants[next as keyof typeof paymentGrants],
-                  hanh_dong: "MANAGE",
-                  pham_vi: "ALL",
-                },
+    recipient.danh_sach_vai_tro = {
+      some: {
+        vai_tro: {
+          company_id: companyId,
+          danh_sach_quyen: {
+            some: {
+              quyen: {
+                phan_he: paymentGrants[next as keyof typeof paymentGrants],
+                hanh_dong: "MANAGE",
+                pham_vi: "ALL",
               },
             },
           },
         },
-      };
-    else throw Error("Bước xử lý không hợp lệ.");
-  }
+      },
+    };
+  } else throw Error("Bước xử lý không hợp lệ.");
   const accounts = await tx.tai_khoan.findMany({
     where: {
       ...recipient,

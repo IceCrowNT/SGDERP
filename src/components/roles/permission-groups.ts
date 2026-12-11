@@ -35,6 +35,7 @@ const sections = {
   SUPPLIERS: "Kế toán",
   PAYMENT_ACCOUNTANT: "Kế toán",
   PAYMENT_CHIEF: "Kế toán",
+  PAYMENT_CFO: "Kế toán",
   PAYMENT_DIRECTOR: "Kế toán",
   DOCUMENTS: "Tài liệu",
   DOCUMENT_COLLAB: "Tài liệu",

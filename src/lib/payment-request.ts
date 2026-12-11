@@ -32,16 +32,35 @@ export function paymentDueDate(approval: Date, priority: PaymentPriority) {
   return due;
 }
 
-export const approvalSteps = ["TRUONG_PHONG","KE_TOAN","KE_TOAN_TRUONG","GIAM_DOC"] as const;
+export const approvalSteps = ["TRUONG_PHONG","KE_TOAN","KE_TOAN_TRUONG","GIAM_DOC_TAI_CHINH","GIAM_DOC"] as const;
 export type ApprovalStep = typeof approvalSteps[number];
 export type PaymentRequestStatus = "NHAP" | "CHO_KIEM_TRA" | "BO_SUNG" | "DA_DUYET" | ApprovalStep;
 export const editablePayment = (status: string) => status === "NHAP" || status === "BO_SUNG";
-export const paymentGrants = { KE_TOAN: "PAYMENT_ACCOUNTANT", KE_TOAN_TRUONG: "PAYMENT_CHIEF", GIAM_DOC: "PAYMENT_DIRECTOR" } as const;
+export const paymentGrants = { KE_TOAN: "PAYMENT_ACCOUNTANT", KE_TOAN_TRUONG: "PAYMENT_CHIEF", GIAM_DOC_TAI_CHINH: "PAYMENT_CFO", GIAM_DOC: "PAYMENT_DIRECTOR" } as const;
 export const paymentStatusLabels: Record<PaymentRequestStatus, string> = {
   NHAP: "Nháp", TRUONG_PHONG: "Chờ trưởng phòng ban", KE_TOAN: "Chờ kế toán",
-  KE_TOAN_TRUONG: "Chờ kế toán trưởng", GIAM_DOC: "Chờ giám đốc", BO_SUNG: "Cần bổ sung", DA_DUYET: "Đã duyệt",
+  KE_TOAN_TRUONG: "Chờ kế toán trưởng", GIAM_DOC_TAI_CHINH: "Chờ Giám Đốc Tài Chính", GIAM_DOC: "Chờ Tổng Giám Đốc", BO_SUNG: "Cần bổ sung", DA_DUYET: "Đã duyệt",
   CHO_KIEM_TRA: "Đã gửi kế toán",
 };
+
+const signerTitles = {
+  NGUOI_LAP: "Người đề nghị", TRUONG_PHONG: "Trưởng phòng ban", KE_TOAN: "Kế toán",
+  KE_TOAN_TRUONG: "Kế toán trưởng", GIAM_DOC_TAI_CHINH: "Giám Đốc Tài Chính", GIAM_DOC: "Tổng Giám Đốc",
+} as const;
+
+type PaymentProgress = Pick<PaymentRequestDetail, "status"> & Partial<Pick<PaymentRequestDetail, "decisions" | "submissionCount">>;
+
+export function usesFinanceDirector(progress: PaymentProgress) {
+  // Requests already at final approval when the new stage was introduced keep their original signature block.
+  return (progress.status !== "GIAM_DOC" && progress.status !== "DA_DUYET") ||
+    Boolean(progress.decisions?.some(d => d.round === progress.submissionCount && d.step === "GIAM_DOC_TAI_CHINH" && d.decision === "APPROVE"));
+}
+
+export function paymentSigners(progress: PaymentProgress) {
+  const steps = ["NGUOI_LAP", ...approvalSteps] as const;
+  return steps.filter(step => step !== "GIAM_DOC_TAI_CHINH" || usesFinanceDirector(progress))
+    .map(step => [step, signerTitles[step]] as const);
+}
 
 export const lineSchema = z.object({
   quantity: z.string().trim().max(60).optional(),

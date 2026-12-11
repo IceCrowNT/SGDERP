@@ -192,6 +192,8 @@ export function RoleEditor({
         role?.permissions.PAYMENT_ACCOUNTANT === "MANAGE" ? "MANAGE" : "NONE",
       PAYMENT_CHIEF:
         role?.permissions.PAYMENT_CHIEF === "MANAGE" ? "MANAGE" : "NONE",
+      PAYMENT_CFO:
+        role?.permissions.PAYMENT_CFO === "MANAGE" ? "MANAGE" : "NONE",
       PAYMENT_DIRECTOR:
         role?.permissions.PAYMENT_DIRECTOR === "MANAGE" ? "MANAGE" : "NONE",
       ACCOUNTING_REQUEST:

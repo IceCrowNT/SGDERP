@@ -184,7 +184,7 @@ Gợi ý tạm nằm trong hộp thoại. Mỗi nhánh được chọn tạo th�
 
 ### B.5. Tài liệu nguồn và nhập dữ liệu
 
-Đợt thử HCNS dùng script cục bộ từ tệp nguồn đã đối chiếu. Nhập toàn bộ cây và audit trong một transaction, chạy lại cùng nguồn nhận ra bản đã nhập. Kế hoạch cùng phòng/năm nhưng khác nguồn được giữ nguyên. Thao tác thường xuyên của trưởng phòng là nhập hoặc sửa trực tiếp trên giao diện.
+Đợt thử HCNS dùng script cục bộ từ tệp nguồn đã đối chiếu. Nhập toàn bộ cây và audit trong một transaction, chạy lại cùng nguồn nhận ra bản đã nhập. Khóa nhật ký nhập gồm ID kế hoạch, mã SHA-256 của tệp và vùng ô để mỗi bản mới có lịch sử riêng. Kế hoạch cùng phòng/năm nhưng khác nguồn được giữ nguyên. Thao tác thường xuyên của trưởng phòng là nhập hoặc sửa trực tiếp trên giao diện.
 
 ### B.6. Các bước triển khai và kiểm chứng
 
@@ -196,7 +196,8 @@ Gợi ý tạm nằm trong hộp thoại. Mỗi nhánh được chọn tạo th�
 - [x] Kiểm tra Server Actions với PostgreSQL tách riêng cho duyệt/trả/trình lại, cùng nhân sự khác tài khoản, phạm vi nhánh việc, chia điểm, khóa bản đã duyệt và xử lý đồng thời. Đã kiểm việc chuyển phòng, thu hồi quyền và cách ly công ty. [Kiểm thử vòng đời](../../tests/integration/annual-plan-lifecycle.test.cjs)
 - [x] Phục hồi bản sao trước migration lên DB kiểm thử. Nhập lại hai lần từ sheet đã chọn ra đúng một bản nháp 29 dòng. 16 kiểm tra hồi quy Công việc trên bản phục hồi đạt.
 - [x] Chuông dùng JWT và PostgreSQL thật trên DB thử. Đã kiểm tra đến đúng người, gộp riêng bốn nguồn, mở đúng mục, bộ lọc cần xử lý, đọc theo tài khoản và thu hồi quyền. [Kiểm thử chuông](../../tests/integration/annual-plan-notifications.test.cjs)
-- [x] Áp migration kế hoạch trên local sau khi phục hồi thử bản sao. Đã nhập nháp HCNS số 1 và đối chiếu 7 nhóm, 22 việc, tổng 100 điểm ở cấp việc, 22 dòng có lịch nguồn và 30 bản ghi audit. Tại thời điểm nhập, bản nháp chưa có người nhận hoặc thông báo.
+- [x] Đã đối chiếu lần nhập thử HCNS số 1 với 7 nhóm, 22 việc và tổng 100 điểm. Ngày 11/12/2026 đã dọn ba kế hoạch dùng thử trên DB local gồm HCNS 2026–2027 (ID 1, 2) và Ban QLDA KCN Nam Đình Vũ 2026 (ID 3). Đã phục hồi thử [bản sao trước khi dọn](../../outputs/bao-tri-ke-hoach-20261211/truoc-khi-xoa.dump). Sau khi xóa 49 thông báo, 70 hạng mục và 3 kế hoạch, đã kiểm tra đủ 182 bản ghi nhật ký với nội dung khớp bản sao và các trigger bảo vệ đang hoạt động.
+- [x] Đã nhập lại riêng kế hoạch HCNS 2026 từ sheet `2026` của F02 vào bản nháp ID 4. Đã kiểm tra 7 nhóm, 22 đầu việc có lịch nguồn, tổng 100 điểm nguồn, 30 nhật ký nhập mới. Bản nháp đang chờ trưởng phòng rà nội dung, phân công và phân bổ điểm.
 - [x] Chrome với ba tài khoản giả đã chạy qua nhập tay nhóm/việc, trình, duyệt, hai danh sách, chia việc con và cập nhật kết quả. Đã mở chi tiết ở chiều rộng 390 px và kiểm tra trở về đúng danh sách với bộ lọc đang dùng.
 - [x] Kiểm tra TypeScript, ESLint và 18 ca điều hướng/phân quyền. Build Webpack trên bản sao dự án có các route kế hoạch, cá nhân và phòng ban. Next.js 16.4.0 đang phát cảnh báo bảo mật của phiên bản hiện dùng.
 - [x] Đối chiếu dữ liệu local bằng truy vấn chỉ đọc. Bản nháp HCNS 2026 có người phụ trách đủ quyền lập/trình và có người duyệt độc lập đủ quyền. Tài khoản đủ cả năm quyền, ngoài phạm vi phụ trách phòng, thấy danh sách trống trước khi phòng trình. Đã kiểm tra bốn cách hiện hướng dẫn danh sách trống theo quyền, TypeScript và ESLint đạt.

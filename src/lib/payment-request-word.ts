@@ -5,7 +5,7 @@ import { XMLSerializer, type Element } from "@xmldom/xmldom";
 import { readWordPart, templateQrDrawing } from "./workflow-output-footer";
 import { workflowSignerPath } from "./workflow-signatures";
 import { vietnameseDongWords } from "./vietnamese-money";
-import { editablePayment, type PaymentRequestDetail } from "./payment-request";
+import { editablePayment, usesFinanceDirector, type PaymentRequestDetail } from "./payment-request";
 
 const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const serializer = new XMLSerializer();
@@ -27,7 +27,7 @@ export async function renderPaymentWord(
   const method = r.method === "CHUYEN_KHOAN" ? "chuyen-khoan" : "tien-mat";
   const zip = await JSZip.loadAsync(
     await readFile(
-      path.join(process.cwd(), "src/lib/templates", `Mau-DNTT-${method}.docx`),
+      path.join(process.cwd(), "src/lib/templates", `Mau-DNTT-${method}${usesFinanceDirector(r) ? "" : "-5-buoc"}.docx`),
     ),
   );
   const total = r.lines.reduce((n, line) => n + line.amount, 0);
@@ -69,6 +69,7 @@ export async function renderPaymentWord(
     TRUONG_PHONG: "truong_phong",
     KE_TOAN: "ke_toan",
     KE_TOAN_TRUONG: "ke_toan_truong",
+    GIAM_DOC_TAI_CHINH: "giam_doc_tai_chinh",
     GIAM_DOC: "giam_doc",
   })) {
     const d = editablePayment(r.status)

@@ -260,7 +260,7 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 - [x] Trang tạo/sửa/xem quyền có điều hướng theo phân hệ, bộ chọn trên điện thoại và tìm kiếm không dấu trên mọi nhóm. Khi chuyển nhóm, form giữ thay đổi. Thanh lưu cho soát mức trước/sau và số tài khoản có vai trò. Bốn ca Chrome đạt: tạo và chỉ xem (1366×768, 390×844), sửa liên phân hệ và đối chiếu grant đã lưu, xem gán vai trò, gỡ gán trước khi xóa.
 
-- [x] Trang Vai trò có ba quyền duyệt ĐNTT độc lập cho kế toán, kế toán trưởng và giám đốc. Quản trị viên gán tài khoản theo [plan ĐNTT](ACCOUNTING-REQUESTS-CHECKLIST.md).
+- [x] Trang Vai trò có bốn quyền duyệt ĐNTT độc lập cho Kế toán, Kế toán trưởng, Giám Đốc Tài Chính và Tổng Giám Đốc. Quản trị viên gán tài khoản theo [plan ĐNTT](ACCOUNTING-REQUESTS-CHECKLIST.md).
 
 - [x] Hiển thị chú thích từng quyền trong trang cấu hình vai trò. Rút gọn tab Gán vai trò và form chọn vai trò, hiển thị thay đổi trước khi lưu và cho mở quyền tổng hợp theo nhu cầu. Hai ca Chrome đạt cho chế độ chỉ xem và cho luồng đổi vai trò, kiểm tra quyền trùng rồi xóa vai trò đã hết người dùng.
 

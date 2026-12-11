@@ -59,6 +59,7 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
   const author = await account(company.id,undefined,dept.id);
   const head=await account(company.id);
   const chief=await account(company.id,"PAYMENT_CHIEF");
+  let cfo;
   const director=await account(company.id,"PAYMENT_DIRECTOR");
   await db.phong_ban.update({where:{id:dept.id},data:{nguoi_phu_trach_id:head.employeeId}});
   const colleague = await account(company.id);
@@ -315,11 +316,23 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     const stale=version;
     version=success(await decide(accountant,"APPROVE")).version;
     assert.equal((await accountant(actions.decidePaymentRequest,{id,version:stale,decision:"APPROVE"})).success,false);
+    const missing = await decide(chief,"APPROVE");
+    assert.equal(missing.success,false);
+    assert.match(missing.message,/Giám Đốc Tài Chính/);
+    assert.equal((await read(author)).status,"KE_TOAN_TRUONG");
+    cfo=await account(company.id,"PAYMENT_CFO");
+    assert.equal((await decide(cfo,"APPROVE")).success,false);
     version=success(await decide(chief,"APPROVE")).version;
+    assert.equal((await read(cfo)).status,"GIAM_DOC_TAI_CHINH");
+    assert.equal((await decide(director,"APPROVE")).success,false);
+    assert.equal((await decide(chief,"APPROVE")).success,false);
+    assert.ok(success(await cfo(bell.getTaskNotifications,1,undefined,true)).rows.some(n=>n.targetId===id));
+    version=success(await decide(cfo,"APPROVE")).version;
+    assert.equal((await read(author)).dueDate,"");
     version=success(await decide(director,"APPROVE")).version;
     const complete=await read(author);
     assert.equal(complete.status,"DA_DUYET");
-    assert.equal(complete.decisions.filter(d=>d.round===2).length,5);
+    assert.equal(complete.decisions.filter(d=>d.round===2).length,6);
     assert.equal((await render(outsider)).status,404);
     assert.equal((await render(colleague)).status,404);
     assert.equal((await render(author,"pdf",stale)).status,409);
@@ -329,13 +342,31 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     const zip=await require("jszip").loadAsync(word);
     const xml=await zip.file("word/document.xml").async("string");
     assert.ok(!xml.includes("<w:sdt>") && xml.includes("001212") && xml.includes("Khoản số 7") && xml.includes(proposal.ma));
+    assert.ok(xml.includes("Giám Đốc Tài Chính") && xml.includes("ky_giam_doc_tai_chinh_qr"));
+    const legacy = {...complete, decisions:complete.decisions.filter(d=>d.step!=="GIAM_DOC_TAI_CHINH")};
+    const { paymentSigners }=require("../../src/lib/payment-request.ts");
+    assert.equal(paymentSigners(legacy).length,5);
+    for (const record of [complete, legacy]) {
+      assert.deepEqual(paymentSigners(record).at(-1), ["GIAM_DOC", "Tổng Giám Đốc"]);
+      for (const method of ["TIEN_MAT", "CHUYEN_KHOAN"]) {
+        const bytes = await renderPaymentWord({...record, method}, "http://erp.test");
+        const archive = await require("jszip").loadAsync(bytes);
+        const document = await archive.file("word/document.xml").async("string");
+        assert.match(document, />Tổng Giám Đốc<\/w:t>/);
+        assert.doesNotMatch(document, />Giám đốc<\/w:t>/i);
+      }
+    }
+    assert.equal(paymentSigners({...legacy,status:"GIAM_DOC"}).length,5);
+    assert.equal(paymentSigners({...legacy,status:"BO_SUNG"}).length,6);
+    const legacyZip=await require("jszip").loadAsync(await renderPaymentWord(legacy,"http://erp.test"));
+    assert.ok(!(await legacyZip.file("word/document.xml").async("string")).includes("Giám Đốc Tài Chính"));
     const pdf=await render(author,"pdf");
     assert.equal(pdf.status,200);
     const pages=(await PDFDocument.load(await pdf.arrayBuffer())).getPages();
     assert.ok(pages.length>=5);
     assert.equal(pages.at(-4).getWidth(), 345);
     assert.ok(pages.at(-3).getWidth() > pages.at(-3).getHeight());
-    for (const who of [head, accountant, chief, director]) assert.equal((await render(who)).status,200);
+    for (const who of [head, accountant, chief, cfo, director]) assert.equal((await render(who)).status,200);
   });
 
   await t.test("ĐNTT thiếu SOP và dự án vẫn trình được, hạn bắt đầu từ lần duyệt cuối", async () => {
@@ -351,8 +382,8 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     assert.equal((await readDraft()).sop, null);
     assert.ok((await author(actions.listMyPaymentRequests)).some(row => row.id === saved.id));
     assert.equal(await outsider(actions.getPaymentRequest, saved.id), null);
-    for (const actor of [author, head, accountant, chief, director]) {
-      for (const who of [author, head, accountant, chief, director, outsider, colleague]) {
+    for (const actor of [author, head, accountant, chief, cfo, director]) {
+      for (const who of [author, head, accountant, chief, cfo, director, outsider, colleague]) {
         assert.equal(await inDesk(who, saved.id), who === actor && actor !== author);
       }
       assert.equal(await inDesk(actor, saved.id, "actionable"), actor !== author);
@@ -366,6 +397,35 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     const decision = approved.decisions.find(d => d.step === "GIAM_DOC" && d.decision === "APPROVE");
     assert.equal(approved.priority, "KHAN_CAP");
     assert.equal(approved.dueDate, paymentDueDate(new Date(decision.at), "KHAN_CAP").toISOString().slice(0, 10));
+  });
+
+  await t.test("Trưởng phòng lập phiếu và xác nhận riêng ở bước trưởng phòng", async () => {
+    const department = await db.phong_ban.create({ data: {
+      company_id: company.id, ma_phong_ban: "TP", ten_phong_ban: "Phòng tự lập phiếu",
+    } });
+    const manager = await account(company.id, "PAYMENT_ACCOUNTANT", department.id);
+    await db.phong_ban.update({ where: { id: department.id }, data: { nguoi_phu_trach_id: manager.employeeId } });
+    const draft = success(await manager(actions.savePaymentRequest, { ...input, token: randomUUID(), sopId: null, proposalId: null }));
+    const id = draft.id;
+    const submitted = success(await manager(actions.decidePaymentRequest, { id, version: draft.version, decision: "SUBMIT" }));
+    const waiting = await manager(actions.getPaymentRequest, id);
+    assert.equal(waiting.status, "TRUONG_PHONG");
+    assert.equal(waiting.canReview, true);
+    assert.equal(waiting.decisions.length, 1);
+    assert.equal(await inDesk(manager, id), true);
+    assert.ok(success(await manager(bell.getTaskNotifications, 1, undefined, true)).rows.some(n => n.targetId === id));
+    const approval = { id, version: submitted.version, decision: "APPROVE" };
+    assert.equal((await head(actions.decidePaymentRequest, approval)).success, false);
+    const approved = success(await manager(actions.decidePaymentRequest, approval));
+    const record = await manager(actions.getPaymentRequest, id);
+    assert.deepEqual(record.decisions.map(d => [d.step, d.decision, d.employeeId, d.round]), [
+      ["NGUOI_LAP", "SUBMIT", manager.employeeId, 1], ["TRUONG_PHONG", "APPROVE", manager.employeeId, 1],
+    ]);
+    assert.equal(record.status, "KE_TOAN");
+    assert.equal(record.canReview, false);
+    assert.equal(await inDesk(manager, id), false);
+    assert.equal(await inDesk(accountant, id), true);
+    assert.equal((await manager(actions.decidePaymentRequest, { ...approval, version: approved.version })).success, false);
   });
 
   await t.test("Danh mục nhà cung cấp, cặp tài khoản và ngưỡng chuyển khoản", async () => {

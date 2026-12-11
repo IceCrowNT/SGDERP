@@ -212,16 +212,16 @@ test("grouped role edit persists grants and revocations across modules", async (
   await page.goto(`/roles?role=${roleId}`);
   await page.getByRole("radio", { name: "Xem", exact: true }).check();
   await page.getByRole("searchbox", { name: "Tìm quyền trong mọi phân hệ" }).fill("duyet");
-  await page.getByRole("button", { name: /Duyệt ĐNTT · Kế toán trưởng/ }).click();
-  await page.getByRole("checkbox", { name: "Duyệt ĐNTT · Kế toán trưởng" }).check();
+  await page.getByRole("button", { name: /Duyệt ĐNTT · Giám Đốc Tài Chính/ }).click();
+  await page.getByRole("checkbox", { name: "Duyệt ĐNTT · Giám Đốc Tài Chính" }).check();
   const summary = page.getByText("Cấp 1 · Thu hồi 1", { exact: true });
   await summary.click();
   await expect(page.getByText("Nhân sự › Nhân sự và phòng ban · Quản lý → Xem")).toBeVisible();
-  await expect(page.getByText("Kế toán › Duyệt ĐNTT · Kế toán trưởng · Không cấp → Cấp")).toBeVisible();
+  await expect(page.getByText("Kế toán › Duyệt ĐNTT · Giám Đốc Tài Chính · Không cấp → Cấp")).toBeVisible();
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page).toHaveURL(/\/roles$/);
   const grants = await db.vai_tro_quyen.findMany({ where: { role_id: roleId }, include: { quyen: true } });
-  expect(grants.map(({ quyen }) => [quyen.phan_he, quyen.hanh_dong]).sort()).toEqual([["HR", "VIEW"], ["PAYMENT_CHIEF", "MANAGE"]]);
+  expect(grants.map(({ quyen }) => [quyen.phan_he, quyen.hanh_dong]).sort()).toEqual([["HR", "VIEW"], ["PAYMENT_CFO", "MANAGE"]]);
 });
 test("server guards, strict payloads, tenants and no implicit ADMIN privileges", async ({
   page,

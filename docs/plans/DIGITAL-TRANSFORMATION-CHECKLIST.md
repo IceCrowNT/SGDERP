@@ -1,6 +1,6 @@
 # Kế hoạch số hóa và báo cáo công việc
 
-Cập nhật: **10/12/2026**. Đây là lộ trình số hóa chung, không phải plan của một tính năng hoặc bảng DB riêng. Nền phân quyền, tài sản, vật tư, vị trí/3D và các công cụ AI đã có kết quả kỹ thuật ở mức khác nhau; bước tiếp theo vẫn là phân công, dùng thử và nghiệm thu theo từng plan. Kế hoạch phát triển không đồng nghĩa đã nghiệm thu hoặc thay thế 1Office. Đối chiếu code/DB tại [tổng quan](README.md#đối-chiếu-plan-với-code-và-db).
+Cập nhật: **11/12/2026**. Đây là lộ trình số hóa chung, không phải plan của một tính năng hoặc bảng DB riêng. Nền phân quyền, tài sản, vật tư, vị trí/3D và các công cụ AI đã có kết quả kỹ thuật ở mức khác nhau; bước tiếp theo vẫn là phân công, dùng thử và nghiệm thu theo từng plan. Kế hoạch phát triển không đồng nghĩa đã nghiệm thu hoặc thay thế 1Office. Đối chiếu code/DB tại [tổng quan](README.md#đối-chiếu-plan-với-code-và-db).
 
 ## Hiện trạng đã nắm
 
@@ -42,7 +42,12 @@ Thông tin cập nhật trong báo cáo: 1Office phục vụ các quy trình c�
 - [x] Đối chiếu trạng thái sau triển khai: Mac và VPS cùng commit `23b6df6`, DB VPS có 42 migration hoàn tất. Bộ lệnh ở mục 5 của `outputs/vultr-test/README.md` tách cập nhật code giữ DB khỏi chuyển bản sao Mac sang DB đối chiếu. Đã kiểm tra cú pháp và chạy nhánh cùng commit; chưa thay phiên bản ứng dụng hoặc chạy lệnh tạo DB đối chiếu trên VPS.
 - [x] Đã nối erp.saodogroup.com với ERP qua Nginx và cấp chứng chỉ HTTPS riêng dùng Certbot. Chrome từ Mac mở tên miền qua HTTP và đến form đăng nhập HTTPS. /login trả 200, /tasks chuyển về /login khi chưa có phiên; truy cập qua IP vẫn trả 200.
 - [x] Đã cài Office web trên VPS và thử lưu Word/Excel với tài liệu mẫu qua HTTPS. Phạm vi kiểm chứng tại [plan AI](AI-ASSISTANT-CHECKLIST.md#mở-tài-liệu-cạnh-chat--23112026).
-- [ ] Người dùng thử đăng nhập bằng tài khoản ERP, mở tệp cũ và tạo ticket trên bản sao. Worker LibreOffice xuất PDF từ công cụ AI còn ngoài đợt này.
+- [x] Chuẩn bị VPS mới 11/12: chọn code, DB và kho tệp hiện tại trên Mac. Commit `caf5cb6`, dump có 50 mục TABLE DATA, checksum dump và kho tệp khớp. Đã đối chiếu fingerprint VPS với Vultr Console, xác thực bằng SSH key và chuyển gói tới máy mới. Cả 50 bảng sau khôi phục có số dòng khớp bản dump. Cả 125 tệp giải nén có cùng đường dẫn và SHA-256 với kho từ Mac.
+- [x] Bản production trên máy mới đã chạy. Prisma báo đủ 65 migration và schema hiện hành. Chrome trên Mac qua đường hầm cổng 4411 vào /plans được chuyển đến form đăng nhập HTTP 200. Kiểm tra HTTPS ngay trên VPS đạt cho ERP và Office. ERP gọi Office thành công, Office gọi được đường dẫn tài liệu nội bộ, đối chiếu tệp công việc với DB đạt. Lệnh cập nhật bản mới từ Mac nằm ở `outputs/vps-20261211/README.md`.
+- [x] Trình diễn từ Mac và chia sẻ bản thử cho nhân viên có tài khoản. CSDL trên VPS có 70 tài khoản ngoài admin đủ điều kiện đăng nhập. DNS và chứng chỉ của tên miền đã chuyển sang máy mới. Người phụ trách giữ mật khẩu admin hiện tại.
+- [x] Mở DOCX/XLSX mẫu bằng ONLYOFFICE trong Chrome. Từ backend ERP, xuất Word và Excel sang PDF rồi đọc lại chữ tiếng Việt, kiểm tra Times New Roman và vẽ trang thành ảnh. Xuất mẫu Đề nghị thanh toán thành PDF thành công. Đối soát 6 tài liệu và 7 phiên bản với kho tệp. Kiểm tra quyền truy cập model AI mặc định tại nhà cung cấp nhận HTTP 200.
+- [x] Từ Chrome ngoài VPS, đăng nhập qua tên miền HTTPS bằng tài khoản thử có mật khẩu tạm thành công, vào đúng hồ sơ và thấy yêu cầu đổi mật khẩu. Tài khoản kiểm thử đã được dọn. Người phụ trách chọn cho admin dùng cùng luồng xác thực qua tên miền như các tài khoản khác. Word và Excel đều mở được từ trang thuộc tên miền công cộng.
+- [ ] Người dùng thử mở hồ sơ bằng tài khoản đã cấp và lưu bản sửa trong ERP trên VPS mới.
 - [ ] Xác định người bảo trợ/quản lý trực tiếp, đầu mối các phòng và 3 KPI đánh giá công việc.
 - [ ] Xác nhận quy trình thực sự đang dùng, phiên bản hiệu lực, hệ thống/file ngoài 1Office và vấn đề người dùng gặp; không kết luận module trống là không cần.
 - [ ] Phân loại từng nhu cầu: tối ưu 1Office, tích hợp hoặc xây ERP; không nhập/duyệt chính thức hai nơi cho cùng hồ sơ.

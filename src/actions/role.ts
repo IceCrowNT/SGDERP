@@ -224,6 +224,7 @@ export async function saveRole(input: unknown, chat?: AdminConfirmation) {
           (p.phan_he !== "SUPPLIERS" || v.permissions.SUPPLIERS !== undefined) &&
           (p.phan_he !== "PAYMENT_ACCOUNTANT" || v.permissions.PAYMENT_ACCOUNTANT !== undefined) &&
           (p.phan_he !== "PAYMENT_CHIEF" || v.permissions.PAYMENT_CHIEF !== undefined) &&
+          (p.phan_he !== "PAYMENT_CFO" || v.permissions.PAYMENT_CFO !== undefined) &&
           (p.phan_he !== "PAYMENT_DIRECTOR" || v.permissions.PAYMENT_DIRECTOR !== undefined) &&
           (p.phan_he !== "ACCOUNTING_REQUEST" || v.permissions.ACCOUNTING_REQUEST !== undefined) &&
           (p.phan_he !== "ACCOUNTING_SOP" || v.permissions.ACCOUNTING_SOP !== undefined) &&
