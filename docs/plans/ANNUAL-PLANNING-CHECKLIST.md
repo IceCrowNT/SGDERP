@@ -74,8 +74,8 @@ Việc, phiếu và hồ sơ gắn để thống kê giữ trạng thái tại n
 | Nguồn khảo sát | Quyết định |
 | --- | --- |
 | HCNS, F02, `3. KH P.HCNS 2026.xls` | Nhập thử sheet tên chính xác `2026`, dòng 8–39, đối chiếu tổng tại R40. Giữ 7 nhóm, 22 việc, nguồn file/sheet/vùng ô và điểm gốc. Dòng 23 ghi “Báo cáo năm 2024”, cần trưởng phòng rà. Sheet khác cũng ghi năm 2026 được giữ riêng. |
-| KHĐT, F01, sheet `KH2026` | Đã khảo sát. Kiểm lại tổng nhóm P19/P24/P37 trước khi nhập. Phụ lục vốn/dự toán tham khảo trong tệp nguồn. |
-| QLDA, F03, PDF 4 trang | Đã khảo sát. Đối chiếu ngày và nhóm điểm Môi trường trước khi nhập. |
+| KHĐT, F01, sheet `KH2026` | Nhập các dòng 8–44 và lịch tháng từ các thanh vẽ trong Excel. Ghi chú chênh lệch điểm tại P19, P24 và P37 trong chi tiết mục tương ứng. B39 dùng mệnh đề đầu làm tên, phần nội dung giữ nguyên văn. Phụ lục vốn và dự toán dùng để tham khảo trong tệp nguồn. |
+| QLDA, F03, PDF 4 trang | Giữ hai mục cùng mã I.2.3 theo tên và trang. Nhóm Môi trường ghi 25 điểm, bốn mục con cộng thành 35. Khi lịch cha và con lệch nhau, giữ thanh của từng việc con và ghi lịch gốc vào chi tiết mục cha để trưởng ban rà. Ngày 20/12/2026 là ngày văn bản. |
 | Kế hoạch 2025, sheet ẩn, tổng kết năm, mô tả việc | Dùng để tham khảo. Người, trạng thái, kết quả và hạn thực tế do người phụ trách nhập. |
 
 Tháng tô màu và chu kỳ từ nguồn giữ dưới dạng diễn giải. Chỉ nhập hạn ngày khi có ngày cụ thể. Tệp được lưu cục bộ, nhận dạng bằng hash. [Khảo sát chín tệp, bản PDF cục bộ](../../outputs/phan-tich-ke-hoach-20261201/bao-cao-phan-tich-ke-hoach.pdf)
@@ -184,7 +184,7 @@ Gợi ý tạm nằm trong hộp thoại. Mỗi nhánh được chọn tạo th�
 
 ### B.5. Tài liệu nguồn và nhập dữ liệu
 
-Đợt thử HCNS dùng script cục bộ từ tệp nguồn đã đối chiếu. Nhập toàn bộ cây và audit trong một transaction, chạy lại cùng nguồn nhận ra bản đã nhập. Khóa nhật ký nhập gồm ID kế hoạch, mã SHA-256 của tệp và vùng ô để mỗi bản mới có lịch sử riêng. Kế hoạch cùng phòng/năm nhưng khác nguồn được giữ nguyên. Thao tác thường xuyên của trưởng phòng là nhập hoặc sửa trực tiếp trên giao diện.
+HCNS, KHĐT và Ban QLDA dùng script cục bộ từ tệp nguồn đã đối chiếu. Nhập toàn bộ cây và audit trong một transaction, chạy lại cùng nguồn nhận ra bản đã nhập. Khóa nhật ký nhập gồm ID kế hoạch, mã SHA-256 của tệp và định danh dòng hoặc vùng nguồn để mỗi bản mới có lịch sử riêng. Kế hoạch cùng phòng/năm nhưng khác nguồn được giữ nguyên. Thao tác thường xuyên của trưởng phòng là nhập hoặc sửa trực tiếp trên giao diện.
 
 ### B.6. Các bước triển khai và kiểm chứng
 
@@ -198,6 +198,7 @@ Gợi ý tạm nằm trong hộp thoại. Mỗi nhánh được chọn tạo th�
 - [x] Chuông dùng JWT và PostgreSQL thật trên DB thử. Đã kiểm tra đến đúng người, gộp riêng bốn nguồn, mở đúng mục, bộ lọc cần xử lý, đọc theo tài khoản và thu hồi quyền. [Kiểm thử chuông](../../tests/integration/annual-plan-notifications.test.cjs)
 - [x] Đã đối chiếu lần nhập thử HCNS số 1 với 7 nhóm, 22 việc và tổng 100 điểm. Ngày 11/12/2026 đã dọn ba kế hoạch dùng thử trên DB local gồm HCNS 2026–2027 (ID 1, 2) và Ban QLDA KCN Nam Đình Vũ 2026 (ID 3). Đã phục hồi thử [bản sao trước khi dọn](../../outputs/bao-tri-ke-hoach-20261211/truoc-khi-xoa.dump). Sau khi xóa 49 thông báo, 70 hạng mục và 3 kế hoạch, đã kiểm tra đủ 182 bản ghi nhật ký với nội dung khớp bản sao và các trigger bảo vệ đang hoạt động.
 - [x] Đã nhập lại riêng kế hoạch HCNS 2026 từ sheet `2026` của F02 vào bản nháp ID 4. Đã kiểm tra 7 nhóm, 22 đầu việc có lịch nguồn, tổng 100 điểm nguồn, 30 nhật ký nhập mới. Bản nháp đang chờ trưởng phòng rà nội dung, phân công và phân bổ điểm.
+- [x] Đã nhập hai bản nháp 2026 tiếp theo trên DB local và đọc lại để đối chiếu từng mục với nguồn. KHĐT (ID 5) có 4 nhóm và 33 việc cả cha lẫn con, gồm 16 đầu việc chính. Ban QLDA KCN Nam Đình Vũ (ID 6) có 8 nhóm và 65 việc cả cha lẫn con, gồm 23 đầu việc chính. Cả hai có nhật ký nhập cho từng dòng, đang ở trạng thái Nháp, chưa phân công, phân bổ điểm hay gửi thông báo.
 - [x] Chrome với ba tài khoản giả đã chạy qua nhập tay nhóm/việc, trình, duyệt, hai danh sách, chia việc con và cập nhật kết quả. Đã mở chi tiết ở chiều rộng 390 px và kiểm tra trở về đúng danh sách với bộ lọc đang dùng.
 - [x] Kiểm tra TypeScript, ESLint và 18 ca điều hướng/phân quyền. Build Webpack trên bản sao dự án có các route kế hoạch, cá nhân và phòng ban. Next.js 16.4.0 đang phát cảnh báo bảo mật của phiên bản hiện dùng.
 - [x] Đối chiếu dữ liệu local bằng truy vấn chỉ đọc. Bản nháp HCNS 2026 có người phụ trách đủ quyền lập/trình và có người duyệt độc lập đủ quyền. Tài khoản đủ cả năm quyền, ngoài phạm vi phụ trách phòng, thấy danh sách trống trước khi phòng trình. Đã kiểm tra bốn cách hiện hướng dẫn danh sách trống theo quyền, TypeScript và ESLint đạt.
