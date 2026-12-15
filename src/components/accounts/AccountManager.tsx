@@ -30,6 +30,7 @@ import {
   FormItem,
   FormLabel,
   FormControl,
+  FormDescription,
   FormMessage,
 } from "@/components/ui/form";
 import {
@@ -190,6 +191,7 @@ function AccountForm({
     resolver: zodResolver(AccountSchema),
     defaultValues: {
       id: account?.id,
+      originalUsername: account?.ten_dang_nhap,
       username: account?.ten_dang_nhap ?? "",
       displayName: account?.ten_hien_thi ?? "",
       employeeId: account?.employee_id ?? null,
@@ -269,19 +271,22 @@ function AccountForm({
             name={name}
             render={({ field }) => (
               <FormItem>
-                <FormLabel required={name === "displayName"}>{label}</FormLabel>
+                <FormLabel required={name === "displayName" || (name === "username" && Boolean(account))}>{label}</FormLabel>
                 <FormControl>
                   {name === "password" ? (
                     <PasswordInput {...field} autoComplete="new-password" disabled={pending} />
                   ) : (
                     <Input
                       {...field}
-                      readOnly={name === "username" && Boolean(account)}
+                      aria-required={name === "displayName" || (name === "username" && Boolean(account))}
                       type="text"
                       autoComplete="off"
                     />
                   )}
                 </FormControl>
+                {name === "username" && account && field.value.trim().toLowerCase() !== account.ten_dang_nhap && (
+                  <FormDescription>Lần đăng nhập tiếp theo sẽ dùng tên mới.</FormDescription>
+                )}
                 <FormMessage />
               </FormItem>
             )}

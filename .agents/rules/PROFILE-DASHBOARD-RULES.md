@@ -4,6 +4,8 @@ Nghiệp vụ hiện hành; tiến độ và thiết kế DB tại [Plan cá nh�
 
 ## Tài khoản và mật khẩu
 
+- Người có quyền ACCOUNTS MANAGE được đổi tên đăng nhập của tài khoản trong công ty tại `/accounts`. Tên phải duy nhất trên hệ thống. Lần đăng nhập kế tiếp dùng tên mới. Nếu chỉ đổi tên, ID, phiên đang dùng, mật khẩu, hồ sơ và vai trò được giữ nguyên. Nhật ký lưu tên trước và sau khi đổi.
+
 - Dashboard/profile là khả năng nền của mọi tài khoản hợp lệ, không cần HR hoặc tên role đặc biệt. Khi khởi tạo, DEFAULT có ma trận quyền nghiệp vụ trống. Người có ROLES MANAGE được chỉnh ma trận tại /roles. Mã DEFAULT được giữ cố định và vai trò hệ thống được bảo vệ khỏi việc xóa.
 - Tạo tài khoản không chọn role dùng DEFAULT. Username/mật khẩu có thể tự sinh, không bắt nhập ở form cơ bản; mục nâng cao tùy chọn. Tên theo tên cuối + chữ đầu họ/đệm, bỏ dấu/viết thường, trùng thêm số; chi tiết và ví dụ tại thiết kế. Không tự tạo hàng loạt hoặc đổi tài khoản hiện có.
 - Cấp kèm hồ sơ theo quyền ở [rule HR](HR-RULES.md); lưu người/tài khoản/role/audit nguyên tử. Sau lưu giữ màn hình bàn giao mật khẩu một lần tới khi người cấp đóng, không lưu credential vào localStorage/log/audit. Ô mật khẩu cấp tài khoản tại Nhân sự và Tài khoản có nút con mắt hiện/ẩn; mặc định ẩn, không đổi giá trị hoặc gửi form khi bấm.

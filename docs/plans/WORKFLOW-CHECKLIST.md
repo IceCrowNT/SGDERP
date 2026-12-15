@@ -1,10 +1,12 @@
 # Kế hoạch quy trình và duyệt công việc
 
-Cập nhật **10/12/2026**. Phân hệ ở **0% nghiệm thu vận hành**. Quản trị hệ thống thiết kế và phát hành mẫu. Nhân viên dùng mẫu đã phát hành và xử lý bước được giao. [Danh mục mẫu](#danh-mục-mẫu-quy-trình) · [Trình thiết kế](#trình-thiết-kế-sơ-đồ-mẫu) · [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md).
+Cập nhật **15/12/2026**. Phân hệ ở **0% nghiệm thu vận hành**. Quản trị hệ thống thiết kế và phát hành mẫu. Nhân viên dùng mẫu đã phát hành và xử lý bước được giao. [Danh mục mẫu](#danh-mục-mẫu-quy-trình) · [Trình thiết kế](#trình-thiết-kế-sơ-đồ-mẫu) · [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md).
 
 Vai trò các cấp, bảng thẩm quyền cần chốt và điểm bàn giao sang Công việc xem tại [plan tổng Công việc và Quy trình](TASK-WORKFLOW-COORDINATION-CHECKLIST.md).
 
 ## Luồng hồ sơ để đánh giá
+
+Phân hệ [Hợp đồng PC01](CONTRACT-MANAGEMENT-CHECKLIST.md) tự xử lý các bước nghiệp vụ. Hai ca dưới đây dùng để kiểm tra khả năng duyệt và trả bổ sung của Quy trình chung.
 
 **Demo MVP · kiểm tra hợp đồng.** Người lập gửi hồ sơ cho Pháp chế. Chạy hai ca để kiểm tra hai kết quả thẩm định.
 

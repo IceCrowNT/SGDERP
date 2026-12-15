@@ -63,6 +63,7 @@ Bố cục dashboard đã duyệt áp dụng ngày 17/11: [không gian làm vi�
 | Dùng lại chính mật khẩu tạm làm mật khẩu mới | Cho phép; vẫn cần nhập đúng mật khẩu hiện tại và xác nhận khớp, lưu thành công mới bỏ yêu cầu đổi |
 | Đổi thành công | Cho vào hệ thống, phiên cũ hết hiệu lực; các lần đăng nhập tiếp theo không bị ép đổi lại |
 | Admin chỉ sửa tên, trạng thái hoặc quyền, không nhập mật khẩu | Giữ nguyên cờ bắt buộc đổi, không tự cấp mật khẩu mới |
+| Người quản lý tài khoản đổi tên đăng nhập tại `/accounts` | Tên mới duy nhất có hiệu lực ngay cho lần đăng nhập tiếp theo. Phiên hiện tại tiếp tục theo ID. Quản trị viên bàn giao tên mới cho người dùng. |
 
 Nút con mắt ở hai form cấp tài khoản vẫn dùng được. Theo điều chỉnh tiếp theo ngày 20/11, cho phép giữ nguyên mật khẩu tạm khi hoàn tất form; bỏ đề xuất thao tác nghi lộ. Quên mật khẩu qua OTP email/Zalo đang được xem xét, chưa triển khai kết nối hoặc luồng khôi phục. Giữ trạng thái tài khoản hiện có; không reset hàng loạt hoặc chạy seed trên dữ liệu vận hành.
 
@@ -70,6 +71,7 @@ Nút con mắt ở hai form cấp tài khoản vẫn dùng được. Theo điề
 
 ### B. Thiết kế kỹ thuật
 
+- [x] Đổi tên đăng nhập trên bản ghi tài khoản hiện có. Ghi tên cũ và mới vào audit, kiểm tra tên ban đầu để phát hiện biểu mẫu đã cũ. Seed chỉ khởi tạo tài khoản khi công ty chưa có tài khoản. Đã kiểm tra trên PostgreSQL riêng với tên trống, tên trùng, quyền quản trị, phiên đang mở, đăng nhập bằng cả hai tên và chạy lại seed. Trên Chrome đã đổi tên qua form, kiểm tra báo trùng ngay dưới ô và tên mới trong danh sách sau khi lưu. Cách dùng ID ổn định cho các liên kết cũng là khuyến nghị của [Google Workspace Directory](https://developers.google.com/workspace/admin/directory/v1/guides/manage-users#update_a_user_account).
 - [x] Chuông tiếp nhận ĐNTT mở đúng phiếu theo quyền Kế toán hiện hành. [Hồ sơ đề nghị kế toán](ACCOUNTING-REQUESTS-CHECKLIST.md#tiếp-nhận-đntt-đang-áp-dụng)
 
 

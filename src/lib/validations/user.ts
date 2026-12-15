@@ -104,6 +104,7 @@ export type UpdateEmployeeInput = z.infer<typeof UpdateEmployeeSchema>;
 export const AccountSchema = z
   .object({
     id: z.number().int().positive().optional(),
+    originalUsername: z.string().max(100).optional(),
     username: z
       .string()
       .trim()
@@ -122,5 +123,9 @@ export const AccountSchema = z
     isActive: z.boolean(),
     roleIds: z.array(z.number().int().positive()).max(100),
   })
-  .strict();
+  .strict()
+  .refine((v) => !v.id || Boolean(v.username), {
+    path: ["username"],
+    message: "Nhập tên đăng nhập của tài khoản.",
+  });
 export type AccountInput = z.infer<typeof AccountSchema>;

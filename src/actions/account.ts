@@ -90,6 +90,7 @@ export async function saveAccount(input: AccountInput, chat?: AdminConfirmation)
         if (
           !previous ||
           v.password ||
+          previous.ten_dang_nhap !== v.username ||
           previous.employee_id !== v.employeeId ||
           previous.ten_hien_thi !== v.displayName ||
           previous.danh_sach_vai_tro.length !== v.roleIds.length ||
@@ -112,8 +113,9 @@ export async function saveAccount(input: AccountInput, chat?: AdminConfirmation)
       if (v.id && !previous) throw Error("Không tìm thấy tài khoản.");
       if (v.id === session.userId && !v.isActive)
         throw Error("Không thể tự khóa tài khoản đang sử dụng.");
-      if (previous && previous.ten_dang_nhap !== v.username)
-        throw Error("Tên đăng nhập không thay đổi trong bản này.");
+      const renamed = previous !== null && previous.ten_dang_nhap !== v.username;
+      if (previous && previous.ten_dang_nhap !== (v.originalUsername ?? v.username))
+        throw Error("Tên đăng nhập vừa thay đổi. Hãy tải lại trang trước khi sửa tiếp.");
       if (previous?.employee_id && !v.employeeId)
         throw Error("Tài khoản cá nhân phải có người sở hữu.");
       if (v.employeeId) {
@@ -160,6 +162,7 @@ export async function saveAccount(input: AccountInput, chat?: AdminConfirmation)
             where: { id: previous.id },
             data: {
               ...data,
+              ...(renamed ? { ten_dang_nhap: v.username } : {}),
               ...(password || previous.employee_id !== v.employeeId || previous.cho_phep_dang_nhap !== v.isActive
                 ? { phien_ban_dang_nhap: { increment: 1 } }
                 : {}),
@@ -178,7 +181,10 @@ export async function saveAccount(input: AccountInput, chat?: AdminConfirmation)
           username: account.ten_dang_nhap,
           password: initialPassword,
         };
-      if (chat === undefined) {
+      const previousRoles = previous?.danh_sach_vai_tro ?? [];
+      const rolesChanged = previousRoles.length !== ids.length ||
+        previousRoles.some(r => !ids.includes(r.role_id));
+      if (chat === undefined && rolesChanged) {
         await tx.tai_khoan_vai_tro.deleteMany({
           where: { account_id: account.id },
         });
@@ -203,7 +209,9 @@ export async function saveAccount(input: AccountInput, chat?: AdminConfirmation)
           doi_tuong_id: String(account.id),
           ten_doi_tuong: account.ten_dang_nhap,
           mo_ta: `${previous ? "Cập nhật" : "Tạo"} tài khoản; không thay đổi hồ sơ nhân sự.`,
+          ...(renamed && previous ? { du_lieu_cu: { ten_dang_nhap: previous.ten_dang_nhap } } : {}),
           du_lieu_moi: {
+            ...(renamed ? { ten_dang_nhap: account.ten_dang_nhap } : {}),
             employee_id: v.employeeId,
             cho_phep_dang_nhap: v.isActive,
             roleIds: ids,
@@ -221,13 +229,15 @@ export async function saveAccount(input: AccountInput, chat?: AdminConfirmation)
       message: chat ? accountStatusReceipt : "Đã lưu tài khoản.",
     };
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const message = "Tên đăng nhập đã tồn tại.";
+      return { success: false, message, fieldErrors: { username: [message] } };
+    }
     return {
       success: false,
       message:
         error instanceof Prisma.PrismaClientKnownRequestError
-          ? error.code === "P2002"
-            ? "Tên đăng nhập đã tồn tại."
-            : "Không thể lưu tài khoản. Vui lòng thử lại."
+          ? "Không thể lưu tài khoản. Vui lòng thử lại."
           : error instanceof Error && error.constructor === Error
             ? error.message
             : "Không thể lưu tài khoản.",

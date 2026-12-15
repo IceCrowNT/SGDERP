@@ -342,44 +342,25 @@ async function main() {
     console.log("Giữ nguyên cơ cấu phòng ban đang được quản lý độc lập trong ERP.");
   }
 
-  // 6. Mật khẩu mặc định băm sẵn (đơn giản hoá 123456 cho nội bộ)
-  const defaultPassword = await bcrypt.hash("123456", 10);
-
-  // 6.1 Tạo tài khoản Quản trị viên tối cao (Master Admin)
-  const existingAdmin = await prisma.tai_khoan.findUnique({ where: { ten_dang_nhap: "admin" } });
-  const adminUser = await prisma.tai_khoan.upsert({
-    where: { ten_dang_nhap: "admin" },
-    update: {}, // Never reset credentials or change the existing account owner on reseed.
-    create: {
-      ten_dang_nhap: "admin",
-      mat_khau_bam: defaultPassword,
-      bat_buoc_doi_mat_khau: true,
-      ten_hien_thi: "Quản Trị Viên Hệ Thống",
-      cho_phep_dang_nhap: true,
-      company_id: company.id,
-    },
-  });
-
-  const adminRoleId = roleMap["ADMIN"];
-  if (adminRoleId && !existingAdmin && bootstrapRoles) {
-    await prisma.tai_khoan_vai_tro.upsert({
-      where: {
-        account_id_role_id: {
-          account_id: adminUser.id,
-          role_id: adminRoleId,
-        },
-      },
-      update: { la_vai_tro_chinh: true },
+  // Chỉ cấp tài khoản ban đầu khi công ty chưa có tài khoản.
+  // Quản trị viên có thể đã đổi tên đăng nhập kể từ lần seed đầu.
+  if (await prisma.tai_khoan.count({ where: { company_id: company.id } }) === 0) {
+    await prisma.tai_khoan.upsert({
+      where: { ten_dang_nhap: "admin" },
+      update: {},
       create: {
-        account_id: adminUser.id,
-        role_id: adminRoleId,
-        la_vai_tro_chinh: true,
+        ten_dang_nhap: "admin",
+        mat_khau_bam: await bcrypt.hash("123456", 10),
+        bat_buoc_doi_mat_khau: true,
+        ten_hien_thi: "Quản Trị Viên Hệ Thống",
+        cho_phep_dang_nhap: true,
+        company_id: company.id,
+        ...(bootstrapRoles && roleMap.ADMIN
+          ? { danh_sach_vai_tro: { create: { role_id: roleMap.ADMIN, la_vai_tro_chinh: true } } }
+          : {}),
       },
     });
   }
-  console.log(
-    "✅ Tài khoản quản trị sẵn sàng; không thay đổi mật khẩu tài khoản đã có.",
-  );
 
   // HR is initialized only once; subsequent seeds preserve all manual changes.
   const result = await bootstrapHrFinal(prisma, company.id);
