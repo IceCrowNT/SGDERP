@@ -27,7 +27,7 @@ export function ContractRegister({ data }: { data: ContractRegisterData }) {
             {data.readAll ? "Hồ sơ của toàn công ty" : "Hồ sơ bạn lập, được giao hoặc từng tham gia"}
           </p>
         </div>
-        {canCreate && !createBlockedReason && <ContractDraftDialog backHref={backHref} />}
+        {canCreate && !createBlockedReason && <ContractDraftDialog backHref={backHref} otherReaderCount={data.otherReaderCount} />}
         {createBlockedReason && <p className="max-w-lg text-sm text-warning-ink">{createBlockedReason}</p>}
       </header>
 

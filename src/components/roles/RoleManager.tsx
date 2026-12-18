@@ -1,5 +1,5 @@
 "use client";
-import { TASK_LABELS, type TaskAction } from "@/lib/support-task";
+import { TASK_LABELS, type TaskAction } from "@/lib/support-task-permissions";
 import { useState, useTransition, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";

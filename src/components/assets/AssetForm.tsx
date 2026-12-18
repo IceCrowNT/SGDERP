@@ -18,12 +18,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage, FormRequiredHint } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { AssetRow, AssetCategory, AssetAssignments } from "./types";
+import type { AssetRow, AssetCategory, AssetAssignments } from "@/lib/asset-types";
 import { AssetCategoryIcon } from "./AssetCategoryIcon";
 import { AssetFinanceFields } from "./AssetFinanceFields";
 import { useAssetAutosave, AssetAutosaveStatus, CATEGORY_AUTO_FIELDS } from "./use-asset-autosave";
-import { assetFormValues } from "./asset-form-values";
-import { dateInput } from "@/lib/asset-depreciation";
+import { assetFormValues } from "@/lib/asset-form-values";
+import { dateInput } from "@/lib/shared/date";
 
 type AssetInput = z.input<typeof SaveAssetSchema>;
 type CategoryInput = z.input<typeof SaveAssetCategorySchema>;

@@ -12,7 +12,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowDown, FilePenLine, History, Loader2, Maximize2, MessageSquarePlus, Minimize2, PanelRight, Paperclip, RefreshCw, Send, X } from "lucide-react";
-import { DashboardWorkspace, openAssistant } from "@/components/ai/DashboardWorkspace";
+import { DashboardWorkspace, openAssistant } from "@/components/layout/DashboardWorkspace";
 import { AiOfficePanel } from "@/components/ai/AiOfficePanel";
 import { AiChatActions } from "@/components/ai/AiChatActions";
 import { AiChatFailure } from "@/components/ai/AiChatFailure";
@@ -37,7 +37,7 @@ import { AiJobSchema, AI_JOBS, AI_JOB_LABELS, type AiJob } from "@/lib/validatio
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { AiMessage } from "@/lib/ai-pilot";
 import { AiSupportTicket, SupportDraftChoices } from "./AiSupportTicket";
-import { dashboardTaskReturnHref } from "@/lib/task-navigation";
+import { dashboardReturnHref } from "@/lib/return-navigation";
 import { supportDraft, type AiTaskCard, type SupportTarget } from "@/lib/ai-support-task";
 import { TASK_EVENTS } from "@/lib/support-task";
 import { TaskDetail } from "@/components/tasks/TaskDetail";
@@ -130,7 +130,7 @@ function WorkspaceDivider({ visible }: { visible: boolean }) {
 
 export function AiAssistant({ settings, workflow, canSaveToLibrary = false }: { canSaveToLibrary?: boolean; settings: Pick<AiSettingsView, "hasKey" | "model" | "enabled">; workflow: ReactNode }) {
   const params = useSearchParams();
-  const taskReturnHref = dashboardTaskReturnHref("ai", params);
+  const taskReturnHref = dashboardReturnHref("ai", params);
   const selectedWorkId = Number(params.get("aiWork")) || null;
   const ticketParam = Number(params.get("aiTask"));
   const taskId = Number.isSafeInteger(ticketParam) && ticketParam > 0 ? ticketParam : null;

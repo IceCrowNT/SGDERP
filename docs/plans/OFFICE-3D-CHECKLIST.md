@@ -63,6 +63,7 @@ Mô hình người biểu thị phân công chỗ làm việc, không phải ch�
 - [x] Thêm vị trí trong phòng: chọn tạo mới hoặc vị trí có sẵn chưa có model. Lễ tân liên kết thẳng chỗ ngồi: chỉ đặt/chỉnh model cho chính vị trí ấy, không sinh con dưới chỗ ngồi. Kiểm tra công ty, cây đang dùng, phiên bản, loại vị trí, unique và khóa giao dịch; gắn model không đổi tên/ghi chú/liên kết hồ sơ có sẵn.
 - [x] Dùng chung chọn/nhấp đúp, camera, URL/Escape, sửa bố trí và panel gán HR/ASSETS theo quyền riêng. Không có nhân sự thì không tự tạo hình người. Mẫu quầy thêm vài khối hình học, không thêm texture/dependency/vòng render hoặc truy vấn từng khung hình.
 - [x] Kiểm chứng: TypeScript/lint, 25 unit hình học/điều hướng và 6 integration trên DB riêng đạt (quyền, tạo đồng thời, giữ hồ sơ, phiên bản cũ, sai cha/loại và liên kết mất hiệu lực). Chrome đã kiểm tra tạo model cho vị trí có sẵn trên DB thử, chọn/xem/chỉnh quầy và nút gán HR/ASSETS trên bản local; desktop và viewport điện thoại 390 × 844 không lỗi JS/tràn ngang. Đây chưa phải đo hiệu năng trên điện thoại thật. Bằng chứng/ảnh/backup tại `outputs/reception/` (chỉ lưu cục bộ).
+- [x] Kiểm thử ánh xạ và tìm tài sản phân biệt quầy đã đặt ở Tầng 1 với phòng chưa lên mặt bằng. Khi điểm cũ không còn, chỉ mở đúng khu vực có trên bản đồ.
 - [ ] Người phụ trách kiểm tra vị trí quầy theo thực tế và gán nhân sự lễ tân; có thể chỉnh bố trí ngay trên 3D.
 
 ### Quy ước dùng chung cho các phòng — 20/11

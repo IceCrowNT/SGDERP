@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { matchesSearchText } from "@/lib/search-text";
-import type { WorkflowCatalogFilter } from "@/lib/task-navigation";
+import type { WorkflowCatalogFilter } from "@/lib/workflow-navigation";
 import { cn } from "@/lib/utils";
 import { diagramForLegacyTemplate } from "@/lib/workflow-diagram";
 import { WORKFLOW_STATUS } from "@/lib/workflow-labels";

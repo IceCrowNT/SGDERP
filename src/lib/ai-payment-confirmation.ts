@@ -5,7 +5,7 @@ import { assertChatSources } from "./ai-chat-server";
 import { PaymentCardData, PaymentChatSource } from "./ai-payment";
 import { currentAccountActor } from "./rbac-server";
 import { paymentChatFiles, paymentSourceBytes } from "./ai-payment-server";
-import { validateTaskFile } from "./support-task-storage";
+import { validateUploadedFile } from "./shared/file-upload";
 import { storePaymentFile, unlinkPaymentFile } from "./payment-request-storage";
 import { db } from "./db";
 
@@ -89,7 +89,7 @@ export async function copyPaymentEvidence(
   staged: string[],
 ) {
   for (const source of await paymentChatFiles(tx, s, conversationId, fileIds)) {
-    const file = await validateTaskFile(await paymentSourceBytes(source), { allowExcelPrintSettings: true });
+    const file = await validateUploadedFile(await paymentSourceBytes(source), { allowExcelPrintSettings: true });
     const key = await storePaymentFile(file.bytes);
     staged.push(key);
     await tx.tep_de_nghi_ke_toan.create({

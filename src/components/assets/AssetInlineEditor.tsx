@@ -5,7 +5,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { useAssetAutosave, AssetAutosaveStatus } from "./use-asset-autosave";
-import { assetFormValues } from "./asset-form-values";
+import { assetFormValues } from "@/lib/asset-form-values";
 import { getAssetAssignmentOptions, saveAsset } from "@/actions/asset";
 import { getLocationOptions } from "@/actions/location";
 import { SaveAssetSchema } from "@/lib/validations/asset";
@@ -17,7 +17,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage, FormRequiredHint } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TableRow, TableCell } from "@/components/ui/table";
-import type { AssetRow, AssetAssignments } from "./types";
+import type { AssetRow, AssetAssignments } from "@/lib/asset-types";
 
 type InputValues = z.input<typeof SaveAssetSchema>;
 

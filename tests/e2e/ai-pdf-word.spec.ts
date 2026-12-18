@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import { PDFDocument } from 'pdf-lib';
 import { signAccount } from '../helpers/account-fixture';
-import { parseAttachment } from '../../src/lib/ai-attachment-parser';
+import { parseAttachment } from '../../src/lib/shared/document-parser';
 const db=new PrismaClient();
 const f=JSON.parse(readFileSync(process.env.TASK_TEST_FIXTURES!,'utf8'));
 test.beforeAll(()=>expect(new URL(process.env.DATABASE_URL!).pathname).toMatch(/^\/sdg_tasks_test_\d+$/));

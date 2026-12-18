@@ -1,10 +1,6 @@
-export type WorkLocation = {
-  id: number;
-  parent_id: number | null;
-  ten_vi_tri: string;
-  loai_vi_tri: string;
-  dang_su_dung: boolean;
-};
+import { isLocationBranchActive, type LocationRow } from "./location-tree";
+
+export type WorkLocation = Pick<LocationRow, "id" | "parent_id" | "ten_vi_tri" | "loai_vi_tri" | "dang_su_dung">;
 export type LocationEmployee = {
   id: number;
   name: string;
@@ -23,7 +19,7 @@ export class WorkLocationError extends Error {
   }
 }
 
-// Both entry points use the same transition rules; DB writes stay in actions.
+// Hai nơi gán nhân sự cùng kiểm tra điều kiện chuyển chỗ trước khi lưu.
 export function assertWorkLocationChange(input: {
   currentId: number | null;
   targetId: number | null;
@@ -44,19 +40,7 @@ export function assertWorkLocationChange(input: {
     throw new WorkLocationError("Nhân sự đã có vị trí. Vui lòng xác nhận chuyển vị trí.", "CONFIRM_MOVE");
 }
 export function isAvailableWorkLocation(id: number, rows: WorkLocation[]) {
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  let current = byId.get(id);
-  if (
-    !current ||
-    !["PHONG", "KHU_VUC", "CHO_NGOI"].includes(current.loai_vi_tri)
-  )
-    return false;
-  const seen = new Set<number>();
-  while (current) {
-    if (!current.dang_su_dung || seen.has(current.id)) return false;
-    seen.add(current.id);
-    if (current.parent_id === null) return true;
-    current = byId.get(current.parent_id);
-  }
-  return false;
+  const current = rows.find((row) => row.id === id);
+  if (!current || !["PHONG", "KHU_VUC", "CHO_NGOI"].includes(current.loai_vi_tri)) return false;
+  return isLocationBranchActive(id, rows);
 }

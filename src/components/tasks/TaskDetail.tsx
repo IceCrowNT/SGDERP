@@ -25,7 +25,8 @@ import {
 } from "@/lib/support-task";
 import type { AiTaskCard } from "@/lib/ai-support-task";
 import { cn } from "@/lib/utils";
-import { taskDetailHref, taskReturnLabel } from "@/lib/task-navigation";
+import { taskDetailHref } from "@/lib/task-navigation";
+import { returnLabel } from "@/lib/return-navigation";
 import { Button, type ButtonTone } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -805,7 +806,7 @@ export function TaskDetail({
       className="inline-flex min-h-10 items-center gap-2 rounded-md text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ArrowLeft aria-hidden="true" className="size-4" />
-      {taskReturnLabel(returnHref)}
+      {returnLabel(returnHref)}
     </Link>
   );
   if (!data)

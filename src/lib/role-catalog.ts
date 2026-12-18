@@ -1,5 +1,6 @@
-import { TASK_ACTIONS, type TaskAction } from "@/lib/support-task";
-import type { PermissionLevel } from "@/lib/auth";
+import { TASK_ACTIONS, type TaskAction } from "@/lib/support-task-permissions";
+
+export type PermissionLevel = "NONE" | "VIEW" | "MANAGE";
 
 // Only functions whose server guards are implemented belong in this matrix.
 export const ROLE_MODULES = [

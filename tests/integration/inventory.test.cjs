@@ -410,12 +410,12 @@ test('graph end status and required note determine outcome independently of the 
 });
 
 test('workflow bell routes blocked and reassigned steps, keeps outcomes and checks current access', async () => {
-  const bell = require('../../src/actions/support-task');
+  const bell = require('../../src/actions/notification');
   const { diagramFromSteps } = require('../../src/lib/workflow-diagram');
   const grants = await db.quyen.findMany({ where: { phan_he: 'WORKFLOW', pham_vi: 'ALL' } });
   const grantId = action => grants.find(grant => grant.hanh_dong === action).id;
   const feed = (account, actionable = false) =>
-    as(account, () => bell.getTaskNotifications(1, account.id, actionable)).then(ok);
+    as(account, () => bell.getAccountNotifications(1, account.id, actionable)).then(ok);
 
   async function accountWithGrant(action, employeeId) {
     const role = await db.vai_tro.create({ data: {
@@ -449,9 +449,9 @@ test('workflow bell routes blocked and reassigned steps, keeps outcomes and chec
     assert.equal(row.source, 'workflow');
     assert.equal(row.targetId, id);
     assert.equal(row.actionLabel, 'Chờ bạn điều phối');
-    const pulse = ok(await as(coordinator.account, () => bell.getTaskNotificationPulse(0, coordinator.account.id)));
+    const pulse = ok(await as(coordinator.account, () => bell.getNotificationPulse(0, coordinator.account.id)));
     assert.equal(pulse.latest.targetId, id);
-    ok(await as(coordinator.account, () => bell.readTaskNotification(row.id, coordinator.account.id, 'task')));
+    ok(await as(coordinator.account, () => bell.markNotificationRead(row.id, coordinator.account.id, 'task')));
     assert.equal((await feed(coordinator.account)).unread, 0);
   } finally {
     await db.vai_tro_quyen.create({ data: approval });

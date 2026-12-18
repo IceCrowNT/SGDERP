@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { ManagementBreadcrumb } from "@/components/inventory/ManagementBreadcrumb";
+import { ManagementBreadcrumb } from "@/components/layout/ManagementBreadcrumb";
 import { Badge } from "@/components/ui/badge";
 import { EmptyPanel } from "@/components/ui/feature-overview";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";

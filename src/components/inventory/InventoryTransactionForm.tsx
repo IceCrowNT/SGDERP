@@ -9,7 +9,7 @@ import { INVENTORY_LABELS, createInventoryRequestId, inventorySources } from "@/
 import { Form, FormRequiredHint } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
 import { TextField, PickField, useDraftGuard } from "./InventoryForms";
-import type { InventoryDetail, InventoryOptions } from "./types";
+import type { InventoryDetail, InventoryOptions } from "@/lib/inventory-types";
 export type TransactionTarget = { operation: InventoryTransactionInput["operation"]; issueId?: number; reversalId?: number };
 export function InventoryTransactionForm({ detail, target, options, initialValues, onBusy, onSaved, onCancel, onBlocked }: { detail: InventoryDetail; target: TransactionTarget; options: InventoryOptions; initialValues?: Partial<InventoryTransactionInput>; onBusy?: (busy: boolean) => void; onSaved: () => void; onCancel: () => void; onBlocked: (v: boolean) => void }) {
   const [current, setCurrent] = useState(detail), [error, setError] = useState(""), [refreshing, setRefreshing] = useState(false);

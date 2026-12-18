@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getAnnualLinkedWorkflows } from "@/actions/annual-plan";
 import type { AnnualWorkflowPage } from "@/lib/annual-linked-workflows";
-import { workflowDetailHref } from "@/lib/task-navigation";
+import { workflowDetailHref } from "@/lib/return-navigation";
 import { WORKFLOW_STATUS } from "@/lib/workflow-labels";
 
 const sentDate = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });

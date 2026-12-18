@@ -8,8 +8,8 @@ import { db } from "@/lib/db";
 import { getSession, hasPermission, type SessionUser } from "@/lib/auth";
 import { currentActor } from "@/lib/rbac-server";
 import { canUseAiChat } from "@/lib/ai-pilot";
-import { isAvailableAssetLocation } from "@/lib/asset-location";
-import { locationPath } from "@/lib/location-tree";
+import { isInventoryLocationType } from "@/lib/inventory";
+import { isLocationBranchActive, locationPath } from "@/lib/location-tree";
 import { InventoryCategorySchema, InventoryItemSchema, InventoryTransactionSchema } from "@/lib/validations/inventory";
 import { InventoryReceiptRequestSchema, InventoryReceiptSnapshotSchema, InventoryReceiptResultSchema, type InventoryReceiptRequest } from "@/lib/ai-inventory-receipt";
 import { inventoryReceiptView } from "@/lib/ai-inventory-receipt";
@@ -68,7 +68,8 @@ async function snapshot(tx: Prisma.TransactionClient, s: SessionUser, input: Inv
     if (!category && !line.newCategoryName) issues.push("Chọn loại mặt hàng hoặc nhập tên loại mới.");
     if (line.kind === "PHU_KIEN" && !line.locationId) issues.push("Chọn nơi giữ phụ kiện.");
     const location = locations.find(l => l.id === line.locationId);
-    if (line.locationId && (!location || !["PHONG", "KHU_VUC", "CHO_NGOI", "DIEM_DAT_THIET_BI"].includes(location.loai_vi_tri) || !isAvailableAssetLocation(line.locationId, locations))) throw new ReceiptError("Nơi giữ không hợp lệ hoặc đã ngừng dùng. Hãy chọn lại.");
+    if (line.locationId && (!location || !isInventoryLocationType(location.loai_vi_tri) || !isLocationBranchActive(line.locationId, locations)))
+      throw new ReceiptError("Nơi giữ không hợp lệ hoặc đã ngừng dùng. Hãy chọn lại.");
     const path = location ? locationPath(location.id, locations) : line.kind === "TIEU_HAO" ? "Tồn chung" : "Chưa chọn";
     const ancestors = [];
     let ancestor = location;

@@ -1,27 +1,5 @@
 import { z } from "zod";
-export const TASK_ACTIONS = [
-  "VIEW",
-  "CREATE",
-  "EXECUTE",
-  "ACCEPT",
-  "MANAGE",
-] as const;
-export type TaskAction = (typeof TASK_ACTIONS)[number];
-export type TaskFailureCode =
-  | "VALIDATION"
-  | "UNAUTHENTICATED"
-  | "FORBIDDEN"
-  | "CONFLICT"
-  | "BUSINESS_RULE"
-  | "LOAD_FAILED"
-  | "SAVE_FAILED";
-export type TaskFailure = {
-  success: false;
-  message: string;
-  code: TaskFailureCode;
-  reference: string | null;
-  recovery: "retry" | "reload" | "sign_in" | "none";
-};
+export type { ActionFailure as TaskFailure, ActionFailureCode as TaskFailureCode } from "./shared/action-failure";
 export const acceptanceLabels = {
   NGUOI_YEU_CAU: "Tôi nghiệm thu",
   QUAN_LY: "Quản lý nghiệm thu",
@@ -41,13 +19,6 @@ export function availableAcceptanceModes(
   return [...choices, "KHONG_CAN"];
 }
 
-export const TASK_LABELS: Record<TaskAction, string> = {
-  VIEW: "Xem công việc liên quan",
-  CREATE: "Tạo phiếu giao việc",
-  EXECUTE: "Nhận và thực hiện",
-  ACCEPT: "Nghiệm thu việc được chỉ định",
-  MANAGE: "Điều phối phòng phụ trách",
-};
 export const TASK_STATUS = {
   CHO_NHAN: "Chờ nhận",
   DANG_THUC_HIEN: "Đang thực hiện",
@@ -78,27 +49,6 @@ export const TASK_EVENTS: Record<string, string> = {
   NGHIEM_THU: "Nghiệm thu",
   HUY: "Hủy việc",
 };
-export function taskActions(
-  grants: { phan_he: string; hanh_dong: string; pham_vi: string }[],
-): TaskAction[] {
-  return TASK_ACTIONS.filter((a) =>
-    grants.some(
-      (g) =>
-        g.phan_he === "SUPPORT_TASK" &&
-        g.hanh_dong === a &&
-        g.pham_vi === "ALL",
-    ),
-  );
-}
-export function canTask(
-  actions: readonly TaskAction[] | undefined,
-  action: TaskAction = "VIEW",
-) {
-  return Boolean(
-    actions?.includes("VIEW") &&
-    (action === "VIEW" || actions.includes(action)),
-  );
-}
 export const isTaskPhoto = (mime: string) => mime === "image/png" || mime === "image/jpeg";
 export const requiredPhotoMessage = "Chọn ít nhất một ảnh kết quả cho lần báo xong này.";
 
@@ -229,5 +179,4 @@ export const TaskListSchema = z
   })
   .strict();
 export type TaskFieldsInput = z.infer<typeof TaskFields>;
-export const TASK_FILE_LIMIT = 10 * 1024 * 1024;
 export const TASK_TOTAL_LIMIT = 50 * 1024 * 1024;

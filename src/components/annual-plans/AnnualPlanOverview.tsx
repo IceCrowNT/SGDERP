@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCalendarDate } from "@/lib/shared/date";
 import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,9 +11,9 @@ import { Label } from "@/components/ui/label";
 import { createRequestId } from "@/lib/request-id";
 import { matchesSearchText } from "@/lib/search-text";
 import type { AnnualPlanCommand, AnnualPlanIndex, AnnualPlanSummary } from "@/lib/annual-plan";
-import { dueLabel, PlanStatus, updateTime } from "./AnnualPlanDisplay";
+import { PlanStatus, updateTime } from "./AnnualPlanDisplay";
 import { AnnualPlanEditor } from "./AnnualPlanEditor";
-import { annualOverviewFilter, annualOverviewHref, type AnnualOverviewFilter } from "./work-list-navigation";
+import { annualOverviewFilter, annualOverviewHref, type AnnualOverviewFilter } from "@/lib/annual-plan-navigation";
 
 const planColumns = "lg:grid-cols-[minmax(10rem,1.3fr)_6.5rem_minmax(12rem,1fr)_8rem_6.75rem]";
 
@@ -124,7 +125,7 @@ export function AnnualPlanOverview({ data, year }: { data: AnnualPlanIndex; year
             <span className="block break-words font-semibold">{item.title}</span>
             <span className="block text-sm text-muted-foreground">{item.plan.department} · {item.plan.title} · {item.assignee ?? "Chưa giao"}</span>
             {view === "blocked" && <span className="line-clamp-2 break-words text-sm">{item.blocker}</span>}
-            {item.due && <span className="block text-sm text-muted-foreground">Hạn {dueLabel(item.due)}</span>}
+            {item.due && <span className="block text-sm text-muted-foreground">Hạn {formatCalendarDate(item.due)}</span>}
           </div><ArrowRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </Link></li>)}
     </ul> : <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">

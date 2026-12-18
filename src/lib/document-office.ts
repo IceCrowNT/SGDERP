@@ -5,7 +5,7 @@ import type { SessionUser } from "@/lib/auth";
 import { readAccountSession } from "@/lib/account-session";
 import { documentAreas, documentReadScope } from "@/lib/document-library";
 import { currentAccountActor } from "@/lib/rbac-server";
-import { officeCapabilityKey, OfficeError } from "@/lib/office-editor";
+import { officeCapabilityKey, OfficeError } from "@/lib/shared/onlyoffice";
 
 const claims = z.object({ fileId: z.number().int().positive(), userId: z.number().int().positive(),
   companyId: z.number().int().positive(), version: z.number().int().nonnegative(), base: z.string().uuid(), trash: z.boolean().optional(), revision: z.number().int().nonnegative().optional(), edit: z.boolean() });

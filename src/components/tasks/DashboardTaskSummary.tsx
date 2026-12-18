@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CalendarDays, ChevronRight, CircleCheck, ClipboardList, FileText, GitPullRequest, Inbox } from "lucide-react";
-import { DashboardWorkflowLink } from "@/components/ai/DashboardWorkspace";
+import { DashboardWorkflowLink } from "@/components/layout/DashboardWorkspace";
 import { Button } from "@/components/ui/button";
 import type { DeskInbox } from "./desk-inbox";
-import { dueLabel } from "@/components/annual-plans/AnnualPlanDisplay";
-import { annualListHref, dashboardTaskReturnHref, taskDetailHref, workflowDetailHref } from "@/lib/task-navigation";
+import { formatCalendarDate } from "@/lib/shared/date";
+import { annualListHref } from "@/lib/annual-plan-navigation";
+import { dashboardReturnHref, workflowDetailHref } from "@/lib/return-navigation";
+import { taskDetailHref } from "@/lib/task-navigation";
 import { TaskCreate } from "./TaskCreate";
 
 const date = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short" });
@@ -26,7 +28,13 @@ function describeRow(row: DeskInbox["rows"][number], returnHref: string, now: nu
       key: `plan-${item.id}`, title: item.title, icon: CalendarDays, source: `Kế hoạch năm · ${item.plan}`,
       href: `/plans/${item.planId}?item=${item.id}&returnTo=${encodeURIComponent(returnHref)}`,
       steps: [item.status === "DANG_THUC_HIEN" ? "Tôi đang thực hiện" : "Tôi cần thực hiện"],
-      late, when: item.due && `${late ? "Quá hạn · " : ""}${dueLabel(item.due)}`,
+      late, when: item.due && `${late ? "Quá hạn · " : ""}${formatCalendarDate(item.due)}`,
+    };
+  }
+  if (row.kind === "contract") {
+    return {
+      key: `contract-${row.id}`, title: row.title, icon: FileText, source: `Hợp đồng · ${row.code}`,
+      href: `/contracts/${row.id}`, steps: row.steps, late: false, when: null,
     };
   }
   if (row.kind === "payment") {
@@ -54,7 +62,7 @@ const empty = {
 };
 
 export function DashboardTaskSummary({ inbox }: { inbox: DeskInbox }) {
-  const returnHref = dashboardTaskReturnHref("work", useSearchParams());
+  const returnHref = dashboardReturnHref("work", useSearchParams());
   const { view, rows, current, pages } = inbox;
   return <section aria-label="Hộp việc cá nhân" className="min-w-0 overflow-hidden rounded-xl border bg-card">
     <header className="flex flex-wrap items-center justify-between gap-2 p-4">

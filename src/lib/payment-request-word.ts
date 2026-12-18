@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import JSZip from "jszip";
 import { XMLSerializer, type Element } from "@xmldom/xmldom";
-import { readWordPart, templateQrDrawing } from "./workflow-output-footer";
-import { workflowSignerPath } from "./workflow-signatures";
+import { readWordPart, templateQrDrawing } from "./shared/word-qr";
+import { employeeProfilePath } from "./employee-link";
 import { vietnameseDongWords } from "./vietnamese-money";
 import { editablePayment, usesFinanceDirector, type PaymentRequestDetail } from "./payment-request";
 
@@ -83,7 +83,7 @@ export async function renderPaymentWord(
     fields["ky_" + tag + "_ten"] = d?.name ?? "";
     fields["ky_" + tag + "_ngay"] = d ? date(d.at) : "";
     fields["ky_" + tag + "_qr"] = d?.employeeId
-      ? new URL(workflowSignerPath(d.employeeId), origin).href
+      ? new URL(employeeProfilePath(d.employeeId), origin).href
       : "";
   }
   const groups: Record<string, Fields[]> = {

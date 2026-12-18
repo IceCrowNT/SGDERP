@@ -52,10 +52,64 @@ export type ContractRegisterData = {
   total: number;
   pageSize: number;
   canCreate: boolean;
+  otherReaderCount: number;
   createBlockedReason: string | null;
   readAll: boolean;
 };
+export type ContractAnchor = {
+  page:number;
+  quote?:string;
+  rects:{x:number;y:number;width:number;height:number}[];
+};
+export type ContractComment = {
+  id:number;version:number;parentId:number|null;author:string;body:string;createdAt:string;
+  roleCode?:string;
+  role?:string;
+  anchor:ContractAnchor|null;
+  suggestion?: {
+    replacement:string;
+    role:string;
+    status:"open"|"accepted"|"kept";
+    canUndo:boolean;
+    batchSize?:number;
+  };
+};
+export type ContractWordChoice = {
+  commentId:number;
+  choices:{
+    offset:number;
+    occurrence:number;
+    before:string;
+    original:string;
+    replacement:string;
+    after:string;
+  }[];
+};
+export type SuggestionDecision = "accept" | "keep" | "undo";
+export type ContractScope = "PHAP_CHE" | "KE_TOAN" | "CA_HAI";
+export const finalRoleLabels = {
+  TRUONG_PHONG: "Trưởng phòng",
+  PHAP_CHE: "Pháp chế",
+  KE_TOAN_TRUONG: "Kế toán trưởng",
+  TRUONG_PHONG_KE_TOAN: "Trưởng phòng Kế toán",
+} as const;
+export type ContractReviewRole = keyof typeof finalRoleLabels;
+export type ContractPhase4 = {
+  changed: boolean;
+  required: boolean;
+  finalIssue: string | null;
+  scope: ContractScope | null;
+  turns: {
+    id: number;
+    role: ContractReviewRole;
+    label: string;
+    name: string;
+    mine: boolean;
+    state: "pending" | "approved" | "auto" | "returned" | "cancelled";
+  }[];
+};
 export type ContractDetailData = ContractRow & {
+  phase4?: ContractPhase4;
   taxCode: string;
   signedOn: string;
   validFrom: string;
@@ -65,14 +119,33 @@ export type ContractDetailData = ContractRow & {
   round: number;
   revision: number;
   canEdit: boolean;
+  canReview: boolean;
+  canAssign: boolean;
+  canRecall: boolean;
+  legalCandidates: {accountId:number;employeeId:number;name:string;department:string;username:string}[];
+  nextRecipientCount: number;
+  levelOneVersion: number | null;
+  legalRecipientCount: number;
+  otherReaderCount: number;
+  canComment: boolean;
+  commentRoleCode?: string;
+  canApplyWord: boolean;
+  submitBlockedReason: string | null;
+  approvalPath: {role:string;name:string;auto:boolean}[];
+  workingFile: {id:number;name:string;mime:string;size:number} | null;
+  comments: ContractComment[];
   backHref: string;
   fileCount: number;
   commentCount: number;
-  versions: {version:number; author:string; createdAt:string; summary:string}[];
-  history: {id:number; step:string; role:string; recipient:string; outcome:string; reason:string; version:number; round:number; createdAt:string; endedAt:string|null}[];
+  versions: {id:number;version:number; author:string; createdAt:string; summary:string;
+    sourceId:number;pdfId:number;name:string;mime:string;size:number;snapshot:Record<string,string>}[];
+  history: {id:number; step:string; stepCode:string; role:string; roleCode?:string; scope?:ContractScope|null; actor:string; recipient:string; outcome:string; outcomeCode:string; reason:string; version:number; round:number; createdAt:string; endedAt:string|null}[];
 };
 export type ContractDraftInput = {
   requestId: string;
+  signedOn?: string;
+  validFrom?: string;
+  validTo?: string;
   id?: number;
   revision?: number;
   title: string;
@@ -83,7 +156,7 @@ export type ContractDraftInput = {
   amount: string;
   currency: string;
 };
-export type ContractSaveResult = {success:true; id:number} | {success:false; error:string; fieldErrors?:Record<string,string[]|undefined>};
+export type ContractSaveResult = {success:true; id:number} | {success:false; error:string; fieldErrors?:Record<string,string[]|undefined>; choice?:ContractWordChoice};
 
 export function registerHref(query: ContractQuery) {
   const params = new URLSearchParams();

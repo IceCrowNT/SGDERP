@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { validateTaskFile } from "@/lib/support-task-storage";
+import { validateUploadedFile } from "@/lib/shared/file-upload";
 import { canWorkflow, lockWorkflowChanges, workflowActor, workflowRecordScope } from "@/lib/workflow-access";
 import { WorkflowAttachmentPrintError } from "@/lib/workflow-attachment-print";
 import { discardWorkflowAttachment, getWorkflowAttachmentPrint, storeWorkflowAttachment } from "@/lib/workflow-document-storage";
@@ -35,8 +35,8 @@ export async function uploadWorkflowAttachment(data: FormData): Promise<{ ok: tr
   const url = workflowRecordUrl(await headers(), recordId);
   if (!url) return { error: "Hãy mở lại hồ sơ từ địa chỉ ERP để tạo QR đúng cho tài liệu." };
 
-  let validated: Awaited<ReturnType<typeof validateTaskFile>>;
-  try { validated = await validateTaskFile(file, { allowExcelPrintSettings: true }); }
+  let validated: Awaited<ReturnType<typeof validateUploadedFile>>;
+  try { validated = await validateUploadedFile(file, { allowExcelPrintSettings: true }); }
   catch { return { error: "Chọn PDF, Word (.docx), Excel (.xlsx), PNG hoặc JPEG hợp lệ, tối đa 10 MiB, không có mật khẩu hoặc macro." }; }
 
   const key = randomUUID();

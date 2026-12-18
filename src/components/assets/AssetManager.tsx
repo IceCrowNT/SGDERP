@@ -26,7 +26,7 @@ import { AssetCategoryIcon } from "./AssetCategoryIcon";
 import { AssetInlineEditor, type AssetInlineTarget } from "./AssetInlineEditor";
 import { AssetDepreciationBar } from "./AssetDepreciationBar";
 import { AssetGroups, type AssetGrouping } from "./AssetGroups";
-import type { AssetList, AssetCategory, AssetFilters, AssetRow, AssetOverview, AssetGroup } from "./types";
+import type { AssetList, AssetCategory, AssetFilters, AssetRow, AssetOverview, AssetGroup } from "@/lib/asset-types";
 
 function Filter({ label, value, choices, onChange, disabled, searchable = false }: { label: string; value?: string | number; choices: { value: string; label: string }[]; onChange: (value: string) => void; disabled: boolean; searchable?: boolean }) {
   if (searchable) return <SearchableSelect label={label} value={value === undefined ? "all" : String(value)} onValueChange={v => onChange(v === "all" ? "" : v)} disabled={disabled} options={[{ value: "all", label: `${label}: Tất cả` }, ...choices]} />;

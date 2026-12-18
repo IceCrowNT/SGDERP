@@ -4,6 +4,12 @@ export const INVENTORY_LABELS: Record<InventoryTransactionInput["operation"], st
   DIEU_CHINH_TANG: "Điều chỉnh tăng", DIEU_CHINH_GIAM: "Điều chỉnh giảm", GIAM_DANG_CAP: "Ghi giảm đang cấp", DAO_GIAO_DICH: "Đảo giao dịch",
 };
 export { createRequestId as createInventoryRequestId } from "./request-id";
+
+// Nơi giữ vật tư có thể là điểm đặt thiết bị, nhưng phải cụ thể hơn tầng hoặc tòa nhà.
+export function isInventoryLocationType(type: string) {
+  return ["PHONG", "KHU_VUC", "CHO_NGOI", "DIEM_DAT_THIET_BI"].includes(type);
+}
+
 export function inventoryDbMessage(error: unknown): string | null {
   // Only expose our bounded business messages, never SQL/context/connection strings.
   const raw = error instanceof Error ? error.message : "";

@@ -1,25 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  annualListHref,
-  dashboardTaskReturnHref,
-  isAnnualWorkQuery,
-  parseTaskQuery,
-  taskDetailHref,
-  taskListHref,
-  taskNotificationReturnHref,
-  taskNotificationHref,
-  taskReturnHref,
-  taskReturnLabel,
-  workflowDetailHref,
-} from "../../src/lib/task-navigation";
+import { annualListHref, isAnnualWorkQuery } from "../../src/lib/annual-plan-navigation";
+import { dashboardReturnHref, safeReturnHref, returnLabel, workflowDetailHref } from "../../src/lib/return-navigation";
+import { parseTaskQuery, taskDetailHref, taskListHref } from "../../src/lib/task-navigation";
+import { noticeHref, notificationReturnHref, taskNotificationHref } from "../../src/lib/notification-navigation";
+
+test("chuông và chat mở đúng hồ sơ theo từng nguồn thông báo", () => {
+  const back = "/?desk=ai&aiChat=2";
+  const origin = encodeURIComponent(back);
+  assert.equal(noticeHref({ source: "task", targetId: 8 }, back), back + "&aiTask=8");
+  assert.equal(noticeHref({ source: "workflow", targetId: 8 }, back), "/workflows/8?returnTo=" + origin);
+  assert.equal(noticeHref({ source: "contract", targetId: 8 }, back), "/contracts/8");
+  assert.equal(noticeHref({ source: "paymentRequest", targetId: 8 }, back), "/accounting/requests/8");
+  assert.equal(noticeHref({ source: "plan", targetId: 8, planHref: "/plans/8" }, back), "/plans/8?returnTo=" + origin);
+  const item = { source: "planItem" as const, targetId: 9, planHref: "/plans/8?item=9" };
+  assert.equal(noticeHref(item, back), item.planHref + "&returnTo=" + origin);
+  assert.equal(noticeHref({ ...item, planHref: "//example.com" }, back), "/plans");
+});
+
 test("plan work stays in its source on drill-down, including older filtered URLs", () => {
   const from = "/tasks/department?annualYear=2027&annualState=done&annualQ= Bảo vệ &annualPage=2&lane=queue";
-  assert.equal(taskReturnHref(from), annualListHref("/tasks/department", {
+  assert.equal(safeReturnHref(from), annualListHref("/tasks/department", {
     year: 2027, state: "done", search: "Bảo vệ", page: 2,
   }));
-  assert.equal(taskReturnHref("/tasks?source=plan"), "/tasks?source=plan");
-  assert.equal(taskReturnHref("/tasks?source=plan&annualYear=foo"), "/tasks?source=plan");
+  assert.equal(safeReturnHref("/tasks?source=plan"), "/tasks?source=plan");
+  assert.equal(safeReturnHref("/tasks?source=plan&annualYear=foo"), "/tasks?source=plan");
   assert.equal(isAnnualWorkQuery({ status: "CHO_NHAN" }), false);
   assert.equal(isAnnualWorkQuery({ annualQ: "Bảo vệ" }), true);
 });
@@ -38,7 +43,7 @@ test("task list state survives detail and standalone return URLs", () => {
     new URL(detail, "https://erp.invalid").searchParams.get("task"),
     "42",
   );
-  const returned = taskReturnHref(list);
+  const returned = safeReturnHref(list);
   assert.deepEqual(
     parseTaskQuery(
       Object.fromEntries(new URL(returned, "https://erp.invalid").searchParams),
@@ -69,13 +74,13 @@ test("query values are validated independently and department cannot be injected
 });
 test("detail links restore the originating dashboard tab and its recognized context", () => {
   const params = new URLSearchParams({ view: "sent", page: "2", aiChat: "19", unknown: "discard" });
-  const returnHref = dashboardTaskReturnHref("work", params);
+  const returnHref = dashboardReturnHref("work", params);
   const detail = new URL(taskDetailHref(42, returnHref), "https://erp.invalid");
   assert.equal(detail.pathname, "/tasks/42");
-  assert.equal(taskReturnHref(detail.searchParams.get("returnTo")!), "/?desk=work&view=sent&page=2&aiChat=19");
-  assert.equal(taskReturnHref("/?desk=ai&aiChat=new"), "/?desk=ai&aiChat=new");
-  assert.equal(taskReturnHref("/?desk=work&page=0&unused=1"), "/?desk=work");
-  assert.equal(taskReturnHref("/?desk=unknown"), "/tasks");
+  assert.equal(safeReturnHref(detail.searchParams.get("returnTo")!), "/?desk=work&view=sent&page=2&aiChat=19");
+  assert.equal(safeReturnHref("/?desk=ai&aiChat=new"), "/?desk=ai&aiChat=new");
+  assert.equal(safeReturnHref("/?desk=work&page=0&unused=1"), "/?desk=work");
+  assert.equal(safeReturnHref("/?desk=unknown"), "/tasks");
 });
 test("unrecognized return destinations fall back to the personal task list", () => {
   for (const unsafe of [
@@ -86,21 +91,21 @@ test("unrecognized return destinations fall back to the personal task list", () 
     "/tasks\\evil",
     "javascript:alert(1)",
   ])
-    assert.equal(taskReturnHref(unsafe), "/tasks");
+    assert.equal(safeReturnHref(unsafe), "/tasks");
   assert.equal(
-    taskReturnHref("/tasks/department?page=3&task=42&ignored=value"),
+    safeReturnHref("/tasks/department?page=3&task=42&ignored=value"),
     "/tasks/department?page=3",
   );
 });
 
 test("the global bell returns to the current ERP screen and preserves recognized filters", () => {
-  const from = (path: string, search = "") => taskNotificationReturnHref(path, new URLSearchParams(search));
+  const from = (path: string, search = "") => notificationReturnHref(path, new URLSearchParams(search));
   assert.equal(from("/profile"), "/profile");
-  assert.equal(taskReturnLabel("/profile"), "Về Hồ sơ của tôi");
+  assert.equal(returnLabel("/profile"), "Về Hồ sơ của tôi");
   assert.equal(from("/tasks/overview", "ignored=1"), "/tasks/overview");
-  assert.equal(taskReturnLabel("/tasks/overview"), "Về Tổng quan công việc");
+  assert.equal(returnLabel("/tasks/overview"), "Về Tổng quan công việc");
   assert.equal(from("/assets", "asset=42&search=Lenovo&unrelated=x"), "/assets?asset=42&search=Lenovo");
-  assert.equal(taskReturnLabel("/assets?asset=42"), "Về Tài sản");
+  assert.equal(returnLabel("/assets?asset=42"), "Về Tài sản");
   assert.equal(from("/tasks/department", "page=2&search=Máy&task=7"), "/tasks/department?search=M%C3%A1y&page=2");
   assert.equal(from("/tasks/10", "returnTo=%2Fprofile"), "/profile");
   assert.equal(from("/tasks/10"), "/tasks");
@@ -118,14 +123,14 @@ test("workflow detail restores the work desk, inbox, library and selected templa
     const detail = new URL(workflowDetailHref(9, back), "https://erp.invalid");
     assert.equal(detail.pathname, "/workflows/9");
     assert.equal(detail.searchParams.get("returnTo"), back);
-    assert.equal(taskNotificationReturnHref(detail.pathname, detail.searchParams), back);
+    assert.equal(notificationReturnHref(detail.pathname, detail.searchParams), back);
   }
   assert.equal(workflowDetailHref(9, "/workflows"), "/workflows/9");
   assert.equal(workflowDetailHref(9, "//evil.invalid"), "/workflows/9");
-  assert.equal(taskReturnHref(undefined, "/workflows"), "/workflows");
-  assert.equal(taskReturnHref("/workflows?tab=inbox&template=7&unknown=1"), "/workflows?tab=inbox");
-  assert.equal(taskReturnHref("/workflows?template=1e3&tab=hack"), "/workflows");
-  assert.equal(taskReturnLabel("/workflows?template=5"), "Về Mẫu quy trình");
+  assert.equal(safeReturnHref(undefined, "/workflows"), "/workflows");
+  assert.equal(safeReturnHref("/workflows?tab=inbox&template=7&unknown=1"), "/workflows?tab=inbox");
+  assert.equal(safeReturnHref("/workflows?template=1e3&tab=hack"), "/workflows");
+  assert.equal(returnLabel("/workflows?template=5"), "Về Mẫu quy trình");
 });
 
 test("AI notification links keep the conversation, replace the previous panel and open the current ticket", () => {
@@ -135,17 +140,17 @@ test("AI notification links keep the conversation, replace the previous panel an
 });
 
 test("department visualization, drill-down and return links keep only valid filters", () => {
-  assert.equal(taskReturnLabel("/tasks/department?view=board"), "Về bảng trạng thái");
-  assert.equal(taskReturnLabel("/tasks/department?view=workload"), "Về biểu đồ theo nhân viên");
+  assert.equal(returnLabel("/tasks/department?view=board"), "Về bảng trạng thái");
+  assert.equal(returnLabel("/tasks/department?view=workload"), "Về biểu đồ theo nhân viên");
   for (const query of ["view=board&category=IT", "view=workload&search=in", "lane=queue", "assignee=42&overdue=1&page=2"]) {
     const url = new URL("/tasks/department?" + query, "https://erp.invalid");
     const filters = parseTaskQuery(Object.fromEntries(url.searchParams), true);
     const detail = taskDetailHref(9, taskListHref("/tasks/department", filters));
-    const back = taskReturnHref(new URL(detail, url).searchParams.get("returnTo")!);
+    const back = safeReturnHref(new URL(detail, url).searchParams.get("returnTo")!);
     assert.deepEqual(parseTaskQuery(Object.fromEntries(new URL(back, url).searchParams), true), filters);
   }
-  assert.equal(taskReturnHref("/tasks?assignee=42&view=workload&lane=queue"), "/tasks");
-  assert.equal(taskReturnHref("/tasks/department?lane=queue&managed=1"), "/tasks/department?lane=queue&managed=1");
-  assert.equal(taskReturnHref("/tasks?managed=1"), "/tasks");
-  assert.equal(taskReturnHref("/tasks/department?assignee=-2&lane=invalid&view=other"), "/tasks/department");
+  assert.equal(safeReturnHref("/tasks?assignee=42&view=workload&lane=queue"), "/tasks");
+  assert.equal(safeReturnHref("/tasks/department?lane=queue&managed=1"), "/tasks/department?lane=queue&managed=1");
+  assert.equal(safeReturnHref("/tasks?managed=1"), "/tasks");
+  assert.equal(safeReturnHref("/tasks/department?assignee=-2&lane=invalid&view=other"), "/tasks/department");
 });

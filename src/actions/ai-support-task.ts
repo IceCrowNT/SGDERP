@@ -12,7 +12,7 @@ import {
   TaskError,
 } from "@/lib/support-task-access";
 import { getCreatedTaskByRequest, getSupportTask, getSupportTasks, getTaskOptions } from "./support-task";
-import { matchesSupportTarget } from "@/lib/support-target-search";
+import { matchesDirectoryEntry } from "@/lib/employee-directory-search";
 import {
   SupportTargetLookupSchema,
   SupportTicketDraftSchema,
@@ -101,9 +101,9 @@ export async function executeAiSupportTaskTool(
       if (!r.success) return fail(r.message);
       const people = r.people.map(p => ({ id: p.id, kind: "people" as const, name: p.name, code: p.code, position: p.position, department: p.department, departmentCode: p.departmentCode, canReceive: p.canReceive, unavailableReason: p.unavailableReason }));
       const departments = r.departments.map(d => ({ id: d.id, kind: "departments" as const, name: d.name, code: d.code, position: "", department: "", canReceive: d.canReceive, unavailableReason: d.unavailableReason }));
-      let matched = [...(v.kind !== "departments" ? people : []), ...(v.kind !== "people" ? departments : [])].filter(x => matchesSupportTarget(x, v.search));
+      let matched = [...(v.kind !== "departments" ? people : []), ...(v.kind !== "people" ? departments : [])].filter(x => matchesDirectoryEntry(x, v.search));
       const fallbackToPeople = v.kind === "departments" && v.search.length > 0 && matched.length === 0;
-      if (fallbackToPeople) matched = people.filter(x => matchesSupportTarget(x, v.search));
+      if (fallbackToPeople) matched = people.filter(x => matchesDirectoryEntry(x, v.search));
       matched.sort((a, b) => Number(b.canReceive) - Number(a.canReceive) || a.name.localeCompare(b.name, "vi") || a.kind.localeCompare(b.kind) || a.id - b.id);
       const rows: SupportTarget[] = matched.slice((v.page - 1) * 20, v.page * 20).map(x => ({ id: x.id, kind: x.kind, name: x.name, code: x.code, position: x.position, department: x.department, canReceive: x.canReceive, unavailableReason: x.unavailableReason }));
       trace.filters = { kind: v.kind, search: v.search, page: v.page };

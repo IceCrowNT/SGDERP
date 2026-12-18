@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { AssetCategoryIcon } from "./AssetCategoryIcon";
-import type { AssetGroup } from "./types";
+import type { AssetGroup } from "@/lib/asset-types";
 
 export function AssetCategoryFilters({ groups, value, onChange, disabled }: {
   groups: AssetGroup[]; value?: number; onChange: (id?: number) => void; disabled: boolean;

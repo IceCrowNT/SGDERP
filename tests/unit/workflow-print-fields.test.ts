@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { validateEditableOffice } from "../../src/lib/ai-document-runtime";
+import { validateEditableOffice } from "../../src/lib/shared/document-runtime";
 import { zipFixture } from "../helpers/ai-file-fixtures";
 
 test("workflow printing accepts only PAGE in Word footers; editable documents retain their own policy", async () => {

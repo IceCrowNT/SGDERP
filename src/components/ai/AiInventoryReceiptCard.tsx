@@ -12,7 +12,7 @@ import { getInventoryOptions } from "@/actions/inventory";
 import { InventoryReceiptRequestSchema, type InventoryReceiptRequest, type InventoryReceiptWorkView } from "@/lib/ai-inventory-receipt";
 import { type AiWorkView } from "@/lib/ai-work";
 import { AiWorkStatus } from "./AiWorkStatus";
-import type { InventoryOptions } from "@/components/inventory/types";
+import type { InventoryOptions } from "@/lib/inventory-types";
 import { TextField, useDraftGuard } from "@/components/inventory/InventoryForms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

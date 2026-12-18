@@ -1,15 +1,16 @@
 "use client";
 
+import { formatCalendarDate } from "@/lib/shared/date";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { annualListHref } from "@/lib/task-navigation";
+import { annualListHref } from "@/lib/annual-plan-navigation";
 import type { AnnualWorkFilters, AnnualWorkList } from "@/lib/annual-plan";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { dueLabel, WorkStatus } from "./AnnualPlanDisplay";
+import { WorkStatus } from "./AnnualPlanDisplay";
 
 export function AnnualWorkListView({ mode, data, filters, listHref }: {
   mode: "mine" | "department"; data: AnnualWorkList; filters: AnnualWorkFilters; listHref: string;
@@ -40,7 +41,7 @@ export function AnnualWorkListView({ mode, data, filters, listHref }: {
           <span className="text-xs text-muted-foreground">{row.plan}{row.parent && ` / ${row.parent}`}</span></div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {mode === "department" && (row.needsReassignment ? "Cần giao lại" : row.assignee || "Chờ phân công")}
-          {row.due && <span>Hạn {dueLabel(row.due)}</span>}
+          {row.due && <span>Hạn {formatCalendarDate(row.due)}</span>}
           <WorkStatus status={row.status} /><ArrowUpRight aria-hidden="true" className="size-4" /></div>
       </Link>)}
       {!data.rows.length && <p className="py-3 text-sm text-muted-foreground">{mode === "department" && filters.state === "open" ? "Chưa có việc kế hoạch cần phân công." : "Chưa có việc kế hoạch phù hợp."}</p>}

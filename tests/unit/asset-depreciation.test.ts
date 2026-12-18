@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assetDepreciation, validAssetDate, todayVietnam, displayVnd } from "../../src/lib/asset-depreciation";
+import { assetDepreciation } from "../../src/lib/asset-depreciation";
+import { isValidCalendarDate, todayVietnam } from "../../src/lib/shared/date";
+import { displayVnd } from "../../src/lib/vietnamese-money";
 import { SaveAssetSchema, SaveAssetCategorySchema } from "../../src/lib/validations/asset";
 
 test("optional data stays unknown; future/new, mid-life and expired periods are bounded", () => {
@@ -18,7 +20,7 @@ test("calendar month ends, leap days, Vietnam reporting date and integer currenc
   assert.equal(assetDepreciation("2024-02-29", 12, null, "2024-02-29")?.endDate, "2025-02-28");
   assert.equal(assetDepreciation("2026-01-01", 12, "999999999999999999", "2026-01-01")?.remainingValue, "999999999999999999");
   assert.equal(todayVietnam(new Date("2026-01-01T17:01:00Z")), "2026-01-02");
-  assert.equal(displayVnd("0"), "0 ₫"); assert.equal(validAssetDate("2026-02-29"), false);
+  assert.equal(displayVnd("0"), "0 ₫"); assert.equal(isValidCalendarDate("2026-02-29"), false);
 });
 test("finance validates without forcing optional inputs or silently clearing legacy payloads", () => {
   const base = { name: "PC", categoryId: 1 };

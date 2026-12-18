@@ -1,5 +1,5 @@
 import { extensionOwner, extensionPolicy } from "./ai-extension-registry";
-import { canTask } from "./support-task";
+import { canTask } from "./support-task-permissions";
 import { canUseWorkflowTool } from "./ai-workflow";
 import { canUseLibraryTool } from "./ai-library";
 import { canUseHrReadTool } from "./ai-hr-read";

@@ -4,7 +4,7 @@
 
 - [x] Chat dashboard là khả năng nền của mọi tài khoản hợp lệ gồm DEFAULT; không cấp grant nghiệp vụ. Chi tiết và kiểm chứng tại [plan AI — 20/11](AI-ASSISTANT-CHECKLIST.md#mở-chatbot-cho-mọi-tài-khoản--20112026).
 
-Cập nhật **17/12/2026**. [Đã kiểm tra hiện tượng tải lại trang trên máy phát triển](#kết-quả-kiểm-tra). Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
+Cập nhật **18/12/2026**. [Đã kiểm tra hiện tượng tải lại trang trên máy phát triển](#kết-quả-kiểm-tra). Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
 
 Rule nghiệp vụ: [PROFILE-DASHBOARD-RULES](../../.agents/rules/PROFILE-DASHBOARD-RULES.md).
 
@@ -35,6 +35,8 @@ Bố cục dashboard đã duyệt áp dụng ngày 17/11: [không gian làm vi�
 Đã sao lưu nhất quán DB cục bộ trước thay đổi: 73 nhân sự, 61 tài khoản; giữ dữ liệu người dùng vừa bổ sung. Migration `20261105120000_khong_gian_ca_nhan` đã thử toàn chuỗi trên DB tạm và áp dụng local; thêm cờ đổi mật khẩu/DEFAULT, không đổi tài khoản cũ. Đối chiếu sau kiểm thử: toàn bộ bản ghi cũ và grant cũ không đổi; dữ liệu kiểm thử đã dọn.
 
 ## Đến lượt tôi trên Bàn làm việc
+
+- [x] [Hợp đồng PC01](CONTRACT-MANAGEMENT-CHECKLIST.md#tiến-độ-và-kiểm-chứng) dùng chuông và **Cần tôi xử lý** theo lượt hiện hành. Hai cấp quản lý và hai cấp Kế toán có thêm **Chờ tôi duyệt**. Pháp chế nhận chung hoặc đích danh. Khi giao lại, thu hồi hoặc kết luận, chuông chuyển đúng người nhận. Người lập nhận khi trả bổ sung và khi có bản chốt mức 1 để thương thảo.
 
 - [x] **Chờ tôi duyệt** hiển thị số hồ sơ Quy trình và ĐNTT đến đúng lượt. Từ dòng ĐNTT có thể mở phiếu và trở về bộ lọc sau khi duyệt hoặc trả bổ sung. Phiếu cần bổ sung hiện ở **Cần tôi xử lý** của người lập. Đã kiểm tra quyền theo bốn cấp duyệt trên PostgreSQL riêng và thao tác mở, trả phiếu, quay lại hàng chờ trên Chrome. [Điều kiện hàng đợi](../../src/lib/dashboard-inbox.ts) · [Kiểm thử ĐNTT](../../tests/integration/payment-request.test.cjs)
 - [x] Góc nhìn **Cần tôi xử lý** gom ticket, bước quy trình và việc kế hoạch được giao cho người có quyền cập nhật. Việc kế hoạch mở đúng hạng mục và giữ đường về bộ lọc, trang của Bàn làm việc. Giữ riêng bản nháp và hàng đợi điều phối theo quyền. Có thể mở chi tiết từng dòng và tạo yêu cầu hỗ trợ ngay tại đây. [Thiết kế các góc nhìn](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md#5-dashboard-là-bàn-làm-việc-của-chính-người-dùng)
@@ -133,7 +135,9 @@ Dùng cột và cơ chế phiên hiện có theo [Thiết kế DB cần giữ](#
 
 ## Kết quả kiểm tra
 
-- [x] Kiểm tra vòng lặp tải lại trên ERP local ngày 17/12. Bàn làm việc và Phòng ban trả HTTP 200, các lượt tải lại đi kèm sự kiện tự làm mới của Next.js (HMR). Máy chủ cổng 4000 ngừng lặp và ổn định hơn 5 phút. Đã chuyển [nhật ký máy chủ](../ARCHITECTURE.md#nhat-ky-next-dev) vào thư mục riêng của Next.js. Vòng lặp dừng trước lúc chuyển tệp. Thử ghi log liên tục trên bản sao không tái hiện lỗi nên chưa xác định tác nhân khởi phát.
+- [x] Kiểm tra vòng lặp tải lại trên ERP local ngày 17–18/12. Khi lỗi tái diễn trên Bàn làm việc, Next.js ghi 55 sự kiện HMR trong một phút với danh sách module thay đổi trống. Di chuyển nhật ký không dừng vòng lặp ngay. Vòng lặp dừng trước khi đổi cấu hình nên chưa kết luận được tác nhân khởi phát.
+- [x] [Tắt bộ nhớ đệm Turbopack trên đĩa riêng cho máy chủ phát triển](../ARCHITECTURE.md#nhat-ky-next-dev). Trên bản sao với tài khoản và DB thử riêng, giữ hai tab Chrome mở qua một lần khởi động lại. Bàn làm việc và Sổ hợp đồng mỗi tab tải lại đúng một lần, không lặp trong 23,5 giây theo dõi. Cả bốn lượt tải tài liệu đều trả HTTP 200, không có lỗi JavaScript. ESLint và TypeScript đạt cho `next.config.ts`.
+- [x] Trên cổng 4000, Chrome thử kết nối lại trong lúc máy chủ khởi động hai lần do cảnh báo nâng cấp Next.js. Sau khi kết nối thành công, trang đăng nhập ổn định hơn 40 giây, kể cả khi Fast Refresh chạy. Nhật ký máy chủ ổn định chỉ ghi một lượt GET thành công cho `/contracts` trong phút đầu.
 - [x] Hai lượt kiểm thử Chrome trên bản sao với DB và tài khoản thử riêng. Mở Bàn làm việc và Phòng ban tổng cộng tám lần, mỗi lần chỉ có một yêu cầu tải tài liệu, không có lỗi trang hoặc HTTP 500. Kiểm tra TypeScript, Prisma và ESLint cho phần thay đổi giai đoạn 1 đạt. Không đổi logic đăng nhập, quyền hay dữ liệu đang sử dụng.
 
 Dashboard 17/11: đã chuyển sang Bàn làm việc với AI và Việc của tôi. Hồi quy 205 hồ sơ đạt: số đếm, phân trang và cách ly quyền giữa các tài khoản. TypeScript/lint/build đạt; 8 E2E workspace và kiểm tra UI chỉ đọc trên local, desktop/mobile 390px, được quản lý tại [plan AI](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026). Ảnh và kết quả tại `outputs/ai-dashboard/`; chưa nghiệm thu trên điện thoại thật hoặc API thật.

@@ -8,8 +8,8 @@ import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { logoutAction } from "@/actions/auth";
 import type { SessionUser } from "@/lib/auth";
-import { taskNotificationReturnHref } from "@/lib/task-navigation";
-import { AccountNotifications } from "@/components/tasks/TaskNotifications";
+import { notificationReturnHref } from "@/lib/notification-navigation";
+import { AccountNotifications } from "./AccountNotifications";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -35,7 +35,7 @@ const subscribe = () => () => {};
 
 function HeaderNotifications({ accountId, pathname }: { accountId: number; pathname: string }) {
   const params = useSearchParams();
-  return <AccountNotifications accountId={accountId} returnHref={taskNotificationReturnHref(pathname, params)} />;
+  return <AccountNotifications accountId={accountId} returnHref={notificationReturnHref(pathname, params)} />;
 }
 
 export function Header({ session, collapsed, onToggleSidebar }: {

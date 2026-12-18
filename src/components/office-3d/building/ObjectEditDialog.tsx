@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { getAsset, getAssetCategories } from "@/actions/asset";
 import { getEmployeeForEdit } from "@/actions/employee";
 import { AssetDetail } from "@/components/assets/AssetDetail";
-import type { AssetRow, AssetCategory } from "@/components/assets/types";
+import type { AssetRow, AssetCategory } from "@/lib/asset-types";
 import { EmployeeForm } from "@/components/employees/EmployeeManager";
 import { LocationEditor } from "@/components/locations/LocationEditDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";

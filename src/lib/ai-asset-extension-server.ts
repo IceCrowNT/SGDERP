@@ -6,7 +6,7 @@ import { RoomLinkError } from "./office-3d/room-link";
 import { AssetError } from "./asset-mutations";
 import { BulkAssetInput, assetFieldLabels, canUse } from "./ai-asset-extension";
 import { assetSelection, serializeAsset } from "./asset-mutations";
-import { assetFormValues } from "@/components/assets/asset-form-values";
+import { assetFormValues } from "@/lib/asset-form-values";
 import { SaveAssetSchema, SaveAssetCategorySchema } from "./validations/asset";
 import { InventoryCategorySchema } from "./validations/inventory";
 import { getLocationDeletionPreview, getLocationHistory } from "@/actions/location";

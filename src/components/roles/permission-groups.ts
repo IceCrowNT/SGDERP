@@ -11,7 +11,7 @@ import {
   WORKFLOW_ACTIONS,
   WORKFLOW_LABELS,
 } from "@/lib/role-catalog";
-import { TASK_ACTIONS, TASK_LABELS } from "@/lib/support-task";
+import { TASK_ACTIONS, TASK_LABELS } from "@/lib/support-task-permissions";
 import type { RoleInput } from "@/lib/validations/role";
 import {
   aiHelp,

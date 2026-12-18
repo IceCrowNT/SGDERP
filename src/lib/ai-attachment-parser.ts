@@ -1,93 +1,9 @@
 import { AI_LIMITS } from "@/lib/ai-config";
-import { runDocumentWorker, type PdfInfo } from "./ai-document-runtime";
-import sharp from "sharp";
-import { startAiFileWorker } from "./ai-file-worker";
-import mammoth from "mammoth";
 import * as XLSX from "xlsx";
-import yauzl from "yauzl";
-import { hasExcelPrintTypes, isExcelPrintPart } from "./excel-print-settings";
 import { FileAnalyzeSchema, FileReadSchema, type AttachmentTable } from "./ai-attachments";
+import { AttachmentError } from "./shared/attachment";
+import type { Cell, ParsedFile } from "./shared/document-parser";
 
-export class AttachmentError extends Error {}
-type Cell = string | number | null;
-export type SheetData = { name: string; rows: Cell[][]; formulas: number; missingFormulaValues: number };
-export type ParsedFile = { kind: "pdf"; note: string; pdf: PdfInfo } | { kind: "image"; note: string } | { kind: "docx"; note: string; paragraphs: string[] } | { kind: "xlsx" | "csv"; note: string; sheets: SheetData[] };
-export function safeAttachmentName(name: string) { return name.replace(/[\\/\x00-\x1f\x7f]/g, "_").slice(-200); }
-
-// Office ZIPs are fully streamed before a parser sees them; count actual inflated bytes, not only headers.
-export async function validateOfficeZip(buffer: Buffer, kind: "docx" | "xlsx", allowExcelPrintSettings = false) {
-  const checkPrinting = kind === "xlsx" && allowExcelPrintSettings;
-  const printParts: string[] = [];
-  const manifest: Buffer[] = [];
-  const names = new Set<string>();
-  await new Promise<void>((resolve, reject) => {
-    yauzl.fromBuffer(buffer, { lazyEntries: true, validateEntrySizes: true }, (error, zip) => {
-      if (error || !zip) return reject(new AttachmentError("Tệp Office không hợp lệ hoặc đã mã hóa."));
-      let total = 0, entries = 0, ended = false;
-      const fail = () => { if (!ended) { ended = true; zip.close(); reject(new AttachmentError(`Tệp Office bị lỗi, có macro hoặc vượt giới hạn giải nén ${AI_LIMITS.files.zipExpandedBytes / 1024 / 1024} MiB/${AI_LIMITS.files.zipEntries.toLocaleString("vi-VN")} mục.`)); } };
-      zip.on("error", fail); zip.on("end", () => { if (!ended) { ended = true; resolve(); } });
-      zip.on("entry", entry => {
-        const printPart = checkPrinting && isExcelPrintPart(entry.fileName);
-        if (++entries > AI_LIMITS.files.zipEntries || entry.uncompressedSize > AI_LIMITS.files.zipExpandedBytes ||
-          /vbaProject|(^|\/)\.\./i.test(entry.fileName) || (/\.bin$/i.test(entry.fileName) && !printPart) || names.has(entry.fileName)) return fail();
-        if (printPart) printParts.push(entry.fileName);
-        names.add(entry.fileName);
-        zip.openReadStream(entry, (err, stream) => {
-          if (err || !stream) return fail();
-          stream.on("error", fail); stream.on("data", chunk => {
-            total += chunk.length;
-            if (total > AI_LIMITS.files.zipExpandedBytes) { stream.destroy(); fail(); return; }
-            if (checkPrinting && entry.fileName === "[Content_Types].xml") manifest.push(chunk);
-          });
-          stream.on("end", () => { if (!ended) zip.readEntry(); });
-        });
-      }); zip.readEntry();
-    });
-  });
-  if (printParts.length && !hasExcelPrintTypes(Buffer.concat(manifest).toString("utf8"), printParts))
-    throw new AttachmentError("Không xác nhận được phần thiết lập máy in của bảng tính.");
-  if (!names.has(kind === "docx" ? "word/document.xml" : "xl/workbook.xml")) throw new AttachmentError("Nội dung tệp không đúng định dạng đã chọn.");
-}
-export async function parseAttachment(buffer: Buffer, filename: string): Promise<{ data: ParsedFile; preview?: Buffer }> {
-  if (!buffer.length || buffer.length > AI_LIMITS.files.maxBytes) throw new AttachmentError(`Mỗi tệp phải từ 1 byte đến ${AI_LIMITS.files.maxBytes / 1024 / 1024} MiB.`);
-  const ext = filename.split(".").pop()?.toLowerCase();
-  if (["png", "jpg", "jpeg", "webp"].includes(ext ?? "")) {
-    try {
-      const image = sharp(buffer, { limitInputPixels: AI_LIMITS.files.imagePixels }); const meta = await image.metadata();
-      if (!["png", "jpeg", "webp"].includes(meta.format ?? "") || (meta.pages ?? 1) > 1) throw Error();
-      const preview = await image.rotate().resize({ width: AI_LIMITS.files.previewSide, height: AI_LIMITS.files.previewSide, fit: "inside", withoutEnlargement: true }).jpeg({ quality: AI_LIMITS.files.jpegQuality }).toBuffer();
-      return { data: { kind: "image", note: `Ảnh được tối ưu tối đa ${AI_LIMITS.files.previewSide.toLocaleString("vi-VN")}px để phân tích; chữ quá nhỏ có thể cần ảnh cận cảnh.` }, preview };
-    } catch { throw new AttachmentError(`Ảnh không hợp lệ, ảnh động hoặc vượt ${AI_LIMITS.files.imagePixels.toLocaleString("vi-VN")} pixel. Dùng PNG, JPEG, WebP tĩnh.`); }
-  }
-  if (ext === "pdf") {
-    if (buffer.subarray(0,5).toString() !== "%PDF-") throw new AttachmentError("Tệp PDF không hợp lệ.");
-    const result = await runDocumentWorker("inspect_pdf", {}, [{ bytes: buffer }]);
-    if (!result.pdf) throw new AttachmentError("Không đọc được cấu trúc PDF.");
-    return { data: { kind: "pdf", pdf: result.pdf, note: "Đọc số trang và trường biểu mẫu; dùng read_pdf_page để đọc lớp chữ và ảnh từng trang PDF." } };
-  }
-  if (ext !== "docx" && ext !== "xlsx" && ext !== "csv") throw new AttachmentError("Hỗ trợ PNG, JPEG, WebP, DOCX, XLSX, CSV và PDF.");
-  if (ext !== "csv") await validateOfficeZip(buffer, ext);
-  if (ext === "docx") {
-    let text: string;
-    try { text = (await mammoth.extractRawText({ buffer })).value; } catch { throw new AttachmentError("Không đọc được nội dung Word. Hãy lưu lại dưới dạng DOCX không có mật khẩu."); }
-    if (text.length > AI_LIMITS.files.wordChars) throw new AttachmentError(`Word vượt ${AI_LIMITS.files.wordChars.toLocaleString("vi-VN")} ký tự. Hãy chia tài liệu.`);
-    const paragraphs = text.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
-    if (paragraphs.some(p => p.length > AI_LIMITS.files.paragraphChars)) throw new AttachmentError(`Một đoạn Word vượt ${AI_LIMITS.files.paragraphChars.toLocaleString("vi-VN")} ký tự. Hãy tách đoạn trước khi tải.`);
-    if (!paragraphs.length) throw new AttachmentError("Word không có văn bản đọc được; tài liệu chỉ chứa ảnh cần gửi ảnh riêng.");
-    return { data: { kind: "docx", paragraphs, note: "Đọc văn bản theo đoạn; chưa đọc ảnh/biểu đồ nhúng, không giữ bố cục trang Word." } };
-  }
-  const sheets = await new Promise<SheetData[]>((resolve, reject) => {
-    const worker = startAiFileWorker("ai-sheet-worker.cjs", { workerData: { buffer, kind: ext, limits: AI_LIMITS }, resourceLimits: { maxOldGenerationSizeMb: AI_LIMITS.workers.sheetMemoryMb } });
-    const timer = setTimeout(() => { void worker.terminate(); reject(new AttachmentError(`Đọc bảng tính quá ${AI_LIMITS.workers.sheetTimeoutMs / 1000} giây. Hãy chia tệp.`)); }, AI_LIMITS.workers.sheetTimeoutMs);
-    worker.once("message", (result: { sheets?: SheetData[]; error?: string }) => { clearTimeout(timer); void worker.terminate(); if (result.sheets) resolve(result.sheets); else reject(new AttachmentError(result.error ?? "Không đọc được bảng tính.")); });
-    worker.once("error", () => { clearTimeout(timer); reject(new AttachmentError("Không đọc được bảng tính trong giới hạn bộ nhớ. Hãy chia tệp.")); });
-    worker.once("exit", code => { clearTimeout(timer); if (code !== 0) reject(new AttachmentError("Tiến trình đọc bảng tính đã dừng. Hãy chia tệp hoặc thử lại.")); });
-  });
-  return { data: { kind: ext, sheets, note: "Đọc toàn bộ sheet trong giới hạn; không chạy macro/tính lại công thức. Số trong CSV giữ dạng chữ; tính toán chỉ nhận dạng số thập phân rõ ràng, không đoán dấu phân cách hàng nghìn." } };
-}
-export function fileSummary(data: ParsedFile) {
-  return { note: data.note, ...(data.kind === "pdf" ? { pages: data.pdf.pages, fields: data.pdf.fields.length } : {}), ...(data.kind === "docx" ? { paragraphs: data.paragraphs.length } : "sheets" in data ? { sheets: data.sheets.map(s => ({ name: s.name, rows: s.rows.length, columns: s.rows[0]?.length ?? 0, formulas: s.formulas, missingFormulaValues: s.missingFormulaValues })) } : {}) };
-}
 export function readFileData(data: ParsedFile, name: string, raw: unknown): { table?: AttachmentTable; output: unknown } {
   const v = FileReadSchema.parse(raw);
   if (data.kind === "image") return { output: { file: name, note: data.note, image: true } };

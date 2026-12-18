@@ -1,8 +1,11 @@
 import type { Prisma, TrangThaiCongViecHoTro } from "@prisma/client";
 import type { SessionUser } from "./auth";
+import { contractScopes } from "./contract-access";
+import { CONTRACT_STATUS, type ContractStatus } from "./contract";
 import { db } from "./db";
 import { actionableTasks, personalTaskRoles, taskActor, taskButtons, taskButtonFields, taskScope, type TaskActor } from "./support-task-access";
-import { canTask, TASK_STATUS } from "./support-task";
+import { TASK_STATUS } from "./support-task";
+import { canTask } from "./support-task-permissions";
 import { canWorkflow, workflowParticipantScope } from "./workflow-access";
 import { WORKFLOW_STATUS } from "./workflow-labels";
 import { paymentSopScope, pendingPaymentReview } from "./payment-request-access";
@@ -34,7 +37,7 @@ export const flowSelect = {
 } satisfies Prisma.ho_so_quy_trinhSelect;
 type Ticket = Prisma.cong_viec_ho_troGetPayload<{ select: typeof taskSelect }>;
 type Flow = Prisma.ho_so_quy_trinhGetPayload<{ select: typeof flowSelect }>;
-type Row = { kind: "task" | "workflow" | "payment"; id: number; title: string; code?: string;
+type Row = { kind: "task" | "workflow" | "payment" | "contract"; id: number; title: string; code?: string;
   steps: string[]; updated: number; deadline: number | null };
 
 export function inboxScopes(session: SessionUser, actor: TaskActor | null, cutoff: Date) {
@@ -113,11 +116,22 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
   const soon = now + 3 * DAY;
   const actor = session.isActiveEmployee && canTask(session.taskActions) ? await taskActor(db, session) : null;
   const scopes = inboxScopes(session, actor, new Date(now - 30 * DAY));
+  // Kiểm tra lượt theo đúng người, bản, đợt và quyền, cùng ảnh chụp dữ liệu với tiêu đề hiển thị.
+  const contracts = session.isActiveEmployee && session.employeeId ? await db.$transaction(async tx=>{
+    const access=await contractScopes(tx,session);
+    return access.pendingIds.size ? tx.hop_dong.findMany({where:access.pending,
+      select:{id:true,ma:true,ten:true,trang_thai:true,updated_at:true}}) : [];
+  }, {isolationLevel:"RepeatableRead"}) : [];
+  // Pháp chế thẩm định, người lập bổ sung hoặc thương thảo trong “Cần tôi xử lý”.
+  const approvals = contracts.filter(h => [
+    "CHO_TRUONG_BO_PHAN", "CHO_TRUONG_PHONG", "KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN", "DUYET_DONG_THOI",
+  ].includes(h.trang_thai));
+  const contractsIn = (key: View) => key === "actionable" ? contracts : key === "approve" ? approvals : [];
   const aliases: Record<string, View> = { execute: "actionable", sent: "following", blocked: "coordination" };
   const generalInbox = Boolean(actor || canWorkflow(session.workflowActions));
-  const available = generalInbox || Boolean(scopes.actionable.payments);
+  const available = generalInbox || Boolean(scopes.actionable.payments) || contracts.length > 0;
   const views = (Object.keys(titles) as View[]).filter(key => key === "actionable" ||
-    Boolean(scopes[key].tasks || scopes[key].flows || scopes[key].payments) ||
+    Boolean(scopes[key].tasks || scopes[key].flows || scopes[key].payments) || contractsIn(key).length > 0 ||
     (generalInbox && (key === "following" || key === "ended")));
   const view = views.find(key => key === requested || key === aliases[requested ?? ""]) ?? "actionable";
   const filters = await Promise.all(views.map(async key => {
@@ -127,7 +141,7 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
       flows ? db.ho_so_quy_trinh.count({ where: flows }) : 0,
       payments ? db.de_nghi_ke_toan.count({ where: payments }) : 0,
     ]);
-    return { key, title: titles[key], count: tickets + records + requests };
+    return { key, title: titles[key], count: tickets + records + requests + contractsIn(key).length };
   }));
   const total = filters.find(f => f.key === view)!.count;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -136,7 +150,7 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
   const scope = scopes[view];
   const recent = [{ updated_at: "desc" }, { id: "desc" }] as const;
   // Prefixes suffice for a globally ordered page. Single-source views can page in SQL.
-  const mixed = Object.keys(scope).length > 1;
+  const mixed = Object.keys(scope).length > 1 || contractsIn(view).length > 0;
   const window = { skip: mixed ? 0 : offset, take: mixed ? offset + PAGE_SIZE : PAGE_SIZE };
   const priority = view === "actionable";
   const urgent = { han_hoan_thanh: { lte: new Date(soon) } };
@@ -154,6 +168,8 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
       select: { id: true, ma: true, noi_dung: true, ten_nguoi_lap: true, trang_thai: true, updated_at: true } }) : [],
   ]);
   const rows: Row[] = [
+    ...contractsIn(view).map((h):Row=>({kind:"contract",id:h.id,code:h.ma,title:h.ten,
+      steps:[CONTRACT_STATUS[h.trang_thai as ContractStatus]],deadline:null,updated:+h.updated_at})),
     ...[...due, ...tickets].map((t): Row => ({ kind: "task", id: t.id, title: t.tieu_de,
       steps: [ticketStep(t, actor!, view)], deadline: t.han_hoan_thanh?.getTime() ?? null, updated: +t.updated_at })),
     ...payments.map((p): Row => ({ kind: "payment", id: p.id, code: p.ma,

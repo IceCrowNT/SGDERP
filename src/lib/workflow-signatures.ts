@@ -16,8 +16,6 @@ export type WorkflowSignatureSlot = {
   signature: { employeeId: number; accountId: number; name: string; time: string } | null;
 };
 
-export const workflowSignerPath = (employeeId: number) => `/employees?employeeId=${employeeId}`;
-
 /** Thứ tự ô theo các đường đi từ Bắt đầu, kể cả khi người thiết kế đã chèn các khối không theo thứ tự xử lý. */
 export function workflowSignatureSlots(diagram: WorkflowDiagram | null, history: readonly SignatureEvent[]): WorkflowSignatureSlot[] {
   if (!diagram) return [];

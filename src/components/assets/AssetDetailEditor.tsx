@@ -16,8 +16,8 @@ import { SearchableSelect, type SearchableOption } from "@/components/ui/searcha
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AssetFinanceFields } from "./AssetFinanceFields";
-import { assetFormValues } from "./asset-form-values";
-import type { AssetRow, AssetCategory } from "./types";
+import { assetFormValues } from "@/lib/asset-form-values";
+import type { AssetRow, AssetCategory } from "@/lib/asset-types";
 
 export type DetailField = "name" | "categoryId" | "condition" | "assignment" | "departmentId" | "locationId" | "model" | "serial" | "notes" | "finance";
 type Values = z.input<typeof SaveAssetSchema>;

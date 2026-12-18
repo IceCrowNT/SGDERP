@@ -1,6 +1,7 @@
+import { DOCUMENT_LIMITS } from "./shared/document-limits";
+
 /**
- * CẤU HÌNH GIỚI HẠN AI — sửa các mức vận hành tại duy nhất file này.
- * Dùng chung cho backend, giao diện và worker tài liệu (truyền qua workerData).
+ * Giới hạn vận hành riêng của trợ lý. Giới hạn kỹ thuật của tệp lấy từ thư viện dùng chung.
  * Không chứa bí mật. API key/model/ngân sách từng user vẫn do cấu hình trong DB quản lý.
  * Đây là giới hạn ERP tự đặt, không thay đổi quota/context window của OpenAI.
  * Thay đổi cần build/khởi động lại ứng dụng và kiểm tra tải thực tế.
@@ -59,24 +60,13 @@ export const AI_LIMITS = {
     searchChars: 12_000,
   },
   files: {
-    // Dung lượng tệp đầu vào/đầu ra (byte); 1 MiB = 1024 * 1024 byte.
-    maxBytes: 10 * 1024 * 1024,
+    ...DOCUMENT_LIMITS.files,
     // Số tệp đính kèm một tin nhắn và một cuộc chat.
     perMessage: 10,
     perChat: 20,
     // Tệp tải lên nhưng chưa gửi và tổng kho tệp mỗi tài khoản/công ty.
     maxPending: 20,
     storageBytes: 200 * 1024 * 1024,
-    // Bảo vệ giải nén DOCX/XLSX: số mục ZIP và tổng byte sau giải nén.
-    zipEntries: 2000,
-    zipExpandedBytes: 30 * 1024 * 1024,
-    // Ảnh: pixel đầu vào, cạnh preview (px), chất lượng JPEG (1–100).
-    imagePixels: 25_000_000,
-    previewSide: 2048,
-    jpegQuality: 88,
-    // Đọc Word: ký tự toàn tệp và từng đoạn.
-    wordChars: 300_000,
-    paragraphChars: 15_000,
     // Đọc theo lô: chỉ số bắt đầu, số dòng/đoạn và ký tự JSON trả về.
     readStart: 300_000,
     readRows: 50,
@@ -86,32 +76,8 @@ export const AI_LIMITS = {
     filters: 3,
     groups: 100,
   },
-  sheets: {
-    // Giới hạn đầu vào: số sheet, tổng dòng, tổng ô, cột mỗi sheet.
-    maxSheets: 20,
-    maxRows: 100_000,
-    maxCells: 200_000,
-    maxColumns: 256,
-    // Ký tự mỗi ô và ký tự JSON sau trích xuất.
-    cellChars: 10_000,
-    extractedChars: 5_000_000,
-  },
-  pdf: {
-    // Số trang đọc/ghép PDF và số trang dựng lại thành Word.
-    maxPages: 200,
-    wordPages: 20,
-    // Ký tự mỗi trang và tổng lớp chữ khi dựng Word.
-    pageChars: 30_000,
-    // Ký tự JSON của dữ liệu biểu mẫu khi kiểm tra PDF.
-    formChars: 50_000,
-    wordChars: 100_000,
-    // Dưới số ký tự này cần đọc ảnh trang để nhận diện nội dung.
-    visionThresholdChars: 20,
-    // Ảnh nhúng tối đa (pixel), ảnh render tối đa (byte), hệ số phóng tối đa.
-    imagePixels: 16_000_000,
-    renderBytes: 8 * 1024 * 1024,
-    renderScale: 2,
-  },
+  sheets: DOCUMENT_LIMITS.sheets,
+  pdf: DOCUMENT_LIMITS.pdf,
   documents: {
     // Ký tự JSON toàn bộ yêu cầu tạo/sửa tài liệu và một nội dung văn bản.
     inputChars: 100_000,
@@ -128,22 +94,12 @@ export const AI_LIMITS = {
     sheets: 10,
     rows: 1000,
     columns: 50,
-    cells: 20_000,
+    cells: DOCUMENT_LIMITS.documents.cells,
     // Excel sửa: số ô và ký tự công thức; PDF: số trường form/số tệp ghép.
     cellChanges: 200,
     formulaChars: 500,
     pdfFields: 100,
     pdfSources: 10,
   },
-  workers: {
-    // Bộ nhớ V8 (MiB), không phải giới hạn tổng RSS của cả tiến trình.
-    sheetMemoryMb: 128,
-    documentMemoryMb: 256,
-    // Thời gian worker đọc bảng tính / đọc ghi tài liệu / LibreOffice (ms).
-    sheetTimeoutMs: 15_000,
-    documentTimeoutMs: 30_000,
-    officeTimeoutMs: 45_000,
-    // Dung lượng stdout/stderr tối đa của LibreOffice (byte).
-    officeBufferBytes: 32_768,
-  },
+  workers: DOCUMENT_LIMITS.workers,
 };

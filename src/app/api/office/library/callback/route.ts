@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { checkLibraryTicket, libraryOfficeFile, libraryOfficeKey } from "@/lib/document-office";
-import { boundedOfficeBytes, officeResultUrl, verifyOfficeCallback } from "@/lib/office-editor";
+import { boundedOfficeBytes, officeResultUrl, verifyOfficeCallback } from "@/lib/shared/onlyoffice";
 import { discardDocument, storeDocument } from "@/lib/document-storage";
-import { validateTaskFile } from "@/lib/support-task-storage";
+import { validateUploadedFile } from "@/lib/shared/file-upload";
 
 export const maxDuration = 60;
 export async function POST(request: Request) {
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     if (callback.filetype && callback.filetype !== file.type) throw Error();
     const bytes = await boundedOfficeBytes(await fetch(officeResultUrl(callback.url), {
       signal: AbortSignal.timeout(20000), redirect: "error", cache: "no-store" }));
-    const checked = await validateTaskFile(new File([new Uint8Array(bytes)], file.row.ten_tep_goc), { allowExcelPrintSettings: true });
+    const checked = await validateUploadedFile(new File([new Uint8Array(bytes)], file.row.ten_tep_goc), { allowExcelPrintSettings: true });
     const storageKey = randomUUID();
     key = storageKey;
     await storeDocument(storageKey, checked.bytes);

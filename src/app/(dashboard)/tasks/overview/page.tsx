@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AlarmClock, ArrowRight, CalendarDays, ClipboardCheck, Inbox, ListTodo, UserRoundPlus } from "lucide-react";
 import { getAnnualWorkList } from "@/actions/annual-plan";
 import { getTaskOverview } from "@/actions/support-task";
-import { AnnualReadError } from "@/components/annual-plans/AnnualPlanDisplay";
+import { ReadError } from "@/components/ui/read-error";
 import { DepartmentWorkloadBars } from "@/components/tasks/DepartmentTaskViews";
 import { TaskListError } from "@/components/tasks/TaskBoard";
 import { TaskCreate } from "@/components/tasks/TaskCreate";
@@ -11,8 +11,9 @@ import { statusColors } from "@/components/ui/badge";
 import { TaskStatusBadge } from "@/components/tasks/TaskStatusOverview";
 import { getSession } from "@/lib/auth";
 import { canAnnualPlan } from "@/lib/role-catalog";
-import { canTask } from "@/lib/support-task";
-import { annualListHref, parseTaskQuery, taskDetailHref, taskListHref } from "@/lib/task-navigation";
+import { canTask } from "@/lib/support-task-permissions";
+import { annualListHref } from "@/lib/annual-plan-navigation";
+import { parseTaskQuery, taskDetailHref, taskListHref } from "@/lib/task-navigation";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Tổng quan công việc | SDG ERP" };
@@ -56,7 +57,7 @@ export default async function TaskOverviewPage() {
           <span className="min-w-0 flex-1 text-sm font-medium">Việc giao cho tôi chưa hoàn thành</span>
           <strong className="tabular-nums">{plan.data.total.toLocaleString("vi-VN")}</strong>
           <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground group-hover:text-foreground" />
-        </Link> : <AnnualReadError message={plan.message} />}
+        </Link> : <ReadError message={plan.message} />}
       </section>}
       {tickets && (tickets.success ? <SupportOverview data={tickets} /> : <TaskListError {...tickets} />)}
     </section>

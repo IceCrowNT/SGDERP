@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { signAccount } from "../helpers/account-fixture";
-import { todayVietnam } from "../../src/lib/asset-depreciation";
+import { todayVietnam } from "../../src/lib/shared/date";
 
 test.skip(!/^\/sdg_assets_test_\d+$/.test(new URL(process.env.DATABASE_URL ?? "postgresql://localhost/none").pathname), "Disposable DB only");
 test.describe.configure({ mode: "serial" });

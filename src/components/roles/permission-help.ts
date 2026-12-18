@@ -1,5 +1,5 @@
 import type { AiAction, AnnualPlanAction, ContractAction, ROLE_MODULES, WorkflowAction } from "@/lib/role-catalog";
-import type { TaskAction } from "@/lib/support-task";
+import type { TaskAction } from "@/lib/support-task-permissions";
 
 type ModuleHelp = {
   [M in (typeof ROLE_MODULES)[number] as M["code"]]: Record<Exclude<M["levels"][number], "NONE">, string>;

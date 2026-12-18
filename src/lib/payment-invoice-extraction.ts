@@ -16,10 +16,10 @@ import {
 import { AiConnectionError } from "@/lib/validations/ai-settings";
 import { readAiConnection } from "@/lib/ai-connection";
 import { AI_LIMITS } from "@/lib/ai-config";
-import { parseAttachment, AttachmentError } from "@/lib/ai-attachment-parser";
+import { AttachmentError } from "@/lib/shared/attachment";
+import { parseAttachment } from "@/lib/shared/document-parser";
 
-import { validateTaskFile } from "@/lib/support-task-storage";
-import { TaskError } from "@/lib/support-task-access";
+import { validateUploadedFile } from "@/lib/shared/file-upload";
 
 const payee = z.object({
   name: z.string().trim().min(1).max(255),
@@ -77,7 +77,7 @@ export async function extractPaymentInvoices(s: SessionUser, source: Source | nu
       load: () => readPaymentFile(file.khoa_luu_tru),
     }));
     for (const upload of uploads) {
-      const file = await validateTaskFile(upload, {allowExcelPrintSettings: true});
+      const file = await validateUploadedFile(upload, {allowExcelPrintSettings: true});
       files.push({...file, size: upload.size, load: async () => file.bytes});
     }
     for (const file of files) {
@@ -167,7 +167,7 @@ export async function extractPaymentInvoices(s: SessionUser, source: Source | nu
       error:
         e instanceof AiError ||
         e instanceof AiConnectionError ||
-        e instanceof AttachmentError || e instanceof TaskError
+        e instanceof AttachmentError
           ? e.message
           : "Chưa đọc được chứng từ. Hãy thử lại hoặc điền thông tin trên phiếu.",
     };

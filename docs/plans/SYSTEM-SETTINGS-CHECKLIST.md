@@ -1,6 +1,6 @@
 # Cài đặt hệ thống
 
-Cập nhật: **02/12/2026**. Trạng thái: **đã triển khai**. Rule: [SYSTEM-SETTINGS-RULES](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
+Cập nhật **18/12/2026**. Đã triển khai. Rule: [SYSTEM-SETTINGS-RULES](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
 
 Mục lục: [A. Đặc tả yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật) · [Thiết kế DB cần giữ](#thiết-kế-db-cần-giữ) · [Kiểm chứng](#kiểm-chứng).
 
@@ -73,6 +73,9 @@ Theo yêu cầu người phụ trách: mặc định ô Model là danh sách tì
 - [x] Quản trị viên có quyền MANAGE_CONNECTIONS mở biểu mẫu kết nối và cấu hình từng tác vụ ngay trong chat. Khóa đi từ ô bảo mật tới Server Action quản lý kết nối. Trợ lý có thể điền trước kết nối và model cho một tác vụ. Thẻ chỉ lưu dữ liệu cấu hình công khai và biên nhận. Kịch bản xác nhận tác vụ và chặn sai đích đã thử trên PostgreSQL riêng.
 
 ### Model theo tác vụ — triển khai 17/11/2026
+
+- [x] Giữ [hai mã tác vụ Hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng) để phân biệt nghiệp vụ và lịch sử. Không tự dùng khóa mặc định. Đối chiếu bản ký triển khai ở mốc 6.
+- [x] PC01 mốc 2.1. [Một Trợ lý Hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#trợ-lý-hợp-đồng) cho mỗi công ty. Nhập quy tắc trong một ô, thử bằng dữ liệu mẫu tại ERP và chọn rõ khi cấu hình cũ khác nhau. Xem [kiểm chứng HĐ-14](CONTRACT-MANAGEMENT-CHECKLIST.md#tiến-độ-và-kiểm-chứng).
 
 Đã có mã chọn kết nối/model cho GENERAL (tổng hợp), LOOKUP (chỉ đọc) và DRAFT (soạn hồ sơ/công việc). Người dùng chọn tác vụ trước khi gửi chat. Tác vụ chưa cấu hình kế thừa kết nối/model mặc định; model riêng có đơn giá tùy chọn, không tự xoay key khi lỗi. Dropdown tải từ đúng kết nối; có nhập thủ công. Chi tiết DB/ngân sách và tiến độ nghiệm thu quản lý tại [đợt quản trị API](AI-ASSISTANT-CHECKLIST.md#quản-trị-api-openai-mở-rộng--17112026), không duy trì checklist trùng.
 

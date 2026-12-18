@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { validAssetDate } from "@/lib/asset-depreciation";
+import { isValidCalendarDate } from "@/lib/shared/date";
 
 const id = z.number({ required_error: "Vui lòng chọn", invalid_type_error: "Lựa chọn không hợp lệ" }).int().positive("Vui lòng chọn");
 const name = z.string().trim().min(1, "Nhập tên").max(255, "Tối đa 255 ký tự");
 const optionalText = (max: number) => z.string().trim().max(max, `Tối đa ${max.toLocaleString("vi-VN")} ký tự`).nullable().optional().transform((v) => v || null);
 const versionFields = { id: id.optional(), version: z.string().datetime().optional() };
-const optionalDate = z.string().refine(validAssetDate, "Nhập ngày hợp lệ").nullable().optional();
+const optionalDate = z.string().refine(value => isValidCalendarDate(value, 1000), "Nhập ngày hợp lệ").nullable().optional();
 export const assetFinanceFields = {
   purchaseDate: optionalDate,
   purchasePrice: z.string().regex(/^\d{1,18}$/, "Giá mua là số nguyên VND không âm, tối đa 18 chữ số").nullable().optional(),

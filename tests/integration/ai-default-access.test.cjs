@@ -186,7 +186,7 @@ test('malformed tool calls and failed Word saves record actionable, private erro
 
 test('a completed Word tool call above the general argument limit keeps all Vietnamese paragraphs', async () => {
   const { AI_LIMITS } = require('../../src/lib/ai-config.ts');
-  const { parseAttachment } = require('../../src/lib/ai-attachment-parser.ts');
+  const { parseAttachment } = require('../../src/lib/shared/document-parser.ts');
   const sample = 'Đây là văn bản tiếng Việt dùng trong kiểm thử lưu tài liệu. ';
   const paragraphs = Array.from({ length: 4 }, (_, index) =>
     ('Phần ' + (index + 1) + '. ' + sample.repeat(120)).slice(0, 6200).trimEnd());

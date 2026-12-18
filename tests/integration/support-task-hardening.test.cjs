@@ -30,6 +30,7 @@ const HR = require("../../src/actions/employee-manager.ts");
 const Departments = require("../../src/actions/department.ts");
 const Employees = require("../../src/actions/employee.ts");
 const { GET } = require("../../src/app/media/task-files/[id]/route.ts");
+const bell = require("../../src/actions/notification.ts");
 const as = async (a, fn) =>
   request.run(
     a
@@ -514,7 +515,7 @@ test("task hardening: minimal roles, inherited managers, handoff, notifications 
       assert.equal(results.filter((r) => r.success).length, 1);
       assert.equal((await row(task.id)).version, current.version + 1);
       const notices = ok(
-        await as(accounts.worker, () => A.getTaskNotifications()),
+        await as(accounts.worker, () => bell.getAccountNotifications()),
       );
       const storedNotice = await db.thong_bao_cong_viec.findFirstOrThrow({
         where: {

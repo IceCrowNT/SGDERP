@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyPanel } from "@/components/ui/feature-overview";
 import { matchesSearchText } from "@/lib/search-text";
-import type { AssetGroup, AssetOverview } from "./types";
+import type { AssetGroup, AssetOverview } from "@/lib/asset-types";
 
 export type AssetGrouping = "byCategory" | "byEmployee" | "byLocation";
 

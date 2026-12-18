@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Archive, ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, Folder, Layers, ListTodo, Pencil, Plus, Search } from "lucide-react";
 import { getAnnualItemHistory } from "@/actions/annual-plan";
 import type { AnnualHistory, AnnualItem, AnnualKind, AnnualMutationData, AnnualPlanCommand, AnnualPlanDetail } from "@/lib/annual-plan";
-import { todayVietnam } from "@/lib/asset-depreciation";
+import { formatCalendarDate, todayVietnam } from "@/lib/shared/date";
 import { createRequestId } from "@/lib/request-id";
 import { matchesSearchText } from "@/lib/search-text";
 import { Button } from "@/components/ui/button";
@@ -14,13 +14,14 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetHeader } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { AnnualReadError, dueLabel, PlanStatus, pointLabel, updateTime, WorkStatus, workStatuses } from "./AnnualPlanDisplay";
+import { ReadError } from "@/components/ui/read-error";
+import { PlanStatus, pointLabel, updateTime, WorkStatus, workStatuses } from "./AnnualPlanDisplay";
 import { AnnualPlanEditor } from "./AnnualPlanEditor";
 import { AnnualLinkedWorkflows } from "./AnnualLinkedWorkflows";
 import { AnnualPlanSuggestions } from "./AnnualPlanSuggestions";
 import { AnnualInlineAssignee } from "./AnnualInlineAssignee";
 import { AnnualPlanTimeline, AnnualTimelineHeading } from "./AnnualPlanTimeline";
-import { annualReturnHref, taskReturnLabel } from "@/lib/task-navigation";
+import { annualReturnHref, returnLabel } from "@/lib/return-navigation";
 
 const pendingEditNotice = "Kế hoạch đang chờ Giám đốc duyệt nên không thể thêm, sửa hoặc xóa hạng mục.";
 const planColumns = "lg:grid-cols-[minmax(0,1fr)_8rem_minmax(13rem,24%)_8rem_5rem]";
@@ -64,7 +65,7 @@ function ItemHistory({ planId, itemId }: { planId: number; itemId: number }) {
   }
   return <div className="border-t pt-3">
     <Button variant="outline" disabled={busy} onClick={() => history ? setHistory(null) : void load()}>{busy ? "Đang tải…" : history ? "Thu gọn lịch sử" : "Lịch sử cập nhật"}</Button>
-    {error && <AnnualReadError message={error} />}
+    {error && <ReadError message={error} />}
     {history && <ol className="mt-3 space-y-3 text-sm">{!history.length && <li>Chưa có lịch sử cập nhật.</li>}{history.map(row =>
       <li key={row.id} className="border-l-2 border-muted pl-3"><p className="font-medium">{row.message}</p>
         <p className="text-xs text-muted-foreground">{row.actor} · {updateTime(row.at)}</p>
@@ -93,7 +94,7 @@ export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDe
   const selectedId = Number(params.get("item"));
   const returnHref = annualReturnHref(params.get("returnTo"), plan.id);
   const workListLabel = returnHref?.startsWith("/tasks/department") ? "Về Việc phòng ban" : "Về Việc của tôi";
-  const returnLabel = returnHref ? taskReturnLabel(returnHref, workListLabel) : "Kế hoạch năm";
+  const backLabel = returnHref ? returnLabel(returnHref, workListLabel) : "Kế hoạch năm";
   const [query, setQuery] = useState(""), [filter, setFilter] = useState("all");
   const [showArchived, setShowArchived] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
@@ -178,7 +179,7 @@ export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDe
     ancestorNames.unshift(p.title); cursor = p.parentId;
   }
   return <section className="space-y-4">
-    <Link href={returnHref ?? `/plans?year=${plan.year}`} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />{returnLabel}</Link>
+    <Link href={returnHref ?? `/plans?year=${plan.year}`} className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />{backLabel}</Link>
     <header className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0">
       <div className="mb-1 flex flex-wrap items-center gap-2"><span className="text-sm text-muted-foreground">{plan.department} · {plan.year}</span><PlanStatus status={plan.status} /></div>
       <h1 className="break-words text-2xl font-semibold tracking-tight">{plan.title}</h1>
@@ -251,10 +252,10 @@ export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDe
     <Sheet open={selectedId > 0} onOpenChange={open => { if (!open) openItem(null); }}>
       <SheetContent className="w-full overflow-y-auto pb-6 sm:max-w-2xl">
         <SheetHeader className="border-b pr-12">
-          {returnHref && <Link href={returnHref} className="mb-2 inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />{returnLabel}</Link>}
+          {returnHref && <Link href={returnHref} className="mb-2 inline-flex w-fit items-center gap-2 text-sm text-muted-foreground hover:underline"><ArrowLeft aria-hidden="true" className="size-4" />{backLabel}</Link>}
           <SheetTitle>{selected && selected.access !== "ancestor" ? selected.title : "Chi tiết mục kế hoạch"}</SheetTitle>
           <SheetDescription>{[plan.title,...ancestorNames].join(" / ")}</SheetDescription></SheetHeader>
-        {!selected || !itemRef || selected.access === "ancestor" ? <div className="px-4"><AnnualReadError message="Mục này không còn khả dụng trong phạm vi của bạn." /></div> :
+        {!selected || !itemRef || selected.access === "ancestor" ? <div className="px-4"><ReadError message="Mục này không còn khả dụng trong phạm vi của bạn." /></div> :
           <div className="space-y-4 px-4">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               {selected.kind === "CONG_VIEC" && <WorkStatus status={selected.status} />}
@@ -263,7 +264,7 @@ export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDe
               {selected.archived && <span>Đã gỡ</span>}
             </div>
             {selected.access === "full" && <dl className="grid gap-3 sm:grid-cols-2">
-              <DetailLine label="Kết quả cần đạt" text={selected.target} /><DetailLine label="Hạn hoàn thành" text={dueLabel(selected.due)} />
+              <DetailLine label="Kết quả cần đạt" text={selected.target} /><DetailLine label="Hạn hoàn thành" text={formatCalendarDate(selected.due)} />
               <DetailLine label="Thời gian theo kế hoạch" text={selected.schedule} /><DetailLine label="Quỹ điểm" text={selected.points != null ? pointLabel(selected.points) : null} />
               <DetailLine label="Nội dung" text={selected.description} /><DetailLine label="Giải pháp" text={selected.solution} />
               <DetailLine label="Điều kiện thực hiện" text={selected.conditions} /><DetailLine label="Điểm nguồn tham khảo" text={selected.sourcePoints != null ? pointLabel(selected.sourcePoints) : null} />

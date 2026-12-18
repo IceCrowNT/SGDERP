@@ -2,8 +2,8 @@ import JSZip from "jszip";
 import { DOMParser, XMLSerializer, type Document, type Element } from "@xmldom/xmldom";
 import path from "node:path";
 import { SSF, utils } from "xlsx";
-import { AI_LIMITS } from "./ai-config";
-import { validateOfficeZip } from "./ai-attachment-parser";
+import { DOCUMENT_LIMITS } from "./shared/document-limits";
+import { validateOfficeZip } from "./shared/office-zip";
 
 export class WeeklyWorkbookError extends Error {}
 export type WeeklyWorkbookOptions = { sheet?: string; cells?: string[]; targetStart?: string };
@@ -107,7 +107,7 @@ function texts(root: Element): Element[] {
   return [...children(root, "t"), ...children(root, "r").flatMap(run => children(run, "t"))];
 }
 async function loadBook(bytes: Buffer) {
-  if (!bytes.length || bytes.length > AI_LIMITS.files.maxBytes) invalid("Tệp báo cáo vượt dung lượng Excel cho phép.");
+  if (!bytes.length || bytes.length > DOCUMENT_LIMITS.files.maxBytes) invalid("Tệp báo cáo vượt dung lượng Excel cho phép.");
   try { await validateOfficeZip(bytes, "xlsx", true); }
   catch { invalid("Tệp Excel bị lỗi, có macro hoặc vượt giới hạn giải nén."); }
   const zip = await JSZip.loadAsync(bytes);
@@ -330,6 +330,6 @@ export async function rollWeeklyWorkbook(bytes: Buffer, filename: string, option
     book.zip.file(book.sharedPart, xmlSerializer.serializeToString(book.shared));
   }
   const output = await book.zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
-  if (output.length > AI_LIMITS.files.maxBytes) invalid("Bản Excel sau khi sao chép vượt dung lượng tài liệu cho phép.");
+  if (output.length > DOCUMENT_LIMITS.files.maxBytes) invalid("Bản Excel sau khi sao chép vượt dung lượng tài liệu cho phép.");
   return { bytes: output, filename: outputName, sourceStart: iso(c.start), sourceEnd: iso(c.end), targetStart: iso(start), targetEnd: iso(end), changes };
 }

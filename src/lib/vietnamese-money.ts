@@ -30,3 +30,8 @@ export function vietnameseDongWords(amount: number): string {
   const phrase = words.join(" ");
   return phrase[0].toUpperCase() + phrase.slice(1) + " đồng";
 }
+
+export function displayVnd(value: string | null | undefined): string {
+  return value !== null && value !== undefined && /^\d+$/.test(value)
+    ? `${BigInt(value).toLocaleString("vi-VN")} ₫` : "Chưa xác định";
+}

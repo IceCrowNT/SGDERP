@@ -27,6 +27,7 @@ const { db } = require("../../src/lib/db.ts"),
   A = require("../../src/actions/support-task.ts"),
   HR = require("../../src/actions/employee-manager.ts"),
   { GET } = require("../../src/app/media/task-files/[id]/route.ts");
+const bell = require("../../src/actions/notification.ts");
 const as = async (a, fn) =>
   request.run(
     a
@@ -177,7 +178,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
       executeAiSupportTaskTool("prepare_support_ticket", values, draftId));
     assert.equal(prepared.draft.requestId, draftId);
     assert.equal(prepared.draft.acceptanceChoices, undefined);
-    const pulse = cursor => as(accounts.requester, () => A.getTaskNotificationPulse(cursor, accounts.requester.id));
+    const pulse = cursor => as(accounts.requester, () => bell.getNotificationPulse(cursor, accounts.requester.id));
     const before = ok(await pulse(null));
     const payload = { ...prepared.draft.values, requestId: draftId };
     const { id } = await create(payload);
@@ -447,7 +448,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
     async () => {
       const baselines = {};
       for (const name of ["worker", "worker2"])
-        baselines[name] = ok(await as(accounts[name], () => A.getTaskNotificationPulse()));
+        baselines[name] = ok(await as(accounts[name], () => bell.getNotificationPulse()));
       const r = await create({
         targetType: "PHONG_BAN",
         targetId: supportDept.id,
@@ -503,11 +504,11 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
         loser = winner === "worker" ? "worker2" : "worker";
       bad(await as(accounts[loser], () => A.getSupportTask(r.id)));
       const feed = ok(
-        await as(accounts[loser], () => A.getTaskNotifications()),
+        await as(accounts[loser], () => bell.getAccountNotifications()),
       );
       assert.equal(feed.rows.find((n) => n.cong_viec_id === r.id).title, null);
       const pulse = ok(await as(accounts[loser], () =>
-        A.getTaskNotificationPulse(baselines[loser].cursor, accounts[loser].id),
+        bell.getNotificationPulse(baselines[loser].cursor, accounts[loser].id),
       ));
       assert.equal(pulse.latest, null);
       assert.equal(pulse.newCount, 0);
@@ -673,7 +674,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
     "notification pulse is silent on entry, groups fresh unread notices, and advances once",
     async () => {
       const worker = accounts.worker;
-      const poll = (cursor = null) => as(worker, () => A.getTaskNotificationPulse(cursor, worker.id));
+      const poll = (cursor = null) => as(worker, () => bell.getNotificationPulse(cursor, worker.id));
       const initial = ok(await poll());
       assert.equal(initial.latest, null);
       assert.equal(initial.newCount, 0);
@@ -690,11 +691,11 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
       assert.equal(again.latest, null);
       assert.equal(again.newCount, 0);
       bad(await poll(-1));
-      bad(await as(null, () => A.getTaskNotificationPulse(0)));
-      bad(await as(worker, () => A.getTaskNotificationPulse(0, accounts.worker2.id)));
-      bad(await as(worker, () => A.getTaskNotifications(1, accounts.worker2.id)));
-      bad(await as(worker, () => A.readTaskNotification(update.latest.id, accounts.worker2.id)));
-      ok(await as(worker, () => A.readTaskNotification(update.latest.id, worker.id)));
+      bad(await as(null, () => bell.getNotificationPulse(0)));
+      bad(await as(worker, () => bell.getNotificationPulse(0, accounts.worker2.id)));
+      bad(await as(worker, () => bell.getAccountNotifications(1, accounts.worker2.id)));
+      bad(await as(worker, () => bell.markNotificationRead(update.latest.id, accounts.worker2.id)));
+      ok(await as(worker, () => bell.markNotificationRead(update.latest.id, worker.id)));
       const unreadSinceStart = ok(await poll(initial.cursor));
       assert.equal(unreadSinceStart.newCount, 1);
       assert.equal(unreadSinceStart.latest.cong_viec_id, first.id);
@@ -707,7 +708,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
   await t.test("the inbox groups a ticket before paging, filters by current responsibility, and marks only visible-era events read", async () => {
     const worker = accounts.worker;
     const feed = (actionable = false, page = 1, throughId) =>
-      as(worker, () => A.getTaskNotifications(page, worker.id, actionable, throughId)).then(ok);
+      as(worker, () => bell.getAccountNotifications(page, worker.id, actionable, throughId)).then(ok);
     const task = await create({ title: "Ticket with two updates" });
     const first = (await feed()).rows.find(row => row.cong_viec_id === task.id);
     ok(await mutation("requester", task.id, "SUA", { title: "Updated ticket title" }));
@@ -718,7 +719,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
     assert.equal(rows[0].unreadCount, 2);
     assert.equal(rows[0].actionLabel, "Chờ bạn nhận việc");
 
-    ok(await as(worker, () => A.readTaskNotification(first.id, worker.id, "task")));
+    ok(await as(worker, () => bell.markNotificationRead(first.id, worker.id, "task")));
     assert.equal((await feed(true)).rows.find(row => row.cong_viec_id === task.id).unreadCount, 1);
     ok(await mutation("worker", task.id, "NHAN"));
     assert.equal((await feed(true)).rows.find(row => row.cong_viec_id === task.id).actionLabel, "Bạn đang thực hiện");
@@ -728,7 +729,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
 
     const beforeNew = await feed();
     const later = await create({ title: "New since opening inbox" });
-    ok(await as(worker, () => A.readTaskNotification(beforeNew.throughId, worker.id, "inbox")));
+    ok(await as(worker, () => bell.markNotificationRead(beforeNew.throughId, worker.id, "inbox")));
     const latest = await feed();
     assert.equal(latest.unread, 1);
     assert.equal(latest.rows.find(row => row.cong_viec_id === later.id).unreadCount, 1);
@@ -736,7 +737,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
   });
   await t.test("a later update cannot move a ticket across pages of the same inbox snapshot", async () => {
     const owner = accounts.worker2;
-    const feed = (page, cursor) => as(owner, () => A.getTaskNotifications(page, owner.id, false, cursor)).then(ok);
+    const feed = (page, cursor) => as(owner, () => bell.getAccountNotifications(page, owner.id, false, cursor)).then(ok);
     const oldest = await create({ targetId: people.worker2.id });
     for (let i = 0; i < 20; i++) await create({ targetId: people.worker2.id });
     const first = await feed(1);
@@ -758,13 +759,13 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
           tai_khoan_nhan_id: accounts.requester.id,
         },
       });
-      ok(await as(accounts.worker, () => A.readTaskNotification(n.id)));
+      ok(await as(accounts.worker, () => bell.markNotificationRead(n.id)));
       assert.equal(
         (await db.thong_bao_cong_viec.findUnique({ where: { id: n.id } }))
           .da_doc_luc,
         null,
       );
-      ok(await as(accounts.requester, () => A.readTaskNotification(n.id)));
+      ok(await as(accounts.requester, () => bell.markNotificationRead(n.id)));
       assert(
         (await db.thong_bao_cong_viec.findUnique({ where: { id: n.id } }))
           .da_doc_luc,
@@ -774,7 +775,7 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
       });
       try {
         bad(await as(accounts.worker, () => A.getSupportTask(task.id)));
-        const pulse = ok(await as(accounts.worker, () => A.getTaskNotificationPulse(0)));
+        const pulse = ok(await as(accounts.worker, () => bell.getNotificationPulse(0)));
         assert.equal(pulse.unread, 0);
         assert.equal(pulse.latest, null);
         const download = await as(accounts.worker, () =>
@@ -792,8 +793,8 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
   );
   await t.test("the shared bell reads each workflow separately and checks module rights before marking the inbox", async () => {
     const recipient = accounts.worker2;
-    const poll = () => as(recipient, () => A.getTaskNotificationPulse(null, recipient.id)).then(ok);
-    const feed = () => as(recipient, () => A.getTaskNotifications(1, recipient.id)).then(ok);
+    const poll = () => as(recipient, () => bell.getNotificationPulse(null, recipient.id)).then(ok);
+    const feed = () => as(recipient, () => bell.getAccountNotifications(1, recipient.id)).then(ok);
     const view = await db.quyen.findFirstOrThrow({
       where: { phan_he: "WORKFLOW", hanh_dong: "VIEW", pham_vi: "ALL" },
     });
@@ -827,12 +828,12 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
     assert.deepEqual(inbox.rows.slice(0, 3).map(row => [row.source, row.targetId]), [
       ["workflow", recordIds[1]], ["workflow", recordIds[0]], ["task", task.id],
     ]);
-    ok(await as(recipient, () => A.readTaskNotification(inbox.rows[0].id, recipient.id, "task")));
+    ok(await as(recipient, () => bell.markNotificationRead(inbox.rows[0].id, recipient.id, "task")));
     assert.deepEqual((await feed()).rows.slice(0, 3).map(row => row.unreadCount), [0, 1, 1]);
     await db.tai_khoan_vai_tro.deleteMany({ where: { account_id: recipient.id, role_id: role.id } });
     assert(!(await feed()).rows.some(row => row.source === "workflow"));
     assert.equal((await poll()).unread, inbox.unread - 2);
-    ok(await as(recipient, () => A.readTaskNotification(inbox.rows[1].id, recipient.id, "inbox")));
+    ok(await as(recipient, () => bell.markNotificationRead(inbox.rows[1].id, recipient.id, "inbox")));
     assert.equal((await poll()).unread, inbox.unread - 2);
   });
   await t.test("required result photo belongs to this worker, ticket and completion round", async () => {

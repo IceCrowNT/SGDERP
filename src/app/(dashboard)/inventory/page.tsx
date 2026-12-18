@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getInventory, getInventoryOptions } from "@/actions/inventory";
 import { InventoryManager } from "@/components/inventory/InventoryManager";
-import { ManagementBreadcrumb } from "@/components/inventory/ManagementBreadcrumb";
+import { ManagementBreadcrumb } from "@/components/layout/ManagementBreadcrumb";
 import { EmptyPanel } from "@/components/ui/feature-overview";
 export const metadata: Metadata = { title: "Vật tư và phụ kiện | SDG ERP" };
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ kind?: string; item?: string }> }) {

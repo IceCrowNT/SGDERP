@@ -1,67 +1,18 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { DOMParser, XMLSerializer, type Document, type Element } from "@xmldom/xmldom";
+import { XMLSerializer, type Document, type Element } from "@xmldom/xmldom";
 import JSZip from "jszip";
 import QRCode from "qrcode";
-import { workflowSignerPath } from "./workflow-signatures";
+import { employeeProfilePath } from "./employee-link";
 import { WORKFLOW_QR_FOOTER_MM, WORKFLOW_QR_MARGIN_MM, WORKFLOW_QR_SIZE_MM } from "./workflow-qr-layout";
+import { attachRelationship, parseWordXml, qrParagraph, readWordPart, wordNamespaces } from "./shared/word-qr";
 
-const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const packageRel = "http://schemas.openxmlformats.org/package/2006/relationships";
+const { word, rel, packageRel, picture, drawing, graphics } = wordNamespaces;
 const contentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
-const picture = "http://schemas.openxmlformats.org/drawingml/2006/picture";
-const drawing = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
-const graphics = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const marker = "workflow-record-qr";
-const emu = WORKFLOW_QR_SIZE_MM * 36000;
 const marginTwips = Math.round(WORKFLOW_QR_MARGIN_MM * 1440 / 25.4);
 const footerTwips = Math.round(WORKFLOW_QR_FOOTER_MM * 1440 / 25.4);
 const serializer = new XMLSerializer();
-
-function parse(xml: string) {
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error("Cấu trúc biểu mẫu Word không hợp lệ.");
-  return new DOMParser({ onError() { throw Error("Không đọc được XML trong biểu mẫu Word."); } })
-    .parseFromString(xml, "application/xml");
-}
-
-export async function readWordPart(zip: JSZip, name: string): Promise<Document> {
-  const xml = await zip.file(name)?.async("string");
-  if (!xml) throw Error("Thiếu thành phần trong biểu mẫu Word.");
-  return parse(xml);
-}
-
-function attachRelationship(doc: Document, type: string, target: string) {
-  const used = new Set(Array.from(doc.getElementsByTagNameNS(packageRel, "Relationship"), r => r.getAttribute("Id")));
-  let next = used.size + 1;
-  while (used.has("rId" + next)) next++;
-  const id = "rId" + next;
-  const node = doc.createElementNS(packageRel, "Relationship");
-  node.setAttribute("Id", id);
-  node.setAttribute("Type", rel + "/" + type);
-  node.setAttribute("Target", target);
-  doc.documentElement!.appendChild(node);
-  return id;
-}
-
-function qrParagraph(relationshipId: string, shapeId: number, rightIndent?: number) {
-  const name = rightIndent === undefined ? "workflow-signer-qr" : marker;
-  const description = rightIndent === undefined ? "QR nhân sự đã ký" : "QR hồ sơ quy trình";
-  const alignment = rightIndent === undefined ? '<w:jc w:val="center"/>'
-    : `<w:ind w:right="${rightIndent}"/><w:jc w:val="right"/>`;
-  return parse(`<w:p xmlns:w="${word}" xmlns:r="${rel}" xmlns:wp="${drawing}"
-    xmlns:a="${graphics}" xmlns:pic="${picture}">
-    <w:pPr><w:spacing w:before="0" w:after="0"/>${alignment}</w:pPr>
-    <w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">
-      <wp:extent cx="${emu}" cy="${emu}"/><wp:docPr id="${shapeId}" name="${name}" descr="${description}"/>
-      <a:graphic><a:graphicData uri="${picture}"><pic:pic>
-        <pic:nvPicPr><pic:cNvPr id="0" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr>
-        <pic:blipFill><a:blip r:embed="${relationshipId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
-        <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emu}" cy="${emu}"/></a:xfrm>
-        <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>
-      </pic:pic></a:graphicData></a:graphic>
-    </wp:inline></w:drawing></w:r></w:p>`).documentElement!;
-}
 
 function mediaName(recordUrl: string) {
   return "workflow-qr-right-v1-" + createHash("sha256").update(recordUrl).digest("hex") + ".png";
@@ -71,7 +22,7 @@ const signerMedia = /^word\/media\/workflow-signer-([1-9]\d*)\.png$/;
 
 async function writeSignerImage(zip: JSZip, employeeId: number, recordUrl: string) {
   const target = `media/workflow-signer-${employeeId}.png`;
-  const url = new URL(workflowSignerPath(employeeId), recordUrl).href;
+  const url = new URL(employeeProfilePath(employeeId), recordUrl).href;
   zip.file("word/" + target, await QRCode.toBuffer(url, { width: 264, margin: 4, errorCorrectionLevel: "M" }));
   return target;
 }
@@ -88,7 +39,9 @@ export async function insertWorkflowSignerImages(zip: JSZip, doc: Document, reco
       id = attachRelationship(links, "image", await writeSignerImage(zip, employeeId, recordUrl));
       ids.set(employeeId, id);
     }
-    cell.insertBefore(doc.importNode(qrParagraph(id, ++shapeId), true), before);
+    cell.insertBefore(doc.importNode(qrParagraph(id, ++shapeId, {
+      sizeMm: WORKFLOW_QR_SIZE_MM, name: "workflow-signer-qr", description: "QR nhân sự đã ký",
+    }), true), before);
   }
   zip.file(part, serializer.serializeToString(links));
 }
@@ -184,9 +137,9 @@ export async function applyWorkflowFooter(zip: JSZip, doc: Document, recordUrl: 
   }
   let shapeId = Math.max(0, ...Array.from(doc.getElementsByTagNameNS(drawing, "docPr"), el => Number(el.getAttribute("id")) || 0));
   for (const [part, rightMargin] of rightMargins) {
-    const footer = part === newPart ? parse(`<w:ftr xmlns:w="${word}"/>`) : await readWordPart(zip, part);
+    const footer = part === newPart ? parseWordXml(`<w:ftr xmlns:w="${word}"/>`) : await readWordPart(zip, part);
     const footerRelationships = path.posix.join(path.posix.dirname(part), "_rels", path.posix.basename(part) + ".rels");
-    const links = zip.file(footerRelationships) ? await readWordPart(zip, footerRelationships) : parse(`<Relationships xmlns="${packageRel}"/>`);
+    const links = zip.file(footerRelationships) ? await readWordPart(zip, footerRelationships) : parseWordXml(`<Relationships xmlns="${packageRel}"/>`);
     for (const old of Array.from(footer.getElementsByTagNameNS(word, "drawing"))) {
       const name = old.getElementsByTagNameNS(picture, "cNvPr")[0]?.getAttribute("name");
       if (name === marker) {
@@ -204,29 +157,13 @@ export async function applyWorkflowFooter(zip: JSZip, doc: Document, recordUrl: 
     }
     shapeId = Math.max(shapeId, ...Array.from(footer.getElementsByTagNameNS(drawing, "docPr"), el => Number(el.getAttribute("id")) || 0)) + 1;
     const qr = attachRelationship(links, "image", path.posix.relative(path.posix.dirname(part), "word/media/" + file));
-    footer.documentElement!.appendChild(footer.importNode(qrParagraph(qr, shapeId, marginTwips - rightMargin), true));
+    footer.documentElement!.appendChild(footer.importNode(qrParagraph(qr, shapeId, {
+      sizeMm: WORKFLOW_QR_SIZE_MM, name: marker, description: "QR hồ sơ quy trình",
+      rightIndent: marginTwips - rightMargin,
+    }), true));
     zip.file(part, serializer.serializeToString(footer));
     zip.file(footerRelationships, serializer.serializeToString(links));
   }
   zip.file(relationshipsName, serializer.serializeToString(relationships));
   zip.file("[Content_Types].xml", serializer.serializeToString(types));
-}
-
-/** Insert a QR image into an existing template run, preserving its paragraph alignment. */
-export async function templateQrDrawing(zip: JSZip, part: string, url: string, label: string, shapeId: number, sizeMm: number) {
-  const name = "media/qr-" + createHash("sha256").update(url).digest("hex") + ".png";
-  if (!zip.file("word/" + name)) zip.file("word/" + name, await QRCode.toBuffer(url, {width:300,margin:4,errorCorrectionLevel:"M"}));
-  const linksPart = "word/_rels/" + path.posix.basename(part) + ".rels";
-  const links = zip.file(linksPart) ? await readWordPart(zip,linksPart) : parse(`<Relationships xmlns="${packageRel}"/>`);
-  const id = attachRelationship(links,"image",name);
-  zip.file(linksPart,serializer.serializeToString(links));
-  const node = qrParagraph(id,shapeId).getElementsByTagNameNS(word,"drawing")[0];
-  const props = node.getElementsByTagNameNS(drawing,"docPr")[0];
-  props.setAttribute("name",label);
-  props.setAttribute("descr",label);
-  for (const ext of [node.getElementsByTagNameNS(drawing,"extent")[0],node.getElementsByTagNameNS(graphics,"ext")[0]]) {
-    ext.setAttribute("cx",String(sizeMm*36000));
-    ext.setAttribute("cy",String(sizeMm*36000));
-  }
-  return node;
 }

@@ -104,6 +104,9 @@ test("asset lookup respects permissions and stale anchors, keeps unmapped rooms 
   b.hcns!.points=[];
   assert.equal(assetDestination(b,10)!.navigation!.point,null);
   b.rooms[0].key="t1_letan";
+  assert.deepEqual(assetDestination(b,10)!.navigation, { floor: 1, room: "t1_letan", detail: false, point: null });
+  // Không lấy một khu vực thật làm ví dụ cho phòng chưa được đưa lên mặt bằng.
+  b.rooms[0].key="unmapped-room";
   assert.equal(assetDestination(b,10)!.navigation,null);
   b.rooms[0].state="inactive";
   assert.equal(assetDestination(b,10),null);

@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from "jose";
-import type { SessionUser } from "@/lib/auth";
+import type { SessionUser } from "@/lib/session-types";
 
 const DAY_SECONDS = 24 * 60 * 60;
 export const SESSION_RENEW_INTERVAL = DAY_SECONDS;

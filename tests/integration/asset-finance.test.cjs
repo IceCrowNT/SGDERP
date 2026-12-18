@@ -14,7 +14,7 @@ Module._load = function(name, ...args) {
 const { db } = require('../../src/lib/db.ts');
 const { createSessionToken } = require('../../src/lib/session-token.ts');
 const { saveAsset, saveAssetCategory, getAsset } = require('../../src/actions/asset.ts');
-const { assetFormValues } = require('../../src/components/assets/asset-form-values.ts');
+const { assetFormValues } = require('../../src/lib/asset-form-values.ts');
 const run = randomUUID().slice(0,8);
 let manager, viewer, category, original;
 const as = async (account, fn) => request.run(await createSessionToken({ userId: account.id, companyId: account.company_id, sessionVersion: account.phien_ban_dang_nhap }), fn);

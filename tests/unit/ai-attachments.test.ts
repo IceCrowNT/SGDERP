@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as XLSX from "xlsx";
 import sharp from "sharp";
-import { analyzeSheet, parseAttachment, readFileData, validateOfficeZip } from "../../src/lib/ai-attachment-parser";
+import { analyzeSheet, readFileData } from "../../src/lib/ai-attachment-parser";
+import { parseAttachment } from "../../src/lib/shared/document-parser";
+import { validateOfficeZip } from "../../src/lib/shared/office-zip";
 import { wordFixture, zipFixture } from "../helpers/ai-file-fixtures";
 
 test("Word extracts paragraphs as text, never runs document instructions", async () => {

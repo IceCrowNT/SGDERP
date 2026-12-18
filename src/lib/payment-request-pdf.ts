@@ -1,6 +1,7 @@
+import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
 import { PDFDocument, PageSizes } from "pdf-lib";
 import sharp from "sharp";
-import { convertOfficeToPdf } from "./ai-document-runtime";
+import { convertOfficeToPdf } from "./shared/document-runtime";
 import { readPaymentFile } from "./payment-request-storage";
 
 type StoredEvidence = { khoa_luu_tru: string; loai_mime: string; ten_tep_goc: string };
@@ -37,7 +38,7 @@ export function evidencePdf(file: StoredEvidence) {
   return cachedPaymentPdf("attachment:" + file.khoa_luu_tru, async () => {
     const bytes = await readPaymentFile(file.khoa_luu_tru);
     if (file.loai_mime.startsWith("image/")) {
-      const image = sharp(bytes, { limitInputPixels: 25_000_000 }).autoOrient()
+      const image = sharp(bytes, { limitInputPixels: DOCUMENT_LIMITS.files.imagePixels }).autoOrient()
         .resize({ width: 3508, height: 3508, fit: "inside", withoutEnlargement: true });
       const pdf = await PDFDocument.create();
       const photo = file.loai_mime === "image/png" ? await pdf.embedPng(await image.png().toBuffer()) : await pdf.embedJpg(await image.jpeg().toBuffer());

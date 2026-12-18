@@ -19,7 +19,7 @@ import { isWorkflowQrSignatureEvent, requiresWorkflowQrSignature, workflowQrSign
 import { workflowAnswerEntries, workflowHistoryFormAnswers, workflowHistoryText } from "@/lib/workflow-record-progress";
 import { WORKFLOW_EVENTS } from "@/lib/workflow-labels";
 import { normalizeSearchText } from "@/lib/search-text";
-import { matchesSupportTarget } from "@/lib/support-target-search";
+import { matchesDirectoryEntry } from "@/lib/employee-directory-search";
 import { getWorkflowDetail } from "./workflow";
 
 const pageSize = 20;
@@ -150,7 +150,7 @@ export async function executeAiWorkflowTool(name: string, input: unknown, job: A
       const departments = departmentName ? await db.phong_ban.findMany({
         where: { company_id: session.companyId }, select: { id: true, ten_phong_ban: true, ma_phong_ban: true },
       }) : [];
-      const departmentIds = departments.filter(d => matchesSupportTarget({
+      const departmentIds = departments.filter(d => matchesDirectoryEntry({
         kind: "departments", name: d.ten_phong_ban, code: d.ma_phong_ban,
       }, departmentName)).map(d => d.id);
       // Người phụ trách có thể công tác ở một phòng khác. Liên kết phân công là căn cứ chọn trưởng phòng.

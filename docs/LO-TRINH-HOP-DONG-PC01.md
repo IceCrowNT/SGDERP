@@ -1,6 +1,6 @@
 # Lộ trình triển khai Hợp đồng PC01
 
-**Sao Đỏ Group · 17/12/2026** · [Kế hoạch chi tiết](plans/CONTRACT-MANAGEMENT-CHECKLIST.md) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Thiết kế dữ liệu](THIET-KE-HOP-DONG.md)
+**Sao Đỏ Group · 18/12/2026** · [Kế hoạch chi tiết](plans/CONTRACT-MANAGEMENT-CHECKLIST.md) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Thiết kế dữ liệu](THIET-KE-HOP-DONG.md)
 
 ## Tổng quan lộ trình
 
@@ -8,9 +8,10 @@
 | --- | --- | --- |
 | 0 | Thiết kế nghiệp vụ, dữ liệu, giao diện và kế hoạch | ✅ Đã có thiết kế |
 | [1](#giai-doan-1) | Cơ sở dữ liệu, phân quyền và sổ hợp đồng | ✅ Đã triển khai trên ERP local |
-| [2](#giai-doan-2) | Soạn thảo, AI đọc hợp đồng và duyệt nội bộ | ⬜ Chưa triển khai |
-| [3](#giai-doan-3) | Thẩm định Pháp chế và Kế toán | ⬜ Chưa triển khai |
-| [4](#giai-doan-4) | Thương thảo và phê duyệt đồng thời | ⬜ Chưa triển khai |
+| [2](#giai-doan-2) | Soạn thảo, AI đọc hợp đồng và duyệt nội bộ | ✅ Đã triển khai trên ERP local |
+| [2.1](#giai-doan-2-1) | Hoàn thiện khởi tạo hợp đồng và thống nhất một Trợ lý Hợp đồng | Đã có hai phiên đọc theo ngữ cảnh · Chờ thử với OpenAI thật |
+| [3](#giai-doan-3) | Thẩm định Pháp chế, Kế toán và chốt mức 1 | ✅ Đã triển khai trên ERP local |
+| [4](#giai-doan-4) | Thương thảo và phê duyệt đồng thời | ✅ Đã triển khai trên ERP local |
 | [5](#giai-doan-5) | Ký nháy, QR và trình ký | ⬜ Chưa triển khai |
 | [6](#giai-doan-6) | Số hóa, AI đối chiếu và lưu trữ | ⬜ Chưa triển khai |
 
@@ -42,50 +43,67 @@ Mỗi giai đoạn có một kết quả để kiểm tra trên ERP. Các tình 
 
 [Xem sổ trên máy tính](../outputs/pc01-stage1/register-1280.png) · [Tạo nháp](../outputs/pc01-stage1/create.png) · [Xem hồ sơ trên điện thoại](../outputs/pc01-stage1/record-390.png)
 
-**Dùng thử** — Vào [Vai trò và phân quyền](http://localhost:4000/roles) → Hợp đồng để cấp quyền cho vai trò phù hợp. Người có quyền **Lập hợp đồng**, đang làm việc và có phòng công tác có thể mở [Sổ hợp đồng](http://localhost:4000/contracts), tạo và sửa thông tin nháp. Không có quyền nào được gán tự động. Các quyền thẩm định và lưu trữ đã có trong ma trận. Thao tác tương ứng được triển khai từ giai đoạn 3 đến 6.
+**Dùng thử** — Vào [Vai trò và phân quyền](http://localhost:4000/roles) → Hợp đồng để cấp quyền cho vai trò phù hợp. Người có quyền **Lập hợp đồng**, đang làm việc và có phòng công tác có thể mở [Sổ hợp đồng](http://localhost:4000/contracts), tạo và sửa thông tin nháp. Không có quyền nào được gán tự động. Rà lại các quyền hiện có, nhất là quyền đọc toàn bộ và các quyền đang gán cho DEFAULT trước khi dùng tệp thật.
 
 <a id="giai-doan-2"></a>
 
 ## Giai đoạn 2 — Soạn thảo và duyệt nội bộ
 
-### 2.1. Cấu hình AI
+### Cấu hình AI ban đầu
 
-- [ ] Bổ sung hai tác vụ đọc thông tin và đối chiếu bản ký trong Quản trị AI. Chọn kết nối, mô hình và hướng dẫn riêng.
-- [ ] Xác định dữ liệu được xử lý nội bộ và phần được phép gửi sau khi ẩn danh. Thử trước với tài liệu giả.
+- [x] Bổ sung hai mã tác vụ đọc thông tin và đối chiếu bản ký. Từ mốc 2.1, quản trị dùng chung một cấu hình cho cả hai.
+- [x] Xác định dữ liệu được xử lý nội bộ và phần được phép gửi sau khi ẩn danh. Thử trước với tài liệu giả.
 
-### 2.2. Khởi tạo và quản lý văn bản
+### Khởi tạo và quản lý văn bản
 
-- [ ] Chọn mẫu từ Tài liệu hoặc tải Word/PDF. AI gợi ý trường có nguồn, người lập kiểm tra và sửa.
-- [ ] Sửa Word bằng ONLYOFFICE, xem và thay PDF, lưu nháp và trình bản đầu.
-- [ ] Đánh dấu, bình luận và trả lời theo đoạn. Giữ ý kiến đúng phiên bản khi thay đổi văn bản.
+- [x] Chọn mẫu từ Tài liệu hoặc tải Word/PDF. Gợi ý có nguồn, khi nhờ AI rà soát sẽ dùng hai phiên ở mốc 2.1, người lập kiểm tra và sửa.
+- [x] Sửa Word bằng ONLYOFFICE, xem và thay PDF, lưu nháp và trình bản đầu.
+- [x] Đánh dấu, bình luận và trả lời theo đoạn. Giữ ý kiến đúng phiên bản khi thay đổi văn bản.
 
-### 2.3. Duyệt nội bộ
+### Duyệt nội bộ
 
-- [ ] Duyệt qua Trưởng bộ phận nếu có, sau đó đến Trưởng phòng. Tự ghi nhận đúng cấp khi người lập phụ trách cấp đó.
-- [ ] Trả bổ sung và trình lại từ đầu. Giải trình giữ số bản, trình nội dung đã sửa tạo bản mới.
-- [ ] Hiển thị người đang xử lý, lịch sử và thông báo từ chuông chung.
+- [x] Duyệt qua Trưởng bộ phận nếu có, sau đó đến Trưởng phòng. Tự ghi nhận đúng cấp khi người lập phụ trách cấp đó.
+- [x] Trả bổ sung và trình lại từ đầu. Giải trình giữ số bản, trình nội dung đã sửa tạo bản mới.
+- [x] Hiển thị người đang xử lý, lịch sử và thông báo từ chuông chung.
+
+**Khi trình** chỉ cần tên và PDF tải lên hoặc kết xuất từ Word. Đơn vị độc lập qua Trưởng phòng. Đơn vị trực thuộc qua Trưởng bộ phận rồi Trưởng phòng. Hệ thống chuyển tới nhóm Pháp chế sau duyệt nội bộ. Kiểm tra quyền đọc toàn bộ và hai quyền Pháp chế trên DEFAULT trước khi dùng tệp thật.
+
+[Đọc PDF](../outputs/pc01-stage2/read-pdf.png) · [Soạn Word](../outputs/pc01-stage2/office-zoom-edited.png) · [Duyệt nội bộ](../outputs/pc01-stage2/review.png) · [Đánh dấu và góp ý](../outputs/pc01-stage2/review-highlight.png) · [Xem lại V1 trên điện thoại](../outputs/pc01-stage2-ui/v1-mobile-mark.png)
 
 **Lần dùng thử 1** — Nam trình V1, Huy đánh dấu điều khoản và trả lại. Nam sửa, trình V2 và mở lại được ý kiến trên V1.
+
+<a id="giai-doan-2-1"></a>
+
+## Giai đoạn 2.1 — Hoàn thiện khởi tạo hợp đồng
+
+- [x] Đọc Word có số trang tự động ở chân trang. Phân biệt lỗi đọc tệp và lỗi kết xuất PDF.
+- [x] Nhận Word/PDF hoặc mẫu Tài liệu ngay khi lập mới, gọi OpenAI hai lần và cho xem nguồn. Đổi hoặc gỡ tệp vẫn giữ dữ liệu đang có. Người lập chọn thay từng ô từ gợi ý mới.
+- [x] **Phiên 1** · OpenAI đọc phần thông tin chung và các bên để điền hồ sơ, kể cả khi ERP chưa tìm được trường nào.
+- [x] **Phiên 2** · OpenAI đọc nội dung điều khoản đã che định danh để phân loại số tiền, ngày tháng và trả các điểm cần kiểm tra kèm căn cứ. Xem [phạm vi và tiêu chí kiểm chứng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng).
+- [ ] Kiểm chứng hai phiên với phản hồi OpenAI thật trên các mẫu có bố cục khác nhau.
+- [x] Dùng một Trợ lý Hợp đồng cho cả đọc và đối chiếu. [Nhập quy tắc và thử trước khi lưu](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#trợ-lý-hợp-đồng) tại [Quản trị AI → Theo tác vụ](http://localhost:4000/settings/ai). Đối chiếu bản ký vẫn ở giai đoạn 6.
+
+**Dùng thử hai phiên** — Nam mở [Sổ hợp đồng](http://localhost:4000/contracts), bấm **Lập hợp đồng** và chọn tệp. Bấm **Nguồn** để kiểm tra thông tin đã điền. Mở **Rà soát điều khoản** để xem các đoạn cần lưu ý trước khi lưu nháp. Khi hủy, sổ không phát sinh hồ sơ. [Ảnh lập hợp đồng](../outputs/pc01-2-1/ra-soat.png) · [Ảnh thử quy tắc](../outputs/pc01-2-1/huong-dan.png).
 
 <a id="giai-doan-3"></a>
 
 ## Giai đoạn 3 — Thẩm định và chốt mức 1
 
-- [ ] Pháp chế nhận chung theo quyền. Người đủ điều kiện tự kết luận hoặc giao nhân viên thẩm định.
-- [ ] Ghi nhận ý kiến và đúng người kết luận. Chuyển lần lượt đến Kế toán trưởng và Trưởng phòng Kế toán.
-- [ ] Chốt mức 1 khi đủ các cấp trên cùng phiên bản và đợt. Trả bản chốt về người lập.
+- [x] Pháp chế tự kết luận hoặc giao đích danh. Người đã giao được thu hồi hoặc giao lại khi lượt còn mở và đủ quyền.
+- [x] Ghi nhận ý kiến và người kết luận. Kế toán trưởng duyệt trước Trưởng phòng Kế toán. Hai cấp chỉ nhận theo quyền. Nếu kiêm nhiệm, người đó phải duyệt hai lần riêng.
+- [x] Trả bổ sung có lý do và trình lại từ cấp đầu. Chốt mức 1 khi đủ các quyết định của cùng bản và đợt. Chuyển bản chốt về người lập để thương thảo.
 
-**Lần dùng thử 2** — Kiểm tra giao việc, quyền đọc sau bàn giao và lịch sử kết luận của từng bên.
+**Lần dùng thử 2** — Từ [Sổ hợp đồng](http://localhost:4000/contracts), mở **Chờ tôi xử lý**. Xem vai trò đang duyệt và người nhận tiếp theo. Thẻ **Tiến độ** hiển thị các kết luận của từng bên và bản chốt. [Kết quả kiểm thử](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#tiến-độ-và-kiểm-chứng).
 
 <a id="giai-doan-4"></a>
 
 ## Giai đoạn 4 — Thương thảo và duyệt cuối
 
-- [ ] Người lập thương thảo với đối tác. Khi có thay đổi, gửi lại Pháp chế, Kế toán hoặc cả hai. Chờ đủ kết quả rồi trở về thương thảo.
-- [ ] Khi nội dung ổn định, mở cùng đợt cho Trưởng phòng người lập, người kết luận Pháp chế, Kế toán trưởng và Trưởng phòng Kế toán.
-- [ ] Theo dõi từ 1/4 đến 4/4. Một yêu cầu sửa đưa hồ sơ về thương thảo. Đợt mới tính lại các phiếu.
+- [x] Người lập chỉnh bản làm việc, giữ mốc chốt mức 1. Gửi Pháp chế, Kế toán hoặc cả hai thẩm định lại. Hai bên chạy song song, Kế toán trưởng duyệt trước Trưởng phòng Kế toán. Đủ kết luận thì về thương thảo.
+- [x] Khi nội dung ổn định, mở cùng đợt cho Trưởng phòng người lập, người kết luận Pháp chế, Kế toán trưởng và Trưởng phòng Kế toán. Người kiêm hai cấp Kế toán xác nhận hai phiếu riêng.
+- [x] Theo dõi đủ 4/4 trước khi chuyển sang **Chờ ký nháy**. Yêu cầu sửa dừng đợt và trả về thương thảo để thẩm định lại. Đợt mới tính lại các phiếu.
 
-**Lần dùng thử 3** — Thử trả sửa ở 3/4 và xác nhận chỉ chuyển ký khi đủ 4/4 trên cùng bản trong đợt mới.
+**Lần dùng thử 3** — [Mở Sổ hợp đồng](http://localhost:4000/contracts), chọn hồ sơ đang thương thảo. Thử yêu cầu sửa ở 3/4, gửi cả hai bên thẩm định lại và mở đợt duyệt mới. Kiểm tra chỉ chuyển sang Chờ ký nháy khi đủ 4/4 trên cùng bản trong đợt mới. [Kết quả kiểm thử](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#tien-do-giai-doan-4).
 
 <a id="giai-doan-5"></a>
 
@@ -112,6 +130,7 @@ Mỗi giai đoạn có một kết quả để kiểm tra trên ERP. Các tình 
 
 | Hạng mục | Ưu tiên đề xuất |
 | --- | --- |
+| [Phụ lục hợp đồng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#phụ-lục-hợp-đồng) theo PC01, liên kết về hợp đồng cha sau lưu trữ | Sau khi hoàn thiện luồng lưu trữ |
 | So sánh các bản thương thảo và tóm tắt thay đổi | Cao |
 | AI hỗ trợ Pháp chế và Kế toán rà soát điều khoản theo quy định nội bộ | Cao |
 | Hỗ trợ soạn hợp đồng, tóm tắt nghĩa vụ và thời hạn | Trung bình |

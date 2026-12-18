@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { documentFilename, documentReadScope } from "@/lib/document-library";
 import { libraryOfficeFile, libraryOfficeKey, libraryTicket } from "@/lib/document-office";
-import { OfficeError, officeEnvironment, signOfficePayload } from "@/lib/office-editor";
+import { OfficeError, officeEnvironment, signOfficePayload } from "@/lib/shared/onlyoffice";
 
 export async function openLibraryOffice(id: number, mobile: boolean, revision?: number, trash = false) {
   try {

@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { openPdfDocument } from "@/lib/shared/pdf-viewer";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { paymentPriorities, paymentSigners, editablePayment, type PaymentRequestDetail, type PaymentRequestFile } from "@/lib/payment-request";
 import { vietnameseDongWords } from "@/lib/vietnamese-money";
-import { workflowSignerPath } from "@/lib/workflow-signatures";
+import { employeeProfilePath } from "@/lib/employee-link";
 import { formatRequestDate, formatRequestMoney } from "./PaymentRequestLayout";
 import { Button } from "@/components/ui/button";
 
@@ -52,7 +53,7 @@ export function PaymentSlipPreview({ detail: r }: { detail: PaymentRequestDetail
     <div className="overflow-x-auto"><div className={`grid divide-x border text-center text-sm ${signers.length === 6 ? "min-w-[36rem] grid-cols-6" : "min-w-[30rem] grid-cols-5"}`}>{signers.map(([step,title]) => {
       const signed = !editablePayment(r.status) && r.decisions?.find(d => d.step === step && d.round === r.submissionCount && d.decision !== "RETURN");
       return <div key={step} className="space-y-1 p-1.5"><b className="block">{title}</b>
-        {signed && <>{signed.employeeId && <Qr path={workflowSignerPath(signed.employeeId)} label={"QR " + signed.name}/>}<p>{signed.name}</p><p>{formatRequestDate(signed.at)}</p></>}
+        {signed && <>{signed.employeeId && <Qr path={employeeProfilePath(signed.employeeId)} label={"QR " + signed.name}/>}<p>{signed.name}</p><p>{formatRequestDate(signed.at)}</p></>}
       </div>;
     })}</div></div>
     <Qr path={"/accounting/requests/" + r.id} label={"QR hồ sơ " + r.code}/>
@@ -112,10 +113,7 @@ function PdfEvidence({ url }: { url: string }) {
     let task: ReturnType<typeof import("pdfjs-dist").getDocument> | undefined;
     import("pdfjs-dist").then(async lib => {
       if (!active) return;
-      const assets = "/api/accounting/pdf-viewer/";
-      lib.GlobalWorkerOptions.workerSrc = assets + "build/pdf.worker.min.mjs?v=" + lib.version;
-      task = lib.getDocument({ url, cMapUrl: assets + "cmaps/", cMapPacked: true, standardFontDataUrl: assets + "standard_fonts/",
-        wasmUrl: assets + "wasm/", iccUrl: assets + "iccs/" });
+      task = openPdfDocument(lib, url);
       const doc = await task.promise;
       if (active) setPdf(doc);
     }).catch(() => { if (active) setError(true); });

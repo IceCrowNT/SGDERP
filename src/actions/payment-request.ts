@@ -4,16 +4,17 @@ import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { todayVietnam } from "@/lib/shared/date";
 import { getSession, hasPermission, type SessionUser } from "@/lib/auth";
 import { currentAccountActor } from "@/lib/rbac-server";
 import { paymentSopScope, availablePaymentProposals, pendingPaymentReview, readablePaymentRequest } from "@/lib/payment-request-access";
 import { supplierBanks } from "@/lib/accounting-supplier";
 import { notifyPaymentStage } from "@/lib/payment-request-notification";
 import { storePaymentFile, unlinkPaymentFile } from "@/lib/payment-request-storage";
-import { validateTaskFile } from "@/lib/support-task-storage";
+import { validateUploadedFile } from "@/lib/shared/file-upload";
 import type { PaymentChatSource } from "@/lib/ai-payment";
 import { loadPaymentCard, copyPaymentEvidence, cleanupPaymentEvidence, PaymentCardError } from "@/lib/ai-payment-confirmation";
-import { TaskError } from "@/lib/support-task-access";
+import { AttachmentError } from "@/lib/shared/attachment";
 import { AiError } from "@/lib/ai-model-call";
 import {
   transferMinimum, transferRequiredMessage, paymentDueDate, paymentPrioritySchema, editablePayment, submissionIssue, approvalSteps, paymentId, paymentRequestInputSchema, type PaymentMethod, type PaymentRequestDetail,
@@ -169,7 +170,7 @@ function filledFields(error: z.ZodError): PaymentRequestResult {
 }
 
 function fail(error: unknown): PaymentRequestResult {
-  return { success: false, message: error instanceof RequestError || error instanceof PaymentCardError || error instanceof TaskError || error instanceof AiError
+  return { success: false, message: error instanceof RequestError || error instanceof PaymentCardError || error instanceof AttachmentError || error instanceof AiError
     ? error.message : "Chưa lưu được thay đổi. Vui lòng tải lại hồ sơ và thử lại." };
 }
 
@@ -256,7 +257,7 @@ export async function savePaymentRequest(input: unknown, chat?: PaymentChatSourc
         ? await tx.de_nghi_ke_toan.update({ where: { id: prior.id }, data: { ...data, phien_ban_ghi: { increment: 1 } }, select: stateSelect })
         : await tx.de_nghi_ke_toan.create({ data: {
           ...data, ...owner, ma_yeu_cau: v.token,
-          ngay_de_nghi: new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date())),
+          ngay_de_nghi: new Date(todayVietnam() + "T00:00:00Z"),
         }, select: stateSelect });
       if (prior) await tx.dong_chi_phi_de_nghi.deleteMany({ where: { de_nghi_id: result.id, company_id: s.companyId } });
       if (v.lines.length) await tx.dong_chi_phi_de_nghi.createMany({ data: v.lines.map((line, i) => ({
@@ -294,7 +295,7 @@ export async function uploadPaymentRequestFile(form: FormData, chat?: PaymentCha
   try {
     const owner = { id: v.requestId, company_id: s.companyId, tai_khoan_lap_id: s.userId, trang_thai: {in:["NHAP","BO_SUNG"]} };
     if (!await db.de_nghi_ke_toan.findFirst({ where: owner, select: { id: true } })) throw new RequestError(unavailable);
-    const checked = await validateTaskFile(file, { allowExcelPrintSettings: true });
+    const checked = await validateUploadedFile(file, { allowExcelPrintSettings: true });
     const record = await db.$transaction(async tx => {
       if (chat) assertSavedDraftCard(await loadPaymentCard(tx, s, chat, true), v.requestId);
       await currentAccountActor(tx, s);

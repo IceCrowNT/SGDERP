@@ -1,3 +1,4 @@
+import { ActionError } from "./shared/action-failure";
 import {
   loadManagerGraph,
   createManagerResolver,
@@ -7,8 +8,28 @@ import type { TaskFields } from "./support-task";
 import type { Prisma, cong_viec_ho_tro } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { currentActor } from "@/lib/rbac-server";
-import { taskActions, canTask, type TaskAction } from "./support-task";
-export class TaskError extends Error {}
+import { taskActions, canTask, type TaskAction } from "./support-task-permissions";
+
+// Giữ mã lỗi tương ứng với các thông báo nghiệp vụ mà màn hình Công việc đang xử lý.
+function taskErrorCode(message: string) {
+  if (message === "Vui lòng đăng nhập.") return "UNAUTHENTICATED";
+  if (message.startsWith("Công việc vừa thay đổi.")) return "CONFLICT";
+  if ([
+    "Bạn chưa có quyền thực hiện thao tác này.",
+    "Phiên hoặc quyền truy cập đã thay đổi. Vui lòng tải lại trang.",
+    "Không tìm thấy công việc hoặc không còn quyền.",
+    "Không tìm thấy công việc hoặc bạn không còn quyền xem.",
+    "Không có quyền tải tệp.",
+  ].includes(message)) return "FORBIDDEN";
+  return "BUSINESS_RULE";
+}
+
+export class TaskError extends ActionError {
+  constructor(message: string) {
+    super(message, taskErrorCode(message));
+  }
+}
+
 export async function taskActor(
   tx: Prisma.TransactionClient,
   session: SessionUser,

@@ -6,8 +6,9 @@ Module._load=function(name,...args){if(name==='next/headers')return{cookies:asyn
 const {db}=require('../../src/lib/db.ts'),{createSessionToken}=require('../../src/lib/session-token.ts');
 const {openOfficeEditor,officeEditorStatus}=require('../../src/actions/office-editor.ts');
 const {GET}=require('../../src/app/api/office/source/route.ts'),{POST}=require('../../src/app/api/office/callback/route.ts');
-const {signOfficePayload,readOfficeSession,signOfficeSession}=require('../../src/lib/office-editor.ts');
-const {parseAttachment,fileSummary}=require('../../src/lib/ai-attachment-parser.ts'),{writeAttachment,readAttachmentBytes}=require('../../src/lib/ai-attachment-storage.ts');
+const {signOfficePayload}=require('../../src/lib/shared/onlyoffice.ts');
+const {readOfficeSession,signOfficeSession}=require('../../src/lib/office-editor.ts');
+const {parseAttachment,fileSummary}=require('../../src/lib/shared/document-parser.ts'),{writeAttachment,readAttachmentBytes}=require('../../src/lib/ai-attachment-storage.ts');
 const {Document,Packer,Paragraph}=require('docx'),ExcelJS=require('exceljs');
 let owner,other,chat,source,original,edited,originalFetch,configuration,callbackPayload;
 const as=async(account,fn)=>context.run(account?await createSessionToken({userId:account.id,companyId:account.company_id,sessionVersion:account.phien_ban_dang_nhap}):undefined,fn);

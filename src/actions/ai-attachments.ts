@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { canUseAiChat } from "@/lib/ai-pilot";
 import { currentAccountActor } from "@/lib/rbac-server";
-import { AttachmentError, fileSummary, parseAttachment, safeAttachmentName } from "@/lib/ai-attachment-parser";
+import { AttachmentError, safeAttachmentName } from "@/lib/shared/attachment";
+import { parseAttachment, fileSummary } from "@/lib/shared/document-parser";
 import { attachmentView, removeAttachmentBytes, writeAttachment } from "@/lib/ai-attachment-storage";
 
 export async function uploadAiAttachment(form: FormData) {

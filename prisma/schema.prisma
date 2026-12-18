@@ -257,6 +257,7 @@ model ket_noi_ai {
 }
 
 model cau_hinh_tac_vu_ai {
+  huong_dan String? @db.VarChar(1500)
   id Int @id @default(autoincrement())
   company_id Int
   cong_ty cong_ty @relation(fields: [company_id], references: [id], onDelete: Restrict)
@@ -1458,6 +1459,9 @@ model muc_ke_hoach {
 }
 
 model thong_bao_cong_viec {
+  hop_dong_id Int?
+  hop_dong hop_dong? @relation(fields: [hop_dong_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_thong_bao_fk")
+  @@unique([hop_dong_id, tai_khoan_nhan_id], map: "hd_thong_bao_nguoi_nhan")
   de_nghi_ke_toan_id Int?
   de_nghi_ke_toan de_nghi_ke_toan? @relation(fields: [de_nghi_ke_toan_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "dntt_thong_bao_fk")
   @@unique([de_nghi_ke_toan_id, tai_khoan_nhan_id], map: "dntt_thong_bao_nguoi_nhan")
@@ -1568,6 +1572,7 @@ enum LoaiThongBaoCongViec {
   KE_HOACH_HOAN_THANH
   KE_HOACH_MO_LAI
   DE_NGHI_THANH_TOAN
+  HOP_DONG
 
   @@schema("cong_viec")
 }
@@ -1653,6 +1658,7 @@ model tai_lieu {
 
 // PC01 · Hồ sơ, tệp, bản trình, lượt xử lý và ý kiến của cùng công ty.
 model hop_dong {
+  thong_bao thong_bao_cong_viec[]
   id                      Int       @id @default(autoincrement())
   company_id              Int
   // Trigger lấy ID vừa cấp để tạo mã khi không truyền mã.

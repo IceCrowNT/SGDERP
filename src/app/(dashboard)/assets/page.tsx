@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { ManagementBreadcrumb } from "@/components/inventory/ManagementBreadcrumb";
+import { ManagementBreadcrumb } from "@/components/layout/ManagementBreadcrumb";
 import { assetPath, parseAssetId } from "@/lib/asset-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAssetOverview, getAssetCategories, getAssetFilterOptions } from "@/actions/asset";

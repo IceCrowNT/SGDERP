@@ -1,3 +1,4 @@
+import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
 import path from "node:path";
 import {
   PDFArray, PDFDict, PDFDocument, PDFImage, PDFName, PDFNumber, PDFPage, PageSizes, clip, degrees,
@@ -5,8 +6,8 @@ import {
 } from "pdf-lib";
 import QRCode from "qrcode";
 import sharp from "sharp";
-import { AttachmentError } from "./ai-attachment-parser";
-import { convertOfficeToPdf } from "./ai-document-runtime";
+import { AttachmentError } from "./shared/attachment";
+import { convertOfficeToPdf } from "./shared/document-runtime";
 import { WORKFLOW_QR_FOOTER_MM, WORKFLOW_QR_MARGIN_MM, WORKFLOW_QR_SIZE_MM } from "./workflow-qr-layout";
 
 const pointsPerMm = 72 / 25.4;
@@ -22,7 +23,7 @@ function drawQr(page: PDFPage, qr: PDFImage) {
 }
 
 async function drawPhoto(doc: PDFDocument, bytes: Buffer, ext: string, qr: PDFImage) {
-  const photo = sharp(bytes, { limitInputPixels: 25_000_000 });
+  const photo = sharp(bytes, { limitInputPixels: DOCUMENT_LIMITS.files.imagePixels });
   const metadata = await photo.metadata();
   const isPng = ext === ".png";
   if (metadata.format !== (isPng ? "png" : "jpeg") || (metadata.pages ?? 1) !== 1)
@@ -91,7 +92,7 @@ async function copyPrintablePages(doc: PDFDocument, bytes: Buffer, qr: PDFImage)
 
 /** Tạo bản in riêng từ nguồn bất biến. Route đã kiểm tra quyền hồ sơ và tạo URL tương ứng. */
 export async function renderWorkflowAttachmentPrint(bytes: Buffer, fileName: string, workflowUrl: string): Promise<Buffer> {
-  if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw new WorkflowAttachmentPrintError("Mỗi tệp phải từ 1 byte đến 10 MiB.");
+  if (!bytes.length || bytes.length > DOCUMENT_LIMITS.files.maxBytes) throw new WorkflowAttachmentPrintError("Mỗi tệp phải từ 1 byte đến 10 MiB.");
   if (workflowUrl.length > 512 || !/^https?:\/\//i.test(workflowUrl)) throw new WorkflowAttachmentPrintError("Địa chỉ hồ sơ không hợp lệ để tạo mã QR.");
   const ext = path.extname(fileName).toLowerCase();
   const doc = await PDFDocument.create();

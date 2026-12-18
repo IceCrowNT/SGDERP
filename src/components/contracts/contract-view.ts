@@ -1,3 +1,21 @@
+import type { ContractComment } from "@/lib/contract";
+
+// Người kiêm nhiệm có thể góp ý ở nhiều lượt. Màu bám theo vai trò tại lúc góp ý.
+export function commentTone(comment: Pick<ContractComment, "roleCode">) {
+  switch (comment.roleCode) {
+    case "KE_TOAN_TRUONG":
+    case "TRUONG_PHONG_KE_TOAN":
+    case "KE_TOAN": return "info";
+    case "PHAP_CHE": return "warning";
+    default: return "neutral";
+  }
+}
+
+export function undoLabel(comment: ContractComment) {
+  const count = comment.suggestion?.batchSize ?? 1;
+  return count > 1 ? "Hoàn tác " + count + " mục" : "Hoàn tác";
+}
+
 export function detailHref(id: number, backHref: string) {
   return `/contracts/${id}` + (backHref === "/contracts" ? "" : `?back=${encodeURIComponent(backHref)}`);
 }

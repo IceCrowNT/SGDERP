@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { saveAiConnectionPolicy, saveAiJob, saveAiAccountLimit } from "@/actions/ai-governance";
 import { testAiKey } from "@/actions/ai-settings";
-import { SaveAiPolicySchema, SaveAiJobSchema, SaveAiLimitSchema, AI_JOB_LABELS, type AiPolicyInput, type AiJobInput, type AiLimitInput, type AiPrices } from "@/lib/validations/ai-governance";
+import { SaveAiPolicySchema, SaveAiJobSchema, SaveAiLimitSchema, type AiPolicyInput, type AiJobInput, type AiLimitInput, type AiPrices } from "@/lib/validations/ai-governance";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -43,28 +43,82 @@ export function AiPolicyForm({ row, done }: { row: GovernanceData["connections"]
 
 export function AiJobForm({ initial, connections, done, chat }: { initial: AiJobInput; chat?: import("@/lib/ai-admin-extension-confirmation").AdminConfirmation; connections: GovernanceData["connections"]; done: () => void }) {
   const form = useForm<AiJobInput>({ resolver: zodResolver(SaveAiJobSchema), defaultValues: initial });
-  const [pending, start] = useTransition(), [error, setError] = useState(""), [models, setModels] = useState<string[]>([]), [manual, setManual] = useState(false);
-  const connectionId = useWatch({ control: form.control, name: "connectionId" }), model = useWatch({ control: form.control, name: "model" });
-  const configuredPrices = useWatch({ control: form.control, name: "prices" });
-  const connection = connectionId ? connections.find(row => row.id === connectionId) : connections.find(row => row.isDefault);
-  function setModel(value: string | null) {
-    form.setValue("model", value, { shouldDirty: true });
-    form.setValue("prices", null, { shouldDirty: true });
-  }
+  const [pending, start] = useTransition(), [error, setError] = useState("");
   return <Form {...form}><form noValidate className="space-y-4" onSubmit={form.handleSubmit(values => start(async () => {
     setError(""); try { const result = await saveAiJob(values, chat); if (!result.success) { setError(result.message); return; } toast.success(result.message); done(); } catch { setError("Chưa xác nhận lưu. Tải lại trước khi thử tiếp."); }
   }))}>
-    <p className="text-sm text-muted-foreground">{AI_JOB_LABELS[initial.job]}. Người dùng chọn tác vụ trước khi gửi chat; kết nối được giữ trong cả lượt.</p>
-    <FormField control={form.control} name="connectionId" render={({ field }) => <FormItem><FormLabel>Kết nối</FormLabel><FormControl><SearchableSelect ref={field.ref} onBlur={field.onBlur} label="Kết nối tác vụ" value={field.value?.toString() ?? "default"} disabled={pending} onValueChange={value => { field.onChange(value === "default" ? null : Number(value)); setModels([]); }} options={[{ value: "default", label: "Kế thừa kết nối mặc định" }, ...connections.map(row => ({ value: String(row.id), label: row.name, description: row.enabled ? row.model : "Đang tạm dừng", disabled: !row.enabled }))]} /></FormControl><FormMessage /></FormItem>} />
-    <FormField control={form.control} name="model" render={({ field }) => <FormItem><FormLabel>Model</FormLabel><FormControl><SearchableSelect ref={field.ref} onBlur={field.onBlur} label="Model tác vụ" value={field.value ?? "default"} disabled={pending} onValueChange={value => setModel(value === "default" ? null : value)} options={[{ value: "default", label: `Kế thừa model kết nối${connection ? `: ${connection.model}` : ""}` }, ...[...new Set([...(model ? [model] : []), ...models])].map(value => ({ value, label: value }))]} /></FormControl><FormMessage /></FormItem>} />
-    <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={pending || !connection} onClick={() => start(async () => {
-      if (!connection) return; setError(""); try { const result = await testAiKey({ target: connection.id, version: connection.version, apiKey: "" }); if (result.success) setModels(result.models); else setError(result.message); } catch { setError("Chưa tải được model. Thử lại hoặc nhập tên model."); }
-    })}>Tải model của kết nối</Button><Button type="button" variant="ghost" disabled={pending} onClick={() => setManual(!manual)}>Nhập tên model</Button></div>
-    {manual && <Input aria-label="Tên model tác vụ" value={model ?? ""} onChange={event => setModel(event.target.value || null)} placeholder="Để trống để kế thừa" disabled={pending} className="text-base" />}
-    {model && <label className="flex min-h-10 items-center gap-2 text-sm"><Checkbox checked={configuredPrices !== null} onCheckedChange={checked => form.setValue("prices", checked ? emptyPrices(model) : null, { shouldDirty: true })} />Cấu hình đơn giá model riêng</label>}
-    {model && configuredPrices && <><FormRequiredHint /><Prices /></>}
+    <p className="text-sm text-muted-foreground">Người dùng chọn tác vụ trước khi gửi chat. Kết nối được giữ trong cả lượt.</p>
+    <AiModelFields connections={connections} pending={pending} start={start} setError={setError} />
     <Notice error={error} /><Button type="submit" disabled={pending} className="min-h-10">{pending ? "Đang lưu…" : "Lưu cấu hình tác vụ"}</Button>
   </form></Form>;
+}
+
+export function AiModelFields({ connections, pending, start, setError, contract }: {
+  connections: GovernanceData["connections"];
+  pending: boolean;
+  start: ReturnType<typeof useTransition>[1];
+  setError: (error: string) => void;
+  contract?: { needsChoice: boolean; onChoose: () => void };
+}) {
+  const form = useFormContext<Pick<AiJobInput, "connectionId" | "model" | "prices">>();
+  const [loaded, setLoaded] = useState<{ id: number; models: string[] } | null>(null);
+  const [manual, setManual] = useState(false);
+  const connectionId = useWatch({ control: form.control, name: "connectionId" }), model = useWatch({ control: form.control, name: "model" });
+  const configuredPrices = useWatch({ control: form.control, name: "prices" });
+  const connection = connectionId ? connections.find(row => row.id === connectionId) : contract ? undefined : connections.find(row => row.isDefault);
+  const models = loaded && loaded.id === connection?.id ? loaded.models : [];
+  function setModel(value: string | null) {
+    if (model === value) return;
+    form.setValue("model", value, { shouldDirty: true });
+    form.setValue("prices", null, { shouldDirty: true });
+  }
+  const showModel = !contract || !!connection || !!model;
+  return <>
+    <div className={contract && showModel ? "grid gap-3 sm:grid-cols-2" : "space-y-4"}>
+      <FormField control={form.control} name="connectionId" render={({ field }) => (
+        <FormItem className="min-w-0 content-start">
+          <FormLabel required={contract?.needsChoice}>Kết nối</FormLabel>
+          <FormControl>
+            <SearchableSelect ref={field.ref} onBlur={field.onBlur} label="Kết nối tác vụ" placeholder="Chọn kết nối hoặc tắt AI"
+              aria-required={contract?.needsChoice} value={contract?.needsChoice ? undefined : field.value?.toString() ?? "default"}
+              className="[overflow-wrap:anywhere]" disabled={pending}
+              onValueChange={value => {
+                field.onChange(value === "default" ? null : Number(value));
+                setLoaded(null);
+                contract?.onChoose();
+              }}
+              options={[
+                { value: "default", label: contract ? "Tắt kết nối AI" : "Kế thừa kết nối mặc định" },
+                ...connections.map(row => ({ value: String(row.id), label: row.name, description: row.enabled ? row.model : "Đang tạm dừng", disabled: !row.enabled })),
+              ]} />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )} />
+      {showModel && <FormField control={form.control} name="model" render={({ field }) => (
+        <FormItem className="min-w-0 content-start">
+          <FormLabel>Model</FormLabel>
+          <FormControl>
+            <SearchableSelect ref={field.ref} onBlur={field.onBlur} label="Model tác vụ" value={field.value ?? "default"}
+              className="[overflow-wrap:anywhere]" disabled={pending} onValueChange={value => setModel(value === "default" ? null : value)}
+              options={[
+                { value: "default", label: "Kế thừa model kết nối", description: connection?.model },
+                ...[...new Set([...(model ? [model] : []), ...models])].map(value => ({ value, label: value })),
+              ]} />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )} />}
+    </div>
+    {contract?.needsChoice && <FormRequiredHint />}
+    {contract && !connection && !contract.needsChoice && <p className="text-sm text-muted-foreground">ERP chỉ đọc tệp tại chỗ. Chọn một kết nối đang hoạt động để dùng OpenAI.</p>}
+    {showModel && <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" className="min-h-10" disabled={pending || !connection} onClick={() => start(async () => {
+      if (!connection) return; setError(""); try { const result = await testAiKey({ target: connection.id, version: connection.version, apiKey: "" }); if (result.success) setLoaded({ id: connection.id, models: result.models }); else setError(result.message); } catch { setError("Chưa tải được model. Thử lại hoặc nhập tên model."); }
+    })}>Tải model của kết nối</Button><Button type="button" variant="ghost" className="min-h-10" disabled={pending} aria-expanded={manual} onClick={() => setManual(!manual)}>Nhập tên model</Button></div>}
+    {showModel && manual && <Input aria-label="Tên model tác vụ" value={model ?? ""} onChange={event => setModel(event.target.value || null)} placeholder="Để trống để kế thừa" disabled={pending} className="text-base" />}
+    {model && <label className="flex min-h-10 items-center gap-2 text-sm"><Checkbox checked={configuredPrices !== null} disabled={pending} onCheckedChange={checked => form.setValue("prices", checked ? emptyPrices(model) : null, { shouldDirty: true })} />Cấu hình đơn giá model riêng</label>}
+    {model && configuredPrices && <><FormRequiredHint /><Prices /></>}
+  </>;
 }
 
 export function AiLimitForm({ row, done }: { row: GovernanceData["accounts"][number]; done: () => void }) {

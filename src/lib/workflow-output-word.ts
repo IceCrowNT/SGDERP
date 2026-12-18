@@ -1,6 +1,7 @@
 import { DOMParser, XMLSerializer, type Document, type Element } from "@xmldom/xmldom";
 import JSZip from "jszip";
-import { applyWorkflowFooter, insertWorkflowSignerImages, readWordPart } from "./workflow-output-footer";
+import { applyWorkflowFooter, insertWorkflowSignerImages } from "./workflow-output-footer";
+import { readWordPart } from "./shared/word-qr";
 
 export type WorkflowOutputWordData = {
   workflowName: string;

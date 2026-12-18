@@ -2,7 +2,7 @@ import type { AnnualActualPeriod } from "@/lib/annual-plan";
 import { annualMonthRanges, annualMonthsLabel, monthsOfYear, parseAnnualScheduleMonths } from "@/lib/annual-plan-schedule";
 import { actualTimelineMarks, annualDayPosition } from "@/lib/annual-plan-timeline";
 import { cn } from "@/lib/utils";
-import { dueLabel } from "./AnnualPlanDisplay";
+import { formatCalendarDate } from "@/lib/shared/date";
 
 export function AnnualTimelineHeading({ year, actual }: { year: number; actual: boolean }) {
   return <div>
@@ -19,10 +19,10 @@ export function AnnualTimelineHeading({ year, actual }: { year: number; actual: 
 }
 
 function periodLabel(period: AnnualActualPeriod, today: string) {
-  if (!period.start) return `Hoàn thành ngày ${dueLabel(period.end)}`;
-  if (!period.end) return `${dueLabel(period.start)} – hôm nay (${dueLabel(today)})`;
-  if (period.start === period.end) return dueLabel(period.start);
-  return `${dueLabel(period.start)} – ${dueLabel(period.end)}`;
+  if (!period.start) return `Hoàn thành ngày ${formatCalendarDate(period.end)}`;
+  if (!period.end) return `${formatCalendarDate(period.start)} – hôm nay (${formatCalendarDate(today)})`;
+  if (period.start === period.end) return formatCalendarDate(period.start);
+  return `${formatCalendarDate(period.start)} – ${formatCalendarDate(period.end)}`;
 }
 
 export function AnnualPlanTimeline({ schedule, due, year, actual, today }: {
@@ -52,7 +52,7 @@ export function AnnualPlanTimeline({ schedule, due, year, actual, today }: {
     </div>}
     {(scheduleLabel || due) && <div className="flex flex-wrap gap-x-2 break-words">
       {scheduleLabel && <span className="min-w-0 [overflow-wrap:anywhere]">{actual && "Kế hoạch · "}{scheduleLabel}</span>}
-      {due && <span className="whitespace-nowrap font-medium text-foreground">Hạn {dueLabel(due)}</span>}
+      {due && <span className="whitespace-nowrap font-medium text-foreground">Hạn {formatCalendarDate(due)}</span>}
     </div>}
     {actualLabels && <div className="flex flex-wrap items-baseline gap-x-2">
       {actualLabels.length > 1 ? <details><summary className="min-h-10 cursor-pointer content-center rounded focus-visible:outline-ring lg:min-h-6">Thực tế · {actualLabels.length} đợt</summary>

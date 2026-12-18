@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getPaymentRequest, getPaymentRequestFormContext } from "@/actions/payment-request";
 import { PaymentRequestEditor } from "@/components/accounting/PaymentRequestEditor";
 import { PaymentRequestLayout } from "@/components/accounting/PaymentRequestLayout";
-import { taskReturnHref } from "@/lib/task-navigation";
+import { safeReturnHref } from "@/lib/return-navigation";
 import { getSession } from "@/lib/auth";
 import { PaymentReview } from "@/components/accounting/PaymentReview";
 import { editablePayment, paymentId } from "@/lib/payment-request";
@@ -20,7 +20,7 @@ export default async function PaymentRequestPage({ params,searchParams }: { para
   const detail = await getPaymentRequest(parsed.data);
   if (!detail) notFound();
   const query = await searchParams;
-  const origin = taskReturnHref(query.returnTo);
+  const origin = safeReturnHref(query.returnTo);
   const deskHref = origin.startsWith("/?desk=work") ? origin : undefined;
   const context = detail.isOwner && editablePayment(detail.status) && query.view!=="review" ? await getPaymentRequestFormContext() : null;
   return <PaymentRequestLayout current={detail.code} deskHref={deskHref} received={!detail.isOwner} progress={detail}>

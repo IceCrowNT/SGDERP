@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell } from "docx";
-import { runDocumentWorker, convertOfficeToPdf, validateEditableOffice } from "../../src/lib/ai-document-runtime";
-import { parseAttachment } from "../../src/lib/ai-attachment-parser";
+import { runDocumentWorker, convertOfficeToPdf, validateEditableOffice } from "../../src/lib/shared/document-runtime";
+import { parseAttachment } from "../../src/lib/shared/document-parser";
 import { DocumentSchemas } from "../../src/lib/ai-document-tools";
 import { PdfPageReadSchema } from "../../src/lib/ai-attachments";
 

@@ -9,7 +9,7 @@ import { documentAreas, documentReadScope } from "./document-library";
 import { AI_HR_READ_TOOLS } from "./ai-hr-read";
 import { AI_HR_WRITE_TOOLS } from "./ai-hr-write";
 import { canDesignWorkflowTemplates, workflowRecordScope } from "./workflow-access";
-import { taskActions } from "./support-task";
+import { taskActions } from "./support-task-permissions";
 import { aiActions, annualPlanActions, contractActions, workflowActions } from "./role-catalog";
 import { assertAssignableRoles, currentAccountActor } from "./rbac-server";
 import type { Prisma, tin_nhan_ai } from "@prisma/client";

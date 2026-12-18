@@ -8,8 +8,9 @@ import { getSession, type SessionUser } from "@/lib/auth";
 import { currentActor } from "@/lib/rbac-server";
 import { canAi, canAdministerAi, type AiAction } from "@/lib/role-catalog";
 import { canUseAiChat } from "@/lib/ai-pilot";
+import { aiJobSettingsView } from "@/lib/ai-connection";
 import { AiConnectionError } from "@/lib/validations/ai-settings";
-import { AiPricesSchema, SaveAiPolicySchema, SaveAiJobSchema, SaveAiLimitSchema, AiUsageFilterSchema, ReconcileAiCallSchema, aiMonth, aiMonthBounds } from "@/lib/validations/ai-governance";
+import { CONTRACT_AI_JOBS, contractAiSettings, SaveContractAiSettingsSchema, AiPricesSchema, SaveAiPolicySchema, SaveAiJobSchema, SaveAiLimitSchema, AiUsageFilterSchema, ReconcileAiCallSchema, aiMonth, aiMonthBounds } from "@/lib/validations/ai-governance";
 
 async function actor(action?: AiAction) {
   const session = await getSession();
@@ -40,7 +41,7 @@ export async function getAiGovernance() {
     return { success: true as const, permissions: { manage, limits, usage },
       connections: connections.map(row => ({ id: row.id, name: row.ten_ket_noi, model: row.model_mac_dinh, enabled: row.dang_su_dung, isDefault: row.la_mac_dinh,
         version: row.updated_at.toISOString(), limit: row.han_muc_chi_phi_thang?.toFixed(6) ?? null, prices: manage ? AiPricesSchema.safeParse(row.cau_hinh_gia).data ?? null : null })),
-      jobs: jobs.map(row => ({ job: row.ma_tac_vu, connectionId: row.ket_noi_ai_id, model: row.model, prices: AiPricesSchema.safeParse(row.cau_hinh_gia).data ?? null, version: row.updated_at.toISOString() })),
+      jobs: jobs.map(aiJobSettingsView),
       accounts: accounts.map(row => ({ id: row.id, name: row.ten_hien_thi, username: row.ten_dang_nhap, active: row.cho_phep_dang_nhap, version: row.updated_at.toISOString(), limit: row.han_muc_ai_thang?.toFixed(6) ?? null })) };
   } catch (error) { return failure(error); }
 }
@@ -79,6 +80,53 @@ export async function saveAiJob(input: unknown, chat?: AdminConfirmation) {
       await tx.nhat_ky_hoat_dong.create({ data: audit(session, "AI_JOB", `ai_job:${v.job}`, { connectionId: row?.ket_noi_ai_id ?? null, model: row?.model ?? null, prices: row?.cau_hinh_gia ?? null }, { connectionId: v.connectionId, model: v.model, prices: v.prices }) });
     });
     refresh(); return { success: true as const, message: "Đã lưu kết nối và model cho tác vụ." };
+  } catch (error) { return failure(error); }
+}
+
+export async function saveContractAiSettings(input: unknown) {
+  try {
+    const session = await actor("MANAGE_CONNECTIONS");
+    const parsed = SaveContractAiSettingsSchema.safeParse(input);
+    if (!parsed.success) return {
+      success: false as const, message: "Kiểm tra cấu hình Trợ lý Hợp đồng.",
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+    const v = parsed.data;
+    await db.$transaction(async tx => {
+      await lock(tx, session, "MANAGE_CONNECTIONS");
+      const company_id = session.companyId;
+      const rows = await tx.cau_hinh_tac_vu_ai.findMany({
+        where: { company_id, ma_tac_vu: { in: [...CONTRACT_AI_JOBS] } },
+      });
+      const jobs = rows.map(aiJobSettingsView);
+      const { initial, conflict } = contractAiSettings(jobs);
+      // Kiểm tra cả hai phiên bản, kể cả trường hợp một bên chưa có lúc quản trị mở biểu mẫu.
+      if (initial.extractVersion !== v.extractVersion || initial.compareVersion !== v.compareVersion)
+        throw new AiConnectionError("Cấu hình Hợp đồng đã thay đổi. Tải lại trước khi lưu.");
+      if (conflict && !v.confirmMerge)
+        throw new AiConnectionError("Hai cấu hình cũ khác nhau. Hãy chọn và xác nhận cấu hình dùng chung.");
+      if (v.connectionId && !await tx.ket_noi_ai.count({ where: { id: v.connectionId, company_id, dang_su_dung: true } }))
+        throw new AiConnectionError("Chọn kết nối đang hoạt động trong công ty.");
+
+      // Hai mã còn dùng để phân biệt lịch sử và chi phí, luôn lưu cùng cấu hình trong một lần ghi.
+      const updated_at = new Date(Math.max(Date.now(), ...rows.map(row => row.updated_at.getTime() + 1)));
+      const data = {
+        ket_noi_ai_id: v.connectionId, model: v.model, cau_hinh_gia: v.prices ?? Prisma.DbNull,
+        huong_dan: v.instructions || null, updated_at,
+      };
+      for (const ma_tac_vu of CONTRACT_AI_JOBS) {
+        await tx.cau_hinh_tac_vu_ai.upsert({
+          where: { company_id_ma_tac_vu: { company_id, ma_tac_vu } },
+          create: { company_id, ma_tac_vu, ...data }, update: data,
+        });
+      }
+      // Chỉ ghi dấu phiên bản để nhật ký không chứa nội dung quản trị viên nhập.
+      await tx.nhat_ky_hoat_dong.create({ data: audit(session, "AI_JOB", "ai_job:CONTRACT",
+        jobs.map(({ job, version, connectionId, model, prices }) => ({ job, version, connectionId, model, prices })),
+        { version: updated_at.toISOString(), connectionId: v.connectionId, model: v.model, prices: v.prices, merged: conflict },
+      ) });
+    });
+    refresh(); return { success: true as const, message: "Đã lưu cấu hình Trợ lý Hợp đồng." };
   } catch (error) { return failure(error); }
 }
 

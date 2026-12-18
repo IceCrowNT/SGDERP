@@ -1,4 +1,4 @@
-import { TASK_ACTIONS } from "@/lib/support-task";
+import { TASK_ACTIONS } from "@/lib/support-task-permissions";
 import { z } from "zod";
 import { AI_ACTIONS, ANNUAL_PLAN_ACTIONS, CONTRACT_ACTIONS } from "@/lib/role-catalog";
 const level = z.enum(["NONE", "VIEW", "MANAGE"], {

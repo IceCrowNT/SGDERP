@@ -18,7 +18,7 @@ const { db } = require("../../src/lib/db.ts");
 const { createSessionToken } = require("../../src/lib/session-token.ts");
 const { unlinkPaymentFile } = require("../../src/lib/payment-request-storage.ts");
 const actions = require("../../src/actions/payment-request.ts");
-const bell = require("../../src/actions/support-task.ts");
+const bell = require("../../src/actions/notification.ts");
 const { GET } = require("../../src/app/api/accounting/requests/[id]/attachments/[fileId]/route.ts");
 const { GET: printDocument } = require("../../src/app/api/accounting/requests/[id]/document/route.ts");
 after(() => db.$disconnect());
@@ -281,12 +281,12 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
   assert.equal((await render(accountant)).status,404);
   assert.equal((await render(author,"docx")).status,404);
   await t.test("chuông chỉ hiển thị và đánh dấu từng hồ sơ thuộc quyền tiếp nhận hiện tại", async () => {
-    const pulse = success(await accountant(bell.getTaskNotificationPulse, 0));
+    const pulse = success(await accountant(bell.getNotificationPulse, 0));
     assert.equal(pulse.newCount, 1);
     assert.equal(pulse.latest.source, "paymentRequest");
     assert.equal(pulse.latest.targetId, id);
     assert.equal(pulse.latest.title, `Đề nghị thanh toán ${final.code}`);
-    assert.equal(success(await outsider(bell.getTaskNotificationPulse, 0)).unread, 0);
+    assert.equal(success(await outsider(bell.getNotificationPulse, 0)).unread, 0);
 
     const sop2 = await db.sop_ke_toan.create({ data: {
       company_id: company.id, ma: "TT", phien_ban: 2, ten: "Thanh toán", trang_thai: "DA_PHAT_HANH", loai_nghiep_vu: "THANH_TOAN",
@@ -303,15 +303,15 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     assert.equal(received.beneficiary, context.authorName);
     assert.equal(received.method, "TIEN_MAT");
     assert.equal(received.bankAccount, "");
-    const actionable = success(await accountant(bell.getTaskNotifications, 1, undefined, true));
+    const actionable = success(await accountant(bell.getAccountNotifications, 1, undefined, true));
     assert.equal(actionable.total, 2);
     assert.deepEqual(actionable.rows.map(n => n.targetId), [second.id, id]);
     const noticeId = actionable.rows[0].id;
-    success(await outsider(bell.readTaskNotification, noticeId, undefined, "task"));
-    assert.equal(success(await accountant(bell.getTaskNotificationPulse)).unread, 2);
-    success(await accountant(bell.readTaskNotification, noticeId, undefined, "task"));
-    assert.equal(success(await accountant(bell.getTaskNotificationPulse)).unread, 1);
-    assert.equal(success(await colleague(bell.getTaskNotifications)).total, 0);
+    success(await outsider(bell.markNotificationRead, noticeId, undefined, "task"));
+    assert.equal(success(await accountant(bell.getNotificationPulse)).unread, 2);
+    success(await accountant(bell.markNotificationRead, noticeId, undefined, "task"));
+    assert.equal(success(await accountant(bell.getNotificationPulse)).unread, 1);
+    assert.equal(success(await colleague(bell.getAccountNotifications)).total, 0);
 
     const stale=version;
     version=success(await decide(accountant,"APPROVE")).version;
@@ -326,7 +326,7 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     assert.equal((await read(cfo)).status,"GIAM_DOC_TAI_CHINH");
     assert.equal((await decide(director,"APPROVE")).success,false);
     assert.equal((await decide(chief,"APPROVE")).success,false);
-    assert.ok(success(await cfo(bell.getTaskNotifications,1,undefined,true)).rows.some(n=>n.targetId===id));
+    assert.ok(success(await cfo(bell.getAccountNotifications,1,undefined,true)).rows.some(n=>n.targetId===id));
     version=success(await decide(cfo,"APPROVE")).version;
     assert.equal((await read(author)).dueDate,"");
     version=success(await decide(director,"APPROVE")).version;
@@ -423,7 +423,7 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     assert.equal(waiting.canReview, true);
     assert.equal(waiting.decisions.length, 1);
     assert.equal(await inDesk(manager, id), true);
-    assert.ok(success(await manager(bell.getTaskNotifications, 1, undefined, true)).rows.some(n => n.targetId === id));
+    assert.ok(success(await manager(bell.getAccountNotifications, 1, undefined, true)).rows.some(n => n.targetId === id));
     const approval = { id, version: submitted.version, decision: "APPROVE" };
     assert.equal((await head(actions.decidePaymentRequest, approval)).success, false);
     const approved = success(await manager(actions.decidePaymentRequest, approval));
@@ -440,7 +440,7 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
       assert.equal(current.status, step);
       assert.equal(current.canReview, true);
       assert.equal(await inDesk(manager, id), true);
-      assert.ok(success(await manager(bell.getTaskNotifications, 1, undefined, true)).rows.some(n => n.targetId === id));
+      assert.ok(success(await manager(bell.getAccountNotifications, 1, undefined, true)).rows.some(n => n.targetId === id));
       version = success(await manager(actions.decidePaymentRequest, { id, version, decision: "APPROVE" })).version;
     }
     const done = await manager(actions.getPaymentRequest, id);

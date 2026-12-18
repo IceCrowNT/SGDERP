@@ -1,9 +1,10 @@
 import type { SessionUser } from "./auth";
 import { db } from "./db";
-import { analyzeSheet, AttachmentError, readFileData } from "./ai-attachment-parser";
+import { analyzeSheet, readFileData } from "./ai-attachment-parser";
+import { AttachmentError } from "./shared/attachment";
 import { readAttachmentBytes, readAttachmentData } from "./ai-attachment-storage";
 import { FileReadSchema, FileAnalyzeSchema, PdfPageReadSchema } from "./ai-attachments";
-import { runDocumentWorker } from "./ai-document-runtime";
+import { runDocumentWorker } from "./shared/document-runtime";
 export async function executeAttachmentTool(session: SessionUser, conversationId: number, name: string, input: unknown) {
   const v = (name === "read_pdf_page" ? PdfPageReadSchema : name === "read_ai_attachment" ? FileReadSchema : FileAnalyzeSchema).parse(input);
   const row = await db.tep_dinh_kem_ai.findFirst({ where: { id: v.fileId, company_id: session.companyId, account_id: session.userId, hoi_thoai_id: conversationId } });

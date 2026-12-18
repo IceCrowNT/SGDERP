@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import { SignJWT } from 'jose';
-import { signOfficeSession, readOfficeSession, signOfficePayload, verifyOfficeCallback, officeResultUrl, boundedOfficeBytes, officeUploadId } from '../../src/lib/office-editor';
+import { signOfficeSession, readOfficeSession } from '../../src/lib/office-editor';
+import { officeCapabilityKey, signOfficePayload, verifyOfficeCallback, officeResultUrl, boundedOfficeBytes, officeUploadId } from '../../src/lib/shared/onlyoffice';
 process.env.SESSION_SECRET='test-session-key-not-a-real-secret-123456789';
 process.env.OFFICE_JWT_SECRET='test-office-key-not-a-real-secret-123456789';
 process.env.OFFICE_PUBLIC_URL='https://office.example.test';
@@ -14,6 +15,16 @@ test('capabilities bind purpose, expire and reject tampering',async()=>{
  await assert.rejects(readOfficeSession(token,'callback'));await assert.rejects(readOfficeSession(token+'bad','source'));
  const expired=await new SignJWT(session).setProtectedHeader({alg:'HS256'}).setExpirationTime(1).setIssuer('sdg-office').setAudience('source').sign(createHash('sha256').update(`office-capability-v1:${process.env.SESSION_SECRET}`).digest());
  await assert.rejects(readOfficeSession(expired,'source'));
+});
+test('Vé Thư viện và Hợp đồng không dùng để mở tệp chat, khóa ERP không ký được kết quả ONLYOFFICE', async () => {
+  for (const issuer of ['sdg-library', 'sdg-contract']) {
+    const foreign = await new SignJWT(session).setProtectedHeader({ alg: 'HS256' })
+      .setIssuer(issuer).setAudience('source').setExpirationTime('8h').sign(officeCapabilityKey());
+    await assert.rejects(readOfficeSession(foreign, 'source'));
+  }
+  const callback = await new SignJWT({ key: session.id, status: 6 })
+    .setProtectedHeader({ alg: 'HS256' }).sign(officeCapabilityKey());
+  await assert.rejects(verifyOfficeCallback(callback));
 });
 test('callback reads only signed payload and rejects editor/command token',async()=>{
  const expected={key:session.id,status:6,url:'https://office.example.test/cache/files/a/output.docx'};

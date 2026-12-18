@@ -152,7 +152,9 @@ test("confirmed departments retain binding keys at the user-confirmed source roo
   assert.equal(HCNS_PLACEMENT.rotation, 0);
   assert.equal(HCNS_PLACEMENT.scale, 1);
   const reception = BUILDING_ROOMS.find((r) => r.key === "t1_letan")!;
-  assert.equal(reception.placed, false);
-  assert.equal(reception.outline.length, 0);
+  assert.equal(reception.floor, 1);
+  assert.equal(reception.kind, "reception");
+  assert.equal(reception.placed, true);
+  assert.equal(reception.outline.length, 4);
   assert.ok(hcns.outline.length > 4, "HCNS must preserve its service-core notch");
 });

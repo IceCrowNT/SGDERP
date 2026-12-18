@@ -11,9 +11,13 @@ import { AssetCategoryIcon } from "./AssetCategoryIcon";
 import { AssetQrCard } from "./AssetQrCard";
 import { AssetDetailEditor, type DetailField } from "./AssetDetailEditor";
 import { AssetDepreciationBar } from "./AssetDepreciationBar";
-import { assetDepreciation, displayAssetDate, displayVnd } from "@/lib/asset-depreciation";
+import { assetDepreciation } from "@/lib/asset-depreciation";
+import { displayVnd } from "@/lib/vietnamese-money";
+import { formatCalendarDate } from "@/lib/shared/date";
 import { toast } from "sonner";
-import type { AssetRow, AssetCategory } from "./types";
+import type { AssetRow, AssetCategory } from "@/lib/asset-types";
+
+const displayAssetDate = (value: Date | string | null | undefined) => formatCalendarDate(value, "Chưa xác định");
 
 type HistoryRow = Extract<Awaited<ReturnType<typeof getAssetHistory>>, { success: true }>["rows"][number];
 const object = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};

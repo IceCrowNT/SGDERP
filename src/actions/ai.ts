@@ -5,7 +5,8 @@ import { AI_LIMITS } from "@/lib/ai-config";
 
 import { randomUUID, createHash } from "node:crypto";
 import { AI_ATTACHMENT_TOOLS, type AttachmentTable } from "@/lib/ai-attachments";
-import { AttachmentError, parseAttachment, fileSummary } from "@/lib/ai-attachment-parser";
+import { AttachmentError } from "@/lib/shared/attachment";
+import { parseAttachment, fileSummary } from "@/lib/shared/document-parser";
 import { AI_DOCUMENT_TOOLS, type DocumentToolName } from "@/lib/ai-document-tools";
 import { executeDocumentTool, type DocumentResult } from "@/lib/ai-document-executor";
 import { writeAttachment, removeAttachmentBytes, attachmentView } from "@/lib/ai-attachment-storage";
@@ -24,7 +25,7 @@ import type { AiJob } from "@/lib/validations/ai-governance";
 import { AiError, auditData, callAiProvider, modelText, reserveAiRequest } from "@/lib/ai-model-call";
 import { AI_PILOT_TOOLS, AssetDraftSchema, AssetSearchSchema, LocationDraftSchema, LookupSchema, type AiChange, type AiDraft } from "@/lib/ai-pilot-tools";
 import { getAsset, getAssetCategories, getAssetAssignmentOptions } from "@/actions/asset";
-import { assetFormValues } from "@/components/assets/asset-form-values";
+import { assetFormValues } from "@/lib/asset-form-values";
 import { SaveAssetSchema } from "@/lib/validations/asset";
 import { LocationFormSchema, LOCATION_TYPES } from "@/lib/validations/location";
 import { ASSET_CONDITIONS, ASSET_USAGES } from "@/lib/asset-labels";

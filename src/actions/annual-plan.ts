@@ -6,7 +6,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
-import { todayVietnam } from "@/lib/asset-depreciation";
+import { todayVietnam } from "@/lib/shared/date";
 import { documentReadScope } from "@/lib/document-library";
 import {
   readAnnualHistory,

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { InventoryItemSchema, InventoryTransactionSchema, InventoryQuerySchema, INVENTORY_OPERATIONS } from "@/lib/validations/inventory";
-import type { InventoryDetail, InventoryItem, InventoryOptions } from "@/components/inventory/types";
+import type { InventoryDetail, InventoryItem, InventoryOptions } from "@/lib/inventory-types";
 import type { AiChange } from "@/lib/ai-pilot-tools";
 
 const id = z.number().int().positive().max(2147483647);

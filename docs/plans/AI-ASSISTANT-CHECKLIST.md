@@ -1,6 +1,6 @@
 # Trợ lý AI trên dashboard và cá nhân hóa
 
-Cập nhật: **09/12/2026**. Trạng thái: **đã có bản thử, quản lý nhiều key/model, bảng duyệt công việc, lịch sử/bối cảnh chat, cá nhân hóa profile, định tuyến model theo tác vụ, hạn mức/usage nội bộ và tệp ảnh/Word/Excel trong chat; chưa nghiệm thu API thật; thiết kế đầy đủ bên dưới chưa triển khai**. Xem [36 công cụ bổ sung trong chat](#công-cụ-nghiệp-vụ-trong-chat) và [cách xác nhận, kiểm chứng](#xác-nhận-và-kiểm-chứng-công-cụ). Phạm vi bản thử và kết quả tại [Bản thử cho tài khoản quản trị](#bản-thử-cho-tài-khoản-quản-trị--16112026) và [bảng công việc chờ duyệt](#bảng-công-việc-ai-và-duyệt-thực-hiện--16112026).
+Cập nhật **18/12/2026** · **Bản thử, chưa nghiệm thu với model thật.** [Bảng kiểm thử theo công năng](../KIEM-THU-CONG-CU-AI.md) · [Các công cụ bổ sung trong chat](#công-cụ-nghiệp-vụ-trong-chat) · [Cách xác nhận và kiểm chứng](#xác-nhận-và-kiểm-chứng-công-cụ). Phạm vi bản thử và kết quả tại [Bản thử cho tài khoản quản trị](#bản-thử-cho-tài-khoản-quản-trị--16112026) và [bảng công việc chờ duyệt](#bảng-công-việc-ai-và-duyệt-thực-hiện--16112026).
 
 Rule phân hệ: [AI-ASSISTANT-RULES](../../.agents/rules/AI-ASSISTANT-RULES.md). Plan này sở hữu thiết kế AI; [plan cá nhân](PROFILE-DASHBOARD-CHECKLIST.md), [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md) và [plan phân quyền](ROLE-MANAGEMENT-CHECKLIST.md) tiếp tục sở hữu nghiệp vụ nền.
 
@@ -260,12 +260,14 @@ Các lựa chọn còn mở được giải quyết trong bước thiết kế/p
 
 ### Xác nhận và kiểm chứng công cụ
 
+- [x] Đối chiếu danh sách đăng ký trong [chat](../../src/actions/ai.ts) với [quyền theo tác vụ](../../src/lib/ai-tool-access.ts). Có 92 tên công cụ, trong đó 36 thuộc [nhóm mở rộng](../../src/lib/ai-extension-registry.ts). Mỗi lượt chỉ dùng tập công cụ phù hợp với quyền và tác vụ.
 - [x] Đăng ký 36 công cụ mới trong [danh mục](../../src/lib/ai-extension-registry.ts). Mỗi công cụ khai báo quyền, phạm vi dữ liệu, nguồn cần kiểm tra lại và biểu mẫu xác nhận nếu có ghi. Tác vụ Tra cứu chỉ dùng công cụ đọc. Kết nối và model vẫn theo cấu hình của tác vụ đang chọn.
 - [x] **Thiết kế DB cần giữ.** Dùng metadata của tin nhắn để lưu đề xuất và biên nhận cùng ID nguồn. Các form người dùng xác nhận gọi logic nghiệp vụ của phân hệ, kiểm tra quyền hiện hành, giữ audit và thông báo của thao tác đó. Khóa API và mật khẩu dùng ô nhập bảo mật của ERP. Việc bổ sung công cụ dùng schema và dependencies hiện có.
 - [x] Kiểm tra trên PostgreSQL thử riêng với các vai trò và phạm vi dữ liệu khác nhau, gồm thu hồi quyền, gửi lặp, chọn một phần đề xuất và hồ sơ thay đổi trước khi lưu. Luồng đặt bàn, liên kết phòng và xóa vị trí đã qua kiểm thử tích hợp. Bộ kiểm thử đơn vị đạt 37/37, gồm chuyển đổi Word/Excel/PDF với LibreOffice.
 - [x] Kiểm tra trên Chrome từ Bàn làm việc. Người dùng đã lưu nháp, rà soát và trình ĐNTT ngay cạnh chat, chọn một đầu việc từ hai gợi ý, cập nhật một tài sản từ hai dòng, lưu PDF từ chat vào thư viện rồi đổi tên và xác nhận khóa một tài khoản thử. Tải lại cuộc chat hiển thị đúng kết quả đã lưu. Các lượt thử dùng dữ liệu riêng và đề xuất tái tạo được.
 - [x] Bản build production bằng webpack trên bản sao riêng đã hoàn tất. TypeScript và ESLint trên các tệp đã sửa đều đạt. Next.js 16.4.0 hiện cảnh báo bảo mật phiên bản khi build.
-- [ ] Nghiệm thu với model thật và chứng từ được phép sử dụng. Bước nghiệm thu cuối KH10 phụ thuộc chức năng của phân hệ kế hoạch năm.
+- [x] Lập [bảng kiểm thử ba cột](../KIEM-THU-CONG-CU-AI.md) cho toàn bộ danh mục công cụ chat, các nút AI trên biểu mẫu và các tình huống kiểm tra quyền. Bản HTML cục bộ tại `outputs/kiem-thu-ai/Kiem-thu-cong-cu-AI.html` đã qua kiểm tra lọc, lưu dấu tích và tải bản có tiến độ trên Chrome.
+- [ ] Nghiệm thu với model thật và chứng từ được phép sử dụng. Bắt đầu bằng 10 tình huống Thử nhanh, sau đó kiểm tra theo phân hệ trên môi trường riêng. Bước nghiệm thu cuối KH10 phụ thuộc chức năng của phân hệ kế hoạch năm.
 
 
 ### Ghi nhận hàng vừa mua — 19/11/2026
@@ -774,6 +776,9 @@ Unique `(id, company_id)`; index `(company_id, account_id, updated_at, id)`; dan
 
 ### Quản trị AI và hạn mức
 
+- [x] [PC01](CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng) dùng chung kho khóa, hạn mức và nhật ký. Lập mới tự chạy hai phiên để điền thông tin và rà soát điều khoản. Rà soát AI theo yêu cầu sau lưu dùng cùng hai phiên, thông tin chung trước và câu đã che định danh sau. Chat không mở tác vụ hợp đồng và loại thông báo PC01 trước khi đọc tiêu đề.
+- [x] PC01 mốc 2.1. [Trợ lý Hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#trợ-lý-hợp-đồng) dùng một cấu hình. Giữ hai mã thao tác và tính riêng từng bước gọi. [Kết quả kiểm chứng HĐ-01 và HĐ-14](CONTRACT-MANAGEMENT-CHECKLIST.md#tiến-độ-và-kiểm-chứng).
+
 Khu `/settings/ai` có kết nối/API key/model, theo tác vụ, mức dùng và hạn mức tài khoản tùy chọn theo đợt 17/11; đối soát OpenAI còn kế hoạch. **Ngân sách ERP còn khả dụng, số liệu chi phí nhà cung cấp, rate limit và số dư prepaid là các chỉ số khác nhau.** Người quản lý quota/khóa không mặc nhiên được xem nội dung chat của user.
 
 Thiết kế chi tiết về bảng/cột, công thức mức còn lại, khóa/chính sách đồng thời, vòng đời secret, quyền và nguồn OpenAI nằm tại [Thiết kế quản trị AI](../THIET-KE-QUAN-TRI-AI.md). Đề xuất triển khai quản trị nội bộ cùng pilot chat; đồng bộ Usage/Costs làm sau khi có credential/phạm vi phù hợp. Không tự nạp tiền, tạo/revoke key hoặc sửa spend limit phía OpenAI trong bản đầu.
@@ -1004,6 +1009,6 @@ Các nhóm nguyên nhân trong luồng hiện hành (không có nghĩa tất c�
 
 - [x] Theo yêu cầu người dùng, dùng một `request.maxSteps = 25` cho mọi tác vụ; bỏ mức riêng cho tài liệu và nhánh đổi giới hạn trong vòng chạy. Các giới hạn thời gian/token/ngữ cảnh khác giữ nguyên. Kiểm tra TypeScript, ESLint hai file sửa và diff đạt; không gọi API tính phí.
 
-- [x] Gom giới hạn lượt gọi, thời gian, token, lịch sử, tệp và worker tài liệu tại `src/lib/ai-config.ts`, comment tiếng Việt nêu đơn vị và mục đích. Backend/UI/worker đọc cùng nguồn.
+- [x] `src/lib/ai-config.ts` giữ giới hạn lượt gọi, thời gian, token và lịch sử, nhận giới hạn tệp và worker từ `src/lib/shared/document-limits.ts`. Backend, giao diện và worker dùng cùng thông số.
 - [x] Giữ API key/model/ngân sách cá nhân trong cấu hình DB hiện có; không chuyển bí mật sang file dùng chung client. Giới hạn câu trả lời 32.000 có CHECK DB, thay đổi cần migration mới, không sửa migration đã áp dụng.
 - [x] Kiểm chứng: TypeScript, ESLint các file thay đổi và `git diff --check` đạt; 20/20 ca unit (gồm 2 ca LibreOffice chạy riêng), 8/8 ca tích hợp chat/usage trên DB thử riêng với provider giả lập. Kiểm tra đọc/chuyển PDF → Word → sửa → PDF, giữ số và tiếng Việt; không gọi OpenAI trả phí hoặc sửa DB người dùng. Bằng chứng cục bộ tại `outputs/ai-config-refactor/`.

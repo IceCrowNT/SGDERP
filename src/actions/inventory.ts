@@ -6,9 +6,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getSession, hasPermission } from "@/lib/auth";
 import { normalizeSearchText } from "@/lib/search-text";
-import { locationPath } from "@/lib/location-tree";
-import { isAvailableAssetLocation } from "@/lib/asset-location";
-import { inventoryDbMessage } from "@/lib/inventory";
+import { isLocationBranchActive, locationPath } from "@/lib/location-tree";
+import { inventoryDbMessage, isInventoryLocationType } from "@/lib/inventory";
 import { InventoryCategorySchema, InventoryItemSchema, InventoryTransactionSchema, InventoryQuerySchema } from "@/lib/validations/inventory";
 
 const denied = () => ({ success: false as const, message: "Bạn chưa được cấp quyền vật tư phù hợp." });
@@ -48,7 +47,14 @@ export async function getInventoryOptions() {
     db.phong_ban.findMany({ where: { company_id: s.companyId }, select: { id: true, ten_phong_ban: true }, orderBy: { ten_phong_ban: "asc" } }),
     manage ? db.nhan_su.findMany({ where: { company_id: s.companyId, tinh_trang_lam_viec: "ACTIVE" }, select: { id: true, ho_ten: true, ma_nhan_su: true }, orderBy: { ho_ten: "asc" } }) : Promise.resolve([]),
   ]);
-  return { success: true as const, categories, departments, employees, locations: locations.filter(r => ["PHONG", "KHU_VUC", "CHO_NGOI", "DIEM_DAT_THIET_BI"].includes(r.loai_vi_tri)).map(r => ({ id: r.id, name: r.ten_vi_tri, path: locationPath(r.id, locations), active: isAvailableAssetLocation(r.id, locations) })), canManage: manage };
+  return {
+    success: true as const, categories, departments, employees,
+    locations: locations.filter(r => isInventoryLocationType(r.loai_vi_tri)).map(r => ({
+      id: r.id, name: r.ten_vi_tri, path: locationPath(r.id, locations),
+      active: isLocationBranchActive(r.id, locations),
+    })),
+    canManage: manage,
+  };
 }
 export async function getInventory(input: unknown) {
   const s = await getSession(); if (!s || !hasPermission(s, "INVENTORY")) return denied();

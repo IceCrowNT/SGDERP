@@ -8,7 +8,7 @@ import {
   canAi,
   ROLE_MODULES,
 } from "./role-catalog";
-import { TASK_LABELS } from "./support-task";
+import { TASK_LABELS } from "./support-task-permissions";
 import { AiModelSchema } from "./validations/ai-settings";
 import { AI_JOBS, type AiJob } from "./validations/ai-governance";
 const number = { type: "integer", minimum: 1 };

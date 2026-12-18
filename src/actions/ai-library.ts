@@ -19,7 +19,7 @@ import {
 } from "@/lib/ai-library";
 import type { AiJob } from "@/lib/validations/ai-governance";
 import { inspectWeeklyWorkbook, rollWeeklyWorkbook, WeeklyWorkbookError } from "@/lib/weekly-workbook";
-import { TASK_FILE_LIMIT } from "@/lib/support-task";
+import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
 
 type Tx = Prisma.TransactionClient;
 class LibraryError extends Error {}
@@ -98,7 +98,7 @@ async function sourceFile(tx: Tx, session: SessionUser, id: number, write: boole
 type Source = Awaited<ReturnType<typeof sourceFile>>;
 
 async function loadBytes(source: Source) {
-  if (source.size <= 0 || source.size > TASK_FILE_LIMIT) throw new LibraryError("Bản Excel vượt dung lượng của thư viện.");
+  if (source.size <= 0 || source.size > DOCUMENT_LIMITS.files.maxBytes) throw new LibraryError("Bản Excel vượt dung lượng của thư viện.");
   const bytes = await readDocument(source.key);
   if (bytes.length !== source.size || createHash("sha256").update(bytes).digest("hex") !== source.sha)
     throw new LibraryError("Tệp lưu trên máy chủ chưa khớp với phiên bản trong thư viện. Hãy nhờ quản trị viên kiểm tra.");
@@ -220,7 +220,7 @@ export async function confirmAiLibraryProposal(input: unknown): Promise<
     if (report.sourceStart !== proposal.sourceStart || report.sourceEnd !== proposal.sourceEnd ||
         report.targetStart !== proposal.targetStart || report.targetEnd !== proposal.targetEnd || !isDeepStrictEqual(report.changes, proposal.changes))
       throw new LibraryError("Nội dung chuyển kỳ đã thay đổi. Hãy lập lại đề xuất để kiểm tra.");
-    if (report.bytes.length > TASK_FILE_LIMIT) throw new LibraryError("Báo cáo mới vượt dung lượng 10 MiB của thư viện.");
+    if (report.bytes.length > DOCUMENT_LIMITS.files.maxBytes) throw new LibraryError("Báo cáo mới vượt dung lượng 10 MiB của thư viện.");
     const sha = createHash("sha256").update(report.bytes).digest("hex");
     const key = randomUUID();
     storageKey = key;

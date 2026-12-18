@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { getContractProgress } from "../../src/components/contracts/contract-progress";
+import type { ContractDetailData, ContractPhase4, ContractScope } from "../../src/lib/contract";
+
+type Turn = ContractDetailData["history"][number];
+const timestamp = "2026-12-18T08:04:00.000Z";
+const base = {
+  author: "Người lập", version: 2, round: 4, levelOneVersion: null, history: [], assignees: [],
+};
+function turn(stepCode: string, outcomeCode: string, overrides: Partial<Turn> = {}): Turn {
+  return {
+    id: 1, version: 2, round: 4, step: stepCode, stepCode, role: "Người duyệt", outcome: outcomeCode,
+    outcomeCode, actor: "Người kết luận", recipient: "Người nhận", reason: "",
+    createdAt: timestamp, endedAt: timestamp, ...overrides,
+  };
+}
+
+test("Nháp không có số bản, mốc chốt hoặc người duyệt giả định", () => {
+  const progress = getContractProgress({ ...base, status: "NHAP", version: 0, round: 0 });
+  assert.equal(progress.start.state, "active");
+  assert.equal(progress.current.detail, base.author);
+  assert.equal(progress.internal.state, "pending");
+  assert.equal(progress.locked, false);
+  assert.equal(progress.approvedCount, 0);
+  assert.equal(progress.negotiation.state, "pending");
+});
+
+test("Duyệt bộ phận chưa kết thúc duyệt nội bộ. Tự duyệt đúng cấp phòng kết thúc duyệt nội bộ", () => {
+  const history = [turn("CHO_TRUONG_BO_PHAN", "TU_DUYET")];
+  const waiting = getContractProgress({ ...base, status: "CHO_TRUONG_PHONG", history, assignees: ["Chị Lan"] });
+  assert.equal(waiting.internal.state, "active");
+  assert.equal(waiting.internal.detail, "Chị Lan");
+  const done = getContractProgress({ ...base, status: "THAM_DINH_PHAP_CHE",
+    history: [turn("CHO_TRUONG_PHONG", "TU_DUYET")], assignees: ["Nhóm Pháp chế"] });
+  assert.equal(done.internal.state, "done");
+  assert.match(done.internal.detail!, /Tự duyệt/);
+  assert.equal(done.reviews[0].detail, "Nhóm Pháp chế");
+  assert.equal(done.reviews[0].time, undefined);
+});
+
+test("Giao lại, thu hồi và phiếu của bản hoặc đợt khác không tính vào ba kết luận", () => {
+  const history = [
+    turn("THAM_DINH_PHAP_CHE", "CHO_XU_LY", { actor: "", recipient: "Người được giao", endedAt: null }),
+    turn("THAM_DINH_PHAP_CHE", "GIAO_LAI"), turn("THAM_DINH_PHAP_CHE", "THU_HOI"),
+    turn("THAM_DINH_PHAP_CHE", "GIAO_VIEC"),
+    turn("KE_TOAN_TRUONG", "DONG_Y", { round: 3 }),
+    turn("TRUONG_PHONG_KE_TOAN", "DONG_Y", { version: 1 }),
+  ];
+  const p = getContractProgress({ ...base, status: "THAM_DINH_PHAP_CHE", history, levelOneVersion: 1 });
+  assert.equal(p.approvedCount, 0);
+  assert.equal(p.assessment.state, "active");
+  assert.equal(p.reviews[0].detail, "Người được giao");
+  assert.match(p.current.time!, /15:04/);
+  assert.equal(p.locked, false);
+});
+
+test("Bổ sung xác định đúng người trả và lý do. Trình lại nguyên bản bắt đầu đợt mới", () => {
+  const history = [
+    turn("KE_TOAN_TRUONG", "TRA_BO_SUNG", { reason: "Lý do cũ", round: 2 }),
+    turn("THAM_DINH_PHAP_CHE", "DONG_Y"),
+    turn("KE_TOAN_TRUONG", "TRA_BO_SUNG", { role: "Kế toán trưởng", reason: "Cần sửa số tiền" }),
+    turn("CHO_TRUONG_PHONG", "DONG_Y"),
+  ];
+  const p = getContractProgress({ ...base, status: "BO_SUNG", history });
+  assert.equal(p.start.state, "active");
+  assert.equal(p.current.detail, base.author);
+  assert.equal(p.internal.state, "done");
+  assert.equal(p.approvedCount, 1);
+  assert.equal(p.reviews[1].state, "returned");
+  assert.equal(p.assessment.state, "returned");
+  assert.equal(p.returnedBy, "Kế toán trưởng · Người kết luận");
+  assert.equal(p.reason, "Cần sửa số tiền");
+  const next = getContractProgress({ ...base, status: "CHO_TRUONG_PHONG", round: 5, history });
+  assert.equal(next.internal.state, "active");
+  assert.equal(next.reason, undefined);
+  assert.equal(next.approvedCount, 0);
+});
+
+test("Hai vai trò Kế toán của cùng một người tính riêng, không đếm hai lần cùng mã bước", () => {
+  const history = [
+    turn("THUONG_THAO", "CHO_XU_LY", { endedAt: null, actor: "", recipient: base.author }),
+    turn("TRUONG_PHONG_KE_TOAN", "DONG_Y"), turn("KE_TOAN_TRUONG", "DONG_Y"),
+    turn("THAM_DINH_PHAP_CHE", "DONG_Y", { actor: "Chuyên viên" }),
+    turn("THAM_DINH_PHAP_CHE", "DONG_Y", { actor: "Chuyên viên" }),
+    turn("CHO_TRUONG_PHONG", "DONG_Y"),
+  ];
+  const p = getContractProgress({ ...base, status: "THUONG_THAO", levelOneVersion: 2, history });
+  assert.equal(p.approvedCount, 3);
+  assert.deepEqual(p.reviews.map(step => step.detail), ["Chuyên viên", "Người kết luận", "Người kết luận"]);
+  assert.equal(p.locked, true);
+  assert.equal(p.negotiation.state, "active");
+  assert.equal(p.negotiation.detail, base.author);
+  assert.match(p.negotiation.time!, /15:04/);
+  assert.ok([p.repeat, p.approval, p.sign, p.paper, p.digital, p.archive].every(node => node.state === "pending"));
+});
+
+const phase4: ContractPhase4 = { changed: false, required: false, scope: null, finalIssue: null, turns: [] };
+const negotiated = { ...base, status: "THUONG_THAO" as const, levelOneVersion: 1, phase4 };
+const reassessed = (roleCode: string, scope: ContractScope, overrides: Partial<Turn> = {}) =>
+  turn("THAM_DINH_LAI", "DONG_Y", { roleCode, scope, ...overrides });
+
+test("Thương thảo V2 vẫn hiển thị người duyệt và ba kết luận của đúng đợt chốt mức 1 trên V1", () => {
+  const lock = { version: 1, round: 2 };
+  const history = [
+    reassessed("PHAP_CHE", "PHAP_CHE", { actor: "Pháp chế mới" }),
+    turn("TRUONG_PHONG_KE_TOAN", "DONG_Y", { ...lock, actor: "Mai" }),
+    turn("KE_TOAN_TRUONG", "DONG_Y", { ...lock, actor: "Hoa" }),
+    turn("THAM_DINH_PHAP_CHE", "DONG_Y", { ...lock, actor: "Bình" }),
+    turn("CHO_TRUONG_PHONG", "DONG_Y", { ...lock, actor: "Trung" }),
+    turn("THAM_DINH_PHAP_CHE", "DONG_Y", { version: 1, round: 1, actor: "Đợt cũ" }),
+  ];
+  const p = getContractProgress({ ...negotiated, history });
+  assert.equal(p.lockedVersion, 1);
+  assert.equal(p.internal.detail, "Trung");
+  assert.deepEqual(p.reviews.map(node => node.detail), ["Bình", "Hoa", "Mai"]);
+  assert.equal(p.approvedCount, 3);
+  assert.equal(p.repeat.state, "done");
+  const changed = getContractProgress({ ...negotiated, history, phase4: { ...phase4, changed: true } });
+  assert.equal(changed.mustReassess, true);
+  assert.equal(changed.repeat.state, "pending");
+});
+
+test("Chỉ hoàn thành thẩm định lại khi đủ các vai trò cùng phạm vi, phiên bản và đợt", () => {
+  const progress = (history: Turn[]) => getContractProgress({ ...negotiated, history }).repeat;
+  const pc = reassessed("PHAP_CHE", "CA_HAI");
+  const chief = reassessed("KE_TOAN_TRUONG", "CA_HAI");
+  const accounting = reassessed("TRUONG_PHONG_KE_TOAN", "CA_HAI");
+  assert.equal(progress([accounting, chief, pc]).state, "done");
+  assert.equal(progress([accounting, chief, pc]).detail, "Pháp chế và Kế toán · Đợt 4");
+  assert.equal(progress([accounting, chief, { ...pc, version: 1 }]).state, "pending");
+  assert.equal(progress([pc, chief, { ...accounting, round: 3 }]).state, "pending");
+  assert.equal(progress([pc, accounting, { ...chief, scope: "KE_TOAN" }]).state, "pending");
+  assert.equal(progress([reassessed("PHAP_CHE", "PHAP_CHE")]).state, "done");
+  const first = reassessed("KE_TOAN_TRUONG", "KE_TOAN");
+  assert.equal(progress([first, first]).state, "pending");
+  assert.equal(progress([reassessed("TRUONG_PHONG_KE_TOAN", "KE_TOAN"), first]).state, "done");
+});
+
+test("Duyệt đồng thời đếm tự duyệt và hai phiếu Kế toán riêng, đủ 4/4 mới đến ký nháy", () => {
+  const turns: ContractPhase4["turns"] = [
+    { id: 1, role: "TRUONG_PHONG", label: "Trưởng phòng", name: base.author, mine: false, state: "auto" },
+    { id: 2, role: "PHAP_CHE", label: "Pháp chế", name: "Bình", mine: false, state: "approved" },
+    { id: 3, role: "KE_TOAN_TRUONG", label: "Kế toán trưởng", name: "Hoa", mine: false, state: "approved" },
+    { id: 4, role: "TRUONG_PHONG_KE_TOAN", label: "Trưởng phòng Kế toán", name: "Hoa", mine: true, state: "pending" },
+  ];
+  const p = getContractProgress({ ...negotiated, status: "DUYET_DONG_THOI", phase4: { ...phase4, turns } });
+  assert.deepEqual(p.finalRoles.map(node => node.state), ["done", "done", "done", "active"]);
+  assert.deepEqual(p.finalRoles.map(node => node.detail), ["Tự duyệt · Người lập", "Bình", "Hoa", "Hoa"]);
+  assert.equal(p.approval.detail, "3/4 đã duyệt");
+  assert.equal(p.sign.state, "pending");
+  const signedOff = getContractProgress({ ...negotiated, status: "CHO_KY_NHAY",
+    phase4: { ...phase4, turns: turns.map(t => t.mine ? { ...t, mine: false, state: "approved" } : t) } });
+  assert.equal(signedOff.approval.detail, "4/4 đã duyệt");
+  assert.equal(signedOff.approval.state, "done");
+  assert.equal(signedOff.sign.state, "active");
+});
+
+test("Trả sửa ở 3/4 quay về thương thảo, không dùng lại kết quả thẩm định hay phiếu đã duyệt", () => {
+  const history = [
+    turn("THUONG_THAO", "CHO_XU_LY", { actor: "", endedAt: null, recipient: base.author }),
+    turn("DUYET_DONG_THOI", "YEU_CAU_SUA", { roleCode: "TRUONG_PHONG_KE_TOAN" }),
+    ...["KE_TOAN_TRUONG", "PHAP_CHE", "TRUONG_PHONG"].map(roleCode => turn("DUYET_DONG_THOI", "DONG_Y", { roleCode })),
+    reassessed("PHAP_CHE", "PHAP_CHE", { round: 3 }),
+  ];
+  const back = getContractProgress({ ...negotiated, history, phase4: { ...phase4, required: true } });
+  assert.equal(back.negotiation.state, "active");
+  assert.equal(back.mustReassess, true);
+  assert.equal(back.repeat.state, "pending");
+  assert.equal(back.approval.state, "returned");
+  assert.equal(back.approval.detail, "Yêu cầu sửa");
+  assert.ok(back.finalRoles.every(role => role.state === "pending"));
+  assert.equal(back.sign.state, "pending");
+  const next = getContractProgress({ ...negotiated, round: 5, status: "THAM_DINH_LAI", history,
+    phase4: { ...phase4, scope: "KE_TOAN" } });
+  assert.equal(next.repeat.state, "active");
+  assert.equal(next.repeat.detail, "Kế toán");
+  assert.equal(next.approval.state, "pending");
+});

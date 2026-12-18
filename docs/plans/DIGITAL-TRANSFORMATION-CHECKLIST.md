@@ -1,6 +1,6 @@
 # Kế hoạch số hóa và báo cáo công việc
 
-Cập nhật **17/12/2026**. Lộ trình điều phối chung. Theo thông tin người phụ trách cung cấp, 1Office hết hạn ngày **30/12/2026** và Tập đoàn không gia hạn. Mục tiêu chuyển sang SDG ERP và [thứ tự ưu tiên](#ưu-tiên-tiếp-theo) đã được xác định. Thời điểm áp dụng từng nghiệp vụ còn chờ xác nhận. [Tổng quan triển khai](README.md#đối-chiếu-plan-với-code-và-db).
+Cập nhật **18/12/2026**. Lộ trình điều phối chung. Theo thông tin người phụ trách cung cấp, 1Office hết hạn ngày **30/12/2026** và Tập đoàn không gia hạn. Mục tiêu chuyển sang SDG ERP và [thứ tự ưu tiên](#ưu-tiên-tiếp-theo) đã được xác định. Thời điểm áp dụng từng nghiệp vụ còn chờ xác nhận. [Tổng quan triển khai](README.md#đối-chiếu-plan-với-code-và-db).
 
 ## Hiện trạng đã nắm
 
@@ -50,6 +50,8 @@ Thông tin cập nhật trong báo cáo: 1Office phục vụ các quy trình c�
 - [x] Trình diễn từ Mac và chia sẻ bản thử cho nhân viên có tài khoản. CSDL trên VPS có 70 tài khoản ngoài admin đủ điều kiện đăng nhập. DNS và chứng chỉ của tên miền đã chuyển sang máy mới. Người phụ trách giữ mật khẩu admin hiện tại.
 - [x] Mở DOCX/XLSX mẫu bằng ONLYOFFICE trong Chrome. Từ backend ERP, xuất Word và Excel sang PDF rồi đọc lại chữ tiếng Việt, kiểm tra Times New Roman và vẽ trang thành ảnh. Xuất mẫu Đề nghị thanh toán thành PDF thành công. Đối soát 6 tài liệu và 7 phiên bản với kho tệp. Kiểm tra quyền truy cập model AI mặc định tại nhà cung cấp nhận HTTP 200.
 - [x] Từ Chrome ngoài VPS, đăng nhập qua tên miền HTTPS bằng tài khoản thử có mật khẩu tạm thành công, vào đúng hồ sơ và thấy yêu cầu đổi mật khẩu. Tài khoản kiểm thử đã được dọn. Người phụ trách chọn cho admin dùng cùng luồng xác thực qua tên miền như các tài khoản khác. Word và Excel đều mở được từ trang thuộc tên miền công cộng.
+- [x] Đối chiếu bảo mật ngày 18/12/2026. Mã hiện tại và bản triển khai ghi nhận gần nhất `cb19c5b` dùng Next.js 16.4.0 với App Router và Server Actions, thuộc phạm vi [lỗi gây gián đoạn dịch vụ](https://github.com/advisories/GHSA-p3m5-59mp-jv5r). Node.js local 24.14.1 nằm ngoài [lỗi JSON.parse của nhánh 26](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability). Chưa xác minh phiên bản trong container đang phục vụ.
+- [ ] Ưu tiên xác minh VPS và thử nâng [Next.js 16.5.3](https://github.com/vercel/next.js/releases/tag/v16.5.3) để bao gồm [các bản vá 15/12](https://github.com/vercel/next.js/releases/tag/v16.5.2), cùng [Node.js 24.24.0 LTS](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases) hoặc bản vá mới hơn trong nhánh 24. Kiểm tra lại phụ thuộc, build, đăng nhập, phân quyền, lưu biểu mẫu và tải tệp trước khi triển khai.
 - [ ] Người dùng thử mở hồ sơ bằng tài khoản đã cấp và lưu bản sửa trong ERP trên VPS mới.
 - [ ] Xác định người bảo trợ/quản lý trực tiếp, đầu mối các phòng và 3 KPI đánh giá công việc.
 - [ ] Xác nhận quy trình thực sự đang dùng, phiên bản hiệu lực, hệ thống/file ngoài 1Office và vấn đề người dùng gặp; không kết luận module trống là không cần.

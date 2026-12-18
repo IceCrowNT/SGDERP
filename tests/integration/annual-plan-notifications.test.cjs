@@ -16,7 +16,8 @@ Module._load = function (name, ...args) {
 const { db } = require("../../src/lib/db.ts");
 const { createSessionToken } = require("../../src/lib/session-token.ts");
 const { mutateAnnualPlan } = require("../../src/actions/annual-plan.ts");
-const bell = require("../../src/actions/support-task.ts");
+const { createSupportTask } = require("../../src/actions/support-task.ts");
+const bell = require("../../src/actions/notification.ts");
 const workflow = require("../../src/actions/workflow.ts");
 
 after(async () => {
@@ -35,11 +36,11 @@ async function as(account, fn) {
   return request.run(token, fn);
 }
 const annual = (actor, command) => as(actor, async () => ok(await mutateAnnualPlan({ requestId: randomUUID(), ...command })).data);
-const pulse = (actor, afterId = 0) => as(actor, async () => ok(await bell.getTaskNotificationPulse(afterId, actor.id)));
+const pulse = (actor, afterId = 0) => as(actor, async () => ok(await bell.getNotificationPulse(afterId, actor.id)));
 const inbox = (actor, actionable = false, throughId) =>
-  as(actor, async () => ok(await bell.getTaskNotifications(1, actor.id, actionable, throughId)));
+  as(actor, async () => ok(await bell.getAccountNotifications(1, actor.id, actionable, throughId)));
 const read = (actor, id, scope) =>
-  as(actor, async () => ok(await bell.readTaskNotification(id, actor.id, scope)));
+  as(actor, async () => ok(await bell.markNotificationRead(id, actor.id, scope)));
 
 async function person(companyId, departmentId, name, grants) {
   const employee = await db.nhan_su.create({ data: {
@@ -129,7 +130,7 @@ test("annual-plan bell follows approval, groups four sources, and enforces the r
 
   await changeItem(worker, "progress", { status: "HOAN_THANH", outcome: "Đã khảo sát" });
   assert.equal((await inbox(worker, true)).total, 0);
-  const ticket = ok(await as(worker, () => bell.createSupportTask({
+  const ticket = ok(await as(worker, () => createSupportTask({
     requestId: randomUUID(), title: "Cấp quyền khảo sát", description: "Thử chuông", category: "IT",
     nature: "HO_TRO", priority: "BINH_THUONG", targetType: "CA_NHAN", targetId: manager.employee_id,
     acceptance: "NGUOI_YEU_CAU", startAt: null, deadline: null,
@@ -174,5 +175,5 @@ test("annual-plan bell follows approval, groups four sources, and enforces the r
   await read(worker, assigned.latest.id, "task");
   const old = await db.thong_bao_cong_viec.findUniqueOrThrow({ where: { id: assigned.latest.id } });
   assert.equal(old.da_doc_luc, null, "A hidden plan notification cannot be marked as read");
-  assert.equal((await as(worker, () => bell.getTaskNotificationPulse(0, manager.id))).success, false);
+  assert.equal((await as(worker, () => bell.getNotificationPulse(0, manager.id))).success, false);
 });

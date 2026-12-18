@@ -6,7 +6,7 @@ import { currentAccountActor } from "./rbac-server";
 import { canUseAiChat } from "./ai-pilot";
 import { AI_LIMITS } from "./ai-config";
 import { readAiConnection } from "./ai-connection";
-import { AiPricesSchema, aiMonth, aiMonthBounds, type AiJob } from "./validations/ai-governance";
+import { AiPricesSchema, aiMonth, aiMonthBounds, type ManagedAiJob } from "./validations/ai-governance";
 import { aiCost } from "./ai-cost";
 import { aiProviderError } from "./ai-chat-feedback";
 
@@ -51,7 +51,7 @@ export async function reserveAiRequest(tx: Prisma.TransactionClient, session: Se
   await tx.nhat_ky_hoat_dong.create({ data: auditData(session, requestId, "AI_REQUEST") });
 }
 
-async function startCall(session: SessionUser, requestId: string, step: number, job: AiJob, connection: Awaited<ReturnType<typeof readAiConnection>>, checkSource?: (tx: Prisma.TransactionClient) => Promise<void>) {
+async function startCall(session: SessionUser, requestId: string, step: number, job: ManagedAiJob, connection: Awaited<ReturnType<typeof readAiConnection>>, checkSource?: (tx: Prisma.TransactionClient) => Promise<void>) {
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM chung.cong_ty WHERE id = ${session.companyId} FOR UPDATE`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(260126, ${session.companyId}::int)`;
@@ -97,7 +97,7 @@ export async function callAiProvider(options: {
   session: SessionUser;
   requestId: string;
   step: number;
-  job: AiJob;
+  job: ManagedAiJob;
   connection: Awaited<ReturnType<typeof readAiConnection>>;
   body: string;
   deadline?: number;

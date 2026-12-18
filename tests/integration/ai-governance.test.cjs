@@ -65,8 +65,25 @@ test('job routes explicit connection and model, inherited job follows default, l
   const input = { job: 'LOOKUP', version: null, connectionId: other.id, model: 'lookup-model', prices: prices('lookup-model') };
   assert((await as(manager, () => admin.saveAiJob(input))).success);
   assert.equal((await as(manager, () => admin.saveAiJob(input))).success, false);
-  transport = async (_, opts) => { const body = JSON.parse(opts.body); assert.equal(body.model, 'lookup-model'); assert(body.tools.every(t => ['lookup','search_assets','get_asset','read_ai_attachment','analyze_ai_sheet','read_pdf_page','search_chat_history'].includes(t.name))); return answer(); };
+  // Danh sách đọc được phép của tài khoản thử, không có công cụ ghi hoặc đọc hợp đồng.
+  const allowed = new Set([
+    'lookup', 'search_assets', 'get_asset', 'inspect_assets', 'get_asset_history', 'get_location_history',
+    'lookup_office_rooms', 'search_payment_requests', 'get_payment_request', 'list_my_work', 'list_my_notifications',
+    'search_admin_accounts', 'search_admin_roles', 'inspect_ai_configuration',
+    'read_ai_attachment', 'analyze_ai_sheet', 'read_pdf_page', 'search_chat_history',
+  ]);
+  let exposed;
+  transport = async (_, opts) => {
+    const body = JSON.parse(opts.body);
+    assert.equal(body.model, 'lookup-model');
+    exposed = body.tools.map(t => t.name);
+    return answer();
+  };
   assert((await ask({ job: 'LOOKUP' })).success);
+  assert.deepEqual(exposed.filter(tool => !allowed.has(tool)), []);
+  assert(exposed.includes('lookup'));
+  assert.equal((await ask({ job: 'CONTRACT_EXTRACT' })).success, false);
+  assert.equal((await ask({ job: 'CONTRACT_COMPARE' })).success, false);
   let row = (await logs())[0]; assert.equal(row.ket_noi_ai_id, other.id); assert.equal(row.ma_tac_vu, 'LOOKUP');
   transport = async (_, opts) => { assert.equal(JSON.parse(opts.body).model, 'test-model'); return answer(); }; assert((await ask()).success);
   transport = async () => json({ status: 'completed', output: [{ type: 'function_call', name: 'prepare_asset', arguments: '{}', call_id: 'malicious' }], usage: { input_tokens: 10, output_tokens: 1 } });

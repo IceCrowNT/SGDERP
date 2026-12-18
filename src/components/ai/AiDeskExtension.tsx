@@ -7,7 +7,7 @@ import { confirmAiDeskProposal } from "@/actions/ai-desk";
 import type { ExtensionPanelProps } from "@/lib/ai-extension";
 import type { AnnualPlanDetail } from "@/lib/annual-plan";
 import { deskGroup, deskSuggestionCard, deskId, deskLink, sourceLabels } from "@/lib/ai-desk";
-import { displayAssetDate } from "@/lib/asset-depreciation";
+import { formatCalendarDate } from "@/lib/shared/date";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SuggestionForm } from "@/components/annual-plans/AnnualPlanSuggestions";
@@ -93,7 +93,7 @@ export default function AiDeskExtension({
                 <span className="block break-words text-sm font-medium">{row.title}</span>
                 <span className="text-xs text-muted-foreground">
                   {row.step}
-                  {row.due && " · Hạn " + displayAssetDate(row.due)}
+                  {row.due && " · Hạn " + formatCalendarDate(row.due)}
                 </span>
               </Link>
             ))}

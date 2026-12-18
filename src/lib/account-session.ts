@@ -1,7 +1,7 @@
-import { taskActions } from "@/lib/support-task";
+import { taskActions } from "@/lib/support-task-permissions";
 import { db } from "@/lib/db";
 import { permissionLevels, workflowActions, aiActions, annualPlanActions, contractActions } from "@/lib/role-catalog";
-import type { SessionUser } from "@/lib/auth";
+import type { SessionUser } from "@/lib/session-types";
 
 // Identity and permissions come from the selected account, never from sibling accounts.
 export async function readAccountSession(

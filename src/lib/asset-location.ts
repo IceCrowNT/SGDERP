@@ -1,4 +1,5 @@
 import type { ASSET_CONDITIONS } from "./asset-labels";
+import { isLocationBranchActive, type LocationRow } from "./location-tree";
 
 export type LocationAsset = {
   id: number;
@@ -10,23 +11,9 @@ export type LocationAsset = {
   locationId: number | null;
   version: string;
 };
-export type AssetLocation = {
-  id: number;
-  parent_id: number | null;
-  ten_vi_tri: string;
-  dang_su_dung: boolean;
-};
+export type AssetLocation = Pick<LocationRow, "id" | "parent_id" | "ten_vi_tri" | "dang_su_dung">;
 
-// Assets can be placed at any physical location, including equipment points.
+// Có thể đặt tài sản ở mọi loại vị trí còn hiệu lực, kể cả điểm đặt thiết bị.
 export function isAvailableAssetLocation(id: number, rows: AssetLocation[]) {
-  const byId = new Map(rows.map(row => [row.id, row]));
-  const seen = new Set<number>();
-  let row = byId.get(id);
-  while (row) {
-    if (!row.dang_su_dung || seen.has(row.id)) return false;
-    seen.add(row.id);
-    if (row.parent_id === null) return true;
-    row = byId.get(row.parent_id);
-  }
-  return false;
+  return isLocationBranchActive(id, rows);
 }

@@ -1,7 +1,7 @@
 "use server";
 import { confirmAdminCard, type AdminConfirmation } from "@/lib/ai-admin-extension-confirmation";
 import { actionModules } from "@/lib/ai-admin-extension";
-import { taskActions } from "@/lib/support-task";
+import { taskActions } from "@/lib/support-task-permissions";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";

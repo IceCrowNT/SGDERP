@@ -17,10 +17,10 @@ import type { ChatTrace } from "./ai-chat";
 import type { ExtensionContext, ExtensionResponse } from "./ai-extension";
 import { canUse, commandTitles, deskFilters, deskId, deskLink, deskPage } from "./ai-desk";
 import { readDeskInbox } from "./ai-desk-inbox";
-import { todayVietnam } from "./asset-depreciation";
+import { todayVietnam } from "./shared/date";
 import { db } from "./db";
 import { taskActor, taskScope } from "./support-task-access";
-import { canTask } from "./support-task";
+import { canTask } from "./support-task-permissions";
 import { canWorkflow, workflowRecordScope } from "./workflow-access";
 import { readablePaymentRequest } from "./payment-request-access";
 

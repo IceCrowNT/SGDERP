@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { getSession } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { officeActor, officeSource } from '@/lib/office-access';
-import { OfficeError, officeEnvironment, readOfficeSession, signOfficePayload, signOfficeSession, type OfficeSessionData } from '@/lib/office-editor';
+import { OfficeError, officeEnvironment, signOfficePayload } from '@/lib/shared/onlyoffice';
+import { readOfficeSession, signOfficeSession, type OfficeSessionData } from '@/lib/office-editor';
 import { attachmentView } from '@/lib/ai-attachment-storage';
 const fail = (e: unknown) => ({ success: false as const, message: e instanceof OfficeError ? e.message : 'Chưa kết nối được tài liệu. Kiểm tra phiên đăng nhập hoặc thử lại.' });
 async function clientSession(token: string) {

@@ -3,7 +3,8 @@ import { readAccountSession } from './account-session';
 import { currentAccountActor } from './rbac-server';
 import { assertChatSources } from './ai-chat-server';
 import { canUseAiChat } from './ai-pilot';
-import { OfficeError, type OfficeSessionData } from './office-editor';
+import { OfficeError } from './shared/onlyoffice';
+import type { OfficeSessionData } from './office-editor';
 export async function officeActor(data: OfficeSessionData) {
   const actor = await readAccountSession(data.userId);
   if (!actor || actor.companyId !== data.companyId || actor.sessionVersion !== data.version || !canUseAiChat(actor)) throw new OfficeError('Phiên chỉnh sửa đã hết hiệu lực. Hãy đăng nhập và mở lại tài liệu.');

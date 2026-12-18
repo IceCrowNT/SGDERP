@@ -2,8 +2,8 @@ import { getPaymentRequest } from "@/actions/payment-request";
 import { db } from "@/lib/db";
 import { renderPaymentWord } from "@/lib/payment-request-word";
 import { assemblePaymentPdf, cachedPaymentPdf, EvidencePrintError } from "@/lib/payment-request-pdf";
-import { renderWorkflowOutputPdf } from "@/lib/workflow-output-pdf";
-import { workflowRecordUrl } from "@/lib/workflow-output";
+import { renderFormPdf } from "@/lib/shared/word-pdf";
+import { requestOrigin } from "@/lib/shared/request-origin";
 import { paymentId } from "@/lib/payment-request";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const version = url.searchParams.get("v");
   if (version && String(record.version) !== version)
     return new Response("Phiếu đã thay đổi. Tải lại hồ sơ.", { status: 409 });
-  const origin = workflowRecordUrl(request.headers, +id, request.url);
+  const origin = requestOrigin(request.headers, request.url);
   if (!origin) return new Response("Không xác định được địa chỉ ERP.", { status: 400 });
 
   try {
@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       });
       if (files.length !== record.files.length || files.some((file, i) => file.id !== record.files[i].id))
         throw new EvidencePrintError("Danh sách chứng từ đã thay đổi. Vui lòng mở lại hồ sơ.");
-      const slip = await renderWorkflowOutputPdf(await renderPaymentWord(record, origin));
+      const slip = await renderFormPdf(await renderPaymentWord(record, origin));
       return assemblePaymentPdf(slip, files);
     });
     return new Response(new Uint8Array(bytes), { headers: {

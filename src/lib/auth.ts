@@ -1,32 +1,10 @@
 import { sessionRenewalDelay, SESSION_MAX_AGE, verifySessionToken } from "@/lib/session-token";
 export { createSessionToken, verifySessionToken } from "@/lib/session-token";
 import { cookies } from "next/headers";
+import type { SessionUser } from "@/lib/session-types";
 
-export type PermissionLevel = "NONE" | "VIEW" | "MANAGE";
-
-export interface SessionUser {
-  contractActions?: import("@/lib/role-catalog").ContractAction[];
-  hasContractRecords?: boolean;
-  annualPlanActions?: import("@/lib/role-catalog").AnnualPlanAction[];
-  taskActions?: import("@/lib/support-task").TaskAction[];
-  aiActions?: import("@/lib/role-catalog").AiAction[];
-  workflowActions?: import("@/lib/role-catalog").WorkflowAction[];
-  mustChangePassword?: boolean;
-  userId: number;
-  employeeId?: number | null;
-  isActiveEmployee?: boolean;
-  sessionVersion?: number;
-  username: string;
-  fullName: string;
-  employeeCode: string;
-  position?: string | null;
-  avatarUrl?: string | null;
-  companyId: number;
-  departmentId?: number | null;
-  departmentName?: string | null;
-  roleCodes: string[];
-  permissions: Record<string, PermissionLevel>;
-}
+export type { PermissionLevel } from "@/lib/role-catalog";
+export type { SessionUser } from "@/lib/session-types";
 
 const COOKIE_NAME = "sdg_session";
 /** Read the signed cookie and resolve its current account and rights from the database. */

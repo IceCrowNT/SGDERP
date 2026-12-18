@@ -80,7 +80,7 @@ test("concurrent uploads and removals retain one file and one audit per operatio
     token = await createSessionToken({ userId: user.id, companyId: company.id, sessionVersion: user.phien_ban_dang_nhap });
     const { getDocumentHistory, openLibraryOffice } = require("../../src/actions/document-office.ts");
     const { POST } = require("../../src/app/api/office/library/callback/route.ts");
-    const { signOfficePayload, officeEnvironment } = require("../../src/lib/office-editor.ts");
+    const { signOfficePayload, officeEnvironment } = require("../../src/lib/shared/onlyoffice.ts");
     const { Document, Packer, Paragraph } = require("docx");
     const word = text => Packer.toBuffer(new Document({ sections: [{ children: [new Paragraph(text)] }] }));
     const makeRequest = async (config, url) => new Request(config.editorConfig.callbackUrl, {

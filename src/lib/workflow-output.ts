@@ -1,3 +1,4 @@
+import { requestOrigin } from "./shared/request-origin";
 import { db } from "@/lib/db";
 import { getSession, type SessionUser } from "@/lib/auth";
 import { canWorkflow, workflowRecordScope } from "@/lib/workflow-access";
@@ -13,18 +14,9 @@ const displayTime = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short",
 });
 
-/** Only embed an ERP address when the browser and this request agree about the site. */
 export function workflowRecordUrl(headers: Pick<Headers, "get">, id: number, requestUrl?: string) {
-  const source = headers.get("origin") || headers.get("referer") || requestUrl;
-  if (!source) return undefined;
-  try {
-    const url = new URL(source);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
-        url.host !== (headers.get("host")?.toLowerCase() || (requestUrl && new URL(requestUrl).host))) return undefined;
-    return new URL(`/workflows/${id}`, url.origin).href;
-  } catch {
-    return undefined;
-  }
+  const origin = requestOrigin(headers, requestUrl);
+  return origin && new URL(`/workflows/${id}`, origin).href;
 }
 
 type OutputResult =

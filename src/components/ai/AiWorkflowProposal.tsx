@@ -6,8 +6,8 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import { confirmAiWorkflowProposal } from "@/actions/workflow";
 import { Button } from "@/components/ui/button";
 import { templateNodeSubtitle, WorkflowRunDiagram } from "@/components/workflows/WorkflowRunDiagram";
-import { workflowCommandTones } from "@/lib/workflow-labels";
-import { workflowDetailHref } from "@/lib/task-navigation";
+import { workflowCommandTones } from "@/components/workflows/workflow-command-tones";
+import { workflowDetailHref } from "@/lib/return-navigation";
 import type { AiWorkflowProposal } from "@/lib/ai-workflow";
 import type { ChatMessage } from "@/lib/ai-chat";
 

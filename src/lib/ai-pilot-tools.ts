@@ -2,7 +2,7 @@ import type { AiSupportDraft } from "./ai-support-task";
 import { z } from "zod";
 import { SaveAssetSchema } from "@/lib/validations/asset";
 import { LocationFormSchema } from "@/lib/validations/location";
-import type { AssetRow, AssetCategory } from "@/components/assets/types";
+import type { AssetRow, AssetCategory } from "@/lib/asset-types";
 import type { LocationRow } from "@/lib/location-tree";
 import type { AiInventoryDraft } from "@/lib/ai-inventory-tools";
 

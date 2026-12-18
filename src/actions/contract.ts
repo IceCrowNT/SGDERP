@@ -5,12 +5,15 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import type { ContractDraftInput, ContractSaveResult } from "@/lib/contract";
 import { db } from "@/lib/db";
-import { currentActor } from "@/lib/rbac-server";
+import {
+  checkContractTemplate, contractCreator, ContractFileError, editableContract, insertContractFile, newContractSource,
+  withPreparedContractFile, type PreparedContractFile,
+} from "@/lib/contract-files";
 import { contractDraftSchema } from "@/lib/validations/contract";
 
 class DraftConflict extends Error {}
 
-export async function saveContractDraft(input: ContractDraftInput): Promise<ContractSaveResult> {
+export async function saveContractDraft(input: ContractDraftInput, attachment?: FormData): Promise<ContractSaveResult> {
   const user = await getSession();
   if (!user?.contractActions?.includes("CREATE"))
     return {success:false, error:"Bạn cần quyền Lập hợp đồng."};
@@ -18,44 +21,63 @@ export async function saveContractDraft(input: ContractDraftInput): Promise<Cont
   if (!parsed.success)
     return {success:false, error:"Kiểm tra lại thông tin bản nháp.", fieldErrors:parsed.error.flatten().fieldErrors};
   const v = parsed.data;
+  if (attachment !== undefined && v.id !== undefined)
+    return {success:false, error:"Hãy thay tệp từ hồ sơ hợp đồng đã lưu."};
+  const day = (date?:string) => date === undefined ? undefined : date ? new Date(date+"T00:00:00Z") : null;
   const data = {
     ten:v.title, so_hop_dong:v.number || null, loai_hop_dong:v.type || null, ten_doi_tac:v.partner || null,
     ma_so_thue_doi_tac:v.taxCode || null, gia_tri:v.amount ? new Prisma.Decimal(v.amount) : null, tien_te:v.currency || null,
+    ngay_ky:day(v.signedOn), ngay_hieu_luc:day(v.validFrom), ngay_het_han:day(v.validTo),
   };
   let id: number;
   try {
-    id = await db.$transaction(async tx => {
-      // Tuần tự hóa hai lần bấm lưu của cùng tài khoản và kiểm tra lại chủ tài khoản
-      // trong giao dịch trước khi tạo cặp định danh cố định của hồ sơ.
-      await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${user.userId} AND company_id=${user.companyId} FOR UPDATE`;
-      const actor = await currentActor(tx, user, "CONTRACT", "CREATE");
-      if (!actor.isActiveEmployee || !actor.employeeId || actor.employeeId !== user.employeeId || !actor.departmentId)
-        throw new DraftConflict("Cần nhân sự đang làm việc và phòng công tác hợp lệ để lập hợp đồng.");
+    const source = attachment === undefined ? undefined : await newContractSource(user, attachment, "save");
+    const persist = (prepared?: PreparedContractFile) => db.$transaction(async tx => {
+      // Sửa thông tin dùng cùng khóa và lượt xử lý với thao tác thay tệp.
+      // Khi tạo mới, khóa tài khoản để hai lần bấm lưu không tạo trùng hồ sơ.
+      const edit = v.id === undefined ? null : await editableContract(tx, user, v.id, true);
+      if (!edit) {
+        await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${user.userId} AND company_id=${user.companyId} FOR NO KEY UPDATE`;
+      }
+      const actor = edit?.actor ?? await contractCreator(tx, user);
+      if (source?.template) await checkContractTemplate(tx, actor, source.template, source.sha256, true);
       const owner = {company_id:user.companyId, tai_khoan_lap_id:user.userId, nhan_su_lap_id:actor.employeeId};
       const select = {id:true, ma:true, phien_ban_ghi:true};
       let record;
-      if (v.id !== undefined) {
+      let fileId: number | undefined;
+      if (edit) {
         // Kiểm tra trạng thái, tác giả và số kiểm soát ngay trong câu UPDATE.
         // Sửa nháp không tăng số phiên bản văn bản và không tạo lượt duyệt.
         record = await tx.hop_dong.update({
-          where:{ id:v.id, ...owner, trang_thai:"NHAP", phien_ban_ghi:v.revision },
+          where:{ id:edit.row.id, ...owner, trang_thai:edit.row.trang_thai, phien_ban_ghi:v.revision },
           data:{ ...data, phien_ban_ghi:{increment:1} }, select,
         });
       } else {
         const existing = await tx.hop_dong.findFirst({
           where:{...owner, ma_yeu_cau:v.requestId},
-          select:{id:true, ten:true, so_hop_dong:true, loai_hop_dong:true, ten_doi_tac:true,
-            ma_so_thue_doi_tac:true, gia_tri:true, tien_te:true},
+          select:{id:true, tep_lam_viec_id:true, ten:true, so_hop_dong:true, loai_hop_dong:true, ten_doi_tac:true,
+            ma_so_thue_doi_tac:true, gia_tri:true, tien_te:true,ngay_ky:true,ngay_hieu_luc:true,ngay_het_han:true},
         });
         if (existing) {
           const same = Object.entries(data).every(([key,value]) =>
             String(existing[key as keyof typeof data] ?? "") === String(value ?? ""));
-          if (!same) throw new DraftConflict("Yêu cầu này đã tạo một hồ sơ khác. Hãy kiểm tra lại sổ hợp đồng.");
-          return existing.id;
+          // Gửi lại sau khi mất mạng chỉ thành công nếu đúng cả nội dung lẫn tệp đã lưu.
+          const sameFile = prepared ? await tx.tep_hop_dong.findFirst({
+            where: { id: existing.tep_lam_viec_id ?? -1, hop_dong_id: existing.id, company_id: user.companyId,
+              loai_tep: "LAM_VIEC", ma_yeu_cau: v.requestId, sha256: prepared.source.sha256, ten_tep_goc: prepared.safeName },
+            select: { id: true },
+          }) : existing.tep_lam_viec_id === null;
+          if (!same || !sameFile) throw new DraftConflict("Yêu cầu này đã tạo một hồ sơ khác. Hãy kiểm tra lại sổ hợp đồng.");
+          return { id: existing.id, duplicate: true };
         }
         record = await tx.hop_dong.create({
           data:{ ...owner, ...data, department_id:actor.departmentId, ma_yeu_cau:v.requestId }, select,
         });
+        if (prepared) {
+          const file = await insertContractFile(tx, actor, record.id, v.requestId, prepared);
+          fileId = file.id;
+          await tx.hop_dong.update({ where: { id: record.id, ...owner }, data: { tep_lam_viec_id: file.id } });
+        }
       }
       // Nhật ký hệ thống chỉ lưu mã và lần ghi, không lộ điều khoản, đối tác hay giá trị.
       await tx.nhat_ky_hoat_dong.create({data:{
@@ -63,12 +85,13 @@ export async function saveContractDraft(input: ContractDraftInput): Promise<Cont
         phan_he:"CONTRACT", hanh_dong:v.id === undefined ? "CREATE" : "UPDATE",
         doi_tuong_id:String(record.id), ten_doi_tuong:record.ma,
         mo_ta:v.id === undefined ? "Lập hồ sơ hợp đồng nháp" : "Cập nhật thông tin hợp đồng nháp",
-        du_lieu_moi:{phien_ban_ghi:record.phien_ban_ghi},
+        du_lieu_moi:{phien_ban_ghi:record.phien_ban_ghi, ...(fileId ? {tep_id:fileId, mau_id:source?.template?.templateId ?? null} : {})},
       }});
-      return record.id;
+      return { id: record.id, duplicate: false };
     });
+    id = (source ? await withPreparedContractFile(source, persist) : await persist()).id;
   } catch (error) {
-    if (error instanceof DraftConflict) return {success:false, error:error.message};
+    if (error instanceof DraftConflict || error instanceof ContractFileError) return {success:false, error:error.message};
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")
       return {success:false, error:"Bản nháp đã thay đổi hoặc bạn không còn quyền sửa. Hãy mở lại hồ sơ."};
     return {success:false, error:"Không thể lưu bản nháp. Hãy kiểm tra quyền và thử lại."};

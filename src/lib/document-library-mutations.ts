@@ -1,4 +1,3 @@
-
 import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
@@ -7,7 +6,8 @@ import { getSession, hasPermission, type SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { documentAreas, folderId } from "@/lib/document-library";
 import { currentAccountActor } from "@/lib/rbac-server";
-import { validateTaskFile } from "@/lib/support-task-storage";
+import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
+import { validateUploadedFile } from "@/lib/shared/file-upload";
 import { discardDocument, readDocument, storeDocument } from "@/lib/document-storage";
 
 export type LibraryTransaction = <T>(body: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T>;
@@ -84,12 +84,12 @@ export async function uploadDocument(data: FormData, run: LibraryTransaction = t
   if (!title.success || !request.success || !(file instanceof File) || !file.name)
     return { success: false, message: "Chọn tệp và nhập tên tài liệu (tối đa 255 ký tự)." };
 
-  let validated: Awaited<ReturnType<typeof validateTaskFile>>;
+  let validated: Awaited<ReturnType<typeof validateUploadedFile>>;
   if (/\.xls$/i.test(file.name))
     return { success: false, message: "Đây là file Excel .xls đời cũ. Trong Excel, chọn Lưu thành → Excel Workbook (.xlsx), rồi đăng bản mới." };
-  if (!file.size || file.size > 10 * 1024 * 1024)
+  if (!file.size || file.size > DOCUMENT_LIMITS.files.maxBytes)
     return { success: false, message: "Tệp phải có nội dung và dung lượng tối đa 10 MiB." };
-  try { validated = await validateTaskFile(file, { allowExcelPrintSettings: true }); }
+  try { validated = await validateUploadedFile(file, { allowExcelPrintSettings: true }); }
   catch { return { success: false, message: "Chọn PDF, DOCX, XLSX, PNG hoặc JPEG hợp lệ, tối đa 10 MB. Tệp có mật khẩu hoặc macro chưa được hỗ trợ." }; }
 
   const key = randomUUID();

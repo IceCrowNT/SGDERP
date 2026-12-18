@@ -17,7 +17,7 @@ import { linkOfficeRoomRow } from "@/lib/office-room-link-mutation";
 import { PlacementError, saveOfficePlacementRow } from "@/lib/office-placement-mutation";
 import { PlacementSchema } from "@/lib/office-3d/placement";
 import { RoomLinkError, RoomLinkSchema } from "@/lib/office-3d/room-link";
-import { assetFormValues } from "@/components/assets/asset-form-values";
+import { assetFormValues } from "@/lib/asset-form-values";
 import { SaveAssetSchema, SaveAssetCategorySchema } from "@/lib/validations/asset";
 import { InventoryCategorySchema } from "@/lib/validations/inventory";
 import { DeleteLocationSchema } from "@/lib/validations/location";

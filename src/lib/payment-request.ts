@@ -1,16 +1,12 @@
 import { z } from "zod";
+import { isValidCalendarDate, todayVietnam } from "./shared/date";
 import type { SupplierChoice } from "./accounting-supplier";
 
 export const transferMinimum = 5_000_000;
 export const transferRequiredMessage = "Đề nghị từ 5.000.000 đồng phải thanh toán bằng chuyển khoản.";
 
 export const paymentId = z.number().int().positive().max(2_147_483_647);
-const isoDate = z.string().refine(value => {
-  if (!value) return true;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "0001-01-01") return false;
-  const date = new Date(value + "T00:00:00.000Z");
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}, "Ngày không hợp lệ.");
+const isoDate = z.string().refine(value => !value || isValidCalendarDate(value), "Ngày không hợp lệ.");
 
 export const paymentMethodSchema = z.enum(["", "TIEN_MAT", "CHUYEN_KHOAN"]);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
@@ -22,11 +18,9 @@ export const paymentPriorities = {
 export const paymentPrioritySchema = z.enum(["THONG_THUONG", "GAP", "KHAN_CAP"]);
 export type PaymentPriority = z.infer<typeof paymentPrioritySchema>;
 
-// PostgreSQL DATE stores the Vietnamese calendar date, represented at UTC midnight by Prisma.
+// Thời hạn tính từ ngày phê duyệt tại Việt Nam. Prisma lưu ngày lịch ở 0 giờ UTC.
 export function paymentDueDate(approval: Date, priority: PaymentPriority) {
-  const localDate = new Intl.DateTimeFormat("en-CA", {
-    year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Ho_Chi_Minh",
-  }).format(approval);
+  const localDate = todayVietnam(approval);
   const due = new Date(localDate + "T00:00:00Z");
   due.setUTCDate(due.getUTCDate() + paymentPriorities[priority].days);
   return due;

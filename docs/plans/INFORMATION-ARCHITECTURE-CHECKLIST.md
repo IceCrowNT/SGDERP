@@ -43,7 +43,7 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 | Tài chính | Menu mở hồ sơ đề nghị, SOP theo quyền và nhà cung cấp. Hai bản mẫu Khách hàng và Dự án tạm ẩn khỏi menu, còn mở được từ liên kết cũ. | [Phạm vi bản mẫu](DEPARTMENT-DEMO-CHECKLIST.md) |
 | Nhân sự và 3D | Nhân sự chứa hồ sơ/cơ cấu; Bản đồ 3D là điểm vào cấp cao nhất, ngay sau Bàn làm việc | Bỏ nhóm Không gian làm việc; giữ LOCATIONS độc lập HR |
 | Quản trị hệ thống | `/system` tổng quan theo quyền; tài khoản, vai trò, vị trí, Quản trị AI và nhật ký. Bấm tên nhóm vào tổng quan, hover mở tác vụ; [plan sở hữu](SYSTEM-SETTINGS-CHECKLIST.md#dashboard-quản-trị) | Vị trí là danh mục nền; chỉ cần LOCATIONS, không yêu cầu quyền admin |
-| Dashboard / Bàn làm việc | Đã bỏ banner/card/biểu đồ/lối tắt lặp, đổi điểm vào thành Bàn làm việc | Trợ lý AI mở mặc định. Tab **Đến lượt tôi** tập hợp các mục cá nhân có thể xử lý từ ba phân hệ. [Bố cục và lộ trình](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026) đã kiểm chứng đợt 1 |
+| Dashboard / Bàn làm việc | Đã bỏ banner/card/biểu đồ/lối tắt lặp, đổi điểm vào thành Bàn làm việc | Trợ lý AI mở mặc định. Tab **Đến lượt tôi** tập hợp các mục cá nhân có thể xử lý từ Công việc, Quy trình, ĐNTT và Hợp đồng. [Bố cục và lộ trình](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026) đã kiểm chứng đợt 1 |
 | Công việc | Bấm tên phân hệ mở tổng quan. Menu con dẫn thẳng tới việc cá nhân và việc phòng ban. | [Quyền và cách đọc số liệu](TASK-MANAGEMENT-CHECKLIST.md#a3-giao-diện-và-form) |
 
 Đợt 18/11 áp dụng đánh giá khung chung đã được người phụ trách duyệt. Chưa phải kiểm toán UX toàn ứng dụng hoặc nghiệm thu bố cục riêng từng phân hệ.
@@ -58,7 +58,7 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 | --- | --- |
 | Lập hoặc tra cứu hồ sơ liên phòng | Hợp đồng (`/contracts`), sau này thêm Phiếu đề xuất và Công văn khi từng tính năng sẵn sàng. |
 | Dùng mẫu đã phát hành, quản lý mẫu hay xem hồ sơ chạy theo sơ đồ | Quy trình theo mẫu (`/workflows`), giữ các quyền hiện hành. |
-| Xử lý việc được giao | [Bàn làm việc → Đến lượt tôi](../../src/lib/dashboard-inbox.ts) hoặc [chuông chung](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ) mở đúng hồ sơ và lượt. PC01 chưa tích hợp vào danh sách chung. |
+| Xử lý việc được giao | [Bàn làm việc → Đến lượt tôi](../../src/lib/dashboard-inbox.ts) hoặc [chuông chung](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ) mở đúng hồ sơ và lượt. PC01 đã dùng cả hai lối vào cho lượt hiện hành. |
 | Lập hồ sơ chuyên ngành | Giữ ĐNTT tại Tài chính → Hồ sơ đề nghị. Áp dụng cùng nguyên tắc cho đơn nghỉ thuộc Nhân sự. |
 
 Giới hạn menu trái ở hai cấp theo [IBM Carbon](https://www.carbondesignsystem.com/building-blocks/core/components/ui-shell-left-panel/guidelines). Việc gom lượt xử lý từ nhiều nguồn tham khảo [SAP My Inbox](https://help.sap.com/docs/SAP_S4HANA_ON-PREMISE/8308e6d301d54584a33cd04a9861bc52/f510145761df5e38e10000000a44147b.html). Giữ cách mở trực tiếp khi chỉ có một mục khả dụng. Người có nhiều mục có thể phải mở nhóm thêm một lần. Khi danh sách dài, ưu tiên tìm theo tên hồ sơ. Có thể bổ sung tìm bằng câu hỏi trong Trợ lý AI sau khi có công cụ tra cứu theo quyền từng loại hồ sơ.

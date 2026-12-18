@@ -12,7 +12,7 @@ import type { ChatTrace } from "@/lib/ai-chat";
 import { locationPath, descendantIds } from "@/lib/location-tree";
 import { isAvailableWorkLocation } from "@/lib/work-location";
 import { createManagerResolver, loadManagerGraph } from "@/lib/employee-manager-resolution";
-import { matchesSupportTarget } from "@/lib/support-target-search";
+import { matchesDirectoryEntry } from "@/lib/employee-directory-search";
 import { matchesSearchText } from "@/lib/search-text";
 import { assigneeIssue } from "@/lib/workflow-access";
 import { canAssignRoleGrants, currentAccountActor } from "@/lib/rbac-server";
@@ -82,7 +82,7 @@ async function searchEmployees(companyId: number, v: z.infer<typeof HrEmployeeSe
   }
   // Same accent-insensitive matching as the ERP directory. Only small directory fields are read.
   const candidates = await db.nhan_su.findMany({ where, select: directoryFields, orderBy });
-  const result = windowOf(candidates.filter(r => matchesSupportTarget({
+  const result = windowOf(candidates.filter(r => matchesDirectoryEntry({
     kind: "people", name: r.ho_ten, code: r.ma_nhan_su, position: r.chuc_vu ?? "", department: r.phong_ban?.ten_phong_ban, departmentCode: r.phong_ban?.ma_phong_ban,
   }, v.search) || matchesSearchText([r.ho_ten, r.ma_nhan_su, r.chuc_vu, r.phong_ban?.ten_phong_ban].join(" "), v.search)), v.page);
   return { ...result, rows: directoryResults(trace, result.rows) };
@@ -130,7 +130,7 @@ async function searchDepartments(companyId: number, v: z.infer<typeof HrDepartme
       _count: { select: { phong_ban_con: { where: { company_id: companyId } }, danh_sach_nhan_su: { where: { company_id: companyId } } } },
     }, orderBy: [{ ma_phong_ban: "asc" }, { id: "asc" }],
   });
-  const result = windowOf(rows.filter(d => matchesSupportTarget({ kind: "departments", name: d.ten_phong_ban, code: d.ma_phong_ban }, v.search)
+  const result = windowOf(rows.filter(d => matchesDirectoryEntry({ kind: "departments", name: d.ten_phong_ban, code: d.ma_phong_ban }, v.search)
     || matchesSearchText(d.ten_phong_ban + " " + d.ma_phong_ban, v.search)), v.page);
   references(trace, "departments", result.rows.flatMap(d => [d.id, d.parent_id]));
   references(trace, "people", result.rows.map(d => d.nguoi_phu_trach?.id));

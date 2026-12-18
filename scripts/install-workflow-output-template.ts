@@ -1,7 +1,7 @@
 import { loadEnvConfig } from "@next/env";
 import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { validateOfficeZip } from "../src/lib/ai-attachment-parser";
+import { validateOfficeZip } from "../src/lib/shared/office-zip";
 import { readDocument } from "../src/lib/document-storage";
 import { installWorkflowOutputTemplate } from "../src/lib/workflow-document-storage";
 import { renderWorkflowOutputWord } from "../src/lib/workflow-output-word";

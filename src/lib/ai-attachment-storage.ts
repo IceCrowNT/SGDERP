@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { z } from "zod";
 import type { tep_dinh_kem_ai } from "@prisma/client";
 import { AttachmentSchema, type AiAttachment } from "./ai-attachments";
-import type { ParsedFile } from "./ai-attachment-parser";
+import type { ParsedFile } from "./shared/document-parser";
 export const attachmentDirectory = () => path.resolve(process.env.AI_ATTACHMENT_STORAGE_DIR || path.join(process.cwd(), "var", "ai-attachments"));
 function directory(key: string) { return path.join(attachmentDirectory(), z.string().uuid().parse(key)); }
 export async function writeAttachment(key: string, original: Buffer, data: ParsedFile, preview?: Buffer) {

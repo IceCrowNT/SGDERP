@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
 import { SearchableSelect, type SearchableOption } from "@/components/ui/searchable-select";
-import type { InventoryCategory, InventoryItem, InventoryOptions } from "./types";
+import type { InventoryCategory, InventoryItem, InventoryOptions } from "@/lib/inventory-types";
 export function TextField<T extends FieldValues>({ form, name, label, required, disabled, numeric, multiline }: { form: UseFormReturn<T>; name: Path<T>; label: string; required?: boolean; disabled?: boolean; numeric?: boolean; multiline?: boolean }) {
   return <FormField control={form.control} name={name} render={({ field }) => <FormItem><FormLabel required={required}>{label}</FormLabel><FormControl>{multiline ? <Textarea {...field} value={field.value ?? ""} aria-required={required} disabled={disabled} /> : <Input {...field} value={field.value ?? ""} aria-required={required} disabled={disabled} type={numeric ? "number" : "text"} min={numeric ? 0 : undefined} step={numeric ? 1 : undefined} onChange={e => field.onChange(numeric ? e.target.value === "" ? null : Number(e.target.value) : name === "price" ? e.target.value || null : e.target.value)} />}</FormControl><FormMessage /></FormItem>} />;
 }

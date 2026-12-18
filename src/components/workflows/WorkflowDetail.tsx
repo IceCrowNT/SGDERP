@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, ChevronRight, CircleStop, History, Printer, UserRound, Building2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { taskReturnLabel, workflowDetailHref } from "@/lib/task-navigation";
+import { returnLabel, workflowDetailHref } from "@/lib/return-navigation";
 import type {
   getWorkflowDetail,
   getWorkflowWorkspace,
@@ -18,7 +18,8 @@ import type {
   WorkflowDraftInput,
 } from "@/lib/validations/workflow";
 import { WorkflowCommandSchema } from "@/lib/validations/workflow";
-import { WORKFLOW_STATUS, WORKFLOW_EVENTS, workflowCommandTones } from "@/lib/workflow-labels";
+import { WORKFLOW_STATUS, WORKFLOW_EVENTS } from "@/lib/workflow-labels";
+import { workflowCommandTones } from "./workflow-command-tones";
 import { diagramActionChoices, type WorkflowFormField } from "@/lib/workflow-diagram";
 import { isWorkflowQrSignatureEvent, requiresWorkflowQrSignature, workflowQrSignatureActionLabel } from "@/lib/workflow-qr-signature";
 import { workflowSignatureSlots } from "@/lib/workflow-signatures";
@@ -182,7 +183,7 @@ export function WorkflowDetail({
   return (
     <div className="min-w-0 space-y-5">
       <Link href={returnHref} className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline">
-        <ArrowLeft className="size-4" aria-hidden="true" /> {taskReturnLabel(returnHref)}
+        <ArrowLeft className="size-4" aria-hidden="true" /> {returnLabel(returnHref)}
       </Link>
       <header className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

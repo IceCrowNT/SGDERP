@@ -10,7 +10,8 @@ import {
 } from "@/actions/workflow";
 import { canWorkflow } from "@/lib/role-catalog";
 import { EmptyPanel } from "@/components/ui/feature-overview";
-import { workflowDetailHref, workflowWorkspaceHref, workflowWorkspaceState } from "@/lib/task-navigation";
+import { workflowDetailHref } from "@/lib/return-navigation";
+import { workflowWorkspaceHref, workflowWorkspaceState } from "@/lib/workflow-navigation";
 import { Button } from "@/components/ui/button";
 import { WorkflowStatusBadge } from "./WorkflowStatusBadge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";

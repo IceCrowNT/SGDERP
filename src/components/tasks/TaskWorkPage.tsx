@@ -7,12 +7,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
 import { canAnnualPlan } from "@/lib/role-catalog";
-import { canTask } from "@/lib/support-task";
-import { annualListHref, isAnnualWorkQuery, parseTaskQuery, taskListHref, type TaskSearchParams } from "@/lib/task-navigation";
+import { canTask } from "@/lib/support-task-permissions";
+import { annualListHref, isAnnualWorkQuery } from "@/lib/annual-plan-navigation";
+import { parseTaskQuery, taskListHref } from "@/lib/task-navigation";
+import { type PageSearchParams } from "@/lib/shared/navigation";
 import { TaskBoard, TaskListError } from "./TaskBoard";
 import { TaskCreate } from "./TaskCreate";
 
-export async function TaskWorkPage({ params, department = false }: { params: TaskSearchParams; department?: boolean }) {
+export async function TaskWorkPage({ params, department = false }: { params: PageSearchParams; department?: boolean }) {
   const session = await getSession();
   const showPlans = canAnnualPlan(session?.annualPlanActions);
   const showTickets = session?.isActiveEmployee && canTask(session.taskActions);

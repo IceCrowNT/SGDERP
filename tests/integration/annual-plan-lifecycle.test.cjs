@@ -15,7 +15,7 @@ Module._load = function (name, ...args) {
 };
 const { db } = require("../../src/lib/db.ts");
 const { splitAnnualPoints } = require("../../src/lib/annual-plan.ts");
-const { todayVietnam } = require("../../src/lib/asset-depreciation.ts");
+const { todayVietnam } = require("../../src/lib/shared/date.ts");
 const { createSessionToken } = require("../../src/lib/session-token.ts");
 const workflow = require("../../src/actions/workflow.ts");
 const { diagramFromSteps } = require("../../src/lib/workflow-diagram.ts");

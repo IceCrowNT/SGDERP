@@ -8,7 +8,7 @@ import { demoModules } from "@/lib/demo-modules"
 import { canViewSystemOverview } from "@/lib/system-access"
 import { canManageAccounts } from "@/lib/account-access"
 import type { SessionUser } from "@/lib/auth"
-import { canTask } from "@/lib/support-task"
+import { canTask } from "@/lib/support-task-permissions"
 import { canAdministerAi, canAnnualPlan } from "@/lib/role-catalog"
 import {
   LayoutDashboard,

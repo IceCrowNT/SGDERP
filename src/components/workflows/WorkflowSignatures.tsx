@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { workflowSignerPath, type WorkflowSignatureSlot } from "@/lib/workflow-signatures";
+import type { WorkflowSignatureSlot } from "@/lib/workflow-signatures";
+import { employeeProfilePath } from "@/lib/employee-link";
 
 function SignedBy({ signature }: { signature: NonNullable<WorkflowSignatureSlot["signature"]> }) {
   const { employeeId, name, time } = signature;
-  const path = workflowSignerPath(employeeId);
+  const path = employeeProfilePath(employeeId);
   const [png, setPng] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {

@@ -18,7 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InventoryCategoryForm, InventoryItemForm } from "./InventoryForms";
 import { InventoryTransactionForm, type TransactionTarget } from "./InventoryTransactionForm";
-import type { InventoryCategory, InventoryDetail, InventoryItem, InventoryList, InventoryOptions } from "./types";
+import type { InventoryCategory, InventoryDetail, InventoryItem, InventoryList, InventoryOptions } from "@/lib/inventory-types";
 
 type Modal = { type: "categories" } | { type: "category"; row?: InventoryCategory } | { type: "item"; row?: InventoryItem } | { type: "transaction"; target: TransactionTarget; detail: InventoryDetail };
 const date = (d: Date) => new Date(d).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });

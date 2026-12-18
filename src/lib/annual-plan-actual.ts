@@ -1,5 +1,5 @@
 import type { AnnualActualPeriod, AnnualStatus } from "./annual-plan";
-import { todayVietnam } from "./asset-depreciation";
+import { todayVietnam } from "./shared/date";
 
 export type AnnualProgressChange = {
   previous: AnnualStatus | null;

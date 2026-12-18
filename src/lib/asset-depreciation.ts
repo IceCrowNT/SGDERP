@@ -1,26 +1,8 @@
-/** Calendar dates are UTC civil dates; the reporting day follows Vietnam time. */
-export function dateInput(value: Date | string | null | undefined): string {
-  return value instanceof Date ? value.toISOString().slice(0, 10) : value?.slice(0, 10) ?? "";
-}
-export function todayVietnam(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-}
-export function validAssetDate(value: string): boolean {
-  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-export function displayAssetDate(value: Date | string | null | undefined): string {
-  const date = dateInput(value);
-  return date ? date.split("-").reverse().join("/") : "Chưa xác định";
-}
-export function displayVnd(value: string | null | undefined): string {
-  return value !== null && value !== undefined && /^\d+$/.test(value)
-    ? `${BigInt(value).toLocaleString("vi-VN")} ₫` : "Chưa xác định";
-}
+import { dateInput, isValidCalendarDate, todayVietnam } from "./shared/date";
+
 export function assetDepreciation(purchase: Date | string | null, months: number | null, price?: string | null, asOf = todayVietnam()) {
   const startDate = dateInput(purchase);
-  if (!validAssetDate(startDate) || !months || !Number.isInteger(months) || months < 1 || months > 1200 || !validAssetDate(asOf)) return null;
+  if (!isValidCalendarDate(startDate, 1000) || !months || !Number.isInteger(months) || months < 1 || months > 1200 || !isValidCalendarDate(asOf, 1000)) return null;
   const start = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(start);
   end.setUTCDate(1); end.setUTCMonth(end.getUTCMonth() + months);

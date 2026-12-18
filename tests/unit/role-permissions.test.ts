@@ -5,6 +5,21 @@ import { canAssignRoleGrants } from "../../src/lib/rbac-server";
 import { actionModules, adminInput } from "../../src/lib/ai-admin-extension";
 import { assignedGroups, permissionChanges, rows } from "../../src/components/roles/permission-groups";
 import { RoleSchema } from "../../src/lib/validations/role";
+import { canTask, taskActions } from "../../src/lib/support-task-permissions";
+
+test("quyền Công việc chỉ nhận đúng phân hệ, phạm vi và cần quyền xem", () => {
+  const view = { phan_he: "SUPPORT_TASK", hanh_dong: "VIEW", pham_vi: "ALL" };
+  const actions = taskActions([
+    view, view, { ...view, hanh_dong: "MANAGE", pham_vi: "DEPARTMENT" },
+    { ...view, hanh_dong: "EXECUTE", phan_he: "WORKFLOW" },
+    { ...view, hanh_dong: "UNKNOWN" }, { ...view, hanh_dong: "CREATE" },
+  ]);
+  assert.deepEqual(actions, ["VIEW", "CREATE"]);
+  assert.equal(canTask(actions, "CREATE"), true);
+  assert.equal(canTask(actions, "MANAGE"), false);
+  assert.equal(canTask(["MANAGE"], "MANAGE"), false);
+  assert.equal(canTask(undefined), false);
+});
 
 test("PC01 giữ từng quyền độc lập, chỉ nhận đúng phân hệ và phạm vi", () => {
   const actions = ["CREATE", "READ_ALL", "LEGAL_REVIEW", "LEGAL_ASSIGN", "CHIEF_APPROVE",

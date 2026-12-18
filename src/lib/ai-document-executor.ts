@@ -1,10 +1,10 @@
 import { AI_LIMITS } from "@/lib/ai-config";
 import type { SessionUser } from "./auth";
 import { db } from "./db";
-import { AttachmentError, safeAttachmentName } from "./ai-attachment-parser";
+import { AttachmentError, safeAttachmentName } from "./shared/attachment";
 import { readAttachmentBytes, readAttachmentData } from "./ai-attachment-storage";
 import { DocumentSchemas, type DocumentToolName } from "./ai-document-tools";
-import { convertOfficeToPdf, runDocumentWorker, validateEditableOffice } from "./ai-document-runtime";
+import { convertOfficeToPdf, runDocumentWorker, validateEditableOffice } from "./shared/document-runtime";
 export type DocumentResult = { bytes: Buffer; filename: string; note: string; sourceIds: number[] };
 export async function executeDocumentTool(session: SessionUser, conversationId: number, name: DocumentToolName, raw: unknown): Promise<DocumentResult> {
   const input = DocumentSchemas[name].parse(raw);

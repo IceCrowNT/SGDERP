@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getVisibleMenuGroups, matchesRoute, getPageContext } from "../../src/components/layout/Sidebar";
-import { annualNotificationHref, annualReturnHref, taskNotificationReturnHref, taskReturnLabel } from "../../src/lib/task-navigation";
+import { annualNotificationHref, notificationReturnHref } from "../../src/lib/notification-navigation";
+import { annualReturnHref, returnLabel } from "../../src/lib/return-navigation";
 import { systemAccess } from "../../src/lib/system-access";
 import type { SessionUser } from "../../src/lib/auth";
 
@@ -92,14 +93,14 @@ test("opening a plan alert returns to its actual source and never links back to 
       assert.equal(detail.pathname, "/plans/30");
       assert.equal(detail.searchParams.get("item"), target.includes("?") ? "5" : null);
       assert.equal(annualReturnHref(detail.searchParams.get("returnTo"), 30), source);
-      assert.equal(taskNotificationReturnHref(detail.pathname, detail.searchParams), source);
+      assert.equal(notificationReturnHref(detail.pathname, detail.searchParams), source);
     }
   }
   assert.equal(annualReturnHref("/plans/30?item=3", 30), null);
   assert.equal(annualNotificationHref("/plans/30?item=5", "/plans/30?item=3"), "/plans/30?item=5");
   assert.equal(annualNotificationHref("/plans/30", "//example.org"), "/plans/30");
   assert.equal(annualNotificationHref("//example.org", "/profile"), "/plans");
-  assert.equal(taskReturnLabel("/workflows?tab=documents"), "Về Kho tài liệu quy trình");
+  assert.equal(returnLabel("/workflows?tab=documents"), "Về Kho tài liệu quy trình");
 });
 
 test("HR overview belongs to HR and remains available to viewers", () => {

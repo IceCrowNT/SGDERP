@@ -15,6 +15,49 @@ Quy định kỹ thuật dùng chung, ổn định cho toàn dự án. Không gh
 - Dùng cách nói phổ thông. Viết ngắn gọn ngay trước đoạn xử lý, nêu lý do hoặc tình huống thực tế. Với đoạn mã đã rõ qua tên hàm và tên biến, có thể bỏ qua chú thích.
 - Khi sửa logic, đọc lại chú thích đi kèm và cập nhật cho đúng hành vi mới. Nếu đoạn đang sửa có chú thích giải thích bằng tiếng Anh, chuyển phần giải thích đó sang tiếng Việt. Giữ nguyên tên hàm, trường dữ liệu và chỉ dẫn dành cho công cụ.
 
+### 1.2. Ranh giới phân hệ và mã nguồn dùng chung
+
+- Mỗi phân hệ chịu trách nhiệm quản lý logic nghiệp vụ,
+  kiểu dữ liệu, hằng số, validation và các hàm nội bộ
+  thuộc phạm vi của mình.
+
+- Không import trực tiếp hàm, kiểu dữ liệu, hằng số,
+  schema validation hoặc thành phần nội bộ của phân hệ
+  khác. Quy định áp dụng cả import type, re-export và
+  dynamic import.
+
+- Khi nhiều phân hệ cần cùng một tiện ích kỹ thuật,
+  kiểm tra thư viện dùng chung hiện có trước. Nếu chưa
+  có, tách phần độc lập với nghiệp vụ thành tiện ích
+  dùng chung. Không sao chép logic giữa các phân hệ.
+
+- Khi cần sử dụng nghiệp vụ của phân hệ khác, chỉ gọi
+  thông qua những hàm và hợp đồng dữ liệu được phân hệ
+  sở hữu công bố rõ trong rule hoặc tài liệu thiết kế.
+  Việc khai báo export không mặc nhiên biến một hàm
+  nội bộ thành hàm dùng chung.
+
+- Thư viện kỹ thuật dùng chung không phụ thuộc ngược
+  vào mã nghiệp vụ riêng. Backend không import mã từ
+  thư mục component giao diện.
+
+- Không tạo vòng phụ thuộc giữa các phân hệ. Khi phát
+  sinh phụ thuộc hai chiều, rà soát lại trách nhiệm,
+  tách phần dùng chung hoặc xác định nơi điều phối.
+
+- Các thao tác liên phân hệ phải giữ nguyên kiểm tra
+  quyền, phạm vi dữ liệu, validation, giao dịch và
+  lịch sử nghiệp vụ của chức năng gốc.
+
+- Giữ kiến trúc Server Actions → Prisma → PostgreSQL.
+  Không bổ sung Repository, Service Interface hoặc
+  HTTP API nội bộ chỉ để thực hiện phân tách phân hệ.
+
+- Khi phát triển hoặc sửa chức năng, phải kiểm tra
+  các phụ thuộc liên quan. Vi phạm tồn tại được ghi
+  nhận trong kế hoạch chuẩn hóa để xử lý từng phần.
+  Không tạo thêm phụ thuộc sai nguyên tắc.
+
 ## 2. Phiên, quyền và phạm vi dữ liệu
 
 - Danh tính người thao tác và công ty lấy từ phiên server, không lấy từ payload. ID đối tượng cần sửa có thể đến từ client nhưng phải được xác minh quyền sở hữu, phạm vi công ty và quyền thao tác.

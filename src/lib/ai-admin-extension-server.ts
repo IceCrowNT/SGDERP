@@ -12,17 +12,13 @@ import {
   ROLE_MODULES,
   LEVEL_LABELS,
 } from "./role-catalog";
-import { taskActions } from "./support-task";
+import { taskActions } from "./support-task-permissions";
 import { notificationAccess } from "./notification-access";
-import { getTaskNotifications } from "@/actions/support-task";
+import { getAccountNotifications } from "@/actions/notification";
 import { getAuditLogs } from "./audit";
 import { getAiGovernance } from "@/actions/ai-governance";
 import { AI_JOB_LABELS } from "./validations/ai-governance";
-import {
-  annualNotificationHref,
-  taskNotificationHref,
-  workflowDetailHref,
-} from "./task-navigation";
+import { noticeHref } from "./notification-navigation";
 import type {
   ExtensionContext,
   ExtensionCard,
@@ -51,24 +47,17 @@ export async function execute(
   const scope = { company_id: s.companyId };
   if (name === "list_my_notifications") {
     const p = adminInput.notice.parse(input),
-      notices = await getTaskNotifications(p.page, s.userId, p.actionable);
+      notices = await getAccountNotifications(p.page, s.userId, p.actionable, undefined, true);
     if (!notices.success) throw Error(notices.message);
     const back = `/?desk=ai&aiChat=${ctx.conversationId}`;
     const rows = notices.rows
-      .filter((n) => n.title)
+      .filter((n) => n.title && n.source !== "contract")
       .map((n) => ({
         id: n.id,
         title: n.title!,
         summary: n.summary,
         unread: n.unreadCount,
-        href:
-          "planHref" in n
-            ? annualNotificationHref(n.planHref, back)
-            : n.source === "paymentRequest"
-              ? `/accounting/requests/${n.targetId}`
-              : n.source === "workflow"
-                ? workflowDetailHref(n.targetId, back)
-                : taskNotificationHref(n.targetId, back),
+        href: noticeHref(n, back),
       }));
     trace.extensionRefs = rows.map((n) => ({ kind: "notification", id: n.id }));
     return rows.length
@@ -344,7 +333,7 @@ export async function assertAccess(
     if (kind === "notification") {
       const access = await notificationAccess(tx, fresh);
       count = await tx.thong_bao_cong_viec.count({
-        where: { AND: [where, access.owner, access.visible] },
+        where: { hop_dong_id: null, AND: [where, access.owner, access.visible] },
       });
     } else if (kind === "audit")
       count = await tx.nhat_ky_hoat_dong.count({ where });
