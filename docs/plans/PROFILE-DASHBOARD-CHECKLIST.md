@@ -4,7 +4,7 @@
 
 - [x] Chat dashboard là khả năng nền của mọi tài khoản hợp lệ gồm DEFAULT; không cấp grant nghiệp vụ. Chi tiết và kiểm chứng tại [plan AI — 20/11](AI-ASSISTANT-CHECKLIST.md#mở-chatbot-cho-mọi-tài-khoản--20112026).
 
-Cập nhật **01/12/2026** về cấp tài khoản nhân viên và quyền của vai trò mặc định. Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
+Cập nhật **17/12/2026**. [Đã kiểm tra hiện tượng tải lại trang trên máy phát triển](#kết-quả-kiểm-tra). Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
 
 Rule nghiệp vụ: [PROFILE-DASHBOARD-RULES](../../.agents/rules/PROFILE-DASHBOARD-RULES.md).
 
@@ -132,6 +132,9 @@ Dùng cột và cơ chế phiên hiện có theo [Thiết kế DB cần giữ](#
 - [x] Giao diện desktop/mobile, lỗi form có dấu `*` và cảnh báo; hồi quy HR, tài khoản, phân quyền, workflow đạt.
 
 ## Kết quả kiểm tra
+
+- [x] Kiểm tra vòng lặp tải lại trên ERP local ngày 17/12. Bàn làm việc và Phòng ban trả HTTP 200, các lượt tải lại đi kèm sự kiện tự làm mới của Next.js (HMR). Máy chủ cổng 4000 ngừng lặp và ổn định hơn 5 phút. Đã chuyển [nhật ký máy chủ](../ARCHITECTURE.md#nhat-ky-next-dev) vào thư mục riêng của Next.js. Vòng lặp dừng trước lúc chuyển tệp. Thử ghi log liên tục trên bản sao không tái hiện lỗi nên chưa xác định tác nhân khởi phát.
+- [x] Hai lượt kiểm thử Chrome trên bản sao với DB và tài khoản thử riêng. Mở Bàn làm việc và Phòng ban tổng cộng tám lần, mỗi lần chỉ có một yêu cầu tải tài liệu, không có lỗi trang hoặc HTTP 500. Kiểm tra TypeScript, Prisma và ESLint cho phần thay đổi giai đoạn 1 đạt. Không đổi logic đăng nhập, quyền hay dữ liệu đang sử dụng.
 
 Dashboard 17/11: đã chuyển sang Bàn làm việc với AI và Việc của tôi. Hồi quy 205 hồ sơ đạt: số đếm, phân trang và cách ly quyền giữa các tài khoản. TypeScript/lint/build đạt; 8 E2E workspace và kiểm tra UI chỉ đọc trên local, desktop/mobile 390px, được quản lý tại [plan AI](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026). Ảnh và kết quả tại `outputs/ai-dashboard/`; chưa nghiệm thu trên điện thoại thật hoặc API thật.
 

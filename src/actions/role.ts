@@ -13,6 +13,7 @@ import {
   workflowActions,
   aiActions,
   annualPlanActions,
+  contractActions,
 } from "@/lib/role-catalog";
 import { currentActor, ensureAdministrator } from "@/lib/rbac-server";
 import {
@@ -64,6 +65,7 @@ export async function getRoles() {
       permissions: permissionLevels(r.danh_sach_quyen.map((p) => p.quyen)),
       taskActions: taskActions(r.danh_sach_quyen.map(p => p.quyen)),
       annualPlanActions: annualPlanActions(r.danh_sach_quyen.map(p => p.quyen)),
+      contractActions: contractActions(r.danh_sach_quyen.map(p => p.quyen)),
       workflowActions: workflowActions(r.danh_sach_quyen.map((p) => p.quyen)),
       aiActions: aiActions(r.danh_sach_quyen.map((p) => p.quyen)),
       retainedPermissions: r.danh_sach_quyen
@@ -234,6 +236,8 @@ export async function saveRole(input: unknown, chat?: AdminConfirmation) {
           (p.phan_he !== "INVENTORY" || v.permissions.INVENTORY !== undefined) &&
           (p.phan_he !== "SUPPORT_TASK" || v.taskActions !== undefined) &&
           (p.phan_he !== "ANNUAL_PLAN" || v.annualPlanActions !== undefined) &&
+          // Biểu mẫu cũ và thẻ chat sửa nhóm khác có thể bỏ qua PC01. Chỉ mảng rỗng mới thu hồi cả nhóm.
+          (p.phan_he !== "CONTRACT" || v.contractActions !== undefined) &&
           (p.phan_he !== "WORKFLOW" || v.workflowActions !== undefined) &&
           (p.phan_he !== "AI" || v.aiActions !== undefined) &&
           (p.phan_he !== "LOCATIONS" || v.permissions.LOCATIONS !== undefined),
@@ -256,6 +260,11 @@ export async function saveRole(input: unknown, chat?: AdminConfirmation) {
       for (const action of new Set(v.annualPlanActions ?? [])) {
         const p = editable.find(p => p.phan_he === "ANNUAL_PLAN" && p.hanh_dong === action);
         if (!p) throw Error("Danh mục quyền kế hoạch chưa sẵn sàng.");
+        selected.push(p.id);
+      }
+      for (const action of v.contractActions ?? []) {
+        const p = editable.find(p => p.phan_he === "CONTRACT" && p.hanh_dong === action);
+        if (!p) throw Error("Danh mục quyền hợp đồng chưa sẵn sàng.");
         selected.push(p.id);
       }
       for (const action of new Set(v.workflowActions ?? [])) {
@@ -283,7 +292,7 @@ export async function saveRole(input: unknown, chat?: AdminConfirmation) {
               company_id: session.companyId,
             },
           });
-      // Preserve historical workflow/unsupported/scoped grants; never flatten them to MANAGE.
+      // Giữ nguyên quyền lịch sử, ngoài ma trận hoặc có phạm vi hẹp hơn công ty.
       await tx.vai_tro_quyen.deleteMany({
         where: {
           role_id: role.id,
@@ -318,6 +327,7 @@ export async function saveRole(input: unknown, chat?: AdminConfirmation) {
           permissions: v.permissions,
           taskActions: v.taskActions ?? taskActions(before?.danh_sach_quyen.map(p => p.quyen) ?? []),
           annualPlanActions: v.annualPlanActions ?? annualPlanActions(before?.danh_sach_quyen.map(p => p.quyen) ?? []),
+          contractActions: v.contractActions ?? contractActions(before?.danh_sach_quyen.map(p => p.quyen) ?? []),
           aiActions: v.aiActions ?? aiActions(before?.danh_sach_quyen.map(p => p.quyen) ?? []),
           workflowActions:
             v.workflowActions ??

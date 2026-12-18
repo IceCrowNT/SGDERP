@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { bootstrapHrFinal } from "./bootstrap-hr-final";
+import { CONTRACT_ACTIONS, CONTRACT_LABELS } from "../src/lib/role-catalog";
 
 const prisma = new PrismaClient();
 
@@ -75,6 +76,10 @@ async function main() {
 
   // 3. Tạo Danh mục Quyền cơ bản (Permissions)
   const permissionDefs = [
+    // Chỉ tạo danh mục cho bản cài mới. Quản trị viên tự chọn từng quyền Hợp đồng tại /roles.
+    ...CONTRACT_ACTIONS.map(action => ({
+      module: "CONTRACT", action, name: CONTRACT_LABELS[action], scope: "ALL",
+    })),
     { module: "SUPPLIERS", action: "MANAGE", name: "Quản lý nhà cung cấp", scope: "ALL" },
     { module: "PAYMENT_ACCOUNTANT", action: "MANAGE", name: "Duyệt ĐNTT · Kế toán", scope: "ALL" },
     { module: "PAYMENT_CHIEF", action: "MANAGE", name: "Duyệt ĐNTT · Kế toán trưởng", scope: "ALL" },

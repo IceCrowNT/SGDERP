@@ -20,6 +20,8 @@ import {
   type AiAction,
   ANNUAL_PLAN_LABELS,
   type AnnualPlanAction,
+  CONTRACT_LABELS,
+  type ContractAction,
 } from "@/lib/role-catalog";
 import type { PermissionLevel } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -55,17 +57,20 @@ function PermissionSummary({
   ai = [],
   tasks = [],
   annualPlans = [],
+  contracts = [],
 }: {
   actions?: WorkflowAction[];
   ai?: AiAction[];
   tasks?: TaskAction[];
   annualPlans?: AnnualPlanAction[];
+  contracts?: ContractAction[];
   levels: Record<string, PermissionLevel>;
 }) {
   return (
     <div className="flex flex-wrap gap-2">
       {tasks.map(a => <Badge key={a} variant="secondary">Công việc: {TASK_LABELS[a]}</Badge>)}
       {annualPlans.map(a => <Badge key={a} variant="secondary">{ANNUAL_PLAN_LABELS[a]}</Badge>)}
+      {contracts.map(a => <Badge key={a} variant="secondary">Hợp đồng · {CONTRACT_LABELS[a]}</Badge>)}
       {ai.map(a => <Badge key={a} variant="secondary">{AI_LABELS[a]}</Badge>)}
       {actions.map((a) => (
         <Badge key={a} variant="secondary">
@@ -79,7 +84,7 @@ function PermissionSummary({
           </Badge>
         ) : null,
       )}
-      {!tasks.length && !actions.length && !ai.length && !annualPlans.length &&
+      {!tasks.length && !actions.length && !ai.length && !annualPlans.length && !contracts.length &&
         !ROLE_MODULES.some(
           (m) => levels[m.code] && levels[m.code] !== "NONE",
         ) && (
@@ -412,6 +417,7 @@ function AssignmentForm({
             levels={effective(selected)}
             tasks={[...new Set(selected.flatMap(role => role.taskActions))]}
             annualPlans={[...new Set(selected.flatMap(role => role.annualPlanActions))]}
+            contracts={[...new Set(selected.flatMap(role => role.contractActions))]}
             ai={[...new Set(selected.flatMap(role => role.aiActions))]}
             actions={[...new Set(selected.flatMap(role => role.workflowActions))]}
           />

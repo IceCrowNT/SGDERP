@@ -1,6 +1,6 @@
 # Kiến trúc thông tin và điều hướng SDG ERP
 
-Cập nhật **10/12/2026**. **Đã triển khai khung điều hướng chung và đợt đầu Tài sản & vật tư; chờ người dùng dùng thử.** Đây là plan điều phối thiết kế nhiều phân hệ, không phải phân hệ nghiệp vụ mới. Chuẩn kỹ thuật/UX tiếp tục theo [Frontend](../../.agents/rules/FRONTEND-RULES.md); nghiệp vụ và kiểm thử riêng thuộc plan từng phân hệ.
+Cập nhật **18/12/2026**. **Đã triển khai khung điều hướng chung và đợt đầu Tài sản & vật tư.** [Hợp đồng tạm giữ ở thanh bên](#nhóm-hồ-sơ-và-quy-trình). Chuẩn kỹ thuật và trải nghiệm dùng chung theo [Frontend](../../.agents/rules/FRONTEND-RULES.md). Nghiệp vụ và kiểm thử riêng thuộc kế hoạch từng phân hệ.
 
 Đọc nhanh: [A. Tổng quan](#a-tổng-quan) · [B. Trình tự áp dụng](#b-trình-tự-áp-dụng) · [Kiểm chứng](#kiểm-chứng).
 
@@ -48,6 +48,21 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 
 Đợt 18/11 áp dụng đánh giá khung chung đã được người phụ trách duyệt. Chưa phải kiểm toán UX toàn ứng dụng hoặc nghiệm thu bố cục riêng từng phân hệ.
 
+### Nhóm hồ sơ và quy trình
+
+**Đã chốt cho hiện tại.** Giữ Hợp đồng ở cấp chính trên thanh bên, sau Kế hoạch năm và trước Quy trình. Việc chọn nhóm cha để sau. Nếu chuyển vào nhóm khác, có thể giữ nguyên địa chỉ sổ `/contracts` và từng hồ sơ `/contracts/[id]` để liên kết cũ tiếp tục hoạt động.
+
+**Phương án để xem xét sau.** Nhóm **Hồ sơ & Quy trình** có thể thay hai mục chính Hợp đồng và Quy trình. Người dùng tìm theo loại hồ sơ dù luồng xử lý được lập trình riêng hay chạy theo mẫu. Hợp đồng vẫn giữ [quyền và luồng PC01](../../.agents/rules/CONTRACT-MANAGEMENT-RULES.md#phạm-vi-đã-chốt). Nhóm chỉ tập hợp các lối vào được phép dùng, không phát sinh quyền chung.
+
+| Người dùng muốn làm gì? | Điểm vào đề xuất |
+| --- | --- |
+| Lập hoặc tra cứu hồ sơ liên phòng | Hợp đồng (`/contracts`), sau này thêm Phiếu đề xuất và Công văn khi từng tính năng sẵn sàng. |
+| Dùng mẫu đã phát hành, quản lý mẫu hay xem hồ sơ chạy theo sơ đồ | Quy trình theo mẫu (`/workflows`), giữ các quyền hiện hành. |
+| Xử lý việc được giao | [Bàn làm việc → Đến lượt tôi](../../src/lib/dashboard-inbox.ts) hoặc [chuông chung](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ) mở đúng hồ sơ và lượt. PC01 chưa tích hợp vào danh sách chung. |
+| Lập hồ sơ chuyên ngành | Giữ ĐNTT tại Tài chính → Hồ sơ đề nghị. Áp dụng cùng nguyên tắc cho đơn nghỉ thuộc Nhân sự. |
+
+Giới hạn menu trái ở hai cấp theo [IBM Carbon](https://www.carbondesignsystem.com/building-blocks/core/components/ui-shell-left-panel/guidelines). Việc gom lượt xử lý từ nhiều nguồn tham khảo [SAP My Inbox](https://help.sap.com/docs/SAP_S4HANA_ON-PREMISE/8308e6d301d54584a33cd04a9861bc52/f510145761df5e38e10000000a44147b.html). Giữ cách mở trực tiếp khi chỉ có một mục khả dụng. Người có nhiều mục có thể phải mở nhóm thêm một lần. Khi danh sách dài, ưu tiên tìm theo tên hồ sơ. Có thể bổ sung tìm bằng câu hỏi trong Trợ lý AI sau khi có công cụ tra cứu theo quyền từng loại hồ sơ.
+
 ## B. Trình tự áp dụng
 
 ### 1. Xác lập nền thiết kế
@@ -61,6 +76,10 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 - [x] Đăng ký plan điều phối trong router và tổng quan; không thay ba rule kỹ thuật chung.
 
 ### 2. Hoàn thiện bản đồ điều hướng
+
+- [x] [Hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#dùng-thử-giai-đoạn-1) vào thẳng sổ tại `/contracts`. Menu hiện theo quyền chức năng hoặc hồ sơ đã tham gia, độc lập với Quy trình.
+- [ ] Nếu sau này [đổi nhóm](#nhóm-hồ-sơ-và-quy-trình), chuyển [điều kiện hiển thị](../../src/components/layout/Sidebar.tsx#L158) từ nhóm sang mục Hợp đồng. Kiểm tra tiêu đề, liên kết cũ, tài khoản chỉ thấy một mục, thấy nhiều mục, không thấy mục nào và người từng tham gia hồ sơ. Đề xuất ẩn [thẻ Hợp đồng mẫu trong Tài sản & vật tư](../../src/app/%28dashboard%29/asset-management/previews.ts#L5).
+- [ ] Khi chuyển một mẫu thành tính năng riêng, xác định nơi lập mới duy nhất, giữ đường tra cứu hồ sơ cũ và kiểm tra liên kết từ tính năng khác. Ví dụ [ĐNTT đang chọn Phiếu đề xuất từ hồ sơ Quy trình](../../src/actions/payment-request.ts#L90). Đối chiếu [thứ tự ưu tiên](DIGITAL-TRANSFORMATION-CHECKLIST.md#ưu-tiên-tiếp-theo) trước khi triển khai.
 
 - [x] Chốt bản đồ điểm vào, cấp nội dung và quyền theo bảng dưới; giữ toàn bộ URL.
 - [x] Menu đặt **Công việc → Kế hoạch năm → Quy trình** ngang cấp. Dùng Bàn làm việc để vào theo lượt cá nhân. Danh sách theo nguồn mở đúng hồ sơ gốc và giữ bộ lọc khi quay lại. Đã kiểm tra 24 ca điều hướng và phân trang, cùng menu Chrome ở chiều rộng 1440 và 390 px.

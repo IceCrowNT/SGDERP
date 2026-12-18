@@ -6,6 +6,7 @@ import { currentAccountActor } from "./rbac-server";
 import {
   aiActions,
   annualPlanActions,
+  contractActions,
   workflowActions,
   permissionLevels,
   ROLE_MODULES,
@@ -328,6 +329,7 @@ export async function assertAccess(
       ...actor,
       taskActions: taskActions(actor.grants),
       annualPlanActions: annualPlanActions(actor.grants),
+      contractActions: contractActions(actor.grants),
       aiActions: aiActions(actor.grants),
       workflowActions: workflowActions(actor.grants),
     };

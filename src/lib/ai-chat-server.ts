@@ -10,7 +10,7 @@ import { AI_HR_READ_TOOLS } from "./ai-hr-read";
 import { AI_HR_WRITE_TOOLS } from "./ai-hr-write";
 import { canDesignWorkflowTemplates, workflowRecordScope } from "./workflow-access";
 import { taskActions } from "./support-task";
-import { aiActions, annualPlanActions, workflowActions } from "./role-catalog";
+import { aiActions, annualPlanActions, contractActions, workflowActions } from "./role-catalog";
 import { assertAssignableRoles, currentAccountActor } from "./rbac-server";
 import type { Prisma, tin_nhan_ai } from "@prisma/client";
 import { hasPermission, type SessionUser } from "@/lib/auth";
@@ -106,6 +106,7 @@ export async function assertChatSources(tx: Prisma.TransactionClient, session: S
     const current = { ...session, permissions: actor.permissions, employeeId: actor.employeeId,
       departmentId: actor.departmentId, isActiveEmployee: actor.isActiveEmployee,
       taskActions: taskActions(actor.grants), workflowActions: workflowActions(actor.grants),
+      contractActions: contractActions(actor.grants),
       aiActions: aiActions(actor.grants), annualPlanActions: annualPlanActions(actor.grants) };
     for (const trace of extensionTraces.values()) {
       const domain = extensionOwner(trace.tool)!;

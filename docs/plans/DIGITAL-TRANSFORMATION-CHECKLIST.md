@@ -1,6 +1,6 @@
 # Kế hoạch số hóa và báo cáo công việc
 
-Cập nhật: **11/12/2026**. Đây là lộ trình số hóa chung, không phải plan của một tính năng hoặc bảng DB riêng. Nền phân quyền, tài sản, vật tư, vị trí/3D và các công cụ AI đã có kết quả kỹ thuật ở mức khác nhau; bước tiếp theo vẫn là phân công, dùng thử và nghiệm thu theo từng plan. Kế hoạch phát triển không đồng nghĩa đã nghiệm thu hoặc thay thế 1Office. Đối chiếu code/DB tại [tổng quan](README.md#đối-chiếu-plan-với-code-và-db).
+Cập nhật **17/12/2026**. Lộ trình điều phối chung. Theo thông tin người phụ trách cung cấp, 1Office hết hạn ngày **30/12/2026** và Tập đoàn không gia hạn. Mục tiêu chuyển sang SDG ERP và [thứ tự ưu tiên](#ưu-tiên-tiếp-theo) đã được xác định. Thời điểm áp dụng từng nghiệp vụ còn chờ xác nhận. [Tổng quan triển khai](README.md#đối-chiếu-plan-với-code-và-db).
 
 ## Hiện trạng đã nắm
 
@@ -9,7 +9,8 @@ Cập nhật: **11/12/2026**. Đây là lộ trình số hóa chung, không ph�
 - [x] Khảo sát tài liệu nội bộ, cẩm nang hội nhập, phân hệ/quản trị và một số luồng 1Office; lưu các export, đối chiếu và báo cáo nguồn cục bộ.
 - [x] Nhận file HR final 72 người; HR/cơ cấu ERP hiện quản lý độc lập sau nhập ban đầu, không còn yêu cầu đồng bộ HR từ 1Office.
 - [x] Có nền nhân sự, tài khoản, cơ cấu/head, 3D nhân sự và kiểm tra phiên/quyền; tiến độ kỹ thuật theo từng kế hoạch phân hệ.
-- [x] Đã dựng bản xem trước báo cáo thử việc cập nhật đến 10/12/2026, gồm ba trang A4 về vận hành IT, phát triển ERP và kế hoạch 3–6 tháng. Ảnh in lưu tại `outputs/bao-cao-thu-viec-20261210/`.
+- [x] [Báo cáo thử việc](../../outputs/bao-cao-thu-viec-20261210/ban-2/Bao-cao-thu-viec-co-dong-cham-nhan-xet.docx) trình bày kế hoạch theo ba giai đoạn. Trang 3 có dòng chấm để Trưởng phòng HCNS và Tổng Giám đốc ghi ý kiến, ký xác nhận, cùng phần ký của người lập báo cáo.
+- [x] Thống nhất [phần đầu báo cáo Word](../../AGENTS.md#mau-bao-cao-sao-do) theo bản thử việc. Dùng [mẫu DOTX](../../outputs/mau-bieu-sao-do-20261216/Mau-bao-cao-Sao-Do.dotx) để tạo báo cáo mới hoặc [bản DOCX](../../outputs/mau-bieu-sao-do-20261216/Mau-bao-cao-Sao-Do.docx) để chỉnh sửa trực tiếp. Đã kiểm tra mẫu một trang A4 trong Microsoft Word.
 - [x] Đồng bộ Excel ngày 05/11 từ bản Word người phụ trách tự chỉnh: kỳ lũy kế đến 05/11, bốn dữ liệu nền, sơ đồ mạng/tổng đài, thử nghiệm tìm hiểu 1Office, 27 quy trình mẫu, tài sản dự phòng, vòng lặp phát triển và kế hoạch tên miền/VPS. Excel giữ 5 sheet; đã kiểm tra trực quan và quét lỗi công thức. File tại `outputs/bao-cao-2-thang-project-20261102/`, không đưa Git.
 - [x] Rút gọn sáu kế hoạch ngày 04/11; giữ quyết định hiện hành, bỏ lịch sử lặp và chuyển thiết kế workflow sang tài liệu riêng.
 - [x] Điều chỉnh báo cáo theo xác nhận ngày 20/11: **chỉ phần mềm ERP**, gồm 13 phân hệ và 113 hạng mục; **chỉ Quy trình về 0% — chờ đánh giá plan**. Giữ 10 hạng mục Quy trình trong bảng dự định làm; khôi phục thanh tiến độ của 12 phân hệ còn lại theo hiện trạng kỹ thuật đã đối chiếu. Quy đổi chưa triển khai/khảo sát/thiết kế/bản thử/kiểm chứng kỹ thuật thành 0/25/50/75/100%; trung bình các phân hệ là 76%, không phải tỷ lệ nghiệm thu. Loại vận hành IT, khảo sát mạng–thiết bị và lộ trình 1Office; Công việc/ticket độc lập, làm trước báo cáo tuần. Ngày và thời hạn tiếp theo chờ chốt. Nguồn, bản trước chỉnh sửa và đầu ra tại `outputs/bao-cao-tinh-nang-tien-do-20261119/`, không đưa Git. Kiểm tra DB Quy trình không có bản ghi cần xóa; giữ cấu trúc và plan, chi tiết tại [plan Quy trình](WORKFLOW-CHECKLIST.md).
@@ -25,11 +26,13 @@ Thông tin cập nhật trong báo cáo: 1Office phục vụ các quy trình c�
 
 | Thứ tự | Công việc | Kết quả cần có |
 | --- | --- | --- |
-| 1 | Dùng thử nền phân quyền đã triển khai | Xác nhận người dùng, quyền thực tế và nghiệm thu; không coi trang role/server guard là chưa xây |
-| 2 | Xác nhận người phụ trách phòng và đầu mối nghiệp vụ | Phân công thực tế, phạm vi quyền rõ ràng |
-| 3 | Thử một workflow nhỏ | Một luồng chạy được, có lịch sử và người nghiệm thu |
-| 4 | Triển khai tài sản và mở rộng 3D khi được yêu cầu | Theo plan riêng; dùng lại nền vị trí đã có, xác nhận dữ liệu và phạm vi trước triển khai |
-| 5 | Mở rộng từng đợt | Có người dùng, dữ liệu, đào tạo và tiêu chí thành công |
+| 1 | [Soạn thảo, thẩm định và quản lý hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md) | Hoàn thành Hợp đồng trước. Các phòng kiểm tra đúng người, đúng bản, đủ lượt duyệt, ký nháy, in và tra cứu sau lưu trữ. |
+| 2 | Duyệt đề xuất | Chỉ triển khai khi Hợp đồng đạt yêu cầu. Phạm vi nghiệp vụ và thời điểm áp dụng chưa được thống nhất. |
+| 3 | Các nghiệp vụ còn lại | Từng phòng xác nhận nhu cầu và mức độ ưu tiên trước khi xếp lịch. |
+
+- [x] [Báo cáo lộ trình, bản 18](../../outputs/lo-trinh-sdg-erp-20261215/Bao-cao-lo-trinh-SDG-ERP-2026-2027-v18.docx) dùng phần đầu trang theo mẫu chung. Bản in giữ đủ 8 trang, gồm bảng tiến độ trang 5 và thuyết minh cho 15 hạng mục. Kế hoạch năm lập và trình tháng 2–3, giao việc tháng 4. Tháng 2–4 phân tích quy trình đang dùng trên 1Office để chuyển thành chức năng nghiệp vụ. Hợp đồng là trường hợp đầu tiên. Công việc phối hợp liên phòng ban dự kiến tháng 4–6, Nhân sự (đơn từ, chấm công, ngày phép) tháng 5–8. KPI tháng 9–11 tính từ kết quả công việc đã được xác nhận trên phần mềm, theo hệ số do Sao Đỏ quyết định. Dự án và Khách hàng là đề xuất cho tháng 9–12, chưa nghiên cứu. Ba mốc Tài chính tương ứng với thanh toán, tạm ứng và hoàn ứng trong tháng 4, 5 và 6. Tài sản và vật tư, Bản đồ 3D, Tài liệu và trợ lý AI được mở rộng xuyên năm cùng với vận hành, bảo trì và cải tiến. AI chỉ gợi ý ở những nghiệp vụ phù hợp, người dùng có thẩm quyền duyệt trước khi áp dụng. Phần cuối ghi riêng góp ý của Ban QLDA.
+- [ ] Xác nhận giờ dừng truy cập và khả năng xuất hồ sơ. Kiểm tra tệp, lịch sử duyệt ngoài 1Office và bàn giao từng hồ sơ còn mở cho người tiếp nhận.
+- [ ] Kiểm tra quyền theo phân công thực tế. Các việc đã dự kiến trước đây gồm thử một quy trình nhỏ, triển khai tài sản và mở rộng 3D sẽ được xếp lịch theo nhu cầu từng phòng.
 
 ## Việc cần chốt và chuẩn bị
 
@@ -50,7 +53,7 @@ Thông tin cập nhật trong báo cáo: 1Office phục vụ các quy trình c�
 - [ ] Người dùng thử mở hồ sơ bằng tài khoản đã cấp và lưu bản sửa trong ERP trên VPS mới.
 - [ ] Xác định người bảo trợ/quản lý trực tiếp, đầu mối các phòng và 3 KPI đánh giá công việc.
 - [ ] Xác nhận quy trình thực sự đang dùng, phiên bản hiệu lực, hệ thống/file ngoài 1Office và vấn đề người dùng gặp; không kết luận module trống là không cần.
-- [ ] Phân loại từng nhu cầu: tối ưu 1Office, tích hợp hoặc xây ERP; không nhập/duyệt chính thức hai nơi cho cùng hồ sơ.
+- [ ] Thống nhất nơi tiếp nhận từng loại hồ sơ khi dừng 1Office và cách theo dõi tạm nếu ERP chưa sẵn sàng. Mỗi hồ sơ chỉ xử lý chính thức tại một nơi.
 - [ ] Chốt quyền đọc HR nhạy cảm và phạm vi nghiệp vụ; hoàn thiện secret môi trường, kiểm thử quyền/khác công ty, backup–restore trước mở dùng thật.
 - [ ] Chuẩn bị hồ sơ phạm vi/yêu cầu, UAT, triển khai–nghiệm thu, vận hành–bàn giao; rà soát lint và nợ kỹ thuật ngoài các phần đã kiểm thử.
 - [ ] Chọn nhóm pilot, đo trước/sau, ghi lỗi/phản hồi và tiêu chí nghiệm thu/quay lui.
@@ -68,7 +71,7 @@ Báo cáo tổng hợp tính năng/tiến độ hiện tại **chỉ tập trung
 | Trước hết thử việc 5 ngày (T−5) | Báo cáo tổng hợp kết quả, tồn đọng và kế hoạch tiếp theo |
 
 - [ ] Chốt ngày bắt đầu/kết thúc để quy đổi thành lịch cụ thể. Tách chỉ tiêu cam kết khỏi mục tiêu phấn đấu vượt; không bảo đảm vượt khi chưa có bằng chứng.
-- [ ] Định hướng 6–12 tháng, kể cả khả năng thay phần lớn/toàn bộ 1Office, chỉ xem xét sau đánh giá nhu cầu, nguồn lực và nghiệm thu; chưa phải phạm vi được duyệt.
+- [ ] Sau chuyển đổi, tổng hợp các nghiệp vụ còn xử lý tạm và đề xuất thứ tự phát triển tiếp theo.
 
 **Ràng buộc:** không truy cập 1Office bằng tài khoản/session cũ; phải được cấp lại và nêu phạm vi, mặc định chỉ đọc/export. Tài liệu nội bộ, ảnh, bản xuất và script tạm lưu cục bộ; Git giữ mã nguồn cùng tài liệu thiết kế/plan/rule Markdown.
 

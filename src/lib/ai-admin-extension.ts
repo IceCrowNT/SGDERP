@@ -3,6 +3,7 @@ import { hasPermission, type SessionUser } from "./auth";
 import {
   AI_LABELS,
   ANNUAL_PLAN_LABELS,
+  CONTRACT_LABELS,
   WORKFLOW_LABELS,
   canAi,
   ROLE_MODULES,
@@ -34,6 +35,11 @@ function tool(
 }
 export const actionModules = {
   AI: { label: "AI", field: "aiActions", actions: AI_LABELS },
+  CONTRACT: {
+    label: "Hợp đồng",
+    field: "contractActions",
+    actions: CONTRACT_LABELS,
+  },
   ANNUAL_PLAN: {
     label: "Kế hoạch năm",
     field: "annualPlanActions",
@@ -164,7 +170,7 @@ export const adminInput = {
   operation: z
     .object({
       roleId: id,
-      module: z.enum(["AI", "ANNUAL_PLAN", "SUPPORT_TASK", "WORKFLOW"]),
+      module: z.enum(["AI", "ANNUAL_PLAN", "CONTRACT", "SUPPORT_TASK", "WORKFLOW"]),
       permission: z.string().max(40),
       enabled: z.boolean(),
     })

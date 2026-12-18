@@ -16,6 +16,7 @@ import {
   Building2,
   ListTodo,
   FolderKanban,
+  FileSignature,
   CalendarDays,
   BookOpenCheck,
   ShieldCheck,
@@ -124,6 +125,10 @@ export const menuGroups: MenuGroup[] = [
     items: [{ label: "Kế hoạch năm", href: "/plans", icon: CalendarDays }],
   },
   {
+    id: "contracts", tone: "green", title: "Hợp đồng", icon: FileSignature,
+    items: [{label: "Hợp đồng", href: "/contracts", icon: FileSignature}],
+  },
+  {
     id: "workflow", tone: "violet", title: "Quy trình", icon: FolderKanban, requiredModule: "WORKFLOW", defaultOpen: true,
     items: [{label: "Quy trình", href: "/workflows", icon: FolderKanban, badge: "Thử"}],
   },
@@ -150,6 +155,7 @@ export function getVisibleMenuGroups(session?: SessionUser | null) {
   const ticket = canTask(session?.taskActions)
   return menuGroups.filter(group => group.showInMenu !== false).map(group => ({ ...group, items: group.items.filter(item => {
     if (!session || session.mustChangePassword) return false;
+    if (group.id === "contracts") return Boolean(session.contractActions?.length || session.hasContractRecords);
     if (group.id === "tasks") return ticket || plan;
     if (group.id === "annual-plans") return plan;
     if (item.href === "/system") return canViewSystemOverview(session);

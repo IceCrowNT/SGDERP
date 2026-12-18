@@ -4,6 +4,8 @@ import {
   AI_LABELS,
   ANNUAL_PLAN_ACTIONS,
   ANNUAL_PLAN_LABELS,
+  CONTRACT_ACTIONS,
+  CONTRACT_LABELS,
   LEVEL_LABELS,
   ROLE_MODULES,
   WORKFLOW_ACTIONS,
@@ -14,6 +16,7 @@ import type { RoleInput } from "@/lib/validations/role";
 import {
   aiHelp,
   annualPlanHelp,
+  contractHelp,
   moduleHelp,
   taskHelp,
   workflowHelp,
@@ -21,7 +24,7 @@ import {
 
 type Module = (typeof ROLE_MODULES)[number];
 type ActionField =
-  "workflowActions" | "taskActions" | "annualPlanActions" | "aiActions";
+  "workflowActions" | "taskActions" | "annualPlanActions" | "contractActions" | "aiActions";
 type Grants = Pick<RoleInput, ActionField> & {
   permissions: Partial<Record<Module["code"], PermissionLevel>>;
 };
@@ -49,6 +52,7 @@ export const groups = [
   "Nhân sự",
   "Tài sản & vật tư",
   "Kế toán",
+  "Hợp đồng",
   "Tài liệu",
   "Công việc",
   "Quy trình",
@@ -56,6 +60,8 @@ export const groups = [
   "Quản trị hệ thống",
 ] as const;
 export const groupHints: Record<string, string> = {
+  "Hợp đồng":
+    "Người lập và người đã tham gia xem được mọi phiên bản của hồ sơ đó. Quyền xử lý còn phụ thuộc vào lượt được giao.",
   "Quy trình":
     "Tạo, duyệt và thực hiện cần quyền xem hồ sơ. Điều phối bao gồm quyền xem.",
   "Công việc": "Các thao tác trong nhóm cần quyền Xem công việc liên quan.",
@@ -109,6 +115,14 @@ export const rows: PermissionRow[] = [
       module,
     };
   }),
+  ...actionRows(
+    "Hợp đồng",
+    "Hợp đồng",
+    "contractActions",
+    CONTRACT_ACTIONS,
+    CONTRACT_LABELS,
+    contractHelp,
+  ),
   ...actionRows(
     "Công việc",
     "Công việc",

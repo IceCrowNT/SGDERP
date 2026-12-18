@@ -1,6 +1,6 @@
 # Kế hoạch SDG ERP — đọc nhanh
 
-Cập nhật: **13/11/2026**. Ưu tiên: **phân quyền → phân công thực tế → workflow thử nghiệm**. Các chức năng hiện tại vẫn là bản thử nghiệm, chưa đồng nghĩa nghiệm thu vận hành.
+Cập nhật **17/12/2026**. [Ưu tiên chuyển từ 1Office sang SDG ERP](DIGITAL-TRANSFORMATION-CHECKLIST.md#ưu-tiên-tiếp-theo) theo thứ tự **Hợp đồng → Duyệt đề xuất → các nghiệp vụ còn lại theo nhu cầu**. Ngày áp dụng từng nghiệp vụ còn chờ xác nhận.
 
 Khi tạo/cập nhật plan, đọc [Quy chuẩn lập và cập nhật plan](#quy-chuẩn-lập-và-cập-nhật-plan) bên dưới.
 
@@ -12,7 +12,7 @@ Giao diện nhân sự, tài khoản, phòng ban, profile, workflow, nhật ký 
 | [Kiến trúc thông tin & điều hướng](INFORMATION-ARCHITECTURE-CHECKLIST.md) | Đã triển khai/kiểm chứng menu chung, các thẻ hạng mục và lọc loại gọn; giữ shadcn/ui, tham chiếu Carbon/Fiori | Đã áp dụng khung/menu chung 18/11; dùng thử và rà mẫu trang riêng theo tác vụ |
 | [Khách hàng, Tài chính, Dự án](DEPARTMENT-DEMO-CHECKLIST.md) | Tài chính hiện trên menu. Khách hàng và Dự án tạm ẩn, còn bản mẫu qua liên kết cũ | Chốt nhu cầu dùng chung trước khi mở lại |
 | [Hồ sơ đề nghị kế toán](ACCOUNTING-REQUESTS-CHECKLIST.md) | 32 SOP; ĐNTT có bảng kê từ chứng từ, rà soát phiếu và chứng từ trên web, duyệt theo sáu vai trò và in bộ PDF sau duyệt | Cấp quyền thí điểm, nghiệm thu hóa đơn thật và chốt thực chi. |
-| [Hợp đồng PC01](CONTRACT-MANAGEMENT-CHECKLIST.md) | Đã chốt luồng độc lập từ soạn thảo đến duyệt lưu trữ. Đã vẽ sơ đồ và phác thảo dữ liệu, chưa triển khai. | Làm rõ bước trình lại sau khi bổ sung và cách xử lý khi thay người thẩm định. |
+| [Hợp đồng PC01](CONTRACT-MANAGEMENT-CHECKLIST.md) · [Lộ trình](../LO-TRINH-HOP-DONG-PC01.md) | Đã triển khai giai đoạn 1 trên local, năm bảng, tám quyền, sổ và thông tin nháp. | Dùng thử sổ theo quyền. Mốc 2 gồm soạn thảo, gợi ý từ tệp và duyệt nội bộ. |
 | [Nhân sự/phòng ban](HR-CHECKLIST.md) | Có tổng quan `/hr` với tình trạng/phân bố nhân sự; đã có CRUD, tài khoản riêng, head kiêm nhiệm, tự khóa khi nghỉ việc; danh bạ theo phòng, hồ sơ bên phải, bảng phân trang, gán vị trí và giới tính tùy chọn | Chọn head thực tế, chốt phạm vi xem dữ liệu |
 | [Ngày công và đơn xin nghỉ](HR-ATTENDANCE-CHECKLIST.md) | Đã lưu nhu cầu 09/12/2026, chưa triển khai; phần mở rộng của Nhân sự | Chốt nguồn/lịch công, loại nghỉ và tác động công, thẩm quyền duyệt/chốt kỳ |
 | [Điều phối Công việc và Quy trình](TASK-WORKFLOW-COORDINATION-CHECKLIST.md) | Plan tổng chờ đánh giá, gồm hỗ trợ, chỉ đạo và đề xuất cần duyệt | Thử ticket độc lập, chốt bảng thẩm quyền rồi mới thử bàn giao từ hồ sơ sang việc |
@@ -29,7 +29,7 @@ Giao diện nhân sự, tài khoản, phòng ban, profile, workflow, nhật ký 
 | [Tài liệu](DOCUMENT-MANAGEMENT-CHECKLIST.md) | Dùng chung, phòng ban và cá nhân. Thư mục cha–con, sửa chung Word/Excel trong ERP. | Người phụ trách tự cấp quyền và thử báo cáo thật. |
 | [Vật tư tiêu hao/Phụ kiện](INVENTORY-MANAGEMENT-CHECKLIST.md) | Tiêu hao ghi tại mặt hàng, tính tồn chung. Phụ kiện cấp và thu hồi theo nơi giữ. Dữ liệu liên kết workflow cũ được bảo toàn | Tự cấp quyền và dùng thử. VPP theo định mức lưu plan, bản quyền làm sau |
 | [3D tòa nhà & các phòng](OFFICE-3D-CHECKLIST.md) | Mặt bằng 3 tầng; chi tiết dùng chung cho phòng đã liên kết. HCNS giữ 10 bàn gốc, KHĐT có 12 bàn lưu DB và giữ liên kết hai bàn cũ. Khung điều khiển dùng cùng Canvas. Gán người theo HR, tài sản theo ASSETS. Bảng phòng rút gọn thành hai tab; tìm người/tài sản sau khi nhập để tới vị trí, bật/tắt lớp bằng icon riêng và giữ sàn/tường/bàn. Menu chuột phải sửa hồ sơ theo đối tượng/quyền. Bản thử thêm/chỉnh bàn hoặc điểm thiết bị trong phòng đã liên kết; lưu riêng bố trí, gán tài sản ngay tại điểm mới. Quầy lễ tân dùng vị trí có sẵn trực thuộc tầng, chọn mẫu hình độc lập | Xác nhận phòng còn lại ở tầng 1/3; nhận bản phác nhập bố trí DB và dùng thử bổ sung vị trí trên mô hình |
-| [Số hóa/báo cáo](DIGITAL-TRANSFORMATION-CHECKLIST.md) | Đã khảo sát và chuẩn bị báo cáo | Chốt KPI, đầu mối, lịch và tiêu chí nghiệm thu |
+| [Số hóa/báo cáo](DIGITAL-TRANSFORMATION-CHECKLIST.md) | Đã lập dự thảo lộ trình chuyển đổi trước khi 1Office hết hạn ngày 30/12/2026 | Xác nhận đầu mối, cách bàn giao hồ sơ và phạm vi áp dụng |
 
 ## Đối chiếu plan với code và DB
 

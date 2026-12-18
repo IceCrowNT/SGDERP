@@ -1,6 +1,6 @@
 # Kế hoạch quản lý vai trò và phân quyền
 
-Cập nhật ngày **09/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ.
+Cập nhật ngày **17/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ.
 
 Rule nghiệp vụ: [ROLE-MANAGEMENT-RULES](../../.agents/rules/ROLE-MANAGEMENT-RULES.md).
 
@@ -255,6 +255,8 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 ### Checklist triển khai và kiểm chứng
 
 #### Đã hoàn thành
+
+- [x] Nhóm [Hợp đồng PC01](CONTRACT-MANAGEMENT-CHECKLIST.md#dùng-thử-giai-đoạn-1) với tám quyền độc lập tại /roles. Giữ các quyền khác và biểu mẫu cũ. Kiểm thử [quyền trên DB riêng](../../tests/integration/contracts-roles.test.cjs) và giao diện đạt. Không tự cấp quyền.
 
 - [x] Từ thẻ AI có thể rà trước trạng thái đăng nhập, danh sách vai trò của một tài khoản hoặc một mức quyền của vai trò. Công việc, Quy trình, Kế hoạch năm và AI hỗ trợ cấp/gỡ từng quyền thao tác. Kiểm tra quyền hiện hành, phiên bản, quản trị viên cuối và ghi audit trong nghiệp vụ hiện có. Chrome trên DB thử đã xác nhận khóa tài khoản từ dashboard và hiển thị cùng biên nhận trước và sau khi tải lại.
 

@@ -1,3 +1,4 @@
+import { hasContractRecords } from "@/lib/contract-access";
 import { getAccountBrowserSession } from "@/lib/auth";
 import { SessionRenewal } from "./SessionRenewal";
 import { AppShell } from "./AppShell";
@@ -5,7 +6,11 @@ import { TaskDraftProvider } from "@/components/tasks/TaskDraftProvider";
 
 export async function AppLayout({ children }: { children: React.ReactNode }) {
   const browserSession = await getAccountBrowserSession();
-  const session = browserSession?.user ?? null;
+  const user = browserSession?.user;
+  // Người từng tham gia vẫn có lối vào sổ sau khi quyền xử lý đã hết.
+  const session = user && !user.contractActions?.length
+    ? { ...user, hasContractRecords: await hasContractRecords(user) }
+    : user ?? null;
 
   return (
     <AppShell session={session}>

@@ -5,13 +5,18 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
-  schemas = ["public", "chung", "phan_quyen", "he_thong", "ai", "cong_viec", "quy_trinh", "tai_san", "vat_tu", "khong_gian_3d", "ke_toan"]
+  schemas = ["public", "chung", "phan_quyen", "he_thong", "ai", "cong_viec", "quy_trinh", "tai_san", "vat_tu", "khong_gian_3d", "ke_toan", "hop_dong"]
 }
 
 // -----------------------------------------------------------------------------
 // CORE & TENANT (Công ty thành viên / Chi nhánh trong Tập đoàn)
 // -----------------------------------------------------------------------------
 model cong_ty {
+  danh_sach_hop_dong            hop_dong[]
+  danh_sach_tep_hop_dong        tep_hop_dong[]
+  danh_sach_phien_ban_hop_dong  phien_ban_hop_dong[]
+  danh_sach_luot_xu_ly_hop_dong luot_xu_ly_hop_dong[]
+  danh_sach_y_kien_hop_dong     y_kien_hop_dong[]
   danh_sach_nha_cung_cap nha_cung_cap[]
   danh_sach_de_nghi_ke_toan de_nghi_ke_toan[]
   danh_sach_dong_chi_phi_de_nghi dong_chi_phi_de_nghi[]
@@ -302,6 +307,7 @@ model nhat_ky_goi_ai {
 // ORGANIZATION (Phòng ban / Ban QLDA / Bộ phận trực thuộc)
 // -----------------------------------------------------------------------------
 model phong_ban {
+  danh_sach_hop_dong hop_dong[]
   danh_sach_mau_quy_trinh mau_quy_trinh[]
   danh_sach_de_nghi_ke_toan de_nghi_ke_toan[]
   danh_sach_ke_hoach_nam ke_hoach_nam[]
@@ -358,6 +364,11 @@ model phong_ban {
 // IDENTITY & HR PROFILE (Định danh tài khoản & Hồ sơ nhân sự)
 // -----------------------------------------------------------------------------
 model nhan_su {
+  danh_sach_hop_dong_lap            hop_dong[]
+  danh_sach_phien_ban_hop_dong      phien_ban_hop_dong[]
+  danh_sach_luot_hop_dong_nhan      luot_xu_ly_hop_dong[] @relation("hd_luot_nhan_su_nhan")
+  danh_sach_luot_hop_dong_thuc_hien luot_xu_ly_hop_dong[] @relation("hd_luot_nhan_su_thuc_hien")
+  danh_sach_y_kien_hop_dong         y_kien_hop_dong[]
   danh_sach_muc_ke_hoach muc_ke_hoach[]
   quan_ly_truc_tiep_id Int?
   quan_ly_truc_tiep nhan_su? @relation("QuanLyTrucTiep", fields: [quan_ly_truc_tiep_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
@@ -426,6 +437,14 @@ enum EmploymentStatus {
 }
 
 model tai_khoan {
+  danh_sach_hop_dong_lap             hop_dong[]
+  danh_sach_tep_hop_dong             tep_hop_dong[]
+  danh_sach_phien_ban_hop_dong       phien_ban_hop_dong[]
+  danh_sach_luot_hop_dong_giao       luot_xu_ly_hop_dong[] @relation("hd_luot_tai_khoan_giao")
+  danh_sach_luot_hop_dong_nhan       luot_xu_ly_hop_dong[] @relation("hd_luot_tai_khoan_nhan")
+  danh_sach_luot_hop_dong_thuc_hien  luot_xu_ly_hop_dong[] @relation("hd_luot_tai_khoan_thuc_hien")
+  danh_sach_y_kien_hop_dong_tao      y_kien_hop_dong[]     @relation("hd_yk_tai_khoan_tao")
+  danh_sach_y_kien_hop_dong_xac_nhan y_kien_hop_dong[]     @relation("hd_yk_tai_khoan_xac_nhan")
   luot_duyet_de_nghi luot_duyet_de_nghi[]
   danh_sach_de_nghi_ke_toan de_nghi_ke_toan[]
   danh_sach_tep_de_nghi_ke_toan tep_de_nghi_ke_toan[]
@@ -1630,4 +1649,198 @@ model tai_lieu {
   @@unique([company_id, nguoi_tao_id, ma_yeu_cau])
   @@index([company_id, deleted_at, created_at, id])
   @@schema("chung")
+}
+
+// PC01 · Hồ sơ, tệp, bản trình, lượt xử lý và ý kiến của cùng công ty.
+model hop_dong {
+  id                      Int       @id @default(autoincrement())
+  company_id              Int
+  // Trigger lấy ID vừa cấp để tạo mã khi không truyền mã.
+  ma                      String    @default("") @db.VarChar(40)
+  ma_yeu_cau              String    @db.Uuid
+  so_hop_dong             String?   @db.VarChar(100)
+  ten                     String    @db.VarChar(255)
+  loai_hop_dong           String?   @db.VarChar(100)
+  ten_doi_tac             String?   @db.VarChar(255)
+  ma_so_thue_doi_tac      String?   @db.VarChar(50)
+  gia_tri                 Decimal?  @db.Decimal(20, 2)
+  tien_te                 String?   @db.Char(3)
+  department_id           Int
+  tai_khoan_lap_id        Int
+  nhan_su_lap_id          Int
+  trang_thai              String    @default("NHAP") @db.VarChar(32)
+  dot_xu_ly               Int       @default(0)
+  so_phien_ban_hien_tai   Int       @default(0)
+  phien_ban_ghi           Int       @default(1)
+  tep_lam_viec_id         Int?
+  phien_ban_chot_muc_1_id Int?
+  ngay_ky                 DateTime? @db.Date
+  ngay_hieu_luc           DateTime? @db.Date
+  ngay_het_han            DateTime? @db.Date
+  noi_luu_ban_giay        String?   @db.VarChar(500)
+  tep_luu_tru_id          Int?
+  hoan_thanh_luc          DateTime? @db.Timestamptz(3)
+  created_at              DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at              DateTime  @updatedAt @db.Timestamptz(3)
+
+  cong_ty              cong_ty               @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "hd_cong_ty_fk")
+  phong_ban            phong_ban             @relation(fields: [department_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_phong_ban_fk")
+  tai_khoan_lap        tai_khoan             @relation(fields: [tai_khoan_lap_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_tai_khoan_lap_fk")
+  nhan_su_lap          nhan_su               @relation(fields: [nhan_su_lap_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_nhan_su_lap_fk")
+  tep_lam_viec         tep_hop_dong?         @relation("hd_tep_lam_viec", fields: [tep_lam_viec_id, id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_tep_lam_viec_fk")
+  phien_ban_chot_muc_1 phien_ban_hop_dong?   @relation("hd_phien_ban_chot_muc_1", fields: [phien_ban_chot_muc_1_id, id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_phien_ban_chot_muc_1_fk")
+  tep_luu_tru          tep_hop_dong?         @relation("hd_tep_luu_tru", fields: [tep_luu_tru_id, id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_tep_luu_tru_fk")
+  danh_sach_tep        tep_hop_dong[]        @relation("hd_tep_hop_dong")
+  danh_sach_phien_ban  phien_ban_hop_dong[]  @relation("hd_ban_hop_dong")
+  danh_sach_luot_xu_ly luot_xu_ly_hop_dong[]
+  danh_sach_y_kien     y_kien_hop_dong[]
+
+  @@unique([id, company_id])
+  @@unique([company_id, ma])
+  @@unique([company_id, tai_khoan_lap_id, ma_yeu_cau], map: "hd_tao_mot_lan")
+  @@index([company_id, tai_khoan_lap_id, nhan_su_lap_id, updated_at, id], map: "hd_nguoi_lap")
+  @@index([company_id, updated_at, id], map: "hd_so_hop_dong")
+  @@index([company_id, trang_thai, updated_at, id], map: "hd_trang_thai")
+  @@index([company_id, created_at, id], map: "hd_ngay_lap")
+  @@schema("hop_dong")
+}
+
+model tep_hop_dong {
+  id                    Int      @id @default(autoincrement())
+  company_id            Int
+  hop_dong_id           Int
+  phien_ban_id          Int?
+  phien_ban_da_duyet_id Int?
+  loai_tep              String   @db.VarChar(32)
+  khoa_luu_tru          String   @unique @db.Uuid
+  ten_tep_goc           String   @db.VarChar(255)
+  loai_mime             String   @db.VarChar(120)
+  kich_thuoc            Int
+  sha256                String   @db.Char(64)
+  tai_khoan_tao_id      Int
+  ma_yeu_cau            String   @db.Uuid
+  created_at            DateTime @default(now()) @db.Timestamptz(3)
+
+  danh_sach_ho_so_lam_viec hop_dong[]           @relation("hd_tep_lam_viec")
+  danh_sach_ho_so_luu_tru  hop_dong[]           @relation("hd_tep_luu_tru")
+  cong_ty                  cong_ty              @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "hd_tep_cong_ty_fk")
+  hop_dong                 hop_dong             @relation("hd_tep_hop_dong", fields: [hop_dong_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_tep_hop_dong_fk")
+  phien_ban                phien_ban_hop_dong?  @relation("hd_tep_phien_ban", fields: [phien_ban_id, hop_dong_id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_tep_phien_ban_fk")
+  phien_ban_da_duyet       phien_ban_hop_dong?  @relation("hd_tep_phien_ban_da_duyet", fields: [phien_ban_da_duyet_id, hop_dong_id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_tep_phien_ban_da_duyet_fk")
+  tai_khoan_tao            tai_khoan            @relation(fields: [tai_khoan_tao_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_tep_tai_khoan_tao_fk")
+  danh_sach_ban_nguon      phien_ban_hop_dong[] @relation("hd_ban_tep_nguon")
+  danh_sach_ban_pdf        phien_ban_hop_dong[] @relation("hd_ban_tep_pdf")
+  danh_sach_y_kien         y_kien_hop_dong[]
+
+  @@unique([id, hop_dong_id, company_id])
+  @@unique([hop_dong_id, ma_yeu_cau])
+  @@index([hop_dong_id, phien_ban_id])
+  @@index([hop_dong_id, phien_ban_da_duyet_id])
+  @@schema("hop_dong")
+}
+
+model phien_ban_hop_dong {
+  id                Int      @id @default(autoincrement())
+  company_id        Int
+  hop_dong_id       Int
+  so_phien_ban      Int
+  tep_nguon_id      Int
+  tep_pdf_id        Int
+  thong_tin_chot    Json     @db.JsonB
+  tom_tat_thay_doi  String?  @db.Text
+  tai_khoan_chot_id Int
+  nhan_su_chot_id   Int
+  created_at        DateTime @default(now()) @db.Timestamptz(3)
+
+  danh_sach_ho_so_chot_muc_1 hop_dong[]            @relation("hd_phien_ban_chot_muc_1")
+  danh_sach_tep_kem          tep_hop_dong[]        @relation("hd_tep_phien_ban")
+  danh_sach_tep_sau_duyet    tep_hop_dong[]        @relation("hd_tep_phien_ban_da_duyet")
+  cong_ty                    cong_ty               @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "hd_ban_cong_ty_fk")
+  hop_dong                   hop_dong              @relation("hd_ban_hop_dong", fields: [hop_dong_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_ban_hop_dong_fk")
+  tep_nguon                  tep_hop_dong          @relation("hd_ban_tep_nguon", fields: [tep_nguon_id, hop_dong_id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_ban_tep_nguon_fk")
+  tep_pdf                    tep_hop_dong          @relation("hd_ban_tep_pdf", fields: [tep_pdf_id, hop_dong_id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_ban_tep_pdf_fk")
+  tai_khoan_chot             tai_khoan             @relation(fields: [tai_khoan_chot_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_ban_tai_khoan_chot_fk")
+  nhan_su_chot               nhan_su               @relation(fields: [nhan_su_chot_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_ban_nhan_su_chot_fk")
+  danh_sach_luot_xu_ly       luot_xu_ly_hop_dong[]
+  danh_sach_y_kien           y_kien_hop_dong[]
+
+  @@unique([id, hop_dong_id, company_id])
+  @@unique([hop_dong_id, so_phien_ban])
+  @@schema("hop_dong")
+}
+
+model luot_xu_ly_hop_dong {
+  id                     Int       @id @default(autoincrement())
+  company_id             Int
+  hop_dong_id            Int
+  phien_ban_id           Int
+  dot_xu_ly              Int
+  buoc                   String    @db.VarChar(32)
+  vai_tro                String    @db.VarChar(32)
+  tai_khoan_giao_id      Int?
+  tai_khoan_nhan_id      Int
+  nhan_su_nhan_id        Int
+  trang_thai             String    @db.VarChar(24)
+  quyet_dinh             String?   @db.VarChar(32)
+  pham_vi_tham_dinh_lai  String?   @db.VarChar(16)
+  ly_do                  String?   @db.Text
+  tai_khoan_thuc_hien_id Int?
+  nhan_su_thuc_hien_id   Int?
+  ket_thuc_luc           DateTime? @db.Timestamptz(3)
+  ma_yeu_cau             String?   @db.Uuid
+  created_at             DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at             DateTime  @updatedAt @db.Timestamptz(3)
+
+  cong_ty             cong_ty            @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "hd_luot_cong_ty_fk")
+  hop_dong            hop_dong           @relation(fields: [hop_dong_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_luot_hop_dong_fk")
+  phien_ban           phien_ban_hop_dong @relation(fields: [phien_ban_id, hop_dong_id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_luot_phien_ban_fk")
+  tai_khoan_giao      tai_khoan?         @relation("hd_luot_tai_khoan_giao", fields: [tai_khoan_giao_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_luot_tai_khoan_giao_fk")
+  tai_khoan_nhan      tai_khoan          @relation("hd_luot_tai_khoan_nhan", fields: [tai_khoan_nhan_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_luot_tai_khoan_nhan_fk")
+  nhan_su_nhan        nhan_su            @relation("hd_luot_nhan_su_nhan", fields: [nhan_su_nhan_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_luot_nhan_su_nhan_fk")
+  tai_khoan_thuc_hien tai_khoan?         @relation("hd_luot_tai_khoan_thuc_hien", fields: [tai_khoan_thuc_hien_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_luot_tai_khoan_thuc_hien_fk")
+  nhan_su_thuc_hien   nhan_su?           @relation("hd_luot_nhan_su_thuc_hien", fields: [nhan_su_thuc_hien_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_luot_nhan_su_thuc_hien_fk")
+  danh_sach_y_kien    y_kien_hop_dong[]
+
+  @@unique([id, hop_dong_id, company_id])
+  @@unique([id, phien_ban_id, hop_dong_id, company_id], map: "hd_luot_ban")
+  @@unique([company_id, tai_khoan_thuc_hien_id, ma_yeu_cau], map: "hd_luot_mot_lan")
+  @@index([company_id, tai_khoan_nhan_id, nhan_su_nhan_id, hop_dong_id], map: "hd_luot_nguoi_nhan")
+  @@index([company_id, tai_khoan_nhan_id, nhan_su_nhan_id, trang_thai, created_at], map: "hd_luot_cho_xu_ly")
+  @@index([hop_dong_id, dot_xu_ly, phien_ban_id, created_at], map: "hd_luot_lich_su")
+  @@schema("hop_dong")
+}
+
+model y_kien_hop_dong {
+  id                    Int       @id @default(autoincrement())
+  company_id            Int
+  hop_dong_id           Int
+  phien_ban_id          Int
+  tep_id                Int?
+  luot_xu_ly_id         Int?
+  parent_id             Int?
+  tai_khoan_tao_id      Int
+  nhan_su_tao_id        Int
+  noi_dung              String    @db.Text
+  vi_tri                Json?     @db.JsonB
+  trang_thai            String    @default("MO") @db.VarChar(20)
+  tai_khoan_xac_nhan_id Int?
+  xac_nhan_luc          DateTime? @db.Timestamptz(3)
+  created_at            DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at            DateTime  @updatedAt @db.Timestamptz(3)
+
+  cong_ty            cong_ty              @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "hd_yk_cong_ty_fk")
+  hop_dong           hop_dong             @relation(fields: [hop_dong_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_yk_hop_dong_fk")
+  phien_ban          phien_ban_hop_dong   @relation(fields: [phien_ban_id, hop_dong_id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_yk_phien_ban_fk")
+  tep                tep_hop_dong?        @relation(fields: [tep_id, hop_dong_id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_yk_tep_fk")
+  luot_xu_ly         luot_xu_ly_hop_dong? @relation(fields: [luot_xu_ly_id, phien_ban_id, hop_dong_id, company_id], references: [id, phien_ban_id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_yk_luot_xu_ly_fk")
+  y_kien_goc         y_kien_hop_dong?     @relation("hd_yk_y_kien_goc", fields: [parent_id, hop_dong_id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_yk_y_kien_goc_fk")
+  danh_sach_phan_hoi y_kien_hop_dong[]    @relation("hd_yk_y_kien_goc")
+  tai_khoan_tao      tai_khoan            @relation("hd_yk_tai_khoan_tao", fields: [tai_khoan_tao_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_yk_tai_khoan_tao_fk")
+  nhan_su_tao        nhan_su              @relation(fields: [nhan_su_tao_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_yk_nhan_su_tao_fk")
+  tai_khoan_xac_nhan tai_khoan?           @relation("hd_yk_tai_khoan_xac_nhan", fields: [tai_khoan_xac_nhan_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_yk_tai_khoan_xac_nhan_fk")
+
+  @@unique([id, hop_dong_id, company_id])
+  @@index([hop_dong_id, phien_ban_id])
+  @@index([parent_id])
+  @@schema("hop_dong")
 }

@@ -10,6 +10,10 @@ Quản lý SOP của Kế toán mở tại `/accounting/sops` từ menu và tổ
 
 Tệp mẫu Omega của Kế toán nằm trong `var/accounting-omega-templates/<company-id>/`. Trên máy chạy ứng dụng, cài bộ gốc bằng `npx tsx scripts/install-accounting-omega-templates.ts <company-id> <workbook.xlsx>` hoặc phục hồi thư mục riêng này từ bản sao lưu. Route `/api/accounting/omega-templates/[code]` phục vụ tệp theo công ty và quyền xem SOP. [Công cụ cài đặt](../scripts/install-accounting-omega-templates.ts)
 
+## Hợp đồng PC01
+
+Sổ và chi tiết tại `src/app/(dashboard)/contracts/`, thành phần trong `src/components/contracts/`. Đọc hồ sơ bằng `src/lib/contract-queries.ts` theo phạm vi tại `src/lib/contract-access.ts`. Server Action `src/actions/contract.ts` lập và sửa thông tin nháp. Schema PostgreSQL `hop_dong` dùng chung kết nối ERP. [Thiết kế năm bảng](THIET-KE-HOP-DONG.md) · [Lộ trình](LO-TRINH-HOP-DONG-PC01.md).
+
 ## Kế hoạch năm của phòng ban
 
 Hai trang trong `src/app/(dashboard)/plans/` dùng các thành phần ở `src/components/annual-plans/`. Server Actions ở `src/actions/annual-plan.ts`, kiểm quyền và cập nhật giao dịch ở `src/lib/annual-plan*.ts`. Hai bảng cùng namespace `cong_viec`. Các trang công việc, chuông và Vai trò dùng hạ tầng sẵn có. [Thiết kế và kiểm chứng](plans/ANNUAL-PLANNING-CHECKLIST.md)
@@ -448,6 +452,10 @@ Playwright 1.64 không cung cấp Chromium đóng gói cho macOS 13; cấu hình
 Next.js 16 mặc định ghi tên, đối số và thời gian chạy của Server Function trong môi trường development. Vì action đăng nhập nhận mật khẩu, `next.config.ts` đặt `logging.serverFunctions: false` để tránh mật khẩu và dữ liệu form nhạy cảm xuất hiện trong terminal; request log thông thường vẫn được giữ.
 Base URL E2E mặc định phải dùng `http://localhost:4000`; Next.js 16 dev HMR trên môi trường này không hydrate ổn định khi truy cập bằng `127.0.0.1`.
 
+<a id="nhat-ky-next-dev"></a>
+
+Khi chạy nền, ưu tiên nhật ký mặc định `.next/dev/logs/next-development.log`. Nếu cần ghi riêng stdout và stderr của máy chủ, đặt cùng thư mục để tách khỏi các tệp dự án có thể được Turbopack theo dõi. Khi nghi ngờ trang tải lại liên tục, đếm yêu cầu loại Document trên Chrome và đối chiếu thời gian với sự kiện `client-hmr-latency` trong `.next/dev/trace`. Các yêu cầu nền của trang có thể lặp định kỳ mà không tải lại tài liệu.
+
 ---
 
 ## 6. QUY TRÌNH CẬP NHẬT TÀI LIỆU KHI THÊM THƯ VIỆN HOẶC ĐỔI CẤU HÌNH
@@ -570,9 +578,9 @@ Cấu hình giới hạn vận hành trợ lý AI dùng chung tại `src/lib/ai-
 
 Bối cảnh AI dài (25/11): dùng checkpoint tóm tắt trong JSONB tin nhắn hiện có, công cụ tra lại lịch sử trong cùng chat; không thêm thư viện/biến môi trường/bảng. Migration `20261125030000_ai_user_message_limit` chỉ nới CHECK câu hỏi lên 8.000 ký tự. Cấu hình thời gian vẫn ở `ai-config.ts`; máy chủ/proxy cần cho phép request ít nhất 660 giây. Thiết kế, giới hạn và kiểm chứng tại [plan AI](plans/AI-ASSISTANT-CHECKLIST.md#hội-thoại-dài-và-giới-hạn-nhớ).
 
-## Namespace PostgreSQL — 25/11/2026
+## Namespace PostgreSQL — 17/12/2026
 
-34 bảng được tổ chức thành 9 schema nghiệp vụ bằng Prisma v6 multi-schema; API Prisma và tên bảng giữ nguyên. `public` giữ lịch sử migration, hàm SQL/trigger và sequence mã độc lập. Dùng một kết nối DB hiện có; không thêm dependency/env hay phân quyền theo schema. Backup toàn DB gồm mọi schema. Mapping, SQL và kiểm chứng tại [plan namespace](plans/DATABASE-NAMESPACE-CHECKLIST.md).
+54 bảng được tổ chức thành 11 schema nghiệp vụ bằng Prisma v6 multi-schema. API Prisma và tên bảng giữ nguyên. `public` giữ lịch sử migration, hàm SQL/trigger và sequence mã độc lập. Các hàm và trigger riêng PC01 nằm trong schema `hop_dong`. Dùng một kết nối DB hiện có. Backup toàn DB gồm mọi schema. Mapping, SQL và kiểm chứng tại [plan namespace](plans/DATABASE-NAMESPACE-CHECKLIST.md).
 
 ## VPS thử ERP ngày 25/11/2026
 

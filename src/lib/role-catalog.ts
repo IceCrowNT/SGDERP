@@ -60,6 +60,27 @@ export type PermissionGrant = {
   hanh_dong: string;
   pham_vi: string;
 };
+export const CONTRACT_ACTIONS = [
+  "CREATE", "READ_ALL", "LEGAL_REVIEW", "LEGAL_ASSIGN",
+  "CHIEF_APPROVE", "ACCOUNTING_APPROVE", "UPLOAD_SCAN", "ARCHIVE",
+] as const;
+export type ContractAction = (typeof CONTRACT_ACTIONS)[number];
+export const CONTRACT_LABELS: Record<ContractAction, string> = {
+  CREATE: "Lập hợp đồng",
+  READ_ALL: "Đọc toàn bộ hợp đồng",
+  LEGAL_REVIEW: "Thẩm định pháp chế",
+  LEGAL_ASSIGN: "Giao việc thẩm định",
+  CHIEF_APPROVE: "Duyệt hợp đồng · Kế toán trưởng",
+  ACCOUNTING_APPROVE: "Duyệt hợp đồng · Trưởng phòng Kế toán",
+  UPLOAD_SCAN: "Nhập bản quét hợp đồng",
+  ARCHIVE: "Quản lý lưu trữ hợp đồng",
+};
+// Mỗi ô cấp một quyền riêng. Đọc toàn bộ không cho duyệt thay người được giao.
+export function contractActions(grants: PermissionGrant[]): ContractAction[] {
+  return CONTRACT_ACTIONS.filter(action => grants.some(grant =>
+    grant.phan_he === "CONTRACT" && grant.pham_vi === "ALL" && grant.hanh_dong === action,
+  ));
+}
 export const ANNUAL_PLAN_ACTIONS = ["VIEW", "UPDATE", "MANAGE", "VIEW_ALL", "APPROVE"] as const;
 export type AnnualPlanAction = (typeof ANNUAL_PLAN_ACTIONS)[number];
 export const ANNUAL_PLAN_LABELS: Record<AnnualPlanAction, string> = {
@@ -101,7 +122,7 @@ export function permissionLevels(grants: PermissionGrant[]) {
   const result: Record<string, PermissionLevel> = {};
   for (const p of grants) {
     // Scoped grants must never silently become company-wide access.
-    if (p.pham_vi !== "ALL" || p.phan_he === "ANNUAL_PLAN") continue;
+    if (p.pham_vi !== "ALL" || p.phan_he === "ANNUAL_PLAN" || p.phan_he === "CONTRACT") continue;
     if (p.hanh_dong === "MANAGE") result[p.phan_he] = "MANAGE";
     else if (p.hanh_dong === "VIEW" && result[p.phan_he] !== "MANAGE")
       result[p.phan_he] = "VIEW";
@@ -142,7 +163,8 @@ export function canWorkflow(
 export function isEditableGrant(p: PermissionGrant) {
   return (
     p.pham_vi === "ALL" &&
-    ((p.phan_he === "ANNUAL_PLAN" && ANNUAL_PLAN_ACTIONS.includes(p.hanh_dong as AnnualPlanAction)) ||
+    ((p.phan_he === "CONTRACT" && CONTRACT_ACTIONS.includes(p.hanh_dong as ContractAction)) ||
+      (p.phan_he === "ANNUAL_PLAN" && ANNUAL_PLAN_ACTIONS.includes(p.hanh_dong as AnnualPlanAction)) ||
       (p.phan_he === "SUPPORT_TASK" && TASK_ACTIONS.includes(p.hanh_dong as TaskAction)) ||
       (p.phan_he === "AI" && AI_ACTIONS.includes(p.hanh_dong as AiAction)) ||
       (p.phan_he === "WORKFLOW" &&

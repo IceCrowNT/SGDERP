@@ -1,5 +1,9 @@
 # Từ điển dữ liệu — PostgreSQL và Prisma Studio
 
+## Hợp đồng PC01
+
+Schema `hop_dong` có năm bảng, 89 cột. [Từ điển từng trường, khóa liên kết, trạng thái và sơ đồ](THIET-KE-HOP-DONG.md) · [Kế hoạch và kiểm chứng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ).
+
 ## Kế toán
 
 `ke_toan.sop_ke_toan` lưu phiên bản mẫu nghiệp vụ, danh mục chứng từ, cách phân công và ba liên kết theo loại. Khóa cùng công ty tách các bộ mẫu. Các trường và dữ liệu nguồn được mô tả trong [từ điển trường SOP Kế toán](plans/ACCOUNTING-REQUESTS-CHECKLIST.md#kt-sop).

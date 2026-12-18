@@ -1,4 +1,4 @@
-import type { AiAction, AnnualPlanAction, ROLE_MODULES, WorkflowAction } from "@/lib/role-catalog";
+import type { AiAction, AnnualPlanAction, ContractAction, ROLE_MODULES, WorkflowAction } from "@/lib/role-catalog";
 import type { TaskAction } from "@/lib/support-task";
 
 type ModuleHelp = {
@@ -44,6 +44,17 @@ export const moduleHelp = {
   },
   AUDIT: { VIEW: "Tra cứu nhật ký hoạt động của công ty để biết tài khoản nào đã thực hiện thao tác gì và vào lúc nào." },
 } satisfies ModuleHelp;
+
+export const contractHelp: Record<ContractAction, string> = {
+  CREATE: "Lập hồ sơ cho công ty hiện tại. Tài khoản cần gắn với nhân sự đang làm việc và có phòng công tác.",
+  READ_ALL: "Xem mọi hồ sơ trong công ty, kể cả hồ sơ chưa tham gia. Quyền này không cho phép sửa, duyệt hoặc lưu trữ.",
+  LEGAL_REVIEW: "Thẩm định hồ sơ được giao đích danh. Để nhận cả lượt chung của Pháp chế, cần thêm quyền Giao việc thẩm định.",
+  LEGAL_ASSIGN: "Cùng với quyền Thẩm định pháp chế, được nhận lượt chung và giao cho người đủ quyền thẩm định trong công ty.",
+  CHIEF_APPROVE: "Xử lý lượt Kế toán trưởng trước khi chuyển đến Trưởng phòng Kế toán và tham gia duyệt cuối khi được giao.",
+  ACCOUNTING_APPROVE: "Xử lý lượt Trưởng phòng Kế toán sau Kế toán trưởng và tham gia duyệt cuối khi được giao.",
+  UPLOAD_SCAN: "Nhập bản quét đã ký cho hồ sơ được phân công. Cần quyền Quản lý lưu trữ hợp đồng để quyết định lưu hoặc hủy.",
+  ARCHIVE: "Đối chiếu, yêu cầu kiểm tra lại, xác nhận lưu hoặc hủy hồ sơ được giao cho Văn thư.",
+};
 
 export const workflowHelp: Record<WorkflowAction, string> = {
   VIEW: "Đọc hồ sơ mình đã gửi, được giao hoặc từng xử lý, kể cả sau khi bước đó đã chuyển cho người khác.",

@@ -1,6 +1,6 @@
 import { TASK_ACTIONS } from "@/lib/support-task";
 import { z } from "zod";
-import { AI_ACTIONS, ANNUAL_PLAN_ACTIONS } from "@/lib/role-catalog";
+import { AI_ACTIONS, ANNUAL_PLAN_ACTIONS, CONTRACT_ACTIONS } from "@/lib/role-catalog";
 const level = z.enum(["NONE", "VIEW", "MANAGE"], {
   required_error: "Chọn mức quyền",
   invalid_type_error: "Mức quyền không hợp lệ",
@@ -26,6 +26,8 @@ export const RoleSchema = z
     description: z.string().trim().max(2000, "Tối đa 2.000 ký tự"),
     taskActions: z.array(z.enum(TASK_ACTIONS)).max(TASK_ACTIONS.length).optional(),
     annualPlanActions: z.array(z.enum(ANNUAL_PLAN_ACTIONS)).max(ANNUAL_PLAN_ACTIONS.length).optional(),
+    contractActions: z.array(z.enum(CONTRACT_ACTIONS)).max(CONTRACT_ACTIONS.length)
+      .refine(actions => new Set(actions).size === actions.length, "Quyền hợp đồng bị trùng.").optional(),
     workflowActions: z
       .array(z.enum(["VIEW", "CREATE", "APPROVE", "EXECUTE", "MANAGE"]))
       .max(5)

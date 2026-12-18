@@ -1,7 +1,70 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { permissionLevels, isEditableGrant } from "../../src/lib/role-catalog";
+import { CONTRACT_ACTIONS, contractActions, permissionLevels, isEditableGrant } from "../../src/lib/role-catalog";
+import { canAssignRoleGrants } from "../../src/lib/rbac-server";
+import { actionModules, adminInput } from "../../src/lib/ai-admin-extension";
+import { assignedGroups, permissionChanges, rows } from "../../src/components/roles/permission-groups";
 import { RoleSchema } from "../../src/lib/validations/role";
+
+test("PC01 giữ từng quyền độc lập, chỉ nhận đúng phân hệ và phạm vi", () => {
+  const actions = ["CREATE", "READ_ALL", "LEGAL_REVIEW", "LEGAL_ASSIGN", "CHIEF_APPROVE",
+    "ACCOUNTING_APPROVE", "UPLOAD_SCAN", "ARCHIVE"];
+  assert.deepEqual(CONTRACT_ACTIONS, actions);
+  const grant = (hanh_dong: string) => ({
+    id: 1, phan_he: "CONTRACT", hanh_dong, pham_vi: "ALL", ten_quyen: hanh_dong,
+    mo_ta: null, created_at: new Date(0), updated_at: new Date(0),
+  });
+  for (const action of actions) {
+    const p = grant(action);
+    assert.equal(isEditableGrant(p), true);
+    assert.deepEqual(contractActions([p, p]), [action]);
+    assert.deepEqual(contractActions([{ ...p, phan_he: "WORKFLOW" }]), []);
+    const scoped = { ...p, pham_vi: "DEPARTMENT" };
+    assert.equal(isEditableGrant(scoped), false);
+    assert.deepEqual(contractActions([scoped]), []);
+    assert.equal(canAssignRoleGrants({ grants: [scoped], permissions: {} }, [{ quyen: p }]), false);
+  }
+  const reader = { permissions: {}, grants: [grant("READ_ALL")] };
+  assert.equal(canAssignRoleGrants(reader, [{ quyen: grant("READ_ALL") }]), true);
+  assert.equal(canAssignRoleGrants(reader, [{ quyen: grant("ARCHIVE") }]), false);
+  assert.equal(canAssignRoleGrants(reader, [{ quyen: grant("CREATE") }]), false);
+  assert.deepEqual(contractActions([grant("MANAGE"), grant("VIEW")]), []);
+  assert.deepEqual(permissionLevels([grant("MANAGE"), grant("READ_ALL")]), {});
+  assert.equal(isEditableGrant(grant("MANAGE")), false);
+});
+
+test("PC01 phân biệt biểu mẫu cũ, thu hồi và cấp mới trong ma trận", () => {
+  const draft = {
+    code: "PC01",
+    name: "Hợp đồng",
+    description: "",
+    permissions: { HR: "NONE", ACCOUNTS: "NONE", ROLES: "NONE", AUDIT: "NONE" },
+  };
+  const legacy = RoleSchema.parse(draft);
+  assert.equal(legacy.contractActions, undefined);
+  const remove = RoleSchema.parse({ ...draft, contractActions: [] });
+  assert.deepEqual(remove.contractActions, []);
+  const all = RoleSchema.parse({ ...draft, contractActions: CONTRACT_ACTIONS });
+  assert.equal(rows.filter(row => row.group === "Hợp đồng").length, 8);
+  assert.deepEqual(assignedGroups(all), ["Hợp đồng"]);
+  assert.equal(permissionChanges(legacy, all).filter(change => change.increase).length, 8);
+  assert.equal(permissionChanges(all, remove).filter(change => !change.increase).length, 8);
+  for (const invalid of [["MANAGE"], ["VIEW_ALL"], ["CREATE", "CREATE"]]) {
+    assert.equal(RoleSchema.safeParse({ ...draft, contractActions: invalid }).success, false);
+  }
+  assert.equal(RoleSchema.safeParse({ ...draft, permissions: { ...draft.permissions, CONTRACT: "MANAGE" } }).success, false);
+});
+
+test("PC01 chỉ có thể được chọn theo từng thao tác trên thẻ đổi quyền", () => {
+  const base = { roleId: 1, module: "CONTRACT", enabled: true };
+  assert.equal(actionModules.CONTRACT.field, "contractActions");
+  for (const permission of CONTRACT_ACTIONS) {
+    assert.equal(adminInput.operation.safeParse({ ...base, permission }).success, true);
+  }
+  assert.equal(adminInput.operation.safeParse({ ...base, permission: "APPROVE" }).success, false);
+  assert.equal(adminInput.operation.safeParse({ ...base, module: "WORKFLOW", permission: "READ_ALL" }).success, false);
+  assert.equal(adminInput.grant.safeParse({ roleId: 1, module: "CONTRACT", level: "MANAGE" }).success, false);
+});
 
 test("accounting SOP grants are company-wide, independent, and optional in older role forms", () => {
   const base = {

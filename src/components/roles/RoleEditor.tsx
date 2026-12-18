@@ -186,6 +186,7 @@ export function RoleEditor({
     aiActions: role?.aiActions ?? [],
     taskActions: role?.taskActions ?? [],
     annualPlanActions: role?.annualPlanActions ?? [],
+    contractActions: role?.contractActions ?? [],
     permissions: {
       SUPPLIERS: role?.permissions.SUPPLIERS === "MANAGE" ? "MANAGE" : "NONE",
       PAYMENT_ACCOUNTANT:

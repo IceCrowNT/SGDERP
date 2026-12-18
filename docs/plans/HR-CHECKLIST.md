@@ -1,6 +1,6 @@
 # Kế hoạch nhân sự, phòng ban và tài khoản
 
-Cập nhật: **09/12/2026**. Nền chức năng đã triển khai, đang ở mức thử nghiệm. Đã đối chiếu `/employees`, `/departments`, actions HR và DB: hồ sơ/cơ cấu, người phụ trách và FK vị trí đều có; số liệu hiện tại tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Các con số backup/reset trong biên bản bên dưới là lịch sử, không phải trạng thái vận hành cố định.
+Cập nhật: **17/12/2026**. Nền chức năng đã triển khai, đang ở mức thử nghiệm. Đã đối chiếu `/employees`, `/departments`, actions HR và DB: hồ sơ/cơ cấu, người phụ trách và FK vị trí đều có; số liệu hiện tại tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Các con số backup/reset trong biên bản bên dưới là lịch sử, không phải trạng thái vận hành cố định.
 
 Rule nghiệp vụ: [HR-RULES](../../.agents/rules/HR-RULES.md).
 
@@ -91,7 +91,13 @@ Rule nghiệp vụ: [HR-RULES](../../.agents/rules/HR-RULES.md).
 
 - [x] Khảo sát mẫu Excel HCNS và lập [plan báo cáo công việc tuần dùng chung](WEEKLY-REPORT-CHECKLIST.md) theo yêu cầu ngày 11/11/2026. Kết quả khảo sát, thiết kế JSONB/audit, giao diện giống Excel, các điểm cần chốt và bước triển khai được quản lý tại plan riêng; chưa triển khai chức năng hoặc migration.
 - [x] Áp dụng [thiết kế tài khoản mặc định/profile](PROFILE-DASHBOARD-CHECKLIST.md): tự sinh tên, DEFAULT không bắt chọn role; giữ tùy chọn chỉ tạo người và kiểm tra riêng quyền cấp tài khoản.
-- [ ] Người phụ trách xác nhận và chọn head thực tế cho các phòng; không tự gán hàng loạt.
+- [x] Theo yêu cầu ngày 16/12/2026, rà chức danh và phòng công tác trong ERP, tham chiếu [bảng đối chiếu hồ sơ đã lưu](../strategy/BANG-SO-SANH-HR-FINAL-VA-1OFFICE.md). Đã chuyển 33 nhân sự đang làm việc từ phòng cha xuống đúng đơn vị con và đối chiếu 1 người đã ở đúng bộ phận. Tổng số trực thuộc sau cập nhật là Sales Marketing 5, CSKH 4, Ban giám đốc KCN 4, Văn phòng 3, Kỹ thuật 3, Cảnh quan môi trường 3, Giao nhận 4, Điện nước 7 và PCCC 1. Đã gán người phụ trách cho CSKH, Giao nhận, Điện nước. Chức danh “Tổ trưởng GN” được đối chiếu thêm với hồ sơ ghi “Trưởng bộ phận” Giao nhận.
+- [x] Đã sao lưu dữ liệu HR cục bộ, đối chiếu đủ 36 nhật ký và kiểm tra đồ thị quản lý sau khi ghi. Ngoài phòng công tác, người phụ trách và thời gian cập nhật của dòng liên quan, các trường hồ sơ và đơn vị giữ nguyên. Bằng chứng tại `outputs/hr-phan-bo-20261216/` ngoài Git.
+- [ ] HCNS xác định người phụ trách 6 đơn vị còn khuyết. Có 19 nhân sự ở các đơn vị này đang chờ xác định quản lý trực tiếp theo cơ cấu. Hai nhân viên vận hành trạm xử lý nước thải đang trực thuộc Ban QLDA, chờ xác nhận bộ phận. Chuyên gia kinh doanh thị trường Hàn Quốc vào Sales Marketing theo chức danh và hồ sơ đối chiếu đích danh. Lái xe Ban QLDA vào Văn phòng theo chức năng bộ phận trong [cẩm nang](../strategy/DOI-CHIEU-CAM-NANG-HOI-NHAP-VA-CO-CAU.md). Xem [quy tắc quản lý trực tiếp](#quản-lý-trực-tiếp-cho-công-việc--20112026).
+- [x] Dựng cây phòng, ban → bộ phận, tổ → nhân sự từ Excel HCNS ngày 26/10/2026. Chức danh cho thấy 4 nhánh gồm CSKH, Sales & Marketing, Điện nước và Tổ Giao nhận. Phân biệt hai trưởng bộ phận, một phó bộ phận và một tổ trưởng. Excel thiếu cột quản lý trực tiếp.
+- [x] Kiểm đủ 72 người thuộc 9 đơn vị, khớp STT, họ tên và chức danh gốc trong `so-do-nhan-su.html` và `so-do-nhan-su.pdf` tại `outputs/so-do-hcns-20261217/` ngoài Git. Đã thử tìm không dấu và mở nhánh trên 6 kích thước màn hình từ 320 đến 1512 px. PDF có tổng quan ở trang 1, cây chi tiết ở trang 2–4 và các điểm cần xác nhận ở trang 5.
+- [ ] HCNS xác nhận 9 nhóm chuyên môn đề xuất, bộ phận của STT 15 và 71–72, chức danh và đơn vị của STT 43. Bản đối chiếu giữ nguyên phân công trong ERP.
+- [ ] **Đề xuất giao diện chờ xác nhận.** Hiện người phụ trách ngay dưới tên từng đơn vị trên sơ đồ và dùng nhãn “Người phụ trách đơn vị” ở biểu mẫu. Tham khảo [Odoo Employees – Departments](https://www.odoo.com/documentation/19.0/applications/hr/employees/departments.html). HR có thể dùng chat hiện có để tra cứu phân công hoặc lập nháp khi đã xác định người phụ trách.
 - [x] Triển khai bản đầu [vai trò và phân quyền](ROLE-MANAGEMENT-CHECKLIST.md).
 - [ ] Dùng thử quyền với tài khoản thực tế và cấu hình [workflow đã triển khai thử nghiệm](WORKFLOW-CHECKLIST.md).
 - [ ] Chốt ai được xem trường HR nhạy cảm, phạm vi danh bạ và thông tin hiển thị trên 3D.
