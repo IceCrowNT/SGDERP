@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
-import { contractSubmissionIssue, approvalManagers, ContractReviewError, internalReview, expertReview, legalAssignmentState, nextExpertStep, legalRecipients, otherCompanyReaders, managerLabels, reviewRole } from "@/lib/contract-approval";
-import { acceptedWordChanges } from "@/lib/contract-suggestions";
+import { contractSubmissionIssue, internalApprovalPath, missingInternalRecipient, ContractReviewError, internalReview, expertReview, legalAssignmentState, nextExpertStep, legalRecipients, otherCompanyReaders, managerLabels, reviewRole } from "@/lib/contract-approval";
+import { contractPdfStatus } from "@/lib/contract-preview";
+import { mandatoryChange, negotiationStage } from "@/lib/contract-suggestions";
 import { db } from "@/lib/db";
 import { contractScopes } from "@/lib/contract-access";
 import { inParallelReview, negotiationView, reviewScope } from "@/lib/contract-negotiation";
@@ -85,7 +86,7 @@ export async function loadContractRegister(user: SessionUser, params: ContractPa
 }
 
 const roles: Record<string,string> = {
-  NGUOI_LAP:"Người lập", TRUONG_BO_PHAN:"Trưởng bộ phận", TRUONG_PHONG:"Trưởng phòng",
+  NGUOI_LAP:"Người lập", ...managerLabels,
   PHAP_CHE:"Pháp chế", KE_TOAN_TRUONG:"Kế toán trưởng", TRUONG_PHONG_KE_TOAN:"Trưởng phòng Kế toán",
   VAN_THU:"Văn thư", NHAP_BAN_QUET:"Nhập bản quét", KE_TOAN:"Kế toán",
 };
@@ -95,6 +96,7 @@ const outcomes: Record<string,string> = {
   TRINH:"Đã trình", TRINH_LAI:"Đã trình lại", BO_SUNG_XONG:"Đã bổ sung",
   GIAO_VIEC:"Đã giao việc", KY_NHAY:"Đã ký nháy", XAC_NHAN_LUU:"Đã lưu", HUY:"Đã hủy",
   GIAO_LAI:"Đã giao lại", THU_HOI:"Đã thu hồi",
+  CHOT_THUONG_THAO:"Đã chốt bản đi thương thảo",
   GUI_THAM_DINH_LAI:"Đã gửi thẩm định lại", XAC_NHAN_ON_DINH:"Đã xác nhận không còn thay đổi",
 };
 export async function loadContractDetail(user: SessionUser, id: number, back?: unknown): Promise<ContractDetailData | null> {
@@ -108,7 +110,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
         nhan_su_lap_id:true, tai_khoan_lap_id:true, noi_luu_ban_giay:true, hoan_thanh_luc:true, phien_ban_ghi:true,
         _count: {select: {danh_sach_tep:true, danh_sach_y_kien:true}},
         phien_ban_chot_muc_1: {select:{so_phien_ban:true}},
-        tep_lam_viec: {select:{id:true,ten_tep_goc:true,loai_mime:true,kich_thuoc:true,sha256:true}},
+        tep_lam_viec: {select:{id:true,khoa_luu_tru:true,ten_tep_goc:true,loai_mime:true,kich_thuoc:true,sha256:true}},
         danh_sach_y_kien: {
           select:{id:true,parent_id:true,noi_dung:true,vi_tri:true,created_at:true,phien_ban:{select:{so_phien_ban:true}},
             nhan_su_tao:{select:{ho_ten:true}},luot_xu_ly:{select:{vai_tro:true}}},
@@ -116,6 +118,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
         },
         danh_sach_phien_ban: {
           select: {id:true, tep_nguon_id:true, tep_pdf_id:true, thong_tin_chot:true,
+            tep_pdf:{select:{sha256:true}},
             tep_nguon:{select:{id:true,sha256:true,ten_tep_goc:true,loai_mime:true,kich_thuoc:true}},
             so_phien_ban:true, created_at:true, tom_tat_thay_doi:true, nhan_su_chot:{select:{ho_ten:true}}},
           orderBy: {so_phien_ban:"desc"},
@@ -134,7 +137,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
     });
     const pending = scopes.pendingIds.has(h.id);
     const negotiating = h.trang_thai === "THUONG_THAO" && !!h.phien_ban_chot_muc_1;
-    const canEdit = Boolean(user.contractActions?.includes("CREATE") && user.isActiveEmployee && user.departmentId &&
+    const authorTurn = Boolean(user.contractActions?.includes("CREATE") && user.isActiveEmployee && user.departmentId &&
       (h.trang_thai === "NHAP" || ((h.trang_thai === "BO_SUNG" || negotiating) && pending)) &&
       h.nhan_su_lap_id === user.employeeId && h.tai_khoan_lap_id === user.userId);
     const canReview = pending && (internalReview(h.trang_thai) || expertReview(h.trang_thai) || inParallelReview(h.trang_thai));
@@ -142,24 +145,34 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
     const nextRecipientCount = canReview && user.employeeId && expertReview(h.trang_thai)
       ? (await nextExpertStep(tx,h)).recipients.length : 0;
     const file = h.tep_lam_viec;
-    const canResolve = canEdit && (h.trang_thai === "BO_SUNG" || negotiating);
+    const canEdit = authorTurn && !negotiating;
+    const canNegotiate = authorTurn && negotiating;
     const comments = h.danh_sach_y_kien.map(c => ({
       c, anchor:storedContractAnchorSchema.safeParse(c.vi_tri).data, replacement:c.noi_dung,
     }));
     const latest = h.danh_sach_phien_ban.find(v => v.so_phien_ban === h.so_phien_ban_hien_tai);
     const phase4 = latest && (negotiating || inParallelReview(h.trang_thai) || h.trang_thai === "CHO_KY_NHAY")
       ? await negotiationView(tx,h,scopes.pendingTurnIds,latest.tep_nguon.sha256 !== file?.sha256,latest.id) : undefined;
-    const canApplyWord = canResolve && acceptedWordChanges(latest?.tep_nguon, file, h.dot_xu_ly,
-      comments.filter(({c}) => c.phien_ban.so_phien_ban === h.so_phien_ban_hien_tai)) !== null;
+    const latestComments = comments.filter(({c}) => c.phien_ban.so_phien_ban === h.so_phien_ban_hien_tai);
+    if (phase4 && negotiating) phase4.stage = negotiationStage(latest?.tep_nguon, file, h.dot_xu_ly, latestComments);
+    const supplement = h.trang_thai === "BO_SUNG";
+    const canReply = (canEdit && supplement) || (canNegotiate && phase4?.stage !== "external");
+    const mandatoryIds = new Set((supplement || (negotiating && phase4?.stage !== "external")) ?
+      latestComments.filter(({anchor}) => mandatoryChange(anchor, h.dot_xu_ly)).map(({c}) => c.id) : []);
+    const hasSupplementFile = supplement && !!latest && !!file && latest.tep_nguon.sha256 !== file.sha256 &&
+      negotiationStage(latest.tep_nguon, file, h.dot_xu_ly, latestComments) === "external";
+    const pdfStatus = file ? await contractPdfStatus(tx,h.id,h.company_id,file) : undefined;
     let submitBlockedReason=contractSubmissionIssue(h);
     let approvalPath:ContractDetailData["approvalPath"] = [];
     const internal = (canEdit && !negotiating) || (canReview && internalReview(h.trang_thai));
     const legalRecipientCount = internal ? (await legalRecipients(tx,h.company_id)).length : 0;
     if (internal) {
       try {
-        const managers = await approvalManagers(tx,h);
-        approvalPath = managers.map(m=>({name:m.name,role:managerLabels[m.role],auto:m.auto}));
-        if (managers.every(m=>m.auto) && !legalRecipientCount)
+        const managers = await internalApprovalPath(tx,h);
+        approvalPath = managers.map(m=>({stepCode:m.step,name:m.name,role:managerLabels[m.role],auto:m.auto}));
+        const next = managers.slice(managers.findIndex(m=>m.step===h.trang_thai)+1).find(m=>!m.auto);
+        if (next && !next.recipients.length) submitBlockedReason ??= missingInternalRecipient(next.role);
+        if (!next && !legalRecipientCount)
           submitBlockedReason ??= "Chưa có người tiếp nhận Pháp chế. Kiểm tra quyền thẩm định và giao việc.";
       } catch (e) {
         if (!(e instanceof ContractReviewError)) throw e;
@@ -169,27 +182,29 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
     const day = (d: Date | null) => d?.toISOString().slice(0,10) ?? "";
     return {
       ...toRow(h, scopes.pendingIds.has(h.id)),
-      canEdit,canReview,approvalPath,legalRecipientCount,submitBlockedReason,phase4,
+      canEdit,canNegotiate,canReview,approvalPath,legalRecipientCount,submitBlockedReason,phase4,
       canAssign,canRecall,legalCandidates,nextRecipientCount,
       levelOneVersion:h.phien_ban_chot_muc_1?.so_phien_ban ?? null,
-      otherReaderCount:canEdit ? await otherCompanyReaders(tx,h.company_id,h.tai_khoan_lap_id) : 0,
-      canComment:canReview || canResolve, canApplyWord,
+      otherReaderCount:authorTurn ? await otherCompanyReaders(tx,h.company_id,h.tai_khoan_lap_id) : 0,
+      canComment:canReview || canReply, canApplyWord:false, mandatoryChanges:mandatoryIds.size, hasSupplementFile,
       // Cùng thứ tự với getTurn khi người viết có nhiều lượt đồng thời.
-      commentRoleCode:canReview || canResolve ? reviewRole(h.trang_thai) ??
+      commentRoleCode:canReview || canReply ? reviewRole(h.trang_thai) ??
         phase4?.turns.filter(turn => turn.mine).sort((a,b) => a.id - b.id)[0]?.role : undefined,
-      workingFile:file ? {id:file.id,name:file.ten_tep_goc,mime:file.loai_mime,size:file.kich_thuoc} : null,
+      workingFile:file ? {id:file.id,name:file.ten_tep_goc,mime:file.loai_mime,size:file.kich_thuoc,pdfStatus} : null,
       comments:comments.map(({c,anchor}) => {
         const proposal = anchor?.suggestion;
         const resolution = proposal?.resolution;
-        const canUndo = canResolve && c.phien_ban.so_phien_ban === h.so_phien_ban_hien_tai &&
-          resolution?.round === h.dot_xu_ly && (resolution.status === "kept" || resolution.after === file?.id);
+        const current = c.phien_ban.so_phien_ban === h.so_phien_ban_hien_tai && resolution?.round === h.dot_xu_ly;
+        const inDraft = current && (resolution.status === "accepted" ||
+          (resolution.status === "agreed" && resolution.confirmedFileId === file?.id));
         return {
           id:c.id,author:c.nhan_su_tao.ho_ten,createdAt:c.created_at.toISOString(),version:c.phien_ban.so_phien_ban,
           roleCode:c.luot_xu_ly?.vai_tro,role:roles[c.luot_xu_ly?.vai_tro ?? ""],
           parentId:c.parent_id,body:proposal?.reason ?? c.noi_dung,
           anchor:anchor ? {page:anchor.page,...(anchor.quote && {quote:anchor.quote}),rects:anchor.rects} : null,
           suggestion:proposal && {replacement:c.noi_dung,role:roles[c.luot_xu_ly?.vai_tro ?? ""] ?? "",
-            status:resolution?.status ?? "open",canUndo,
+            status:resolution?.status ?? "open", mandatory:mandatoryIds.has(c.id), canUndo:false, inDraft,
+            canConfirm:false,
             batchSize:resolution?.status==="accepted" ? resolution.batchSize : undefined},
         };
       }),

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import JSZip from "jszip";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import {
-  applyContractWordSuggestions, ContractWordChoiceError, ContractWordSuggestionError,
+  applyContractWordSuggestions, applyReviewedWordSuggestions, ContractWordChoiceError, ContractWordSuggestionError,
 } from "../../src/lib/contract-word-suggestion";
 import { readWordPart, wordNamespaces } from "../../src/lib/shared/word-qr";
 import { wordFixture, zipFixture } from "../helpers/ai-file-fixtures";
@@ -201,4 +202,55 @@ test("Từ chối dữ liệu không an toàn, đề xuất trống, trùng gố
   await assert.rejects(apply(wordFixture("30.000 đồng"), "30", "45"), ContractWordSuggestionError);
   await assert.rejects(apply(Buffer.from("không phải tệp DOCX")), ContractWordSuggestionError);
   await assert.rejects(apply(fixture(run("30 ngày"), { "word/embeddings/part.xml": "<part/>" })), ContractWordSuggestionError);
+});
+
+async function reviewedPdf(...pages: string[][]) {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  for (const lines of pages) {
+    const page = doc.addPage([600, 800]);
+    lines.forEach((line, i) => page.drawText(line, { x: 60, y: 600 - i * 200, size: 14, font }));
+  }
+  return Buffer.from(await doc.save());
+}
+
+// Dải chọn bám sát dòng chữ phía trên đường cơ sở của phông trên trang PDF.
+const proposal = (quote: string, replacement: string, page = 1, y = 0.234) => ({
+  anchor: { page, quote, rects: [{ x: 0.08, y, width: 0.83, height: 0.018 }] }, replacement,
+});
+
+test("Xác nhận một lần cho các đoạn trùng trên cùng trang, khác trang và dãy thiếu số 0 đầu", async () => {
+  const lines = ["Owner: 30 days.", "Customer: 30 days.", "Bank: 30 days.", "ID: 012345678901."];
+  const bytes = wordFixture(lines.join(" "));
+  const copy = Buffer.from(bytes);
+  const pdf = await reviewedPdf(lines.slice(0, 2), lines.slice(2));
+  const pdfCopy = Buffer.from(pdf);
+  const changes = [
+    proposal("30 days", "45 days", 2),
+    proposal("12345678901", "12345678902", 2, 0.484),
+    proposal("30 days", "60 days", 1, 0.484),
+  ];
+  const edited = await read(await applyReviewedWordSuggestions(bytes, pdf, changes));
+  assert.equal(edited.documentElement?.textContent, "Owner: 30 days. Customer: 60 days. Bank: 45 days. ID: 012345678902.");
+  assert.deepEqual(bytes, copy);
+  assert.deepEqual(pdf, pdfCopy);
+});
+
+test("Đoạn trùng phải khớp cả lớp chữ PDF, vị trí và ngữ cảnh trong Word", async () => {
+  const bytes = wordFixture("Owner: 30 days. Bank: 30 days.");
+  const pdf = await reviewedPdf(["Owner: 30 days.", "Bank: 30 days."]);
+  const second = proposal("30 days", "45 days", 1, 0.484);
+  const both = proposal("30 days", "60 days");
+  both.anchor.rects.push(...second.anchor.rects);
+  for (const invalid of [both, proposal("30 days", "60 days", 1, 0.72), proposal("30 days", "60 days", 2)]) {
+    await assert.rejects(applyReviewedWordSuggestions(bytes, pdf, [invalid]), manual);
+  }
+  const wrong = await reviewedPdf(["Person: 30 days.", "Company: 30 days."]);
+  await assert.rejects(applyReviewedWordSuggestions(bytes, wrong, [second]), manual);
+  await assert.rejects(applyReviewedWordSuggestions(bytes, pdf, [second, second]),
+    (e: unknown) => e instanceof ContractWordSuggestionError && e.changeIndex === 1 && /chồng/.test(e.message));
+  await assert.rejects(applyReviewedWordSuggestions(bytes, pdf, [proposal("Owner", "Tenant"), both]),
+    (e: unknown) => e instanceof ContractWordSuggestionError && e.changeIndex === 1 && /vị trí/.test(e.message));
+  await assert.rejects(applyReviewedWordSuggestions(wordFixture("ID: 012345678901."), await reviewedPdf(["ID: 12345678901."]),
+    [proposal("12345678901", "12345678902")]), manual);
 });

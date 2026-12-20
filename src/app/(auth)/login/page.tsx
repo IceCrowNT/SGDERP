@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import { LoginForm } from "@/components/auth/LoginForm";
-import { assetReturnPath } from "@/lib/asset-link";
+import { qrReturnPath } from "@/lib/qr-return-path";
 
 
 export const metadata: Metadata = {
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ returnTo?: string | string[] }> }) {
-  const returnTo = assetReturnPath((await searchParams).returnTo);
+  const returnTo = qrReturnPath((await searchParams).returnTo);
   return (
     <main className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background via-muted/30 to-background relative overflow-hidden">
       {/* Decorative Brand Ambient Glow */}

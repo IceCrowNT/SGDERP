@@ -62,13 +62,15 @@ export type PermissionGrant = {
   pham_vi: string;
 };
 export const CONTRACT_ACTIONS = [
-  "CREATE", "READ_ALL", "LEGAL_REVIEW", "LEGAL_ASSIGN",
+  "CREATE", "READ_ALL", "KHDT_APPROVE", "BQLDA_APPROVE", "LEGAL_REVIEW", "LEGAL_ASSIGN",
   "CHIEF_APPROVE", "ACCOUNTING_APPROVE", "UPLOAD_SCAN", "ARCHIVE",
 ] as const;
 export type ContractAction = (typeof CONTRACT_ACTIONS)[number];
 export const CONTRACT_LABELS: Record<ContractAction, string> = {
   CREATE: "Lập hợp đồng",
   READ_ALL: "Đọc toàn bộ hợp đồng",
+  KHDT_APPROVE: "Duyệt nội bộ cấp 1 · Trưởng phòng KHĐT",
+  BQLDA_APPROVE: "Duyệt nội bộ cấp 2 · Ban QLDA",
   LEGAL_REVIEW: "Thẩm định pháp chế",
   LEGAL_ASSIGN: "Giao việc thẩm định",
   CHIEF_APPROVE: "Duyệt hợp đồng · Kế toán trưởng",

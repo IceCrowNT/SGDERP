@@ -1,0 +1,164 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type { hop_dong, Prisma } from "@prisma/client";
+import type { SessionUser } from "@/lib/auth";
+import { versionLabel } from "@/lib/contract";
+import { db } from "@/lib/db";
+import {
+  assertContractOfficeClosed, ContractFileError, contractWordType, editableContract,
+  insertContractFile, readContractBytes, withPreparedContractFile, type PreparedContractFile,
+} from "@/lib/contract-files";
+import { applyContractPdfSuggestions, ContractPdfSuggestionError } from "@/lib/contract-pdf-suggestion";
+import { applyReviewedWordSuggestions, ContractWordSuggestionError } from "@/lib/contract-word-suggestion";
+import { mandatoryChange, negotiationStage, type StoredAnchor } from "@/lib/contract-suggestions";
+import { storedContractAnchorSchema } from "@/lib/validations/contract";
+
+type Tx = Prisma.TransactionClient;
+type RecordState = Pick<hop_dong, "company_id" | "id" | "so_phien_ban_hien_tai" | "dot_xu_ly" | "tep_lam_viec_id" | "trang_thai">;
+type ReviewRequest = { id: number; revision: number; step: "BO_SUNG" | "THUONG_THAO" };
+const changed = "Danh sách chỉnh sửa hoặc văn bản đã thay đổi. Hãy mở lại hợp đồng.";
+
+// Không nhận danh sách ID, câu thay thế hay vị trí do người lập gửi lên.
+async function reviewedContent(tx: Tx, h: RecordState) {
+  const scope = { company_id: h.company_id, hop_dong_id: h.id };
+  const version = await tx.phien_ban_hop_dong.findFirstOrThrow({
+    where: { ...scope, so_phien_ban: h.so_phien_ban_hien_tai },
+    select: {
+      id: true, tep_nguon: true, tep_pdf: true,
+      danh_sach_y_kien: {
+        where: { parent_id: null }, orderBy: { id: "asc" },
+        select: { id: true, vi_tri: true, noi_dung: true },
+      },
+    },
+  });
+  const edits = version.danh_sach_y_kien.flatMap(c => {
+    if (!c.vi_tri || typeof c.vi_tri !== "object" || !("suggestion" in c.vi_tri)) return [];
+    const parsed = storedContractAnchorSchema.safeParse(c.vi_tri);
+    if (!parsed.success) throw new ContractFileError("Không đọc được vị trí chỉnh sửa #" + c.id + ". Chưa thay đổi văn bản.");
+    if (!mandatoryChange(parsed.data, h.dot_xu_ly)) return [];
+    return [{ id: c.id, anchor: parsed.data, replacement: c.noi_dung }];
+  });
+  return { versionId: version.id, source: version.tep_nguon, pdf: version.tep_pdf, edits };
+}
+
+type Content = Awaited<ReturnType<typeof reviewedContent>>;
+
+// Thử trên bản sao trong bộ nhớ khi người duyệt còn có thể sửa câu vừa nhập.
+// Nếu có người khác ghi thêm trong lúc thử, yêu cầu kiểm tra lại cả nhóm.
+export async function checkReviewEdit(h: RecordState, anchor: StoredAnchor, replacement: string) {
+  const current = await reviewedContent(db, h);
+  const edits = [...current.edits, { id: 0, anchor, replacement }];
+  await render({ ...current, edits }, "THUONG_THAO");
+  return async (tx: Tx, row: RecordState) => {
+    if (row.so_phien_ban_hien_tai !== h.so_phien_ban_hien_tai || row.dot_xu_ly !== h.dot_xu_ly ||
+        !isDeepStrictEqual(current, await reviewedContent(tx, row))) throw new ContractFileError(changed);
+  };
+}
+
+async function reviewSource(tx: Tx, h: RecordState) {
+  const content = await reviewedContent(tx, h);
+  if (!content.edits.length) return;
+  const draft = await tx.tep_hop_dong.findFirstOrThrow({
+    where: { company_id: h.company_id, hop_dong_id: h.id, id: h.tep_lam_viec_id ?? -1 },
+    select: { id: true, sha256: true, loai_mime: true },
+  });
+  const stage = negotiationStage(content.source, draft, h.dot_xu_ly, content.edits);
+  // Không dựng lại lần nữa nếu chính nháp 4.3 đã áp dụng đầy đủ.
+  if (stage === "seal") return;
+  if (stage === "external")
+    throw new ContractFileError("Bản làm việc đã thay đổi ngoài các chỉnh sửa thẩm định. Cần đối chiếu lại hồ sơ trước khi tiếp tục.");
+  if (stage !== "decide") return;
+  return { ...content, sourceVersion: h.so_phien_ban_hien_tai, before: draft.id, round: h.dot_xu_ly };
+}
+
+type Snapshot = NonNullable<Awaited<ReturnType<typeof reviewSource>>>;
+export type PreparedReview = { snapshot: Snapshot; file: PreparedContractFile; used?: boolean };
+
+async function render(snapshot: Content, step: ReviewRequest["step"]) {
+  const { source, pdf, edits } = snapshot;
+  const bytes = await readContractBytes(source);
+  const region = edits.find(e => !e.anchor.quote);
+  if (region) throw new ContractFileError(
+    "Chỉnh sửa #" + region.id + " ở trang " + region.anchor.page + " chỉ có vùng khoanh, thiếu đoạn chữ gốc. Chưa áp dụng chỉnh sửa nào.",
+  );
+  try {
+    return source.loai_mime === contractWordType
+      ? await applyReviewedWordSuggestions(bytes, await readContractBytes(pdf), edits)
+      : await applyContractPdfSuggestions(bytes, edits, step);
+  } catch (error) {
+    if (!(error instanceof ContractPdfSuggestionError || error instanceof ContractWordSuggestionError)) throw error;
+    const item = edits[error.changeIndex];
+    const prefix = item?.id ? "Chỉnh sửa #" + item.id + " ở trang " + item.anchor.page + ". " : "";
+    if (edits.at(-1)?.id === 0)
+      throw new ContractFileError(prefix + error.message + " Hãy kiểm tra lại đoạn chọn hoặc ghi ý kiến để trao đổi.");
+    throw new ContractFileError(prefix + error.message + " Tệp và phiên bản hiện tại được giữ nguyên.");
+  }
+}
+
+// Chuyển Word, đọc PDF và ghi kho riêng ngoài giao dịch. Đường gửi lặp
+// vẫn vào giao dịch chính để kiểm tra ma_yeu_cau và trả đúng bản đã chốt.
+export async function withReviewCopy<T>(
+  session: SessionUser, request: ReviewRequest, persist: (copy?: PreparedReview) => Promise<T>,
+) {
+  const snapshot = await db.$transaction(async tx => {
+    const row = await tx.hop_dong.findFirst({
+      where: { id: request.id, company_id: session.companyId, tai_khoan_lap_id: session.userId,
+        phien_ban_ghi: request.revision, trang_thai: request.step },
+      select: { id: true },
+    });
+    if (!row) return;
+    const { row: current } = await editableContract(tx, session, row.id, false, "resolution");
+    if (current.phien_ban_ghi !== request.revision || current.trang_thai !== request.step) return;
+    if (!current.tep_lam_viec_id) throw new ContractFileError(changed);
+    await assertContractOfficeClosed(current.id, current.tep_lam_viec_id);
+    return reviewSource(tx, current);
+  });
+  if (!snapshot) return persist();
+  const word = snapshot.source.loai_mime === contractWordType;
+  const suffix = request.step === "BO_SUNG" ? "bo-sung" : "thuong-thao";
+  const name = "HD-" + request.id + "-" + suffix + "-" + versionLabel(snapshot.sourceVersion + 1) + (word ? ".docx" : ".pdf");
+  const bytes = await render(snapshot, request.step);
+  const result = await withPreparedContractFile({ name, bytes }, async file => {
+    const copy: PreparedReview = { snapshot, file };
+    const value = await persist(copy);
+    return { value, duplicate: !copy.used };
+  });
+  return result.value;
+}
+
+export async function commitReviewCopy(
+  tx: Tx, user: SessionUser, h: hop_dong, prepared?: PreparedReview,
+) {
+  const current = await reviewSource(tx, h);
+  if (!current && !prepared) return h;
+  if (!prepared || !current || !isDeepStrictEqual(current, prepared.snapshot)) throw new ContractFileError(changed);
+  if (prepared.file.mime !== current.source.loai_mime || prepared.file.source.sha256 === current.source.sha256)
+    throw new ContractFileError("Không xác nhận được thay đổi trên tệp mới.");
+  const next = await insertContractFile(tx, user, h.id, randomUUID(), prepared.file);
+  prepared.used = true;
+  const now = new Date();
+  const batchSize = current.edits.length;
+  for (const { id, anchor } of current.edits) {
+    await tx.y_kien_hop_dong.update({
+      where: { id, company_id: h.company_id, hop_dong_id: h.id, phien_ban_id: current.versionId },
+      data: {
+        vi_tri: { ...anchor, suggestion: { reason: anchor.suggestion!.reason, resolution: {
+          status: "accepted", round: h.dot_xu_ly, before: current.source.id, after: next.id,
+          ...(batchSize > 1 && { batchSize }),
+        } } },
+        trang_thai: "DA_XU_LY", tai_khoan_xac_nhan_id: user.userId, xac_nhan_luc: now,
+      },
+    });
+  }
+  await tx.nhat_ky_hoat_dong.create({ data: {
+    company_id: user.companyId, account_id: user.userId, ten_dang_nhap: user.username, ho_ten: user.fullName,
+    phan_he: "CONTRACT", hanh_dong: "UPDATE", doi_tuong_id: String(h.id), ten_doi_tuong: h.ma,
+    mo_ta: "Xác nhận toàn bộ chỉnh sửa thẩm định và tạo PDF",
+    du_lieu_moi: { ban: h.so_phien_ban_hien_tai, dot: h.dot_xu_ly, tep_truoc: current.before,
+      tep_sau: next.id, y_kien: current.edits.map(e => e.id) },
+  } });
+  return tx.hop_dong.update({
+    where: { id: h.id, company_id: h.company_id, phien_ban_ghi: h.phien_ban_ghi },
+    data: { tep_lam_viec_id: next.id },
+  });
+}

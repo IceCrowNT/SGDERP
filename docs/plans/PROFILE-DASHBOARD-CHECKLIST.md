@@ -4,7 +4,7 @@
 
 - [x] Chat dashboard là khả năng nền của mọi tài khoản hợp lệ gồm DEFAULT; không cấp grant nghiệp vụ. Chi tiết và kiểm chứng tại [plan AI — 20/11](AI-ASSISTANT-CHECKLIST.md#mở-chatbot-cho-mọi-tài-khoản--20112026).
 
-Cập nhật **18/12/2026**. [Đã kiểm tra hiện tượng tải lại trang trên máy phát triển](#kết-quả-kiểm-tra). Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
+Cập nhật **20/12/2026**. [Đã kiểm tra hiện tượng tải lại trang trên máy phát triển](#kết-quả-kiểm-tra). Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
 
 Rule nghiệp vụ: [PROFILE-DASHBOARD-RULES](../../.agents/rules/PROFILE-DASHBOARD-RULES.md).
 
@@ -17,7 +17,7 @@ Bố cục dashboard đã duyệt áp dụng ngày 17/11: [không gian làm vi�
 - [x] Ngày 09/12/2026: Hồ sơ của tôi hiển thị Giới tính từ hồ sơ HR ở chế độ chỉ đọc; không mở quyền tự sửa. Phạm vi dữ liệu và kiểm chứng do [plan HR](HR-CHECKLIST.md#giới-tính-nhân-sự--09122026) quản lý.
 - [x] Điều chỉnh ngày 20/11/2026: gỡ bản mẫu KPI khỏi Bàn làm việc cá nhân và chuyển sang tổng quan Nhân sự (`/hr#kpi`); giữ dashboard cá nhân cho AI/công việc. Giữ sửa đồng bộ URL tab qua `useSyncExternalStore` đã kiểm chứng. Phạm vi và kiểm chứng do [plan HR](HR-CHECKLIST.md#bản-mẫu-kpi-trên-dashboard--19112026) sở hữu; chưa triển khai nghiệp vụ hoặc quyền KPI.
 
-- [x] Bổ sung đích trở về hồ sơ tài sản sau đăng nhập/đổi mật khẩu bắt buộc theo yêu cầu QR ngày 16/11; chỉ nhận `/assets?asset=<id>` hợp lệ. Không thay quyền hoặc bỏ bước đổi mật khẩu. Kiểm chứng theo [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md#liên-kết-hồ-sơ-và-tem-qr--16112026).
+- [x] Sau khi đăng nhập hoặc đổi mật khẩu bắt buộc, [kiểm tra đường dẫn QR](../../src/lib/qr-return-path.ts) cho hồ sơ tài sản và [bản thương thảo PC01](CONTRACT-MANAGEMENT-CHECKLIST.md#qr-thuong-thao). Chỉ nhận đúng mẫu nội bộ với các ID hợp lệ. Không thay quyền hoặc bỏ bước đổi mật khẩu. Kiểm chứng theo [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md#liên-kết-hồ-sơ-và-tem-qr--16112026).
 
 - [x] Hiện tại trình duyệt cắt vuông và thu nhỏ ảnh đại diện trước khi gửi. Chrome đã kiểm chứng PNG 14,4 MB thành WebP 512 × 512, đọc theo quyền và xóa ảnh. Sáu E2E không gian cá nhân đạt trên DB thử riêng.
 - [ ] **Tạm dừng triển khai nén ảnh ở backend (25/11/2026).** Người dùng chọn ảnh JPEG/PNG/WebP và gửi nguyên tệp. Máy chủ sẽ kiểm tra ảnh, xoay đúng chiều, cắt vuông và nén thành WebP tối đa 512 × 512 để lưu. Khi nghiệm thu, đối chiếu tệp máy chủ nhận với ảnh gốc và đo dung lượng tệp đã lưu.

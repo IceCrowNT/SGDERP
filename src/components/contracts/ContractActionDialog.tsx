@@ -8,7 +8,7 @@ import { z } from "zod";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { assignContractReview, commentContract, decideContractTurn, negotiateContract, reviewContract, submitContract } from "@/actions/contract-review";
-import type { ContractAnchor, ContractComment, ContractDetailData, ContractPhase4, ContractScope } from "@/lib/contract";
+import { versionLabel, type ContractAnchor, type ContractComment, type ContractDetailData, type ContractPhase4, type ContractScope } from "@/lib/contract";
 import { createRequestId } from "@/lib/request-id";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -46,6 +46,8 @@ export function ContractActionDialog({data, action, onClose, onSaved}: Props) {
   const isComment = action.type === "comment";
   const assigning = action.type === "assign";
   const reassess = action.type === "reassess";
+  const version = versionLabel(data.version);
+  const nextVersion = versionLabel(data.version + 1);
   const turn = "turn" in action ? action.turn : undefined;
   // Một người khác có thể đã duyệt song song trong lúc người dùng nhập ý kiến.
   const changed = turn ? !data.phase4?.turns.some(t => t.id === turn.id && t.mine && t.state === "pending")
@@ -59,7 +61,7 @@ export function ContractActionDialog({data, action, onClose, onSaved}: Props) {
   const title = {
     submit: resubmit ? "Trình lại từ đầu" : "Trình duyệt hợp đồng",
     reassess: "Gửi thẩm định lại",
-    final: "Xác nhận không thay đổi",
+    final: "Chuyển duyệt đồng thời?",
     approve: turn ? "Duyệt · " + turn.label : assessment?.title ?? "Duyệt hợp đồng",
     assign: data.canRecall ? "Giao lại thẩm định" : "Giao thẩm định",
     recall: "Thu hồi việc thẩm định",
@@ -124,7 +126,7 @@ export function ContractActionDialog({data, action, onClose, onSaved}: Props) {
         }
         result = await negotiateContract({...decision, decision: "reassess", scope});
       } else if (action.type === "final") {
-        result = await negotiateContract({...decision, decision: "final"});
+        result = await negotiateContract({...decision, decision: action.type});
       } else if (turn) {
         result = await decideContractTurn({...decision, decision: action.type, turnId: turn.id});
       } else {
@@ -146,7 +148,7 @@ export function ContractActionDialog({data, action, onClose, onSaved}: Props) {
         reassess: "Đã gửi thẩm định lại.", final: "Đã chuyển duyệt đồng thời.",
         approve: turn ? "Đã duyệt với vai trò " + turn.label + "."
           : assessment?.nextRole ? "Đã chuyển hồ sơ đến " + assessment.nextRole + "."
-          : assessment ? "Đã chốt mức 1 và chuyển người lập thương thảo." : "Đã duyệt hợp đồng.",
+          : assessment ? "Đã chốt mức 1 và chuyển về người lập." : "Đã duyệt hợp đồng.",
         assign: candidate ? "Đã giao thẩm định cho " + candidate.name + "." : "Đã giao thẩm định.",
         recall: "Đã thu hồi. Bạn có thể trực tiếp thẩm định hoặc giao lại.",
         comment: parent ? "Đã gửi trả lời." : "Đã gửi ý kiến.",
@@ -167,23 +169,27 @@ export function ContractActionDialog({data, action, onClose, onSaved}: Props) {
         <DialogTitle className="leading-snug">{title}</DialogTitle>
         <DialogDescription className="[overflow-wrap:anywhere]">
           {data.code} · {data.title}
-          {action.type !== "submit" && <> · V{data.version} · Đợt {data.round}</>}
+          {action.type !== "submit" && !reassess && <> · {version} · Đợt {data.round}</>}
         </DialogDescription>
       </DialogHeader>
       {action.type === "submit" && <div className="min-w-0 space-y-2 rounded-lg border bg-muted/40 p-3 text-sm [overflow-wrap:anywhere]">
         <p className="font-medium">{data.workingFile?.name}</p>
-        {resubmit && <p>Nếu chỉ giải trình, hồ sơ giữ nguyên V{data.version}. Thay đổi văn bản sẽ tạo phiên bản mới. Hồ sơ được trình lại từ cấp duyệt đầu tiên.</p>}
+        {resubmit ? <p>{data.mandatoryChanges
+          ? <>ERP áp dụng toàn bộ {data.mandatoryChanges} chỉnh sửa của các bên thẩm định trên {version} để trình {nextVersion}.</>
+          : <>Chỉ giải trình thì giữ {version}. Nếu văn bản bổ sung có thay đổi, ERP tạo {nextVersion}.</>}
+          {" "}Hồ sơ được trình lại từ cấp duyệt đầu tiên.</p>
+          : <p>Bản trình đầu tiên là V0.</p>}
         {data.approvalPath.map((step, i) => <p key={i}>
           {step.role} · {step.name}{step.auto && <span className="text-muted-foreground"> · Tự duyệt</span>}
         </p>)}
       </div>}
       {action.type === "final" && data.phase4 && <div className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]">
-        <p>Bạn xác nhận nội dung V{data.version} không thay đổi sau thương thảo. Hồ sơ chuyển sang ký nháy khi đủ bốn vai trò duyệt.</p>
+        <p>Bạn xác nhận giữ nguyên {version} sau thương thảo và gửi bản này cho bốn vai trò duyệt. Khi đủ bốn phiếu, hồ sơ chuyển sang ký nháy.</p>
         <div className="rounded-lg border bg-muted/40 p-3"><ReviewTurns phase={data.phase4} preview /></div>
       </div>}
       {reassess && <div className="min-w-0 space-y-1 rounded-lg border bg-muted/40 p-3 text-sm [overflow-wrap:anywhere]">
         <p className="font-medium">{data.workingFile?.name}</p>
-        <p>{data.phase4?.changed ? <>Tạo phiên bản mới và giữ nguyên V{data.version}.</> : <>Giữ nguyên V{data.version} và mở đợt mới.</>}
+        <p>{data.phase4?.stage === "external" ? <>ERP tạo {nextVersion} từ tệp này để thẩm định lại và giữ nguyên {version}.</> : <>ERP gửi chính {version} để thẩm định lại theo yêu cầu sửa.</>}
           {" "}Sau thẩm định, hồ sơ trở về bước thương thảo.</p>
       </div>}
       {action.type === "return" && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
@@ -192,18 +198,20 @@ export function ContractActionDialog({data, action, onClose, onSaved}: Props) {
       </p>}
       {assigning && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
         {data.canRecall && <>Lượt của <strong>{delegatedTo}</strong> sẽ kết thúc. </>}
-        Người được giao sẽ đọc được mọi phiên bản và trực tiếp kết luận thẩm định Pháp chế trên V{data.version}.
+        Người được giao sẽ đọc được mọi phiên bản và trực tiếp kết luận thẩm định Pháp chế trên {version}.
       </p>}
       {action.type === "recall" && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
         Lượt của <strong>{delegatedTo}</strong> sẽ kết thúc. Hồ sơ trở về bạn để thẩm định hoặc giao lại.
       </p>}
       {action.type === "approve" && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
-        {turn ? <>Bạn xác nhận V{data.version} với vai trò <strong>{turn.label}</strong>. {data.status === "DUYET_DONG_THOI"
+        {turn ? <>Bạn xác nhận {version} với vai trò <strong>{turn.label}</strong>. {data.status === "DUYET_DONG_THOI"
           ? "Chỉ khi đủ bốn vai trò duyệt, người lập mới được ký nháy."
           : turn.role === "KE_TOAN_TRUONG" ? "Chuyển tiếp đến Trưởng phòng Kế toán." : "Sau khi các bên đã thẩm định xong, hồ sơ sẽ về người lập để thương thảo."}</>
-          : assessment?.nextRole ? <>Bạn đồng ý với V{data.version} và chuyển hồ sơ đến <strong>{assessment.nextRole}</strong>.</>
-          : assessment ? <>Bạn xác nhận V{data.version} là <strong>bản chốt mức 1</strong>. Hồ sơ sẽ chuyển cho {data.author} để thương thảo với đối tác.</>
-          : <>Bạn xác nhận nội dung V{data.version} để chuyển hồ sơ sang bước tiếp theo.</>}
+          : assessment?.nextRole ? <>Bạn đồng ý với {version} và chuyển hồ sơ đến <strong>{assessment.nextRole}</strong>.</>
+          : assessment ? <>Bạn xác nhận {version} là <strong>bản chốt mức 1</strong>. Hồ sơ sẽ chuyển cho {data.author} để xác nhận chỉnh sửa và xuất PDF đi thương thảo.</>
+          : data.status === "CHO_DUYET_KHDT" ? <>Bạn duyệt {version} với vai trò Trưởng phòng KHĐT và chuyển hồ sơ đến <strong>Ban QLDA</strong>.</>
+          : data.status === "CHO_DUYET_BQLDA" ? <>Bạn duyệt {version} với vai trò Ban QLDA và chuyển hồ sơ đến <strong>Pháp chế</strong>.</>
+          : <>Bạn xác nhận nội dung {version} để chuyển hồ sơ sang bước tiếp theo.</>}
       </p>}
       {action.type === "approve" && assessment?.nextRole && <p className="rounded-lg bg-warning/10 p-3 text-sm text-warning-ink">
         <strong>{data.nextRecipientCount} tài khoản</strong> có quyền duyệt ở bước {assessment.nextRole} sẽ nhận hồ sơ.

@@ -9,10 +9,14 @@ import { getSession, type SessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { currentAccountActor } from "@/lib/rbac-server";
 import { contractScopes } from "@/lib/contract-access";
+import { checkReviewEdit, commitReviewCopy, withReviewCopy, type PreparedReview } from "@/lib/contract-review-copy";
+import { readNegotiationStage } from "@/lib/contract-suggestions";
 import { contractActions } from "@/lib/role-catalog";
 import {
   contractSubmissionIssue,
-  approvalManagers,
+  internalApprovalPath,
+  missingInternalRecipient,
+  usesKhdtApproval,
   authorCanReceive,
   ContractReviewError,
   expertReview,
@@ -88,13 +92,17 @@ async function audit(
 
 async function mutate(
   id: number,
-  operation: (tx: Tx, user: Actor, h: hop_dong) => Promise<number>,
+  operation: (tx: Tx, user: Actor, h: hop_dong, copy?: PreparedReview) => Promise<number | { id: number; pdfId: number }>,
+  review?: { revision: number; step: "BO_SUNG" | "THUONG_THAO" } | { edit: Comment },
 ): Promise<ContractSaveResult> {
   const session = await getSession();
   if (!session?.employeeId || !session.isActiveEmployee)
     return { success: false, error: "Tài khoản cần gắn với nhân sự đang làm việc." };
   try {
-    const result = await db.$transaction(
+    const verifyEdit = review && "edit" in review
+      ? await prepareReviewerEdit({ ...session, employeeId: session.employeeId }, review.edit)
+      : undefined;
+    const persist = (copy?: PreparedReview) => db.$transaction(
       async (tx) => {
         // Cùng thứ tự khóa với thao tác lưu tệp. Không nhận phòng, người duyệt hay bản trình từ trình duyệt.
         await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${session.userId} AND company_id=${session.companyId} FOR NO KEY UPDATE`;
@@ -111,19 +119,21 @@ async function mutate(
         const scopes = await contractScopes(tx, user, id);
         const h = await tx.hop_dong.findFirst({ where: { id, AND: [scopes.all] } });
         if (!h) throw new ContractReviewError("Không tìm thấy hợp đồng hoặc bạn không còn quyền xem.");
-        if (expertReview(h.trang_thai) || inParallelReview(h.trang_thai)) {
+        if (internalReview(h.trang_thai) || expertReview(h.trang_thai) || inParallelReview(h.trang_thai)) {
           await tx.$queryRaw`SELECT id FROM hop_dong.luot_xu_ly_hop_dong
             WHERE company_id=${h.company_id} AND hop_dong_id=${id} AND dot_xu_ly=${h.dot_xu_ly}
               AND buoc=${h.trang_thai} AND trang_thai IN ('CHO_NHOM','CHO_XU_LY') ORDER BY id FOR UPDATE`;
         }
-        return operation(tx, user, h);
+        await verifyEdit?.(tx, h);
+        return operation(tx, user, h, copy);
       },
       { timeout: 15000 },
     );
+    const result = review && "step" in review ? await withReviewCopy(session, { id, ...review }, persist) : await persist();
     revalidatePath("/contracts");
     revalidatePath(`/contracts/${id}`);
     revalidatePath("/");
-    return { success: true, id: result };
+    return typeof result === "number" ? { success: true, id: result } : { success: true, ...result };
   } catch (e) {
     if (e instanceof ContractReviewError || e instanceof ContractFileError)
       return { success: false, error: e.message };
@@ -169,6 +179,7 @@ async function alreadyProcessed(
           approve: ["DONG_Y"],
           return: ["turnId" in input ? "YEU_CAU_SUA" : "TRA_BO_SUNG"],
           reassess: ["GUI_THAM_DINH_LAI"],
+          seal: ["CHOT_THUONG_THAO"],
           final: ["XAC_NHAN_ON_DINH"],
           assign: ["GIAO_VIEC", "GIAO_LAI"],
           recall: ["THU_HOI"],
@@ -331,11 +342,12 @@ async function advance(
   legalCount: number,
   after?: string,
 ) {
-  const managers = await approvalManagers(tx, h);
+  const managers = await internalApprovalPath(tx, h);
   const index = after ? managers.findIndex((m) => m.role === after) : -1;
   if (after && index < 0) throw new ContractReviewError(stale);
   for (const m of managers.slice(index + 1)) {
-    if (!m.auto) return openStep(tx, user, h, round, version, m.step, m.role, [m]);
+    if (!m.recipients.length) throw new ContractReviewError(missingInternalRecipient(m.role));
+    if (!m.auto) return openStep(tx, user, h, round, version, m.step, m.role, m.recipients, m.shared);
     // Tự duyệt chỉ thuộc cấp do chính người lập phụ trách. Không gửi chuông chờ cho lượt này.
     const reason = "Người lập là " + managerLabels[m.role] + " phụ trách.";
     await tx.luot_xu_ly_hop_dong.create({
@@ -344,16 +356,16 @@ async function advance(
         buoc: m.step,
         vai_tro: m.role,
         tai_khoan_giao_id: user.userId,
-        tai_khoan_nhan_id: m.account,
-        nhan_su_nhan_id: m.employee,
-        ...outcome({ ...user, userId: m.account, employeeId: m.employee }, "TU_DUYET", randomUUID(), reason),
+        tai_khoan_nhan_id: h.tai_khoan_lap_id,
+        nhan_su_nhan_id: h.nhan_su_lap_id,
+        ...outcome({ ...user, userId: h.tai_khoan_lap_id, employeeId: h.nhan_su_lap_id }, "TU_DUYET", randomUUID(), reason),
       },
     });
     await audit(tx, user, h, "AUTO_APPROVE", reason, {
       buoc: m.step,
       dot: round.dot_xu_ly,
       ban: version,
-      nguoi_lap: m.account,
+      nguoi_lap: h.tai_khoan_lap_id,
     });
   }
   const recipients = await legalRecipients(tx, h.company_id);
@@ -388,7 +400,9 @@ async function presentationVersion(tx: Tx, user: Actor, h: hop_dong, note?: stri
   const current = h.so_phien_ban_hien_tai
     ? await tx.phien_ban_hop_dong.findFirstOrThrow({
         where: { ...key(h), so_phien_ban: h.so_phien_ban_hien_tai },
-        select: { id: true, so_phien_ban: true, tep_nguon: { select: { sha256: true } } },
+        select: {
+          id: true, so_phien_ban: true, tep_pdf_id: true, tep_nguon: { select: { sha256: true } },
+        },
       })
     : null;
   // Đổi tên tệp hoặc giải trình trên cùng nội dung chỉ mở đợt mới. Bản chốt cũ giữ nguyên.
@@ -407,7 +421,7 @@ async function presentationVersion(tx: Tx, user: Actor, h: hop_dong, note?: stri
           tai_khoan_chot_id: user.userId,
           nhan_su_chot_id: user.employeeId,
         },
-        select: { id: true, so_phien_ban: true },
+        select: { id: true, so_phien_ban: true, tep_pdf_id: true },
       });
 }
 
@@ -420,7 +434,7 @@ export async function submitContract(input: Submit): Promise<ContractSaveResult>
       fieldErrors: parsed.error.flatten().fieldErrors,
     };
   const v = parsed.data;
-  return mutate(v.id, async (tx, user, h) => {
+  return mutate(v.id, async (tx, user, h, copy) => {
     if (
       !user.contractActions?.includes("CREATE") ||
       !user.departmentId ||
@@ -435,6 +449,7 @@ export async function submitContract(input: Submit): Promise<ContractSaveResult>
       !["NHAP", "BO_SUNG"].includes(h.trang_thai)
     )
       throw new ContractReviewError(stale);
+    if (h.trang_thai === "BO_SUNG") h = await commitReviewCopy(tx, user, h, copy);
     const version = await presentationVersion(tx, user, h, v.note);
     if (h.trang_thai === "BO_SUNG") {
       const turn = await getTurn(tx, user, h);
@@ -460,7 +475,7 @@ export async function submitContract(input: Submit): Promise<ContractSaveResult>
       ban: version.so_phien_ban,
     });
     return h.id;
-  });
+  }, { revision: v.revision, step: "BO_SUNG" });
 }
 
 export async function assignContractReview(input: Assignment): Promise<ContractSaveResult> {
@@ -562,13 +577,16 @@ async function assertLevelOne(tx: Tx, h: hop_dong, round: Round) {
         t.buoc === step &&
         t.vai_tro === reviewRole(step) &&
         (t.quyet_dinh === "DONG_Y" ||
-          (internalReview(step) &&
+          (internalReview(step) && step !== "CHO_DUYET_BQLDA" &&
             t.quyet_dinh === "TU_DUYET" &&
             t.tai_khoan_nhan_id === h.tai_khoan_lap_id &&
             t.nhan_su_nhan_id === h.nhan_su_lap_id)),
     );
   const chief = approved("KE_TOAN_TRUONG");
   const head = approved("TRUONG_PHONG_KE_TOAN");
+  const internalApproved = (await usesKhdtApproval(tx, h))
+    ? approved("CHO_DUYET_KHDT") && approved("CHO_DUYET_BQLDA")
+    : (org.parent_id === null || approved("CHO_TRUONG_BO_PHAN")) && approved("CHO_TRUONG_PHONG");
   if (
     h.phien_ban_chot_muc_1_id ||
     turns.some((t) => t.trang_thai !== "DA_XU_LY") ||
@@ -580,8 +598,7 @@ async function assertLevelOne(tx: Tx, h: hop_dong, round: Round) {
         t.tai_khoan_nhan_id === h.tai_khoan_lap_id &&
         t.nhan_su_nhan_id === h.nhan_su_lap_id,
     ) ||
-    (org.parent_id !== null && !approved("CHO_TRUONG_BO_PHAN")) ||
-    !approved("CHO_TRUONG_PHONG") ||
+    !internalApproved ||
     !approved("THAM_DINH_PHAP_CHE") ||
     !chief ||
     !head
@@ -614,7 +631,7 @@ export async function reviewContract(input: Decision): Promise<ContractSaveResul
       where: { id: turn.id },
       data: outcome(user, approve ? "DONG_Y" : "TRA_BO_SUNG", v.requestId, v.note),
     });
-    if (expert) await closeGroup(tx, round, h.trang_thai, turn.vai_tro);
+    if (turn.trang_thai === "CHO_NHOM") await closeGroup(tx, round, h.trang_thai, turn.vai_tro);
     const levelOne = approve && h.trang_thai === "TRUONG_PHONG_KE_TOAN";
     if (approve && expert) {
       const next = await nextExpertStep(tx, h);
@@ -676,7 +693,7 @@ export async function negotiateContract(input: Negotiation): Promise<ContractSav
   if (!parsed.success)
     return { success: false, error: "Kiểm tra lại phạm vi thẩm định và ghi chú thương thảo." };
   const v = parsed.data;
-  return mutate(v.id, async (tx, user, h) => {
+  return mutate(v.id, async (tx, user, h, copy) => {
     if (
       h.tai_khoan_lap_id !== user.userId ||
       h.nhan_su_lap_id !== user.employeeId ||
@@ -684,13 +701,53 @@ export async function negotiateContract(input: Negotiation): Promise<ContractSav
       !user.departmentId
     )
       throw new ContractReviewError("Chỉ người lập còn quyền lập hợp đồng mới được gửi bản thương thảo.");
-    if (await alreadyProcessed(tx, user, h, v)) return h.id;
+    if (await alreadyProcessed(tx, user, h, v)) {
+      if (v.decision !== "seal") return h.id;
+      const prior = await tx.luot_xu_ly_hop_dong.findFirstOrThrow({
+        where: { ...key(h), tai_khoan_thuc_hien_id: user.userId, ma_yeu_cau: v.requestId },
+        select: { phien_ban: { select: { so_phien_ban: true } } },
+      });
+      const saved = await tx.phien_ban_hop_dong.findFirstOrThrow({
+        where: { ...key(h), so_phien_ban: prior.phien_ban!.so_phien_ban + 1 },
+        select: { tep_pdf_id: true },
+      });
+      return { id: h.id, pdfId: saved.tep_pdf_id };
+    }
     if (h.trang_thai !== "THUONG_THAO" || !h.phien_ban_chot_muc_1_id || h.phien_ban_ghi !== v.revision)
       throw new ContractReviewError(stale);
     const turn = await getTurn(tx, user, h);
+    const stage = await readNegotiationStage(tx, h);
+    if (v.decision === "seal") {
+      if (stage !== "decide" && stage !== "seal") throw new ContractReviewError("Không có chỉnh sửa cần xác nhận.");
+      h = await commitReviewCopy(tx, user, h, copy);
+      const version = await presentationVersion(tx, user, h, v.note || "Bản đi thương thảo sau khi áp dụng toàn bộ chỉnh sửa");
+      if (version.id === turn.phien_ban_id) throw new ContractReviewError(stale);
+      await tx.luot_xu_ly_hop_dong.update({
+        where: { id: turn.id, trang_thai: "CHO_XU_LY", ket_thuc_luc: null },
+        data: outcome(user, "CHOT_THUONG_THAO", v.requestId, v.note),
+      });
+      // Chỉ đổi bản và lượt của người lập. Không khởi động một đợt duyệt hay phát chuông cho chính mình.
+      const round = { ...key(h), phien_ban_id: version.id, dot_xu_ly: h.dot_xu_ly };
+      await openRole(tx, user, round, "THUONG_THAO", "NGUOI_LAP", [
+        { account: user.userId, employee: user.employeeId },
+      ], false);
+      await setStep(tx, h, round, version.so_phien_ban, "THUONG_THAO", [user.userId], []);
+      await audit(tx, user, h, "UPDATE", "Xác nhận chỉnh sửa và xuất PDF đi thương thảo", {
+        luot: turn.id, dot: h.dot_xu_ly, tu_ban_id: turn.phien_ban_id, den_ban_id: version.id,
+      });
+      return { id: h.id, pdfId: version.tep_pdf_id };
+    }
+    if (stage === "decide" || stage === "seal")
+      throw new ContractReviewError("Hãy xác nhận toàn bộ chỉnh sửa và xuất PDF trước khi chuyển bước.");
     const final = v.decision === "final";
-    if (final && (await needsReassessment(tx, h, turn.phien_ban_id)))
-      throw new ContractReviewError("Hồ sơ có yêu cầu sửa. Hãy gửi thẩm định lại trước khi đồng duyệt.");
+    // Chỉ mở lại thẩm định cho bản khác hoặc khi đợt hiện tại đã bị trả về yêu cầu sửa.
+    const mustReassess = stage === "external" || await needsReassessment(tx, h);
+    if (final && mustReassess)
+      throw new ContractReviewError(stage === "external"
+        ? "Văn bản đã thay đổi. Hãy gửi thẩm định lại trước khi đồng duyệt."
+        : "Hồ sơ có yêu cầu sửa. Hãy gửi thẩm định lại trước khi đồng duyệt.");
+    if (!final && !mustReassess)
+      throw new ContractReviewError("Bản thương thảo chưa thay đổi. Hãy chuyển duyệt đồng thời hoặc tải bản sau thương thảo đã sửa.");
 
     const version = await presentationVersion(tx, user, h, v.note, final);
     const round = { ...key(h), phien_ban_id: version.id, dot_xu_ly: h.dot_xu_ly + 1 };
@@ -753,7 +810,7 @@ export async function negotiateContract(input: Negotiation): Promise<ContractSav
       },
     );
     return h.id;
-  });
+  }, v.decision === "seal" ? { revision: v.revision, step: "THUONG_THAO" } : undefined);
 }
 
 async function handBack(tx: Tx, user: Actor, h: hop_dong, round: Round, step: "THUONG_THAO" | "CHO_KY_NHAY") {
@@ -874,6 +931,18 @@ export async function decideContractTurn(input: TurnDecision): Promise<ContractS
   });
 }
 
+const editableReview = (h: hop_dong) =>
+  internalReview(h.trang_thai) || expertReview(h.trang_thai) || inParallelReview(h.trang_thai);
+
+async function prepareReviewerEdit(user: Actor, v: Comment) {
+  const h = await db.hop_dong.findFirst({
+    where: { id: v.id, company_id: user.companyId, phien_ban_ghi: v.revision, so_phien_ban_hien_tai: v.version },
+  });
+  if (!h || !editableReview(h) || !v.anchor?.quote || !v.suggestion) throw new ContractReviewError(stale);
+  await getTurn(db, user, h);
+  return checkReviewEdit(h, v.anchor, v.suggestion.replacement);
+}
+
 export async function commentContract(input: Comment): Promise<ContractSaveResult> {
   const parsed = contractCommentSchema.safeParse(input);
   if (!parsed.success)
@@ -887,12 +956,7 @@ export async function commentContract(input: Comment): Promise<ContractSaveResul
     if (h.phien_ban_ghi !== v.revision || h.so_phien_ban_hien_tai !== v.version)
       throw new ContractReviewError(stale);
     const turn = await getTurn(tx, user, h);
-    if (
-      v.suggestion &&
-      !internalReview(h.trang_thai) &&
-      !expertReview(h.trang_thai) &&
-      !inParallelReview(h.trang_thai)
-    )
+    if (v.suggestion && !editableReview(h))
       throw new ContractReviewError("Chỉ người đang duyệt hoặc thẩm định mới được đề xuất sửa.");
     const version = await tx.phien_ban_hop_dong.findFirstOrThrow({
       where: { ...key(h), id: turn.phien_ban_id },
@@ -947,5 +1011,5 @@ export async function commentContract(input: Comment): Promise<ContractSaveResul
       },
     );
     return comment.id;
-  });
+  }, v.suggestion ? { edit: v } : undefined);
 }

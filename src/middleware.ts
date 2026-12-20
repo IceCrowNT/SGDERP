@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { verifySessionToken } from "@/lib/session-token";
-import { assetPath, assetReturnPath, parseAssetId } from "@/lib/asset-link";
+import { assetPath, parseAssetId } from "@/lib/asset-link";
+import { contractReturnPath } from "@/lib/contract-link";
+import { qrReturnPath } from "@/lib/qr-return-path";
 
 export async function middleware(request: NextRequest) {
   const token = request.cookies.get("sdg_session")?.value;
   const isLoginPage = request.nextUrl.pathname.startsWith("/login");
   const assetId = request.nextUrl.pathname === "/assets" ? parseAssetId(request.nextUrl.searchParams.get("asset")) : null;
   const returnTo = assetId !== null ? assetPath(assetId)
-    : request.nextUrl.pathname === "/profile" ? assetReturnPath(request.nextUrl.searchParams.get("returnTo")) : null;
+    : request.nextUrl.pathname === "/profile" ? qrReturnPath(request.nextUrl.searchParams.get("returnTo"))
+    : contractReturnPath(request.nextUrl.pathname + request.nextUrl.search);
 
   let isAuthenticated = false;
   if (token) {

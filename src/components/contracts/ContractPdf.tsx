@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { openPdfDocument } from "@/lib/shared/pdf-viewer";
 import type { PDFDocumentProxy, RenderTask, TextLayer } from "pdfjs-dist";
 import { ChevronLeft, ChevronRight, Highlighter, Loader2, MessageSquareText, Minus, PencilLine, Plus, Scan, X } from "lucide-react";
@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ContractAnchor, ContractComment } from "@/lib/contract";
-import { ContractInlineSuggestion, type SuggestionActions } from "./ContractInlineSuggestion";
+import { RequiredChange, ContractInlineSuggestion, type SuggestionActions } from "./ContractInlineSuggestion";
 import { commentTone } from "./contract-view";
 
 type Rect = ContractAnchor["rects"][number];
@@ -17,6 +17,8 @@ export type ReadingPosition = Point & { page: number };
 type Props = SuggestionActions & {
   url: string;
   children: ReactNode;
+  placeholder?: ReactNode;
+  showChanges?: boolean;
   zoom: number;
   getPosition: (key: string) => ReadingPosition | undefined;
   onPosition: (key: string, point: ReadingPosition) => void;
@@ -70,36 +72,55 @@ function selectedText(surface: HTMLElement, page: number) {
   const selection = window.getSelection();
   if (!selection?.rangeCount || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
-  if (!surface.contains(range.startContainer) || !surface.contains(range.endContainer)) return;
-  const quote = selection.toString().trim();
-  if (!quote) return;
-  const box = surface.getBoundingClientRect();
-  const rects = Array.from(range.getClientRects())
-    .filter(r => r.width >= 1 && r.height >= 1)
-    .map(r => rectangle(position(box, r.left, r.top), position(box, r.right, r.bottom)))
-    .filter(r => r.width > 0 && r.height > 0);
-  return rects.length ? {page, quote, rects} : undefined;
+  const sheet = surface.closest("[data-pdf-page]");
+  if (!sheet?.contains(range.endContainer)) return;
+  // Có thể bôi qua nhiều dải trên cùng một trang. Không lấy chữ của thẻ so sánh.
+  const parts: string[] = [];
+  const rects: Rect[] = [];
+  const same = surface.contains(range.endContainer);
+  for (const layer of sheet.querySelectorAll<HTMLElement>("[data-strip-text]")) {
+    if (!range.intersectsNode(layer)) continue;
+    const part = range.cloneRange();
+    if (!layer.contains(part.startContainer)) part.setStart(layer, 0);
+    if (!layer.contains(part.endContainer)) part.setEnd(layer, layer.childNodes.length);
+    if (same) parts.push(selection.toString());
+    else {
+      const content = part.cloneContents();
+      content.querySelectorAll("br").forEach(br => br.replaceWith("\n"));
+      parts.push(content.textContent ?? "");
+    }
+    const box = layer.closest("[data-pdf-surface]")!.getBoundingClientRect();
+    for (const r of part.getClientRects()) {
+      if (r.width < 1 || r.height < 1) continue;
+      const rect = rectangle(position(box, r.left, r.top), position(box, r.right, r.bottom));
+      if (rect.width && rect.height) rects.push(rect);
+    }
+  }
+  const quote = parts.join(" ").trim();
+  return quote && rects.length ? {page, quote, rects} : undefined;
 }
 
-type LoadedPdf = { pdf: PDFDocumentProxy; ratios: number[] };
+type LoadedPdf = { pdf: PDFDocumentProxy; ratios: number[]; qrWarning?: string };
 
-// Khi mở một đề xuất, chỉ trang đó được chia hình ảnh thành hai phần. Phần chèn
-// không thuộc hệ tọa độ PDF và không được tính vào vị trí đánh dấu, nhớ trang.
+// Phần chèn không thuộc hệ tọa độ PDF. Trừ tất cả phần chèn phía trên điểm
+// đọc khi lưu, cộng lại theo chiều cao thực khi mở lại hoặc phóng to.
 function geometry(sheet: Element) {
   const box = sheet.getBoundingClientRect();
-  const first = sheet.firstElementChild!;
-  const full = first.firstElementChild!.getBoundingClientRect().height;
-  const split = first.getBoundingClientRect().height;
-  const gap = box.height - full;
+  const gaps = Array.from(sheet.children).filter(gap => gap.hasAttribute("data-pdf-gap")).map(gap => {
+    const rect = gap.getBoundingClientRect();
+    return {y: Number(gap.getAttribute("data-pdf-gap")), top: rect.top - box.top, height: rect.height};
+  });
+  const full = gaps.reduce((v, gap) => v - gap.height, box.height);
   return {
     box,
-    offset: (y: number) => y * full + (y * full >= split ? gap : 0),
-    fraction: (pixels: number) => (pixels - Math.min(gap, Math.max(0, pixels - split))) / full,
+    offset: (y: number) => gaps.reduce((v, gap) => v + (y >= gap.y ? gap.height : 0), y * full),
+    fraction: (pixels: number) => gaps.reduce((v, gap) =>
+      v - Math.min(gap.height, Math.max(0, pixels - gap.top)), pixels) / full,
   };
 }
 
 // Toàn bộ trang có kích thước thật từ đầu. Chỉ những trang gần màn hình cần canvas và lớp chữ.
-function useDocumentView(doc: LoadedPdf | undefined, {url, getPosition, onPosition, focus}: Props) {
+function useDocumentView(doc: LoadedPdf | undefined, {url, getPosition, onPosition, focus}: Props, appliedIds: string) {
   const toolbar = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const sheets = useRef<HTMLDivElement>(null);
@@ -207,7 +228,7 @@ function useDocumentView(doc: LoadedPdf | undefined, {url, getPosition, onPositi
       window.removeEventListener("resize", schedule);
       pane.removeEventListener("scroll", schedule);
     };
-  }, [doc, url, getPosition, onPosition]);
+  }, [doc, url, getPosition, onPosition, appliedIds]);
 
   useLayoutEffect(() => {
     if (doc && focus) jump(focus.anchor.page, focus.anchor.rects[0]);
@@ -217,7 +238,9 @@ function useDocumentView(doc: LoadedPdf | undefined, {url, getPosition, onPositi
 
 export function ContractPdf(props: Props) {
   const {url, zoom, onZoom, comments, canComment, canSuggest, focus, onRead, onMark, children} = props;
-  const [doc, setDoc] = useState<LoadedPdf>();
+  const [loaded, setDoc] = useState<LoadedPdf>();
+  const paused = !!props.placeholder;
+  const doc = paused ? undefined : loaded;
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [areaMode, setAreaMode] = useState(false);
@@ -227,20 +250,25 @@ export function ContractPdf(props: Props) {
   const selectedId = focus && preview.focus !== focus ? focus.id : preview.id;
   const selected = comments.find(c => c.id === selectedId && c.suggestion);
   const inline = editing ?? selected?.anchor;
-  const [boundary, setBoundary] = useState<{anchor: ContractAnchor; y: number}>();
   const [noTextPages, setNoTextPages] = useState<Set<number>>(new Set());
   const noTextOn = useCallback((number: number) => {
     setNoTextPages(prev => prev.has(number) ? prev : new Set(prev).add(number));
   }, []);
-  const {toolbar, viewport, sheets, near, page, jump} = useDocumentView(doc, props);
+  const required = props.showChanges ? comments.filter(c => c.anchor && c.suggestion?.mandatory) : [];
+  const {toolbar, viewport, sheets, near, page, jump} = useDocumentView(doc, props, required.map(c => c.id).join(","));
   const noText = noTextPages.has(page);
 
   useEffect(() => {
+    if (paused) return;
     let active = true;
+    const controller = new AbortController();
     let task: ReturnType<typeof import("pdfjs-dist").getDocument> | undefined;
-    import("pdfjs-dist").then(async lib => {
+    Promise.all([import("pdfjs-dist"), fetch(url, { signal: controller.signal, cache: "no-store" })]).then(async ([lib, response]) => {
+      if (!response.ok) throw new Error();
+      const warning = response.headers.get("X-Contract-QR-Warning");
+      const bytes = new Uint8Array(await response.arrayBuffer());
       if (!active) return;
-      task = openPdfDocument(lib, url);
+      task = openPdfDocument(lib, bytes);
       const pdf = await task.promise;
       if (!active) return;
       const ratios = await Promise.all(Array.from({length: pdf.numPages}, async (_,index) => {
@@ -253,10 +281,10 @@ export function ContractPdf(props: Props) {
           return 1 / Math.SQRT2;
         }
       }));
-      if (active) setDoc({pdf, ratios});
+      if (active) setDoc({pdf, ratios, qrWarning: warning ? decodeURIComponent(warning) : undefined});
     }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; void task?.destroy(); };
-  }, [url, attempt]);
+    return () => { active = false; controller.abort(); void task?.destroy(); };
+  }, [url, attempt, paused]);
 
   useEffect(() => {
     if (!canComment || areaMode || editing) return;
@@ -288,7 +316,7 @@ export function ContractPdf(props: Props) {
 
   function see(id: number) {
     if (editing) {
-      toast.info("Hãy gửi hoặc hủy đề xuất đang viết trước khi mở ý kiến khác.");
+      toast.info("Hãy gửi hoặc hủy chỉnh sửa đang viết trước khi mở ý kiến khác.");
       return;
     }
     setHighlight(undefined);
@@ -301,6 +329,7 @@ export function ContractPdf(props: Props) {
       toast.error("Đoạn đã chọn quá dài. Hãy chọn một phần ngắn hơn hoặc khoanh vùng.");
       return;
     }
+    if (suggest && !highlight?.quote) return;
     if (suggest && highlight) {
       props.onEditingChange?.(true);
       setEditing(highlight);
@@ -311,15 +340,17 @@ export function ContractPdf(props: Props) {
     clearSelection();
   }
 
-  const hint = editing ? "Đề xuất được lưu riêng, bản đã trình vẫn giữ nguyên."
+  const hint = editing ? "ERP sẽ áp dụng toàn bộ chỉnh sửa khi người lập xác nhận. Dùng Ghi ý kiến nếu chỉ cần trao đổi."
     : areaMode ? "Kéo trên trang để khoanh vùng cần góp ý."
     : highlight ? "Đã chọn " + (highlight.quote ? "đoạn văn" : "vùng") + " ở trang " + highlight.page + ". " +
-      (canSuggest ? "Chọn Ghi ý kiến hoặc Đề xuất sửa." : "Bấm Ghi ý kiến để lưu cùng vị trí này.")
+      (canSuggest && highlight.quote ? "Chọn Ghi ý kiến để trao đổi hoặc Chỉnh sửa để thay chữ."
+        : canSuggest ? "Ghi ý kiến cho vùng này hoặc bôi đen chữ để chỉnh sửa." : "Bấm Ghi ý kiến để lưu cùng vị trí này.")
     : noText ? "Không có lớp chữ. Chọn Khoanh vùng để đánh dấu."
     : "Bôi đen đoạn chữ hoặc khoanh vùng để góp ý.";
   return <>
     <div ref={toolbar} data-pdf-toolbar className="sticky top-16 z-20 shrink-0 rounded-t-xl bg-card shadow-xs">
       {children}
+      {doc?.qrWarning && <p role="status" className="border-t px-4 py-2 text-sm text-warning-ink">{doc.qrWarning}</p>}
       {doc && <>
         <div className="flex flex-wrap items-center justify-between gap-1 border-y px-2 py-1">
           <div className="flex items-center text-sm">
@@ -334,7 +365,7 @@ export function ContractPdf(props: Props) {
           </div>
           {canComment && (editing ? <Button tone="info" variant="outline" className="min-h-10"
             onClick={() => jump(editing.page, editing.rects.at(-1))}>
-            <PencilLine aria-hidden />Về đề xuất đang viết
+            <PencilLine aria-hidden />Về chỉnh sửa đang viết
           </Button> : <div className="flex flex-wrap gap-1">
             <Button className="min-h-10 px-2" variant={areaMode ? "secondary" : "ghost"} tone="info"
               aria-pressed={areaMode} onClick={() => {
@@ -344,13 +375,13 @@ export function ContractPdf(props: Props) {
               }}>
               <Scan aria-hidden />{areaMode ? "Hủy khoanh" : "Khoanh vùng"}
             </Button>
-            <Button className="min-h-10 px-2" variant={highlight && !canSuggest ? "default" : "outline"} tone="info" disabled={areaMode}
+            <Button className="min-h-10 px-2" variant={highlight && (!canSuggest || !highlight.quote) ? "default" : "outline"} tone="info" disabled={areaMode}
               onPointerDown={event => { if (highlight) event.preventDefault(); }} onClick={() => add(false)}>
               <Highlighter aria-hidden />Ghi ý kiến
             </Button>
-            {canSuggest && <Button className="min-h-10 px-2" tone="info" disabled={!highlight || areaMode || props.busy}
+            {canSuggest && <Button className="min-h-10 px-2" tone="info" disabled={!highlight?.quote || areaMode || props.busy}
               onPointerDown={event => event.preventDefault()} onClick={() => add(true)}>
-              <PencilLine aria-hidden />Đề xuất sửa
+              <PencilLine aria-hidden />Chỉnh sửa
             </Button>}
           </div>)}
         </div>
@@ -363,7 +394,7 @@ export function ContractPdf(props: Props) {
         </div>}
       </>}
     </div>
-    {failed ? <p role="alert" className="p-5 text-sm">
+    {paused ? props.placeholder : failed ? <p role="alert" className="p-5 text-sm">
       Chưa mở được bản xem trước. Bạn có thể tải tệp gốc hoặc
       <Button variant="link" tone="info" className="min-h-10" onClick={() => {setFailed(false); setAttempt(v => v+1);}}>Thử lại</Button>
     </p> : !doc ? <p role="status" className="flex min-h-64 items-center justify-center gap-2 bg-muted/50 text-sm">
@@ -374,60 +405,111 @@ export function ContractPdf(props: Props) {
         {doc.ratios.map((ratio, index) => {
           const number = index + 1;
           const anchor = inline?.page === number ? inline : undefined;
-          const cut = !anchor ? 1 : boundary?.anchor === anchor ? boundary.y : afterAnchor(anchor);
           const visible = near.has(number);
           const marks = visible ? comments.filter(c => c.anchor?.page === number) : [];
           const current = highlight ?? editing;
-          const content = (first: boolean) => visible && <PdfPage pdf={doc.pdf} page={number} commentRoleCode={props.commentRoleCode}
-            comments={!anchor ? marks : marks.filter(c => c.anchor?.rects.some(r => first ? r.y < cut : r.y + r.height > cut))}
-            focus={focus}
-            area={first && !anchor?.quote ? anchor : undefined} onBoundary={setBoundary}
+          const inserts: Insert[] = required.filter(c => c.anchor?.page === number && c.id !== selected?.id)
+            .map(c => ({key: c.id, y: afterAnchor(c.anchor!), area: !c.anchor?.quote,
+              panel: <RequiredChange comment={c} onOpen={() => see(c.id)} />}));
+          if (anchor) inserts.push({
+            key: selected?.id ?? "edit",
+            y: afterAnchor(anchor), area: !anchor.quote,
+            panel: <ContractInlineSuggestion {...props} comment={editing ? undefined : selected} anchor={anchor} onClose={close} />,
+          });
+          return <PdfPage key={number} pdf={doc.pdf} page={number} visible={visible} ratio={ratio} inserts={inserts}
+            commentRoleCode={props.commentRoleCode} comments={marks} focus={focus}
             active={selected?.id} selection={current?.page === number ? current : undefined}
             onRead={see} areaMode={areaMode} onNoText={noTextOn}
             onMark={region => {setAreaMode(false); setHighlight(region);}} />;
-          // Chỉ trang đang mở có hai phần, cùng tỉ lệ với bản gốc.
-          return <div key={index} data-pdf-page={number} className="relative w-full bg-white shadow-sm">
-            <div style={{aspectRatio: ratio / cut}} className="relative overflow-clip">
-              <div data-pdf-surface={number} style={{aspectRatio: ratio}} className="absolute inset-x-0 top-0">{content(true)}</div>
-            </div>
-            {anchor && <ContractInlineSuggestion {...props} comment={editing ? undefined : selected} anchor={anchor} onClose={close} />}
-            {cut < 1 && <div aria-hidden style={{aspectRatio: ratio / (1 - cut)}} className="relative overflow-clip">
-              <div data-pdf-surface={number} style={{aspectRatio: ratio}} className="absolute inset-x-0 bottom-0">{content(false)}</div>
-            </div>}
-            {marks.some(c => c.suggestion) && <Pins comments={marks} selected={selected?.id} onRead={see} />}
-          </div>;
         })}
       </div>
     </div>}
   </>;
 }
 
+type Insert = {key: string | number; y: number; area: boolean; panel: ReactNode};
+
+// PDF.js chỉ dựng một ảnh và một lớp chữ cho trang đang đọc. Mỗi dải sau
+// khoảng chèn chỉ cần số điểm ảnh và các dòng chữ nằm trong dải đó.
+type TextRow = {element: Element; y: number};
+function drawStrips(sheet: Element, source: HTMLCanvasElement, layer: HTMLDivElement, rows?: TextRow[]) {
+  const strips = Array.from(sheet.querySelectorAll<HTMLElement>("[data-strip-from]"), strip => {
+    const from = Number(strip.dataset.stripFrom);
+    const to = Number(strip.dataset.stripTo);
+    const canvas = strip.querySelector("canvas")!;
+    const top = Math.round(source.height * from);
+    const height = Math.round(source.height * to) - top;
+    canvas.width = source.width;
+    canvas.height = Math.max(1, height);
+    if (height) canvas.getContext("2d")?.drawImage(source, 0, top, source.width, height, 0, 0, source.width, height);
+    const text = strip.querySelector<HTMLElement>("[data-strip-text]")!;
+    text.style.cssText = layer.style.cssText;
+    text.dataset.mainRotation = layer.dataset.mainRotation;
+    return {from, to, text, content: document.createDocumentFragment()};
+  });
+  if (!strips.length && !rows) return;
+  const box = source.getBoundingClientRect();
+  let y = 0;
+  const lines = rows ?? Array.from(layer.children, element => {
+    if (element.tagName !== "BR") {
+      const rect = element.getBoundingClientRect();
+      y = (rect.top + rect.height / 2 - box.top) / box.height;
+    }
+    return {element, y};
+  });
+  // Di chuyển chính các nút do PDF.js tạo, tránh lặp chữ khi sao chép hoặc chọn qua dải.
+  const head = document.createDocumentFragment();
+  for (const line of lines) {
+    const target = strips.find(strip => line.y >= strip.from && line.y < strip.to);
+    (target?.content ?? head).append(line.element);
+  }
+  layer.replaceChildren(head);
+  for (const strip of strips) strip.text.replaceChildren(strip.content);
+  return lines;
+}
+
 type PageProps = Pick<Props, "comments" | "onRead" | "onMark" | "focus" | "commentRoleCode"> & {
   pdf: PDFDocumentProxy;
   page: number;
+  ratio: number;
+  visible: boolean;
+  inserts: Insert[];
   areaMode: boolean;
   active?: number;
   selection?: ContractAnchor;
-  area?: ContractAnchor;
-  onBoundary: (value: {anchor: ContractAnchor; y: number}) => void;
   onNoText: (page: number) => void;
 };
 
-function PdfPage({pdf, page, commentRoleCode, comments: marks, onRead, onMark, focus, active, selection, area, onBoundary, areaMode, onNoText}: PageProps) {
+function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, comments: marks, onRead, onMark, focus, active, selection, areaMode, onNoText}: PageProps) {
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
+  // Chỉ tách lớp chữ sau khi PDF.js đã ghi xong toàn bộ trang, kể cả lúc đổi zoom.
+  const rows = useRef<TextRow[] | undefined | null>(null);
   const start = useRef<Point | null>(null);
   const [box, setBox] = useState<Rect>();
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(0);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [boundaries, setBoundaries] = useState(new Map<number, number>());
+  const areas = panels.filter(item => item.area).map(item => item.y).join(",");
+  const inserts = panels.map(item => item.area ? {...item,y:boundaries.get(item.y) ?? item.y} : item)
+    .sort((a,b) => a.y - b.y);
+  const cuts = inserts.map(item => item.key + "/" + item.y).join(",");
 
   useLayoutEffect(() => {
-    if (ready && area && canvas.current) {
-      onBoundary({anchor: area, y: belowLine(canvas.current, afterAnchor(area))});
+    const sheet = surface.current?.closest("[data-pdf-page]");
+    if ((cuts || rows.current) && rows.current !== null && ready && sheet && canvas.current?.width && text.current) {
+      rows.current = drawStrips(sheet, canvas.current, text.current, rows.current);
     }
-  }, [area, ready, onBoundary]);
+  }, [ready, cuts]);
+
+  useLayoutEffect(() => {
+    // Nhiều vùng trên cùng trang có thể được đồng ý trong một lần.
+    const image = canvas.current;
+    if (!ready || !areas || !image) return;
+    setBoundaries(new Map(areas.split(",").map(Number).map(y => [y,belowLine(image,y)])));
+  }, [areas, ready]);
 
   useEffect(() => {
     const wrapper = surface.current;
@@ -445,6 +527,7 @@ function PdfPage({pdf, page, commentRoleCode, comments: marks, onRead, onMark, f
       const current = ++sequence;
       render?.cancel();
       selectionLayer?.cancel();
+      rows.current = null;
       layer.replaceChildren();
       try {
         const [source, lib] = await Promise.all([pdf.getPage(page), import("pdfjs-dist")]);
@@ -458,13 +541,17 @@ function PdfPage({pdf, page, commentRoleCode, comments: marks, onRead, onMark, f
         render = source.render({canvas: element, viewport: pixels});
         await render.promise;
         if (current !== sequence) return;
-        setReady(true);
         // TextLayer định vị chữ bằng % theo trang gốc và biến riêng của PDF.js 6.
         layer.style.setProperty("--total-scale-factor", String(scale * source.userUnit));
         selectionLayer = new lib.TextLayer({textContentSource: source.streamTextContent(), container: layer, viewport});
         await selectionLayer.render().then(() => {
           if (current === sequence && !selectionLayer?.textContentItemsStr.some(item => item.trim())) onNoText(page);
         }, () => { if (current === sequence) onNoText(page); });
+        if (current === sequence) {
+          rows.current = undefined;
+          setError(false);
+          setReady(n => n + 1);
+        }
       } catch {
         if (current === sequence) setError(true);
       }
@@ -475,11 +562,16 @@ function PdfPage({pdf, page, commentRoleCode, comments: marks, onRead, onMark, f
       observer.disconnect();
       render?.cancel();
       selectionLayer?.cancel();
+      rows.current = null;
       element.width = element.height = 0;
     };
-  }, [pdf, page, attempt, onNoText]);
+  }, [pdf, page, attempt, onNoText, visible]);
 
   function pointer(event: PointerEvent<HTMLDivElement>) {
+    if (areaMode && cuts) {
+      const {box, fraction} = geometry(event.currentTarget.closest("[data-pdf-page]")!);
+      return {x: clamp((event.clientX - box.left) / box.width), y: clamp(fraction(event.clientY - box.top))};
+    }
     return position(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
   }
   function down(event: PointerEvent<HTMLDivElement>) {
@@ -513,25 +605,48 @@ function PdfPage({pdf, page, commentRoleCode, comments: marks, onRead, onMark, f
     if (item) onRead(item.id);
   }
 
-  if (error) return <p role="alert" className="absolute inset-x-0 top-0 bg-background p-4 text-sm">Không đọc được trang {page}.
-    <Button variant="link" tone="info" className="min-h-10" onClick={() => { setError(false); setReady(false); setAttempt(n => n+1); }}>Thử lại</Button>
-  </p>;
-  return <div ref={surface} onPointerDown={down}
-    onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onLostPointerCapture={cancel}
-    className={cn("absolute inset-0", areaMode && "touch-none cursor-crosshair select-none")}>
-    {!ready && <p role="status" className="absolute inset-x-0 top-0 grid min-h-24 place-content-center bg-background/90 text-sm">Đang mở trang {page}…</p>}
-    <canvas ref={canvas} className="block size-full" aria-label={"Trang " + page} />
-    <div ref={text} className={cn(
+  const textClass = cn(
       "absolute inset-0 origin-top-left overflow-clip text-left leading-none tracking-normal [--scale-round-x:1px] [--scale-round-y:1px] [--min-font-size:1] [text-size-adjust:none]",
       "[&_span]:absolute [&_span]:origin-top-left [&_span]:cursor-text [&_span]:text-transparent [&_span]:whitespace-pre [&_span]:select-text [&_br]:absolute",
       "[&_span]:[font-size:calc(var(--total-scale-factor)*var(--font-height)*var(--min-font-size))] [&_span]:[transform:rotate(var(--rotate,0deg))_scaleX(var(--scale-x,1))_scale(calc(1/var(--min-font-size)))]",
       "data-[main-rotation=90]:[transform:rotate(90deg)_translateY(-100%)] data-[main-rotation=180]:[transform:rotate(180deg)_translate(-100%,-100%)] data-[main-rotation=270]:[transform:rotate(270deg)_translateX(-100%)]",
-      areaMode && "pointer-events-none hidden"
-    )}/>
-    {marks.map(c => c.anchor?.rects.map((r, i) => <Mark key={c.id+"-"+i} rect={r} commentId={c.id} roleCode={c.roleCode} suggestion={!!c.suggestion && !!c.anchor?.quote}
-      active={focus?.id === c.id || active === c.id} />))}
-    {selection?.rects.map((rect, i) => <Mark key={i} rect={rect} roleCode={commentRoleCode} active suggestion={!!selection.quote} />)}
-    {box && <Mark rect={box} roleCode={commentRoleCode} active />}
+      areaMode && "pointer-events-none invisible"
+  );
+  function strip(from: number, to: number) {
+    if (to <= from) return null;
+    const first = from === 0;
+    return <div style={{aspectRatio: ratio / (to - from)}} className="relative overflow-clip">
+      <div data-pdf-surface={page} style={{aspectRatio: ratio, top: -100 * from / (to - from) + "%"}} className="absolute inset-x-0">
+        {visible && <div ref={first ? surface : undefined} onPointerDown={down}
+          onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onLostPointerCapture={cancel}
+          className={cn("absolute inset-0", areaMode && "touch-none cursor-crosshair select-none")}>
+          {first ? <>
+            {!ready && <p role="status" className="absolute inset-x-0 top-0 grid min-h-24 place-content-center bg-background/90 text-sm">Đang mở trang {page}…</p>}
+            <canvas ref={canvas} className="block size-full" aria-label={"Trang " + page} />
+            <div ref={text} data-strip-text className={textClass} />
+          </> : <div data-strip-from={from} data-strip-to={to}>
+            <canvas aria-hidden className="absolute w-full" style={{top: from * 100 + "%", height: (to - from) * 100 + "%"}} />
+            <div data-strip-text className={textClass} />
+          </div>}
+          {marks.map(c => c.anchor?.rects.map((r, i) => r.y < to && r.y + r.height > from &&
+            <Mark key={c.id+"-"+i} rect={r} commentId={c.id} roleCode={c.roleCode} suggestion={!!c.suggestion && !!c.anchor?.quote}
+              active={focus?.id === c.id || active === c.id} />))}
+          {selection?.rects.map((rect, i) => <Mark key={i} rect={rect} roleCode={commentRoleCode} active suggestion={!!selection.quote} />)}
+          {box && <Mark rect={box} roleCode={commentRoleCode} active />}
+        </div>}
+      </div>
+    </div>;
+  }
+  return <div data-pdf-page={page} className="relative w-full bg-white shadow-sm">
+    {strip(0, inserts[0]?.y ?? 1)}
+    {inserts.map(({key, y, panel}, i) => <Fragment key={key}>
+      <div data-pdf-gap={y}>{panel}</div>
+      {strip(y, inserts[i+1]?.y ?? 1)}
+    </Fragment>)}
+    {marks.some(c => c.suggestion) && <Pins comments={marks} selected={active} onRead={onRead} />}
+    {error && <p role="alert" className="absolute inset-x-0 top-0 bg-background p-4 text-sm">Không đọc được trang {page}.
+      <Button variant="link" tone="info" className="min-h-10" onClick={() => { setError(false); setReady(0); setAttempt(n => n+1); }}>Thử lại</Button>
+    </p>}
   </div>;
 }
 
@@ -562,7 +677,7 @@ function Pins({comments, selected, onRead}: Pick<Props, "comments" | "onRead"> &
     {pins.map(item => {
       const anchor = item.anchor!;
       const active = selected === item.id;
-      const label = ["Đề xuất của " + item.author, item.role || item.suggestion?.role, "Trang " + anchor.page].filter(Boolean).join(" · ");
+      const label = ["Chỉnh sửa của " + item.author, item.role || item.suggestion?.role, "Trang " + anchor.page].filter(Boolean).join(" · ");
       return <Button key={item.id} type="button" tone={commentTone(item)} size="icon-sm" variant={active ? "default" : "outline"}
         data-y={anchor.rects[0].y} title={label} aria-label={label} aria-expanded={active}
         className={cn("pointer-events-auto absolute right-0.5 rounded-full shadow-xs max-md:size-10 md:right-1", !active && "bg-card hover:bg-card")}

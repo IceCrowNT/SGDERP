@@ -5,7 +5,7 @@ import { Clock3, History, Layers, Maximize2, Minimize2, Undo2, Workflow } from "
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { ContractDetailData } from "@/lib/contract";
+import { versionLabel, type ContractDetailData } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { ContractProgressDiagram } from "./ContractProgressDiagram";
 import { ReviewTurns } from "./ContractNegotiation";
@@ -24,7 +24,8 @@ function ProgressHeader({ data, viewingVersion, progress, expanded }: Omit<Props
   const { current, returnedBy, reason } = progress;
   const returned = data.status === "BO_SUNG";
   const Icon = returned ? Undo2 : Clock3;
-  const version = data.version ? "V" + data.version + " · Đợt " + data.round : "Bản nháp";
+  const version = data.version ? versionLabel(data.version) + " · Đợt " + data.round
+    : data.workingFile ? versionLabel(0) + " · Bản nháp" : "Bản nháp";
   return <div className="space-y-2.5 px-3 py-3 @min-[25rem]:px-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="flex items-center gap-1.5 text-sm font-semibold tabular-nums">
@@ -38,7 +39,7 @@ function ProgressHeader({ data, viewingVersion, progress, expanded }: Omit<Props
       </ul>
     </div>
     {viewingVersion > 0 && viewingVersion !== data.version && <p className="text-xs text-muted-foreground">
-      Đang đọc V{viewingVersion}. Sơ đồ hiển thị tiến độ hiện tại của hồ sơ trên V{data.version}.
+      Đang đọc {versionLabel(viewingVersion)}. Sơ đồ hiển thị tiến độ hiện tại của hồ sơ trên {versionLabel(data.version)}.
     </p>}
     {data.phase4 && (data.status === "THAM_DINH_LAI" || (!expanded && data.status !== "THUONG_THAO"))
       ? <div className="space-y-2 rounded-lg border p-2.5">

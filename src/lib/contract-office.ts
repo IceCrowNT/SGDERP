@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
 import { readAccountSession } from "@/lib/account-session";
 import type { SessionUser } from "@/lib/auth";
-import { contractOfficeLease, contractWordType, editableContract, startContractOfficeLease } from "@/lib/contract-files";
+import { contractOfficeLease, editableContract, getContractSource, startContractOfficeLease } from "@/lib/contract-files";
 import { officeCapabilityKey, OfficeError } from "@/lib/shared/onlyoffice";
 
 const id = z.number().int().positive().max(2147483647);
@@ -28,7 +28,7 @@ export async function readContractTicket(req: Request, purpose: Purpose) {
   const user = await readAccountSession(data.userId);
   if (!user || user.companyId !== data.companyId || user.employeeId !== data.employeeId
     || user.sessionVersion !== data.version || user.mustChangePassword || !user.contractActions?.includes("CREATE"))
-    throw new OfficeError("Phiên Word đã hết hiệu lực.");
+    throw new OfficeError("Phiên chỉnh sửa đã hết hiệu lực.");
   return { data, user };
 }
 
@@ -38,14 +38,13 @@ export async function contractOfficeFile(
 ) {
   const { contractId, fileId } = input;
   const starting = "revision" in input;
-  const { row } = await editableContract(tx, user, contractId, starting);
+  const { row } = await editableContract(tx, user, contractId, starting, "office");
   if (row.tep_lam_viec_id !== fileId || (starting && row.phien_ban_ghi !== input.revision))
     throw new OfficeError("Tệp đã thay đổi. Hãy mở lại hồ sơ.");
-  const file = await tx.tep_hop_dong.findFirst({ where: {
-    id: fileId, company_id: user.companyId, hop_dong_id: contractId, loai_mime: contractWordType,
-  } });
-  if (!file) throw new OfficeError("Cần chọn tài liệu DOCX để chỉnh sửa.");
+  // Chỉ sửa bản làm việc. PDF kết xuất từ Word chỉ dùng để đọc và trình duyệt.
+  const file = await getContractSource(tx, contractId, user.companyId, fileId);
+  const fileType = file.loai_mime === "application/pdf" ? "pdf" : "docx";
   const lease = starting ? await startContractOfficeLease(contractId, fileId) : await contractOfficeLease(contractId, fileId);
-  if (!lease || (!starting && input.lease !== lease)) throw new OfficeError("Phiên Word đã đóng.");
-  return { file, lease };
+  if (!lease || (!starting && input.lease !== lease)) throw new OfficeError("Phiên chỉnh sửa đã đóng.");
+  return { file, fileType, lease };
 }

@@ -1,6 +1,6 @@
 # Kế hoạch quản lý vai trò và phân quyền
 
-Cập nhật ngày **17/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ.
+Cập nhật ngày **19/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ.
 
 Rule nghiệp vụ: [ROLE-MANAGEMENT-RULES](../../.agents/rules/ROLE-MANAGEMENT-RULES.md).
 
@@ -256,7 +256,7 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 #### Đã hoàn thành
 
-- [x] Nhóm [Hợp đồng PC01](CONTRACT-MANAGEMENT-CHECKLIST.md#dùng-thử-giai-đoạn-1) với tám quyền độc lập tại /roles. Giữ các quyền khác và biểu mẫu cũ. Kiểm thử [quyền trên DB riêng](../../tests/integration/contracts-roles.test.cjs) và giao diện đạt. Không tự cấp quyền.
+- [x] Nhóm Hợp đồng tại `/roles` có mười quyền độc lập, gồm hai ô duyệt nội bộ theo [HĐ-17](CONTRACT-MANAGEMENT-CHECKLIST.md#tham-dinh-khdt). [Migration](../../prisma/migrations/20261219090000_pc01_khdt/migration.sql) chỉ thêm vào danh mục quyền, quản trị viên tự chọn vai trò nhận từng quyền. Đã kiểm tra [ma trận](../../tests/unit/role-permissions.test.ts), 5/5 [ca phân quyền trên DB riêng](../../tests/integration/contracts-roles.test.cjs) và [lượt duyệt KHĐT](../../tests/integration/contracts-khdt.cjs), gồm thu hồi trên phiên đang mở và giữ quyền khi lưu biểu mẫu cũ.
 
 - [x] Từ thẻ AI có thể rà trước trạng thái đăng nhập, danh sách vai trò của một tài khoản hoặc một mức quyền của vai trò. Công việc, Quy trình, Kế hoạch năm và AI hỗ trợ cấp/gỡ từng quyền thao tác. Kiểm tra quyền hiện hành, phiên bản, quản trị viên cuối và ghi audit trong nghiệp vụ hiện có. Chrome trên DB thử đã xác nhận khóa tài khoản từ dashboard và hiển thị cùng biên nhận trước và sau khi tải lại.
 

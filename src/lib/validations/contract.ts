@@ -38,6 +38,7 @@ const revision = { id, revision: id };
 const negotiation = { ...revision, requestId: z.string().uuid(), note: text(3000).optional() };
 export const contractNegotiationSchema = z.discriminatedUnion("decision", [
   z.object({ ...negotiation, decision: z.literal("reassess"), scope: z.enum(["PHAP_CHE","KE_TOAN","CA_HAI"]) }).strict(),
+  z.object({ ...negotiation, decision: z.literal("seal") }).strict(),
   z.object({ ...negotiation, decision: z.literal("final") }).strict(),
 ]);
 export const contractTurnSchema = z.object({
@@ -77,9 +78,11 @@ export const storedContractAnchorSchema = contractAnchorSchema.extend({
     reason:text(3000),
     resolution:z.discriminatedUnion("status", [
       z.object({status:z.literal("kept"), round:id}).strict(),
+      // Chỉ gắn tệp đã đối chiếu sau khi người lập kiểm tra bản nháp mới.
+      z.object({status:z.literal("agreed"), round:id, confirmedFileId:id.optional()}).strict(),
       z.object({
         status:z.literal("accepted"), round:id, before:id, after:id,
-        offset:wordOffset.optional(), batchSize:z.number().int().min(2).max(maxSuggestions).optional(),
+        offset:wordOffset.optional(), batchSize:z.number().int().min(2).optional(),
       }).strict(),
     ]).optional(),
   }).strict().optional(),
@@ -97,6 +100,8 @@ export const contractCommentSchema = z.object({
   }
   if (v.parentId || !v.anchor || v.body !== undefined)
     ctx.addIssue({code:"custom",message:"Chọn đoạn hoặc vùng để đề xuất sửa."});
+  if (!v.anchor?.quote)
+    ctx.addIssue({code:"custom",path:["suggestion"],message:"Hãy bôi đoạn chữ cần thay. Vùng khoanh chỉ dùng để ghi ý kiến."});
   if (v.anchor?.quote?.replace(/\s+/g, " ") === v.suggestion.replacement.replace(/\s+/g, " "))
     ctx.addIssue({code:"custom",path:["suggestion"],message:"Nội dung đề xuất trùng với đoạn đã chọn."});
 });
@@ -106,8 +111,8 @@ const resolution = {
   positions:z.array(z.object({commentId:id,offset:wordOffset}).strict()).max(maxSuggestions).optional(),
 };
 export const contractResolutionSchema = z.union([
-  z.object({...resolution,commentId:id,decision:z.enum(["accept","keep","undo"])}).strict(),
-  z.object({...resolution,commentIds:z.array(id).min(1).max(maxSuggestions),decision:z.literal("accept")}).strict(),
+  z.object({...resolution,commentId:id,decision:z.enum(["accept","agree","confirm","keep","undo"])}).strict(),
+  z.object({...resolution,commentIds:z.array(id).min(1).max(maxSuggestions),decision:z.enum(["accept","agree","confirm"])}).strict(),
 ]).superRefine((v,ctx) => {
   const ids = "commentIds" in v ? v.commentIds : [v.commentId];
   const positions = v.positions ?? [];

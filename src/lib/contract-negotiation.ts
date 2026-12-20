@@ -98,21 +98,19 @@ export async function finalRecipients(tx: Tx, h: Dossier): Promise<NamedRecipien
       throw new ContractReviewError(
         "Người kết luận " +
           finalRoleLabels[role] +
-          " không còn đủ điều kiện. Hãy gửi " +
-          (role === "PHAP_CHE" ? "Pháp chế" : "Kế toán") +
-          " thẩm định lại.",
+          " không còn đủ điều kiện đồng duyệt. Hãy liên hệ quản trị viên để kiểm tra nhân sự và quyền duyệt.",
       );
     result.push(person);
   }
   return result;
 }
 
-export async function needsReassessment(tx: Tx, h: Dossier, versionId: number) {
+export async function needsReassessment(tx: Tx, h: Dossier) {
   return !!(await tx.luot_xu_ly_hop_dong.findFirst({
     where: {
       company_id: h.company_id,
       hop_dong_id: h.id,
-      phien_ban_id: versionId,
+      // Chốt bản đi thương thảo trong cùng đợt không xóa yêu cầu sửa đã nhận.
       dot_xu_ly: h.dot_xu_ly,
       buoc: { in: ["THAM_DINH_LAI", "DUYET_DONG_THOI"] },
       trang_thai: "DA_XU_LY",
@@ -131,7 +129,7 @@ export async function negotiationView(
 ): Promise<ContractPhase4> {
   const view: ContractPhase4 = { changed, required: false, finalIssue: null, scope: null, turns: [] };
   if (h.trang_thai === "THUONG_THAO") {
-    view.required = await needsReassessment(tx, h, versionId);
+    view.required = await needsReassessment(tx, h);
     try {
       const recipients = await finalRecipients(tx, h);
       view.turns = recipients.map(({ role, name, auto }) => ({

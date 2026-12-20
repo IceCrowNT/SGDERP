@@ -1,8 +1,9 @@
-import { Check, CircleCheck, Clock3, Handshake, Repeat2, RotateCcw, Send, ShieldAlert, Undo2, UserRoundPlus } from "lucide-react";
-import type { ContractDetailData, ContractPhase4 } from "@/lib/contract";
+import { Check, CircleCheck, Clock3, FileDown, Handshake, Loader2, Repeat2, RotateCcw, Send, ShieldAlert, Undo2, UserRoundPlus } from "lucide-react";
+import { versionLabel, type ContractDetailData, type ContractPhase4 } from "@/lib/contract";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ContractAction } from "./ContractActionDialog";
+import { ContractFilePicker } from "./ContractFilePicker";
 import { approved, changeRequest, scopeLabels } from "./contract-progress";
 
 type Props = {
@@ -10,20 +11,30 @@ type Props = {
   phase: ContractPhase4;
   viewingOther: boolean;
   goBack: () => void;
+  busy: boolean;
+  exporting: boolean;
+  onExport: () => void;
+  exportError?: string;
   onAction: (action: ContractAction) => void;
 };
 
-export function ContractNegotiation({data, phase, viewingOther, goBack, onAction}: Props) {
+export function ContractNegotiation({data, phase, viewingOther, goBack, onAction, busy, exporting, onExport, exportError}: Props) {
   const negotiating = data.status === "THUONG_THAO";
   const checking = data.status === "THAM_DINH_LAI";
   const complete = data.status === "CHO_KY_NHAY";
-  const mustCheck = phase.required || phase.changed;
+  const confirming = phase.stage === "decide" || phase.stage === "seal";
+  const external = phase.stage === "external";
+  const mustCheck = phase.required || external;
+  const author = data.canNegotiate ? "Bạn" : data.author;
+  const version = versionLabel(data.version);
+  const nextVersion = versionLabel(data.version + 1);
   const request = changeRequest(data);
   const mine = phase.turns.filter(t => data.canReview && t.mine && t.state === "pending");
   const delegate = checking && (data.canAssign || data.canRecall);
   const approvedCount = phase.turns.filter(approved).length;
   const Icon = complete ? CircleCheck : request ? Undo2 : negotiating ? Handshake : Clock3;
-  const heading = negotiating ? (data.canEdit ? "Bạn đang thương thảo" : data.author + " đang thương thảo")
+  const heading = negotiating ? (confirming ? (data.canNegotiate ? "Xác nhận bản đi thương thảo" : "Chờ " + data.author + " xác nhận chỉnh sửa")
+    : external ? "Bản sau thương thảo" : phase.required ? "Cần thẩm định lại" : author + " đang thương thảo")
     : checking ? "Thẩm định lại" + (phase.scope ? " · " + scopeLabels[phase.scope] : "")
     : complete ? "Đã duyệt đủ 4/4 vai trò" : "Duyệt đồng thời · " + approvedCount + "/4 vai trò đã duyệt";
   return <>
@@ -33,43 +44,51 @@ export function ContractNegotiation({data, phase, viewingOther, goBack, onAction
       </span>
       <div className="min-w-0 space-y-1 text-sm">
         <h2 className={cn("text-base font-semibold", complete ? "text-positive-ink" : request ? "text-warning-ink" : "text-transfer-ink")}>
-          {heading} · V{data.version}
+          {heading} · {negotiating && confirming ? version + " → " + nextVersion : negotiating && external ? "Chờ trình " + nextVersion : version}
         </h2>
         {request && <p className="whitespace-pre-line"><strong>{request.role} · {request.actor || request.recipient}</strong> yêu cầu sửa. {request.reason}</p>}
         {negotiating && <>
           <p>
-            {data.levelOneVersion && <>Bản chốt mức 1 là V{data.levelOneVersion}. </>}
-            {phase.changed ? <>Bản đang soạn đã thay đổi so với V{data.version}. Cần gửi thẩm định lại.</>
-              : phase.required ? "Cần thẩm định lại trước khi mở đợt duyệt mới."
-              : data.canEdit && !phase.finalIssue && "Nếu đã thống nhất giữ nguyên nội dung, hãy chuyển duyệt đồng thời."}
+            {confirming ? <>ERP áp dụng toàn bộ {data.mandatoryChanges} chỉnh sửa của các bên thẩm định vào {nextVersion} và giữ nguyên {version} cùng các ý kiến.</>
+              : external ? <>Tệp đã tải lên khác {version}. Khi gửi thẩm định lại, ERP tạo {nextVersion} và giữ nguyên {version}.</>
+              : phase.required ? <>Vẫn cần thẩm định lại theo yêu cầu sửa, kể cả khi giữ nguyên {version}.</>
+              : data.canNegotiate ? <>Nếu giữ nguyên {version}, chuyển duyệt đồng thời. Nếu có thay đổi, tải bản sau thương thảo lên để thẩm định lại.</>
+              : <>Bản chốt mức 1 là {versionLabel(data.levelOneVersion ?? data.version)}.</>}
           </p>
-          {data.canEdit && !mustCheck && phase.finalIssue && <p className="text-warning-ink">{phase.finalIssue}</p>}
-          {data.canEdit && data.submitBlockedReason && <p className="text-warning-ink">{data.submitBlockedReason}</p>}
-          {data.canEdit && data.otherReaderCount > 0 && <p className="flex items-start gap-1.5 text-xs text-warning-ink">
+          {data.canNegotiate && phase.stage === "ready" && !mustCheck && phase.finalIssue && <p className="text-warning-ink">{phase.finalIssue}</p>}
+          {data.canNegotiate && data.submitBlockedReason && <p className="text-warning-ink">{data.submitBlockedReason}</p>}
+          {data.canNegotiate && confirming && exportError && <p role="alert" className="font-medium text-negative-ink">{exportError}</p>}
+          {data.canNegotiate && !confirming && data.otherReaderCount > 0 && <p className="flex items-start gap-1.5 text-xs text-warning-ink">
             <ShieldAlert aria-hidden className="size-4 shrink-0" />
             {data.otherReaderCount} tài khoản khác có quyền đọc toàn bộ hợp đồng, gồm cả bản thương thảo.
           </p>}
         </>}
         {checking && <p>Kết thúc thẩm định, hồ sơ sẽ về {data.author} để tiếp tục thương thảo.</p>}
-        {complete && <p>Chờ {data.author} ký nháy trên V{data.version}.</p>}
+        {complete && <p>Chờ {data.author} ký nháy trên {version}.</p>}
         {!negotiating && !complete && !mine.length && <p>Đang chờ {phase.turns.filter(t => t.state === "pending")
           .map(t => [t.label, t.name].filter(Boolean).join(" · ")).join(", ") || data.assignees.join(", ")}.</p>}
         {mine.length > 1 && <p>Bạn có {mine.length} vai trò cần xử lý. Mỗi lần xác nhận chỉ áp dụng cho một vai trò.</p>}
         {delegate && !data.legalCandidates.length && <p className="text-warning-ink">Chưa có người khác đủ quyền thẩm định Pháp chế.</p>}
       </div>
     </div>
-    {viewingOther ? <Button variant="outline" tone="info" className="min-h-10" onClick={goBack}>
-      <RotateCcw aria-hidden />{negotiating && data.canEdit ? "Về bản thương thảo" : "Về V" + data.version}
-    </Button> : negotiating ? data.canEdit && <div className="flex min-w-0 flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow">
-      <Button variant={mustCheck || phase.finalIssue ? "default" : "outline"} tone="info" className="min-h-10"
-        disabled={!!data.submitBlockedReason} onClick={() => onAction({type:"reassess"})}>
+    {viewingOther ? <Button variant="outline" tone="info" className="min-h-10" disabled={busy} onClick={goBack}>
+      <RotateCcw aria-hidden />{negotiating && data.canNegotiate && external ? "Về bản sau thương thảo" : "Về " + version}
+    </Button> : negotiating ? data.canNegotiate && (confirming ?
+      <Button type="button" tone="positive" className="h-auto min-h-10 max-w-full whitespace-normal max-sm:w-full"
+        disabled={busy || !!data.submitBlockedReason} aria-busy={exporting} onClick={onExport}>
+        {exporting ? <><Loader2 aria-hidden className="animate-spin" />Đang xuất PDF…</>
+          : <><FileDown aria-hidden />Xác nhận chỉnh sửa và xuất PDF</>}
+      </Button> : <div className="flex min-w-0 flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow">
+      <ContractFilePicker contractId={data.id} revision={data.revision} replacing negotiatedVersion={data.version}
+        disabled={busy} onImported={goBack} />
+      {mustCheck ? <Button tone="info" className="min-h-10"
+        disabled={busy || !!data.submitBlockedReason} onClick={() => onAction({type:"reassess"})}>
         <Repeat2 aria-hidden />Gửi thẩm định lại
-      </Button>
-      {!mustCheck && <Button tone="info" className="min-h-10" disabled={!!phase.finalIssue || !!data.submitBlockedReason}
+      </Button> : <Button tone="info" className="min-h-10" disabled={busy || !!phase.finalIssue || !!data.submitBlockedReason}
         onClick={() => onAction({type:"final"})}>
         <Send aria-hidden />Chuyển duyệt đồng thời
       </Button>}
-    </div> : !complete && (delegate || mine.length > 0) && <div className="min-w-0 space-y-2 max-sm:w-full">
+    </div>) : !complete && (delegate || mine.length > 0) && <div className="min-w-0 space-y-2 max-sm:w-full">
       {delegate && <div className="flex flex-wrap items-center justify-end gap-2 max-sm:[&>button]:grow">
         {data.canRecall && <Button variant="outline" tone="warning" className="min-h-10" onClick={() => onAction({type:"recall"})}>
           <RotateCcw aria-hidden />Thu hồi

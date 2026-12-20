@@ -4,6 +4,7 @@ const { after, test } = require("node:test");
 const { randomUUID } = require("node:crypto");
 
 assert.match(new URL(process.env.DATABASE_URL).pathname, /^\/pc01_test_\d+$/);
+const { CONTRACT_ACTIONS } = require("../../src/lib/role-catalog.ts");
 const { db } = require("../../src/lib/db.ts");
 const { readAccountSession } = require("../../src/lib/account-session.ts");
 const { hasContractRecords } = require("../../src/lib/contract-access.ts");
@@ -17,7 +18,7 @@ async function company() {
     company_id: id, ma_phong_ban: "QA", ten_phong_ban: "Phòng thử nghiệm",
   } });
   const permissions = await db.quyen.findMany({ where: { phan_he: "CONTRACT", pham_vi: "ALL" } });
-  assert.equal(permissions.length, 8);
+  assert.deepEqual(new Set(permissions.map(p => p.hanh_dong)), new Set(CONTRACT_ACTIONS));
   async function account(name, actions = [], employeeId) {
     const employee = employeeId ?? (await db.nhan_su.create({ data: {
       company_id: id, ho_ten: name, department_id: dept.id, tinh_trang_lam_viec: "ACTIVE",

@@ -1,7 +1,19 @@
+export const contractWordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+// Số kỹ thuật 0 dành cho nháp chưa trình. Không đổi khóa hoặc đánh lại số bản đã lưu.
+export function versionLabel(technical: number) {
+  return `V${Math.max(0, technical - 1)}`;
+}
+
+export const contractPreviewQuietMs = 5_000;
+export const contractPreviewLeaseMs = 120_000;
+
 export const CONTRACT_STATUS = {
   NHAP: "Bản nháp",
   CHO_TRUONG_BO_PHAN: "Chờ Trưởng bộ phận",
   CHO_TRUONG_PHONG: "Chờ Trưởng phòng",
+  CHO_DUYET_KHDT: "Chờ Trưởng phòng KHĐT",
+  CHO_DUYET_BQLDA: "Chờ Ban QLDA",
   BO_SUNG: "Chờ bổ sung",
   THAM_DINH_PHAP_CHE: "Thẩm định Pháp chế",
   KE_TOAN_TRUONG: "Chờ Kế toán trưởng",
@@ -69,8 +81,11 @@ export type ContractComment = {
   suggestion?: {
     replacement:string;
     role:string;
-    status:"open"|"accepted"|"kept";
+    status:"open"|"accepted"|"agreed"|"kept";
+    mandatory?:boolean;
+    canConfirm?:boolean;
     canUndo:boolean;
+    inDraft?:boolean;
     batchSize?:number;
   };
 };
@@ -85,7 +100,7 @@ export type ContractWordChoice = {
     after:string;
   }[];
 };
-export type SuggestionDecision = "accept" | "keep" | "undo";
+export type SuggestionDecision = "accept" | "agree" | "confirm" | "keep" | "undo";
 export type ContractScope = "PHAP_CHE" | "KE_TOAN" | "CA_HAI";
 export const finalRoleLabels = {
   TRUONG_PHONG: "Trưởng phòng",
@@ -95,6 +110,7 @@ export const finalRoleLabels = {
 } as const;
 export type ContractReviewRole = keyof typeof finalRoleLabels;
 export type ContractPhase4 = {
+  stage?: "decide" | "seal" | "ready" | "external";
   changed: boolean;
   required: boolean;
   finalIssue: string | null;
@@ -119,6 +135,7 @@ export type ContractDetailData = ContractRow & {
   round: number;
   revision: number;
   canEdit: boolean;
+  canNegotiate: boolean;
   canReview: boolean;
   canAssign: boolean;
   canRecall: boolean;
@@ -129,10 +146,12 @@ export type ContractDetailData = ContractRow & {
   otherReaderCount: number;
   canComment: boolean;
   commentRoleCode?: string;
+  mandatoryChanges?: number;
+  hasSupplementFile?: boolean;
   canApplyWord: boolean;
   submitBlockedReason: string | null;
-  approvalPath: {role:string;name:string;auto:boolean}[];
-  workingFile: {id:number;name:string;mime:string;size:number} | null;
+  approvalPath: {stepCode:ContractStatus;role:string;name:string;auto:boolean}[];
+  workingFile: {id:number;name:string;mime:string;size:number;pdfStatus?:"pending"|"ready"|"error"} | null;
   comments: ContractComment[];
   backHref: string;
   fileCount: number;
@@ -156,7 +175,7 @@ export type ContractDraftInput = {
   amount: string;
   currency: string;
 };
-export type ContractSaveResult = {success:true; id:number} | {success:false; error:string; fieldErrors?:Record<string,string[]|undefined>; choice?:ContractWordChoice};
+export type ContractSaveResult = {success:true; id:number; pdfId?:number} | {success:false; error:string; fieldErrors?:Record<string,string[]|undefined>; choice?:ContractWordChoice; canAgreeManually?:boolean};
 
 export function registerHref(query: ContractQuery) {
   const params = new URLSearchParams();

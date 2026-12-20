@@ -3,47 +3,24 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, ChevronUp, GitCompareArrows, Loader2, Reply, Send, Undo2 } from "lucide-react";
+import { ChevronDown, ChevronUp, GitCompareArrows, Loader2, Reply, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
 import type { ContractAnchor, ContractComment } from "@/lib/contract";
 import { contractSuggestionSchema } from "@/lib/validations/contract";
 import { cn } from "@/lib/utils";
-import { commentTone, undoLabel } from "./contract-view";
+import { commentTone } from "./contract-view";
 
 export type SuggestionActions = {
   canSuggest: boolean;
-  canResolve: boolean;
-  canApplyWord: boolean;
   busy: boolean;
   onSuggest: (anchor: ContractAnchor, replacement: string, reason: string) => Promise<boolean>;
-  onResolve: (id: number, decision: "accept" | "keep" | "undo") => void;
   onReply: (id: number) => void;
 };
 
-export type ResolutionActions = Pick<SuggestionActions, "canResolve" | "canApplyWord" | "busy" | "onResolve">;
-
-export function ResolveButtons({comment, compact, busy, canResolve, canApplyWord, onResolve}:
-  ResolutionActions & {comment: ContractComment; compact?: boolean}) {
-  if (!canResolve || !comment.suggestion) return null;
-  const size = compact ? "sm" : "default";
-  const style = compact ? "px-2 text-xs max-md:min-h-10" : "min-h-10";
-  if (comment.suggestion.status !== "open") return comment.suggestion.canUndo &&
-    <Button type="button" size={size} className={style} variant="outline" disabled={busy}
-      onClick={() => onResolve(comment.id, "undo")}><Undo2 aria-hidden />{undoLabel(comment)}</Button>;
-  return <>
-    {canApplyWord && comment.anchor?.quote && <Button type="button" size={size} variant={compact ? "outline" : "default"}
-      tone="positive" disabled={busy} className={style} onClick={() => onResolve(comment.id, "accept")}>
-      <Check aria-hidden />{compact ? "Áp dụng" : "Nhận vào nháp Word"}
-    </Button>}
-    <Button type="button" size={size} variant="outline" disabled={busy} className={style}
-      onClick={() => onResolve(comment.id, "keep")}>Giữ nguyên</Button>
-  </>;
-}
-
 // Tìm dãy từ chung dài nhất để giữ nguyên các cụm không đổi giữa nhiều chỗ sửa.
-// Hai đầu vào giới hạn lần lượt 2.000 và 3.000 ký tự. Chỉ tính cho đề xuất đang mở.
+// Hai đầu vào giới hạn lần lượt 2.000 và 3.000 ký tự.
 function compare(quote: string, replacement: string) {
   const a = quote.split(/\s+/);
   const b = replacement.split(/\s+/);
@@ -86,6 +63,42 @@ export function ContractSuggestionDiff({quote, replacement}: {quote?: string; re
   })}</>;
 }
 
+export function suggestionLabel(suggestion: NonNullable<ContractComment["suggestion"]>) {
+  if (suggestion.mandatory || suggestion.status === "open") return "Chỉnh sửa";
+  if (suggestion.status === "kept") return "Đã giữ nguyên";
+  if (suggestion.status === "agreed" && !suggestion.inDraft) return "Đã ghi nhận";
+  return "Đã áp dụng";
+}
+
+export function RequiredChange({comment, onOpen}: {comment: ContractComment; onOpen: () => void}) {
+  const suggestion = comment.suggestion!;
+  const tone = commentTone(comment);
+  return <section data-review-change={comment.id} aria-label="Chỉnh sửa của bên thẩm định"
+    className="sticky left-0 w-[100cqi] px-1 py-1 text-sm text-foreground @md:px-5 @2xl:px-[6cqi]">
+    <div className={cn("flex items-start gap-1 rounded-r-md border-l-[3px] bg-card px-2 py-1.5 @md:px-3",
+      tone === "warning" ? "border-warning-ink bg-warning/5 dark:bg-card"
+        : tone === "info" ? "border-transfer-ink bg-status-progress-soft/45 dark:bg-card" : "border-muted-foreground")}>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 text-xs">
+          <span className="inline-flex items-center gap-1 font-medium text-muted-foreground">
+            <GitCompareArrows aria-hidden className="size-3.5 shrink-0" />Chỉnh sửa
+          </span>
+          <span className={cn("font-medium", tone === "info" ? "text-transfer-ink" : tone === "warning" && "text-warning-ink")}>
+            {[comment.author, comment.role || suggestion.role].filter(Boolean).join(" · ")}
+          </span>
+        </div>
+        <p className="font-serif text-lg leading-relaxed">
+          <ContractSuggestionDiff quote={comment.anchor?.quote} replacement={suggestion.replacement} />
+        </p>
+      </div>
+      <Button type="button" aria-expanded={false} size="icon-sm" variant="ghost" tone={tone} className="max-md:size-10"
+        aria-label={"Mở chỉnh sửa của " + comment.author} title="Mở chỉnh sửa" onClick={onOpen}>
+        <ChevronDown aria-hidden />
+      </Button>
+    </div>
+  </section>;
+}
+
 type Props = SuggestionActions & {
   anchor: ContractAnchor;
   comment?: ContractComment;
@@ -94,11 +107,9 @@ type Props = SuggestionActions & {
 };
 
 export function ContractInlineSuggestion(props: Props) {
-  const {anchor, busy, comment, canResolve, canApplyWord, canComment, onClose, onReply} = props;
+  const {anchor, busy, comment, canComment, onClose, onReply} = props;
   const ref = useRef<HTMLElement>(null);
   const suggestion = comment?.suggestion;
-  const open = suggestion?.status === "open";
-  const canAccept = canApplyWord && !!anchor.quote;
   const tone = comment ? commentTone(comment) : "info";
 
   useLayoutEffect(() => {
@@ -112,7 +123,7 @@ export function ContractInlineSuggestion(props: Props) {
     if (box.top > y || box.top < top) window.scrollBy({top: box.top - y, behavior: "instant"});
   }, [comment?.id]);
 
-  return <section ref={ref} aria-label={comment ? "So sánh nội dung đề xuất" : "Viết đề xuất sửa"}
+  return <section ref={ref} aria-label={comment ? "So sánh nội dung chỉnh sửa" : "Viết chỉnh sửa"}
     className="sticky left-0 w-[100cqi] px-1 py-2 text-sm text-foreground @md:px-5 @2xl:px-[6cqi]">
     <div className={cn("space-y-2 rounded-lg border p-3 shadow-xs @md:p-4 dark:bg-card",
       tone === "warning" ? "border-warning-ink/35 bg-warning/5" : tone === "info" ? "border-transfer-ink/30 bg-status-progress-soft/45" : "bg-muted/40")}>
@@ -120,9 +131,9 @@ export function ContractInlineSuggestion(props: Props) {
         tone === "warning" ? "text-warning-ink" : tone === "info" && "text-transfer-ink")}>
         <h3 className="flex items-center gap-1.5 text-sm font-semibold">
           <GitCompareArrows className="size-4 shrink-0" aria-hidden />
-          {comment ? "Đề xuất sửa" : "Viết đề xuất"} · Trang {anchor.page}
+          {comment ? "Chỉnh sửa" : "Viết chỉnh sửa"} · Trang {anchor.page}
         </h3>
-        {comment && <Button size="sm" type="button" className="max-md:min-h-10" variant="ghost" tone={tone} onClick={onClose}>
+        {comment && <Button size="sm" type="button" aria-expanded className="max-md:min-h-10" variant="ghost" tone={tone} onClick={onClose}>
           <ChevronUp aria-hidden />Thu gọn
         </Button>}
       </div>
@@ -131,17 +142,12 @@ export function ContractInlineSuggestion(props: Props) {
         <p className="text-muted-foreground"><span className="font-medium">{[comment.author, comment.role || suggestion.role].filter(Boolean).join(" · ")}</span>
           {comment.body && <span className="whitespace-pre-wrap"> · {comment.body}</span>}
         </p>
-        {canResolve && open && !canAccept && <p className="text-warning-ink">
-          {canApplyWord ? "Vùng khoanh chỉ xác định vị trí. Hãy sửa trực tiếp trong bản nháp Word."
-            : "Hãy đối chiếu với bản nháp và sửa hoặc tải tệp thay thế."}
+        {!suggestion.mandatory && suggestion.status !== "open" && <p role="status" className="font-medium text-positive-ink">
+          {suggestionLabel(suggestion)}
         </p>}
-        {!open && <p role="status" className="font-medium text-positive-ink">
-          {suggestion.status === "accepted" ? "Đã nhận vào nháp Word" : "Đã giữ nguyên nội dung"}
-        </p>}
-        {(canResolve || canComment) && <div className="flex flex-wrap items-center gap-2">
-          <ResolveButtons {...props} comment={comment} />
-          {canComment && <Button type="button" className="min-h-10" variant="ghost" tone="info" disabled={busy}
-            onClick={() => onReply(comment.id)}><Reply aria-hidden />Trả lời</Button>}
+        {canComment && <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" className="min-h-10" variant="ghost" tone="info" disabled={busy}
+            onClick={() => onReply(comment.id)}><Reply aria-hidden />Trả lời</Button>
           {busy && <Loader2 className="size-4 animate-spin" aria-label="Đang xử lý" />}
         </div>}
       </> : <SuggestionForm {...props} />}
@@ -172,7 +178,8 @@ function SuggestionForm({anchor, busy, onSuggest, onClose}: Props) {
       if (await onSuggest(anchor, data.replacement, data.reason)) onClose();
     })}>
       <FormField control={form.control} name="replacement" render={({field}) => <FormItem className="gap-1">
-        <FormLabel required>{anchor.quote ? "Viết lại câu được đánh dấu" : "Nội dung đề xuất cho vùng đã khoanh"}</FormLabel>
+        <FormLabel required>Viết lại câu được đánh dấu</FormLabel>
+        <p className="text-xs text-muted-foreground">Khi người lập xác nhận, ERP sẽ áp dụng tất cả chỉnh sửa. Nếu chỉ muốn trao đổi, hãy dùng Ghi ý kiến.</p>
         <FormControl><Textarea {...field} readOnly={pending} maxLength={3000} rows={3} aria-required
           className="max-h-56 bg-background font-serif md:text-lg" /></FormControl>
         <FormMessage />
@@ -182,13 +189,13 @@ function SuggestionForm({anchor, busy, onSuggest, onClose}: Props) {
         <p className="font-serif text-lg leading-relaxed"><ContractSuggestionDiff quote={anchor.quote} replacement={replacement} /></p>
       </div>}
       <FormField control={form.control} name="reason" render={({field}) => <FormItem className="gap-1">
-        <FormLabel>Lý do đề xuất <span className="font-normal text-muted-foreground">(nếu có)</span></FormLabel>
+        <FormLabel>Lý do chỉnh sửa <span className="font-normal text-muted-foreground">(nếu có)</span></FormLabel>
         <FormControl><Textarea {...field} readOnly={pending} maxLength={3000} rows={2} className="bg-background" /></FormControl>
         <FormMessage />
       </FormItem>} />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" className="min-h-10" tone="info" disabled={pending}>
-          {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}Gửi đề xuất
+          {pending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}Ghi chỉnh sửa
         </Button>
         <Button type="button" className="min-h-10" variant="outline" disabled={pending} onClick={onClose}>Hủy</Button>
         <FormRequiredHint />

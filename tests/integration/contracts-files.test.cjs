@@ -17,18 +17,20 @@ Object.assign(process.env, {
   OFFICE_PUBLIC_URL: "http://office.test", OFFICE_INTERNAL_URL: "http://office.test", OFFICE_APP_URL: "http://app.test",
 });
 const request = new AsyncLocalStorage();
+const previewJobs = [];
 const load = Module._load;
 Module._load = function (name, ...args) {
   if (name === "next/headers") return { cookies: async () => ({ get: () => ({ value: request.getStore() }) }) };
   if (name === "next/cache") return { revalidatePath() {} };
+  if (name === "next/server") return { ...load.call(this, name, ...args), after: job => previewJobs.push(job) };
   return load.call(this, name, ...args);
 };
 const { db } = require("../../src/lib/db.ts");
 const { createSessionToken } = require("../../src/lib/session-token.ts");
 const { readAccountSession } = require("../../src/lib/account-session.ts");
 const { storeDocument } = require("../../src/lib/document-storage.ts");
-const { getContractFilePair, readContractBytes, assertContractOfficeClosed } = require("../../src/lib/contract-files.ts");
-const { listContractTemplates, importContractFile, openContractOffice, contractOfficeStatus, discardContractOffice } = require("../../src/actions/contract-files.ts");
+const { getContractFilePair, readContractBytes, startContractOfficeLease, releaseContractOfficeLease } = require("../../src/lib/contract-files.ts");
+const { listContractTemplates, importContractFile, openContractOffice } = require("../../src/actions/contract-files.ts");
 const { readNewContractDraft } = require("../../src/actions/contract-ai.ts");
 const { saveContractDraft } = require("../../src/actions/contract.ts");
 const { signOfficePayload } = require("../../src/lib/shared/onlyoffice.ts");
@@ -164,8 +166,10 @@ test("Hồ sơ riêng, tệp sai định dạng, gửi đồng thời, tải l�
   const updated = await pdf("PC01 next");
   const file = new File([updated], "next.pdf");
   assert.equal((await owner.as(() => importContractFile(form(id, 1, { file })))).success, false);
-  const next = ok(await owner.as(() => importContractFile(form(id, a.revision, { file }))));
-  assert.equal((await owner.as(() => read(id, a.fileId))).status, 404);
+  assert.equal((await owner.as(() => importContractFile(form(id, a.revision, { file })))).success,false);
+  assert.equal((await owner.as(() => importContractFile(form(id, a.revision, { file, purpose:"negotiated" })))).success,false);
+  const next = a;
+  assert.equal((await owner.as(() => read(id, a.fileId))).status, 200);
   const pair = await getContractFilePair(db, id, company_id, next.fileId);
   assert.equal(pair.source.id, pair.pdf.id);
   fs.writeFileSync(path.join(process.env.CONTRACT_STORAGE_DIR, pair.source.khoa_luu_tru), "corrupt");
@@ -213,65 +217,42 @@ test("Chọn mẫu từ Tài liệu theo quyền, chặn mẫu cũ và sao chép
   assert.deepEqual(await readContractBytes(source), copy);
 });
 
-test("DOCX có PDF cố định, phiên Word chặn trình, xác thực callback, lưu một lần và chặn phiên cũ", async () => {
-  const { id, owner, company_id, account } = await setup();
-  const input = await word("Hợp đồng bản đầu");
-  const edited = await word("Hợp đồng đã sửa");
-  const file = new File([input], "Hợp đồng.docx");
-  const uploaded = ok(await owner.as(() => importContractFile(form(id, 1, { file }))));
-  const { source, pdf } = await getContractFilePair(db, id, company_id, uploaded.fileId);
-  assert.notEqual(source.id, pdf.id);
-  const response = await owner.as(() => read(id, source.id, true));
-  assert.equal(response.headers.get("content-type"), "application/pdf");
-  assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readContractBytes(pdf));
-  const args = { contractId: id, fileId: source.id, revision: uploaded.revision, mobile: false };
-  assert.equal((await (await account("READ_ALL")).as(() => openContractOffice(args))).success, false);
-  const open = async () => ok(await owner.as(() => openContractOffice(args)));
-  const first = await open();
-  const status = session => ({ contractId: id, fileId: source.id, lease: session.lease });
-  assert.equal((await open()).lease, first.lease);
-  await assert.rejects(assertContractOfficeClosed(id, source.id), /Word/);
-  assert.equal((await owner.as(() => importContractFile(form(id, uploaded.revision, { file })))).success, false);
-  const sourceRequest = office => officeSource(new Request(office.config.document.url));
-  assert.equal((await sourceRequest(first)).status, 200);
-  assert.deepEqual(Buffer.from(await (await sourceRequest(first)).arrayBuffer()), input);
-  const callbackRequest = async (session, statusCode, extra = {}) => {
-    const payload = { key: session.config.document.key, status: statusCode, filetype: "docx",
-      url: "http://office.test/cache/files/test/output.docx", ...extra };
-    const token = await signOfficePayload({ payload });
-    const req = new Request(session.config.editorConfig.callbackUrl, { method: "POST",
-      headers: { authorization: "Bearer " + token }, body: JSON.stringify({ ...payload, url: "http://unauthorized.test/" }) });
-    return (await (await callback(req)).json()).error;
-  };
-  assert.equal(await callbackRequest(first, 4), 0);
-  await assertContractOfficeClosed(id, source.id);
-  const second = await open();
-  assert.notEqual(first.lease, second.lease);
-  assert.equal((await sourceRequest(first)).status, 404);
-  ok(await owner.as(() => discardContractOffice({ ...status(second), confirm: true })));
-  assert.equal(await callbackRequest(second, 2), 1);
-  const third = await open();
-  assert.equal(await callbackRequest(third, 2, { key: "bad" }), 1);
-  assert.equal(await callbackRequest(third, 2, { url: "https://other.test/cache/files/out.docx" }), 1);
-  const fetch = global.fetch;
-  let calls = 0;
-  global.fetch = async url => {
-    calls++;
-    assert.equal(url, "http://office.test/cache/files/test/output.docx");
-    return new Response(edited);
-  };
-  try {
-    assert.equal(await callbackRequest(third, 2), 0);
-    assert.equal(await callbackRequest(third, 2), 0);
-  } finally { global.fetch = fetch; }
-  assert.equal(calls, 1);
-  assert.equal(ok(await owner.as(() => contractOfficeStatus(status(third)))).state, "saved");
-  const h = await db.hop_dong.findUniqueOrThrow({ where: { id } });
-  assert.notEqual(h.tep_lam_viec_id, source.id);
-  assert.equal(h.so_phien_ban_hien_tai, 0);
-  assert.equal(h.phien_ban_ghi, 3);
-  assert.deepEqual(await readContractBytes(source), input);
-  const saved = await getContractFilePair(db, id, company_id, h.tep_lam_viec_id);
-  assert.deepEqual(await readContractBytes(saved.source), edited);
-  assert.equal((await sourceRequest(third)).status, 404);
-});
+for (const ext of ["pdf", "docx"]) {
+  test("Khóa " + ext + " ngay khi lưu V0, từ chối cả phiên Office cũ nhưng vẫn cho xem PDF và sửa thông tin sổ", async () => {
+    const { contractTicket, contractOfficeKey } = require("../../src/lib/contract-office.ts");
+    const { id, owner, company_id, account } = await setup();
+    const input = ext === "pdf" ? await pdf("30 days") : await word("Hợp đồng gốc");
+    const file = new File([input], "Hop dong." + ext);
+    const uploaded = ok(await owner.as(() => importContractFile(form(id, 1, { file }))));
+    const args = { contractId: id, fileId: uploaded.fileId, revision: uploaded.revision, mobile: false };
+    const { source, pdf:preview } = await getContractFilePair(db, id, company_id, uploaded.fileId);
+    assert.equal((await (await account("READ_ALL")).as(() => openContractOffice(args))).success, false);
+    assert.equal((await owner.as(() => openContractOffice(args))).success, false);
+    assert.equal((await owner.as(() => listContractTemplates(id))).success, false);
+    const bytes = await owner.as(() => read(id, source.id, true));
+    assert.equal(bytes.headers.get("content-type"), "application/pdf");
+    assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), await readContractBytes(preview));
+    ok(await owner.as(() => saveContractDraft({...draft(),id,revision:uploaded.revision,title:"Chỉ cập nhật thông tin"})));
+    const lease = await startContractOfficeLease(id,source.id);
+    const claims = {contractId:id,fileId:source.id,lease,companyId:company_id,userId:owner.id,employeeId:owner.employeeId,
+      version:(await readAccountSession(owner.id)).sessionVersion ?? 0};
+    const ticket = async purpose => "http://app.test/"+purpose+"?ticket="+await contractTicket(claims,purpose);
+    const current=await officeSource(new Request(await ticket("source")));
+    assert.equal(current.status,404);
+    const payload = {key:contractOfficeKey(claims),status:2,filetype:ext,url:"http://office.test/cache/files/test/changed."+ext};
+    const token = await signOfficePayload({payload});
+    const req = new Request(await ticket("callback"), {method:"POST",headers:{authorization:"Bearer "+token},body:JSON.stringify(payload)});
+    const fetch = global.fetch;
+    let calls=0;
+    global.fetch=async()=>{ calls++; throw Error("phiên đã khóa"); };
+    try { assert.equal((await (await callback(req)).json()).error,1); }
+    finally { global.fetch=fetch; await releaseContractOfficeLease(id,source.id,lease); }
+    assert.equal(calls,0);
+    assert.equal(previewJobs.length,0);
+    assert.deepEqual(await readContractBytes(source),input);
+    const row=await db.hop_dong.findUniqueOrThrow({where:{id}});
+    assert.equal(row.tep_lam_viec_id,source.id);
+    assert.equal(row.ten,"Chỉ cập nhật thông tin");
+    assert.equal(row.so_phien_ban_hien_tai,0);
+  });
+}

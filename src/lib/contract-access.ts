@@ -62,6 +62,8 @@ function isPendingFor(user: SessionUser, item: WorkItem) {
   if (item.buoc === "THAM_DINH_LAI" && !["PHAP_CHE","KE_TOAN_TRUONG","TRUONG_PHONG_KE_TOAN"].includes(item.vai_tro)) return false;
   if (item.trang_thai === "CHO_NHOM") {
     const level = item.buoc === "THAM_DINH_LAI" ? item.vai_tro : item.buoc;
+    if (level === "CHO_DUYET_KHDT") return has("KHDT_APPROVE");
+    if (level === "CHO_DUYET_BQLDA") return has("BQLDA_APPROVE");
     if (level === "KE_TOAN_TRUONG") return has("CHIEF_APPROVE");
     if (level === "TRUONG_PHONG_KE_TOAN") return has("ACCOUNTING_APPROVE");
     return item.vai_tro === "PHAP_CHE" && ["THAM_DINH_PHAP_CHE", "THAM_DINH_LAI"].includes(item.buoc)

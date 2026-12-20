@@ -1,10 +1,11 @@
 import { revalidatePath } from "next/cache";
 import { editableContract, releaseContractOfficeLease, writeContractFile } from "@/lib/contract-files";
 import { contractOfficeFile, contractOfficeKey, readContractTicket } from "@/lib/contract-office";
+import { scheduleContractPreview } from "@/lib/contract-preview";
 import { db } from "@/lib/db";
 import { boundedOfficeBytes, officeResultUrl, verifyOfficeCallback } from "@/lib/shared/onlyoffice";
 
-export const maxDuration = 90;
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   try {
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
       });
       return Response.json({ error: 0 });
     }
-    if (callback.status !== 2 || !callback.url || (callback.filetype && callback.filetype !== "docx")) throw Error();
+    if (callback.status !== 2 || !callback.url) throw Error();
     // Office có thể gửi lại sau khi kết nối đứt. Phiên đã được lưu một lần
     // không được chuyển con trỏ hồ sơ về tệp cũ hoặc tạo thêm tệp.
     const done = await db.tep_hop_dong.findFirst({ where: {
@@ -31,11 +32,16 @@ export async function POST(request: Request) {
       loai_tep: "LAM_VIEC", ma_yeu_cau: lease,
     }, select: { id: true } });
     if (done) return Response.json({ error: 0 });
-    const { file } = await db.$transaction(tx => contractOfficeFile(tx, user, data));
+    const { file, fileType } = await db.$transaction(tx => contractOfficeFile(tx, user, data));
+    if (callback.filetype && callback.filetype !== fileType) throw Error();
     const bytes = await boundedOfficeBytes(await fetch(officeResultUrl(callback.url), {
       redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000),
     }));
-    await writeContractFile(user, { contractId, requestId: lease, office: { fileId }, bytes, name: file.ten_tep_goc });
+    const saved = await writeContractFile(user, {
+      contractId, requestId: lease, office: { fileId, mime: file.loai_mime }, bytes, name: file.ten_tep_goc,
+    });
+    // Bản PDF mới đã được kiểm tra khi lưu. Chỉ Word cần kết xuất thêm bản xem.
+    if (fileType === "docx") scheduleContractPreview(user, contractId, saved.fileId);
     // Con trỏ đã chuyển sang tệp mới. Khóa tệp cũ không còn ảnh hưởng đến việc trình.
     await releaseContractOfficeLease(contractId, fileId, lease);
     revalidatePath("/contracts");

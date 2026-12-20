@@ -114,6 +114,17 @@ test("Biểu mẫu cũ giữ quyền PC01, mảng rỗng chỉ gỡ quyền Hợ
   assert.equal(after.permissions.HR, "VIEW");
 });
 
+test("Hai quyền duyệt KHĐT được gán và thu hồi độc lập, không cấp quyền Pháp chế hay đọc toàn bộ", async () => {
+  const { admin, login, current } = await fixture();
+  const created = await admin.save(form({ contractActions: ["KHDT_APPROVE"] }));
+  assert.equal(created.success, true, created.message);
+  const { id, version } = await current();
+  const member = await login({ id });
+  assert.deepEqual((await member.session()).contractActions, ["KHDT_APPROVE"]);
+  assert.equal((await admin.save(form({ id, version, contractActions: ["BQLDA_APPROVE"] }))).success, true);
+  assert.deepEqual((await member.session()).contractActions, ["BQLDA_APPROVE"]);
+});
+
 test("Có quyền xem vai trò và đọc mọi hợp đồng vẫn không được tạo hay thay đổi quyền", async () => {
   const { admin, roleWith, login, current, audit } = await fixture();
   const reader = await login(await roleWith([["ROLES", "VIEW"], ["CONTRACT", "READ_ALL"]]));

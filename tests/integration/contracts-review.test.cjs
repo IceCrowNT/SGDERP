@@ -15,15 +15,23 @@ const folder = fs.mkdtempSync(path.resolve("outputs", "pc01-review-"));
 process.env.SESSION_SECRET = randomUUID();
 process.env.CONTRACT_STORAGE_DIR = folder;
 const request = new AsyncLocalStorage();
+// Tách phản hồi lưu Word khỏi tác vụ sau phản hồi để thử nhiều lần sửa liên tiếp.
+const previewJobs = [];
+async function runPreviewJobs() {
+  assert.ok(previewJobs.length, "Chưa đăng ký xuất PDF sau khi lưu nháp Word");
+  await Promise.all(previewJobs.splice(0).map(job => job()));
+}
 const load = Module._load;
 Module._load = function (name, ...args) {
   if (name === "next/headers") return { cookies: async () => ({ get: () => ({ value: request.getStore() }) }) };
   if (name === "next/cache") return { revalidatePath() {} };
+  if (name === "next/server") return { ...load.call(this, name, ...args), after: job => previewJobs.push(job) };
   return load.call(this, name, ...args);
 };
 const { db } = require("../../src/lib/db.ts");
 const { createSessionToken } = require("../../src/lib/session-token.ts");
 const { readAccountSession } = require("../../src/lib/account-session.ts");
+const { versionLabel } = require("../../src/lib/contract.ts");
 const { loadContractDetail, loadContractRegister } = require("../../src/lib/contract-queries.ts");
 const { getDashboardInbox } = require("../../src/lib/dashboard-inbox.ts");
 const {
@@ -34,8 +42,10 @@ const {
 const { saveContractDraft } = require("../../src/actions/contract.ts");
 const { importContractFile } = require("../../src/actions/contract-files.ts");
 const { resolveContractSuggestion } = require("../../src/actions/contract-suggestion.ts");
-const { readContractBytes, startContractOfficeLease, releaseContractOfficeLease } = require("../../src/lib/contract-files.ts");
+const { contractOfficeFile } = require("../../src/lib/contract-office.ts");
+const { writeContractFile, getContractFilePair, readContractBytes, startContractOfficeLease, releaseContractOfficeLease } = require("../../src/lib/contract-files.ts");
 const { GET: download } = require("../../src/app/api/contracts/[contractId]/files/[fileId]/route.ts");
+const preview = require("../../src/app/api/contracts/[contractId]/preview/route.ts");
 const {
   submitContract,
   reviewContract,
@@ -118,6 +128,10 @@ const ok = (result) => {
   return result;
 };
 const fails = (result) => assert.equal(result.success, false);
+const blockedByPdf = result => {
+  fails(result);
+  assert.match(result.error, /PDF/);
+};
 const fields = {
   title: "Hợp đồng đầu tư",
   type: "",
@@ -128,11 +142,41 @@ const fields = {
   currency: "",
 };
 const detail = (actor, id) => loadContractDetail(actor.session, id);
-const previewPdf = (actor, h) => actor.as(() =>
+const previewPdf = (actor, h, fileId = h.versions[0].pdfId) => actor.as(() =>
   download(new Request("http://app.test/file?preview=1"), {
-    params: Promise.resolve({ contractId: String(h.id), fileId: String(h.versions[0].pdfId) }),
+    params: Promise.resolve({ contractId: String(h.id), fileId: String(fileId) }),
   }),
 );
+async function readVersionQr(bytes) {
+  const { createCanvas } = require("@napi-rs/canvas");
+  const jsQR = require("jsqr");
+  const { openPdf } = require("../../src/lib/contract-pdf-suggestion.ts");
+  const { task, doc } = await openPdf(bytes);
+  try {
+    const page = await doc.getPage(1);
+    const viewport = page.getViewport({ scale: 4 });
+    const canvas = createCanvas(340, 340);
+    await page.render({ canvas, viewport, transform: [1, 0, 0, 1, 0, 340 - viewport.height] }).promise;
+    const { data } = canvas.getContext("2d").getImageData(0, 0, 340, 340);
+    return jsQR(data, 340, 340)?.data;
+  } finally { await task.destroy(); }
+}
+const requestPreview = (actor, h, action, origin = "http://localhost") => actor.as(() => {
+  const method = action ? "POST" : "GET";
+  const url = `http://localhost/api/contracts/${h.id}/preview?fileId=${h.workingFile.id}`;
+  const req = new Request(url, { method, ...(action && {
+    headers: { origin, host: "localhost", "content-type": "application/json" }, body: JSON.stringify({ action }),
+  }) });
+  return preview[method](req, { params: Promise.resolve({ contractId: String(h.id) }) });
+});
+async function checkPreview(actor, h, status, action) {
+  const response = await requestPreview(actor, h, action);
+  assert.ok(response.ok, `${action ?? "GET"} trả về HTTP ${response.status}`);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  const result = await response.json();
+  assert.equal(result.status, status);
+  return result;
+}
 const draft = async (actor) =>
   ok(await actor.as(() => saveContractDraft({ ...fields, requestId: randomUUID() }))).id;
 const args = (h) => ({
@@ -162,19 +206,23 @@ const comment = (actor, h, extra = {}) =>
       ...extra,
     }),
   );
-async function importPdf(actor, h, text) {
+async function importPdf(actor, h, text, purpose) {
   // Không đóng dấu thời gian để hai PDF cùng nội dung có cùng SHA-256.
   const doc = await PDFDocument.create({ updateMetadata: false });
-  doc.addPage().drawText(text);
+  doc.addPage([600, 800]).drawText(text, { x: 75, y: 542, size: 18 });
+  return importPdfBytes(actor, h, await doc.save(), purpose);
+}
+async function importPdfBytes(actor, h, bytes, purpose) {
   const body = new FormData();
   body.set("contractId", String(h.id));
   body.set("revision", String(h.revision));
   body.set("requestId", randomUUID());
-  body.set("file", new File([await doc.save()], "Hop dong.pdf", { type: "application/pdf" }));
+  if (purpose) body.set("purpose", purpose);
+  body.set("file", new File([bytes], "Hop dong.pdf", { type: "application/pdf" }));
   return actor.as(() => importContractFile(body));
 }
 async function upload(actor, h, text = "PDF 1") {
-  ok(await importPdf(actor, h, text));
+  ok(await importPdf(actor, h, text, h.status === "THUONG_THAO" ? "negotiated" : undefined));
   return detail(actor, h.id);
 }
 async function ready(actor) {
@@ -185,6 +233,9 @@ const suggest = (actor, h, anchor, replacement, reason = "") => actor.as(() => c
 }));
 const resolve = (actor, h, commentId, decision) => actor.as(() => resolveContractSuggestion({
   id: h.id, revision: h.revision, version: h.version, commentId, decision,
+}));
+const resolveGroup = (actor, h, commentIds, decision) => actor.as(() => resolveContractSuggestion({
+  id: h.id, revision: h.revision, version: h.version, commentIds, decision,
 }));
 const region = { page: 1, rects: [{ x: 0.12, y: 0.3, width: 0.68, height: 0.03 }] };
 const quote = (text) => ({ ...region, quote: text });
@@ -213,102 +264,101 @@ test("Đề xuất trên PDF giữ đúng người, lượt, phiên bản, khôn
   fails(await suggest(lead, h, quote("Đổi nội dung"), "Đổi   nội dung"));
   fails(await suggest(lead, h, region, "  "));
   fails(await suggest(lead, h, { ...region, suggestion: { reason: "Giả trạng thái" } }, "A"));
-  const target = ok(await suggest(lead, h, region, "Sửa điều kiện bàn giao", "Thiếu thời hạn")).id;
-  const regular = ok(await comment(lead, h, { anchor: region })).id;
-  const text = ok(await suggest(lead, h, quote("PDF 1"), "PDF 2")).id;
-  fails(await resolve(author, h, target, "keep"));
+  fails(await suggest(lead, h, region, "Sửa điều kiện bàn giao"));
+  ok(await comment(lead, h, { anchor: region }));
+  const text = ok(await suggest(lead, h, quote("PDF 1"), "PDF 2", "Thiếu thời hạn")).id;
+  fails(await resolve(author, h, text, "keep"));
   ok(await decide(lead, h, "return", "Xem lại thời hạn"));
   const returned = await detail(author, id);
-  assert.equal(returned.canApplyWord, false);
-  assert.equal(returned.comments[0].body, "Thiếu thời hạn");
-  assert.equal(returned.comments[0].suggestion.role, "Trưởng bộ phận");
-  fails(await suggest(author, returned, region, "Tự đề xuất"));
-  fails(await resolve(lead, returned, target, "keep"));
-  fails(await resolve(reader, returned, target, "keep"));
-  fails(await resolve(author, returned, target, "accept"));
-  fails(await resolve(author, returned, text, "accept"));
-  fails(await resolve(author, returned, regular, "keep"));
-  fails(await resolve(author, { ...returned, version: 2 }, target, "keep"));
-  ok(await comment(author, returned, { parentId:target, body:"Xin giữ nguyên" }));
-  const race = await Promise.all([resolve(author, returned, target, "keep"), resolve(author, returned, target, "keep")]);
-  assert.equal(race.filter(r => r.success).length, 1);
-  const kept = await detail(author, id);
-  assert.equal(kept.comments[0].suggestion.status, "kept");
-  assert.equal(kept.comments[0].suggestion.canUndo, true);
-  assert.equal(kept.workingFile.id, returned.workingFile.id);
-  ok(await resolve(author, kept, target, "undo"));
-  const reopened = await detail(author, id);
-  assert.equal(reopened.comments[0].suggestion.status, "open");
-  ok(await resolve(author, reopened, target, "keep"));
-  ok(await send(author, await detail(author, id)));
-  const again = await detail(lead, id);
-  assert.deepEqual([again.version, again.round], [1, 2]);
-  ok(await decide(lead, again, "return", "Yêu cầu mới"));
-  const next = await detail(author, id);
-  assert.equal(next.comments[0].suggestion.canUndo, false);
-  fails(await resolve(author, next, target, "undo"));
+  assert.equal(returned.mandatoryChanges, 1);
+  assert.equal(returned.comments[1].body, "Thiếu thời hạn");
+  assert.equal(returned.comments[1].suggestion.role, "Trưởng bộ phận");
+  fails(await suggest(author, returned, quote("PDF 1"), "Tự đề xuất"));
+  for (const decision of ["keep", "agree", "accept", "undo", "confirm"]) {
+    fails(await resolve(author, returned, text, decision));
+  }
+  fails(await importPdf(author, returned, "PDF 3"));
+  ok(await send(author, returned));
+  const resubmitted = await detail(author, id);
+  assert.equal(versionLabel(resubmitted.version), "V1");
+  assert.equal(resubmitted.comments[1].suggestion.status, "accepted");
+  assert.equal(resubmitted.versions[1].sourceId, returned.workingFile.id);
+  assert.notEqual(resubmitted.workingFile.id, returned.workingFile.id);
+  assert.equal(resubmitted.round, 2);
+  assert.equal(resubmitted.status, "CHO_TRUONG_BO_PHAN");
 });
 
-test("Nhận nhiều đề xuất trên Word, hoàn tác đúng tệp, giữ bản trình và không ghi đè nháp sửa riêng", async () => {
-  const { author, lead } = await setup();
+test("Trình lại bản Word bổ sung áp dụng đồng thời toàn bộ chỉnh sửa, lỗi không ghi dở", async () => {
+  const { author, lead, team, setManager } = await setup();
   const id = await draft(author);
-  const file = await Packer.toBuffer(new Document({ sections: [{ children: [
-    new Paragraph("Báo trước ít nhất 30 ngày."), new Paragraph("Thanh toán theo tháng."),
-    new Paragraph("Điều khoản khác."), new Paragraph("Điều khoản khác."),
-  ] }] }));
-  const uploadWord = h => uploadWordFile(author, h, file);
-  const h = await uploadWord(await detail(author, id));
-  ok(await send(author, h));
-  const v1 = await detail(lead, id);
-  const original = v1.versions[0].sourceId;
-  const deadline = ok(await suggest(lead, v1, quote("ít nhất 30 ngày"), "ít nhất 45 ngày")).id;
-  const payment = ok(await suggest(lead, v1, quote("theo tháng"), "theo quý")).id;
-  const overlap = ok(await suggest(lead, v1, quote("30 ngày"), "60 ngày")).id;
-  const repeated = ok(await suggest(lead, v1, quote("Điều khoản khác"), "Điều khoản mới")).id;
-  const area = ok(await suggest(lead, v1, region, "Thêm ngày")).id;
-  ok(await decide(lead, v1, "return", "Sửa hai điều"));
+  const file = await Packer.toBuffer(new Document({sections:[{children:[new Paragraph("Hạn 15 ngày. Phạt 2%.")]}]}));
+  ok(await send(author, await uploadWordFile(author, await detail(author, id), file)));
+  const reviewing = await detail(lead, id);
+  ok(await suggest(lead, reviewing, quote("15 ngày"), "30 ngày"));
+  ok(await suggest(lead, reviewing, quote("2%"), "5%"));
+  ok(await decide(lead, reviewing, "return", "Cập nhật các mức đã ghi"));
   const returned = await detail(author, id);
-  assert.equal(returned.canApplyWord, true);
-  fails(await resolve(author, returned, repeated, "accept"));
-  fails(await resolve(author, returned, area, "accept"));
-  const lease = await startContractOfficeLease(id, original);
-  fails(await resolve(author, returned, deadline, "accept"));
-  await releaseContractOfficeLease(id, original, lease);
-  ok(await resolve(author, returned, deadline, "accept"));
-  const first = await detail(author, id);
-  assert.notEqual(first.workingFile.id, original);
-  assert.equal(first.versions.length, 1);
-  assert.match(await wordXml(first.workingFile.id), /45 ngày/);
-  assert.match(await wordXml(original), /30 ngày/);
-  fails(await resolve(author, returned, payment, "accept"));
-  fails(await resolve(author, first, overlap, "accept"));
-  ok(await resolve(author, first, payment, "accept"));
-  const second = await detail(author, id);
-  const changed = await wordXml(second.workingFile.id);
-  assert.match(changed, /45 ngày/);
-  assert.match(changed, /theo quý/);
-  assert.equal(second.comments[0].suggestion.canUndo, false);
-  fails(await resolve(author, second, deadline, "undo"));
-  ok(await resolve(author, second, payment, "undo"));
-  const restored = await detail(author, id);
-  assert.equal(restored.workingFile.id, first.workingFile.id);
-  assert.equal(restored.comments[0].suggestion.canUndo, true);
-  ok(await resolve(author, restored, deadline, "undo"));
-  const reset = await detail(author, id);
-  assert.equal(reset.workingFile.id, original);
-  ok(await resolve(author, reset, payment, "accept"));
-  const manual = await uploadWord(await detail(author, id));
-  assert.equal(manual.canApplyWord, false);
-  fails(await resolve(author, manual, deadline, "accept"));
-  fails(await resolve(author, manual, payment, "undo"));
-  const revised = await upload(author, manual, "PDF 2");
-  ok(await send(author, revised));
-  const v2 = await detail(lead, id);
-  assert.deepEqual([v2.version, v2.versions.length], [2, 2]);
-  assert.match(await wordXml(original), /30 ngày/);
-  ok(await decide(lead, v2, "return", "Kiểm tra bản mới"));
-  fails(await resolve(author, await detail(author, id), deadline, "keep"));
+  assert.equal(returned.mandatoryChanges, 2);
+  await setManager(team, null);
+  fails(await send(author, returned));
+  await setManager(team, lead);
+  const same = await detail(author, id);
+  assert.deepEqual([same.revision,same.fileCount,same.mandatoryChanges],[returned.revision,returned.fileCount,2]);
+  ok(await send(author, returned));
+  const done = await detail(author, id);
+  assert.equal(done.versions.length, 2);
+  assert.match(await wordXml(done.workingFile.id), /Hạn 30 ngày. Phạt 5%/);
+  assert.match(await wordXml(returned.workingFile.id), /Hạn 15 ngày. Phạt 2%/);
+  assert.ok(done.comments.every(c => c.suggestion.batchSize === 2 && !c.suggestion.canUndo));
 });
+
+test("Nháp Word cũ thiếu PDF vẫn được tạo lại bản xem đúng tệp, đúng quyền", async () => {
+  const { author, reader, direct } = await setup();
+  const id = await draft(author);
+  const file = await Packer.toBuffer(new Document({ sections: [{ children: [new Paragraph("Bảo hành 3 năm.")] }] }));
+  const {withPreparedContractFile,insertContractFile} = require("../../src/lib/contract-files.ts");
+  const {scheduleContractPreview} = require("../../src/lib/contract-preview.ts");
+  const sourceId = await withPreparedContractFile({name:"cu.docx",bytes:file}, async prepared => {
+    const source = await insertContractFile(db, author.session, id, randomUUID(), prepared);
+    await db.hop_dong.update({where:{id},data:{tep_lam_viec_id:source.id}});
+    return {duplicate:false, id:source.id};
+  }, "draftWord");
+  scheduleContractPreview(author.session,id,sourceId.id);
+  const pending = await detail(author, id);
+  await checkPreview(reader, pending, "pending");
+  const jobs = previewJobs.length;
+  for (const denied of [
+    await requestPreview(direct, pending),
+    await requestPreview(reader, pending, "now"),
+    await requestPreview(author, pending, "now", "https://other.test"),
+  ]) assert.ok([403, 404].includes(denied.status), `HTTP ${denied.status}`);
+  const other = { ...pending, id: (await ready(author)).id };
+  await checkPreview(author, other, "stale");
+  await checkPreview(author, other, "stale", "now");
+  assert.equal(previewJobs.length, jobs);
+
+  // Mô phỏng kho tạm mất kết nối chỉ trên bản thử. Phục hồi tệp trước khi bấm thử lại.
+  const source = await db.tep_hop_dong.findUniqueOrThrow({ where: { id: pending.workingFile.id } });
+  const key = path.join(folder, source.khoa_luu_tru);
+  fs.renameSync(key, key + ".offline");
+  try { await runPreviewJobs(); }
+  finally { fs.renameSync(key + ".offline", key); }
+  const failed = await detail(author, id);
+  assert.equal(failed.workingFile.pdfStatus, "error");
+  assert.equal(failed.revision, pending.revision);
+  assert.match(await wordXml(failed.workingFile.id), /3 năm/);
+  const { error } = await checkPreview(author, failed, "error");
+  assert.ok(error && !error.includes(folder) && !error.includes(source.khoa_luu_tru));
+  blockedByPdf(await send(author, failed));
+  await checkPreview(author, failed, "pending", "retry");
+  await runPreviewJobs();
+  const done = await detail(author, id);
+  await checkPreview(author, done, "ready");
+  assert.deepEqual([done.workingFile.id, done.workingFile.pdfStatus, done.revision],
+    [source.id, "ready", pending.revision]);
+  ok(await send(author, done));
+});
+
 async function toLegal(head) {
   const draft = await ready(head);
   return ok(await send(head, draft)).id;
@@ -350,6 +400,7 @@ async function notice(actor, id, actionLabel) {
   const pulse = ok(await actor.as(() => getNotificationPulse(0, actor.id)));
   assert.equal(pulse.latest.source, "contract");
   assert.equal(pulse.latest.targetId, id);
+  assert.equal(pulse.latest.summary, "Hợp đồng · " + versionLabel((await detail(actor, id)).version));
   if (actionLabel) assert.match(pulse.latest.actionLabel, actionLabel);
   const list = ok(await actor.as(() => getAccountNotifications(1, actor.id, true)));
   assert.equal(list.total, 1);
@@ -368,7 +419,7 @@ async function notice(actor, id, actionLabel) {
   assert.equal(inbox.rows[0].id, id);
 }
 
-test("Hai cấp, chuông, ý kiến theo bản, giải trình V1 và trình V2 từ đầu", async () => {
+test("Hai cấp, chuông, ý kiến theo bản, giải trình V0 và trình V1 từ đầu", async () => {
   const { author, lead, head, reader, legal, second, assistant } = await setup();
   const id = await draft(author);
   const empty = await detail(author, id);
@@ -877,23 +928,204 @@ async function checkHandoff(actor, id) {
   fails(await importPdf(actor, h, "PDF sau duyet"));
 }
 
+test("Chặn ghi chỉnh sửa chồng nhau ngay khi thẩm định, hồ sơ cũ xung đột không xuất dở dang", async () => {
+  const { head, legal, chief, accounting } = await appraisalSetup();
+  const id = await toLegal(head);
+  const pc = await detail(legal, id);
+  const key = ok(await suggest(legal, pc, quote("PDF 1"), "PDF 2")).id;
+  const conflict = await suggest(legal, pc, quote("PDF 1"), "PDF 3");
+  fails(conflict);
+  assert.match(conflict.error, /chồng/);
+  fails(await suggest(legal, pc, quote("Không có đoạn này"), "Thay sai vị trí"));
+  assert.equal((await detail(legal, id)).comments.length, 1);
+  // Mô phỏng một đề xuất chồng nhau đã có từ trước khi kiểm tra lúc ghi.
+  const existing = await db.y_kien_hop_dong.findUniqueOrThrow({ where: { id: key } });
+  const other = (await db.y_kien_hop_dong.create({
+    data: { ...existing, id: undefined, noi_dung: "PDF 3" },
+  })).id;
+  for (const actor of [legal, chief, accounting]) ok(await decide(actor, await detail(actor, id)));
+  const initial = await detail(head, id);
+  fails(await resolveGroup(head, initial, [key, other], "accept"));
+  fails(await resolve(head, initial, key, "keep"));
+  fails(await negotiate(head, initial, null, {decision:"seal"}));
+  const same = await detail(head,id);
+  assert.deepEqual([same.revision,same.fileCount,same.mandatoryChanges,same.version],[initial.revision,initial.fileCount,2,1]);
+  assert.ok(same.comments.every(c => c.suggestion.status === "open"));
+});
+
+test("Thương thảo không đổi chỉ cho đồng duyệt, tải lại đúng tệp không mở đợt thẩm định", async () => {
+  const ctx = await appraisalSetup();
+  const { author } = ctx;
+  const initial = await toNegotiation(ctx, author);
+  const identical = await upload(author, initial, "PDF 1");
+  assert.deepEqual([identical.phase4.stage, identical.phase4.required], ["ready", false]);
+  for (const scope of ["PHAP_CHE", "KE_TOAN", "CA_HAI"]) {
+    const result = await negotiate(author, identical, scope);
+    fails(result);
+    assert.match(result.error, /chuyển duyệt đồng thời/);
+  }
+  const same = await detail(author, initial.id);
+  assert.deepEqual([same.status, same.revision, same.round, same.versions.length],
+    ["THUONG_THAO", identical.revision, initial.round, 1]);
+  await checkRecipients(initial.id, author);
+  ok(await negotiate(author, same));
+  const final = await detail(author, initial.id);
+  assert.deepEqual([final.status, final.version, final.phase4.turns.length],
+    ["DUYET_DONG_THOI", initial.version, 4]);
+});
+
+test("QR thương thảo theo đúng hồ sơ, phiên bản và tệp khi giữ nguyên, thay bản và đồng duyệt", async () => {
+  const ctx = await appraisalSetup();
+  const { author, assistant, legal } = ctx;
+  const first = await toNegotiation(ctx);
+  const original = first.versions[0];
+  const url = v => `http://app.test/contracts/${first.id}?versionId=${v.id}&fileId=${v.pdfId}`;
+  const read = async id => Buffer.from(await (await previewPdf(author, first, id)).arrayBuffer());
+  const bytes = await read(original.pdfId);
+  assert.equal(await readVersionQr(bytes), url(original));
+  assert.equal((await previewPdf(assistant, first)).status, 404);
+  const params = Promise.resolve({ contractId: String(first.id), fileId: String(original.pdfId) });
+  const exported = await author.as(() => download(new Request("http://app.test/file"), { params }));
+  assert.match(exported.headers.get("content-disposition"), /^attachment/);
+  assert.deepEqual(Buffer.from(await exported.arrayBuffer()), bytes);
+  ok(await importPdfBytes(author, first, bytes, "negotiated"));
+  const same = await detail(author, first.id);
+  assert.equal(same.phase4.stage, "ready");
+  assert.equal(same.versions.length, 1);
+  // Cùng QR nhưng PDF đã bị sửa vẫn phải thẩm định lại.
+  const edited = await PDFDocument.load(bytes, { updateMetadata: false });
+  edited.getPage(0).drawText("New term", { x: 150, y: 250 });
+  const changedBytes = Buffer.from(await edited.save());
+  const offset = changedBytes.lastIndexOf("startxref");
+  const withOrigin = Buffer.concat([changedBytes.subarray(0, offset),
+    Buffer.from("%PC01-QR:http://app.test\n"), changedBytes.subarray(offset)]);
+  assert.equal(await readVersionQr(withOrigin), url(original));
+  ok(await importPdfBytes(author, same, withOrigin, "negotiated"));
+  const changed = await detail(author, first.id);
+  assert.equal(changed.phase4.stage, "external");
+  fails(await negotiate(author, changed));
+  ok(await negotiate(author, changed, "PHAP_CHE"));
+  ok(await vote(legal, await detail(legal, first.id), "PHAP_CHE"));
+  const next = await detail(author, first.id);
+  assert.equal(next.versions.length, 2);
+  const version = next.versions[0];
+  assert.notEqual(url(original), url(version));
+  assert.equal(await readVersionQr(await read(version.pdfId)), url(version));
+  ok(await negotiate(author, next));
+  assert.deepEqual(await read(original.pdfId), bytes);
+  assert.equal(await readVersionQr(await read(version.pdfId)), url(version));
+  assert.equal((await detail(author, first.id)).versions.length, 2);
+});
+
+test("PDF sau thẩm định xác nhận một lần, gửi lặp nhận đúng PDF, bản sau thương thảo phải thẩm định lại", async () => {
+  const { head, legal, chief, accounting } = await appraisalSetup();
+  const id = await toLegal(head);
+  const pc = await detail(legal, id);
+  const key = ok(await suggest(legal, pc, quote("PDF 1"), "PDF 2")).id;
+  for (const actor of [legal, chief, accounting]) ok(await decide(actor, await detail(actor, id)));
+  const initial = await detail(head, id);
+  assert.deepEqual([initial.canEdit, initial.canNegotiate, initial.phase4.stage], [false, true, "decide"]);
+  assert.equal(versionLabel(initial.version), "V0");
+  const seal = (h, requestId = randomUUID()) => negotiate(head, h, null, { decision: "seal", requestId });
+  fails(await negotiate(legal, initial, null, {decision:"seal"}));
+  fails(await negotiate(head, initial, null, {decision:"seal",commentIds:[key]}));
+  fails(await importPdf(head, initial, "PDF 2"));
+  fails(await importPdf(head, initial, "PDF 2", "negotiated"));
+  fails(await negotiate(head, initial));
+  fails(await negotiate(head, initial, "PHAP_CHE"));
+  const requestId = randomUUID();
+  const results = await Promise.all([seal(initial, requestId), seal(initial, requestId)]);
+  results.forEach(ok);
+  assert.deepEqual(results[0],results[1]);
+  assert.deepEqual(await seal(initial,requestId),results[0]);
+  const sealed = await detail(head, id);
+  assert.deepEqual([sealed.phase4.stage, sealed.round, versionLabel(sealed.version), sealed.versions.length],
+    ["ready", initial.round, "V1", 2]);
+  assert.equal(sealed.versions[1].sourceId, initial.workingFile.id);
+  assert.notEqual(sealed.versions[0].sourceId, initial.workingFile.id);
+  assert.equal(sealed.versions[0].pdfId, results[0].pdfId);
+  assert.equal(sealed.fileCount, initial.fileCount+1);
+  assert.ok(sealed.comments.every(c => c.version === initial.version && !c.suggestion.canUndo));
+  fails(await negotiate(head, sealed, "CA_HAI"));
+  fails(await seal(sealed));
+  fails(await resolve(head, sealed, key, "undo"));
+  fails(await importPdf(head, sealed, "PDF 3"));
+  const changed = await upload(head, sealed, "PDF 3");
+  const latest = await upload(head, changed, "PDF 4");
+  assert.deepEqual([latest.phase4.stage, latest.versions.length], ["external", 2]);
+  fails(await seal(latest));
+  fails(await negotiate(head, latest));
+  ok(await negotiate(head, latest, "PHAP_CHE"));
+  const v2 = await detail(legal, id);
+  assert.deepEqual([v2.status, versionLabel(v2.version), v2.levelOneVersion], ["THAM_DINH_LAI", "V2", 1]);
+  ok(await vote(legal, v2, "PHAP_CHE"));
+  const reviewed = await detail(head, id);
+  fails(await negotiate(head, reviewed, "PHAP_CHE"));
+  ok(await negotiate(head, reviewed));
+  assert.equal((await detail(head, id)).status, "DUYET_DONG_THOI");
+});
+
+test("Yêu cầu sửa khi đồng duyệt vẫn buộc thẩm định lại sau khi chốt các đề xuất thành V1", async () => {
+  const ctx = await appraisalSetup();
+  const { author, legal } = ctx;
+  const h = await toNegotiation(ctx);
+  ok(await negotiate(author, h));
+  const turn = await detail(legal, h.id);
+  const key = ok(await suggest(legal, turn, quote("PDF 1"), "PDF 2")).id;
+  ok(await vote(legal, turn, "PHAP_CHE", { decision:"return", note:"Cần sửa điều khoản" }));
+  const returned = await detail(author, h.id);
+  // Hồ sơ từ 4.2 đã ghi đồng ý nhưng chưa có tệp sửa.
+  const old = await db.y_kien_hop_dong.findUniqueOrThrow({ where: { id:key } });
+  await db.y_kien_hop_dong.update({ where: { id:key }, data: {
+    vi_tri: { ...old.vi_tri, suggestion:{ ...old.vi_tri.suggestion, resolution:{ status:"agreed", round:returned.round } } },
+    trang_thai:"DA_XU_LY", tai_khoan_xac_nhan_id:author.id, xac_nhan_luc:new Date(),
+  } });
+  const legacy = await detail(author, h.id);
+  assert.equal(legacy.phase4.stage, "decide");
+  fails(await negotiate(author, legacy, "PHAP_CHE"));
+  fails(await resolve(author, legacy, key, "accept"));
+  const changed = await detail(author, h.id);
+  ok(await negotiate(author, changed, null, { decision:"seal" }));
+  const sealed = await detail(author, h.id);
+  assert.deepEqual([sealed.phase4.stage, sealed.phase4.required, versionLabel(sealed.version)], ["ready", true, "V1"]);
+  fails(await negotiate(author, sealed));
+  ok(await negotiate(author, sealed, "PHAP_CHE"));
+  const recheck = await detail(legal, h.id);
+  assert.equal(recheck.versions.length, 2);
+  ok(await vote(legal, recheck, "PHAP_CHE"));
+  ok(await negotiate(author, await detail(author, h.id)));
+  const final = await detail(author, h.id);
+  assert.equal(final.phase4.turns.length, 4);
+  assert.equal(final.version, sealed.version);
+});
+
 test("Thương thảo giữ bản chốt, thẩm định lại song song rồi riêng từng bên, đúng người trực tiếp kết luận", async () => {
   const ctx = await appraisalSetup();
   const { author, head, lead, assistant, chief, accounting, legal, reader } = ctx;
   const initial = await toNegotiation(ctx, author, assistant);
   const { id } = initial;
+  const fileId = initial.workingFile.id;
+  const lease = await startContractOfficeLease(id, fileId);
+  try {
+    await assert.rejects(db.$transaction(tx => contractOfficeFile(tx, author.session, {contractId:id, fileId, lease})), /đã khóa/);
+    const copy = await PDFDocument.create();
+    copy.addPage().drawText("Late office save");
+    await assert.rejects(writeContractFile(author.session, {contractId:id, name:"test.pdf", bytes:Buffer.from(await copy.save()),
+      office:{fileId,mime:"application/pdf"}, requestId:lease}), /đã khóa/);
+  } finally { await releaseContractOfficeLease(id, fileId, lease); }
   const edit = (actor) => actor.as(() => saveContractDraft({
     ...fields, id, revision: initial.revision, requestId: randomUUID(), partner: "Đối tác mới",
   }));
-  assert.equal(initial.canEdit, true);
+  assert.equal(initial.canEdit, false);
+  assert.equal(initial.canNegotiate, true);
   fails(await edit(reader));
   fails(await importPdf(reader, initial, "PDF 2"));
   fails(await negotiate(reader, initial));
   fails(await negotiate(head, initial));
   fails(await negotiate(author, initial, null, { decision: "reassess" }));
-  ok(await edit(author));
+  fails(await edit(author));
   const edited = await detail(author, id);
-  assert.equal(edited.partner, "Đối tác mới");
+  assert.equal(edited.partner, "");
   assert.equal(edited.phase4.changed, false);
   const changed = await upload(author, edited, "PDF 2");
   assert.equal(changed.phase4.changed, true);
@@ -910,14 +1142,14 @@ test("Thương thảo giữ bản chốt, thẩm định lại song song rồi r
   assert.deepEqual([pc.status, pc.phase4.scope, pc.version], ["THAM_DINH_LAI", "CA_HAI", 2]);
   assert.equal(pc.versions.length, 2);
   assert.equal(pc.versions.find((v) => v.version === 1).id, initial.versions[0].id);
-  assert.equal(pc.versions[0].snapshot.partner, "Đối tác mới");
+  assert.equal(pc.versions[0].snapshot.partner, "");
   assert.equal(pc.versions[1].snapshot.partner, "");
   const locked = await detail(author, id);
   fails(await importPdf(author, locked, "PDF 3"));
   fails(await vote(legal, pc, "PHAP_CHE"));
   fails(await vote(reader, pc, "PHAP_CHE"));
   fails(await decide(assistant, pc));
-  const suggestion = ok(await suggest(assistant, pc, region, "Thêm kỳ thanh toán")).id;
+  const suggestion = ok(await comment(assistant, pc, { anchor: region, body: "Thêm kỳ thanh toán" })).id;
   ok(await vote(chief, await detail(chief, id), "KE_TOAN_TRUONG"));
   await checkRecipients(id, assistant, accounting);
   assert.equal((await detail(accounting, id)).status, "THAM_DINH_LAI");
@@ -926,7 +1158,7 @@ test("Thương thảo giữ bản chốt, thẩm định lại song song rồi r
   await checkRecipients(id, author);
   const result = await detail(author, id);
   assert.deepEqual([result.status, result.phase4.changed, result.levelOneVersion], ["THUONG_THAO", false, 1]);
-  ok(await resolve(author, result, suggestion, "keep"));
+  fails(await resolve(author, result, suggestion, "keep"));
   for (const [scope, version, roles] of [
     ["KE_TOAN", 3, [[chief, "KE_TOAN_TRUONG"], [accounting, "TRUONG_PHONG_KE_TOAN"]]],
     ["PHAP_CHE", 4, [[assistant, "PHAP_CHE"]]],
@@ -1112,124 +1344,57 @@ test("Thu hồi quyền buộc chọn lại người kết luận, thiếu ngư�
   await checkHandoff(head, id);
 });
 
-test("Thương thảo Word chọn đúng địa chỉ trùng và đủ số CCCD, nhận hoặc hoàn tác cả nhóm trong một lần lưu", async () => {
+test("Thương thảo Word nhận đầy đủ chỉnh sửa của nhiều cấp vào cùng PDF, giữ bản trình và ghi chú", async () => {
   const { head, legal, chief, accounting, reader } = await appraisalSetup();
   const id = await draft(head);
   const file = await Packer.toBuffer(new Document({ sections: [{ children: [
-    new Paragraph("Bên A tại 12 Nguyễn Trãi."), new Paragraph("Bên B tại 12 Nguyễn Trãi."),
-    new Paragraph("CCCD số 012345678901."), new Paragraph("Báo trước 30 ngày."),
+    new Paragraph("Địa chỉ 12 Nguyễn Trãi."), new Paragraph("Báo trước 30 ngày."),
   ] }] }));
-  const h = await uploadWordFile(head, await detail(head, id), file);
-  ok(await send(head, h));
+  const first = await uploadWordFile(head, await detail(head, id), file);
+  ok(await send(head, first));
   const pc = await detail(legal, id);
   const address = ok(await suggest(legal, pc, quote("12 Nguyễn Trãi"), "18 Lê Lợi")).id;
-  const pcNote = ok(await comment(legal, pc)).id;
-  ok(await decide(legal, pc));
-  const ktt = await detail(chief, id);
-  const identity = ok(await suggest(chief, ktt, quote("12345678901"), "12345678902")).id;
-  ok(await decide(chief, ktt));
-  const tpk = await detail(accounting, id);
-  assert.deepEqual([pc.commentRoleCode, ktt.commentRoleCode, tpk.commentRoleCode],
-    ["PHAP_CHE", "KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN"]);
-  const deadline = ok(await suggest(accounting, tpk, quote("30 ngày"), "45 ngày")).id;
-  const overlap = ok(await suggest(accounting, tpk, quote("Báo trước 30 ngày"), "Báo trước 60 ngày")).id;
-  const accountingNote = ok(await comment(accounting, tpk)).id;
-  ok(await decide(accounting, tpk));
-  const original = await detail(head, id);
-  const source = original.workingFile.id;
-  const xml = await wordXml(source);
-  assert.equal(original.status, "THUONG_THAO");
-  const item = (data, commentId) => data.comments.find(c => c.id === commentId);
-  for (const [commentId, code, name] of [
-    [pcNote, "PHAP_CHE", "Pháp chế"], [address, "PHAP_CHE", "Pháp chế"],
-    [identity, "KE_TOAN_TRUONG", "Kế toán trưởng"], [accountingNote, "TRUONG_PHONG_KE_TOAN", "Trưởng phòng Kế toán"],
-  ]) {
-    const c = item(original, commentId);
-    assert.deepEqual([c.roleCode, c.role], [code, name]);
-  }
-  const group = [address, identity];
-  const accept = (actor, data, commentIds, positions = []) => actor.as(() => resolveContractSuggestion({
-    id, revision: data.revision, version: data.version, decision: "accept", commentIds, positions,
-  }));
-  const audit = await auditCount(id, head);
-  for (const actor of [reader, legal]) {
-    const denied = await accept(actor, original, group);
-    fails(denied);
-    assert.equal(denied.choice, undefined);
-  }
-  fails(await accept(head, original, [deadline, pcNote]));
-  fails(await accept(head, original, [deadline, overlap]));
-  const positions = [];
-  while (positions.length < group.length) {
-    const result = await accept(head, original, group, positions);
-    fails(result);
-    assert.ok(result.choice, result.error);
-    const { commentId, choices } = result.choice;
-    assert.ok(group.includes(commentId) && !positions.some(p => p.commentId === commentId));
-    if (commentId === address) {
-      assert.equal(choices.length, 2);
-      assert.equal(choices[1].occurrence, 2);
-      assert.match(choices[1].before, /Bên B tại/);
-      assert.equal(choices[1].original, "12 Nguyễn Trãi");
-      positions.push({ commentId, offset: choices[1].offset });
-    } else {
-      assert.equal(choices.length, 1);
-      assert.deepEqual([choices[0].original, choices[0].replacement], ["012345678901", "012345678902"]);
-      positions.push({ commentId, offset: choices[0].offset });
-    }
-  }
-  const tampered = positions.map(p => p.commentId === address ? { ...p, offset: p.offset + 1 } : p);
-  fails(await accept(head, original, group, tampered));
-  const untouched = await detail(head, id);
-  assert.deepEqual([untouched.revision, untouched.fileCount, untouched.workingFile.id],
-    [original.revision, original.fileCount, source]);
-  assert.equal(await auditCount(id, head), audit);
-  for (const key of [...group, deadline, overlap]) assert.equal(item(untouched, key).suggestion.status, "open");
+  ok(await comment(legal,pc));
+  ok(await decide(legal,pc));
+  const ktt = await detail(chief,id);
+  const deadline = ok(await suggest(chief, ktt, quote("30 ngày"), "45 ngày")).id;
+  ok(await decide(chief,ktt));
+  ok(await decide(accounting, await detail(accounting,id)));
+  const original=await detail(head,id);
+  assert.equal(original.mandatoryChanges,2);
+  fails(await resolve(head,original,address,"keep"));
+  fails(await resolveGroup(head,original,[deadline],"accept"));
+  fails(await negotiate(reader,original,null,{decision:"seal"}));
+  fails(await negotiate(head,original,null,{decision:"seal",positions:[]}));
+  const saved=ok(await negotiate(head,original,null,{decision:"seal"}));
+  const done=await detail(head,id);
+  assert.equal(done.mandatoryChanges,0);
+  assert.equal(done.versions.length,2);
+  assert.equal(done.round,original.round);
+  assert.equal(done.workingFile.pdfStatus,"ready");
+  const pair=await getContractFilePair(db,id,head.session.companyId,done.workingFile.id);
+  assert.equal(pair.pdf.id,saved.pdfId);
+  assert.notEqual(pair.pdf.id,pair.source.id);
+  const rendered = Buffer.from(await (await previewPdf(head,done)).arrayBuffer());
+  assert.equal(await readVersionQr(rendered),
+    `http://app.test/contracts/${id}?versionId=${done.versions[0].id}&fileId=${pair.pdf.id}`);
+  assert.deepEqual(Buffer.from(await (await previewPdf(head,done,pair.source.id)).arrayBuffer()), rendered);
+  assert.notDeepEqual(rendered, await readContractBytes(pair.pdf));
+  assert.match(await wordXml(first.workingFile.id),/12 Nguyễn Trãi/);
+  const updated=await wordXml(pair.source.id);
+  assert.match(updated,/18 Lê Lợi/);
+  assert.match(updated,/45 ngày/);
+  assert.equal(done.comments.filter(c=>c.suggestion?.status==="accepted").length,2);
+  assert.equal(done.comments.filter(c=>!c.suggestion).length,1);
+  assert.ok(done.comments.every(c=>c.version===original.version));
+  ok(await importPdfBytes(head, done, rendered, "negotiated"));
+  const unchanged = await detail(head, id);
+  assert.equal(unchanged.phase4.stage, "ready");
+  assert.equal(unchanged.versions.length, 2);
+  ok(await negotiate(head, unchanged));
+});
 
-  ok(await accept(head, original, group, positions));
-  const batch = await detail(head, id);
-  assert.deepEqual([batch.revision, batch.fileCount, batch.versions.length], [original.revision + 1, original.fileCount + 2, 1]);
-  assert.equal(await auditCount(id, head), audit + 1);
-  const files = await db.tep_hop_dong.findMany({
-    where: { hop_dong_id: id, id: { gte: batch.workingFile.id } }, orderBy: { id: "asc" }, select: { loai_tep: true },
-  });
-  assert.deepEqual(files.map(f => f.loai_tep), ["LAM_VIEC", "PDF_TRINH"]);
-  for (const key of group) {
-    const proposal = item(batch, key).suggestion;
-    assert.deepEqual([proposal.status, proposal.batchSize, proposal.canUndo], ["accepted", 2, true]);
-  }
-  const checkChanges = async data => {
-    const content = await wordXml(data.workingFile.id);
-    assert.match(content, /Bên A tại 12 Nguyễn Trãi\./);
-    assert.match(content, /Bên B tại 18 Lê Lợi\./);
-    assert.match(content, /CCCD số 012345678902\./);
-    return content;
-  };
-  assert.match(await checkChanges(batch), /Báo trước 30 ngày/);
-  fails(await accept(head, original, group, positions));
-  ok(await resolve(head, batch, deadline, "accept"));
-  const next = await detail(head, id);
-  assert.match(await checkChanges(next), /Báo trước 45 ngày/);
-  assert.equal(item(next, address).suggestion.canUndo, false);
-  fails(await resolve(head, next, identity, "undo"));
-  ok(await resolve(head, next, deadline, "undo"));
-  const restored = await detail(head, id);
-  assert.equal(restored.workingFile.id, batch.workingFile.id);
-  ok(await resolve(head, restored, identity, "undo"));
-  const reset = await detail(head, id);
-  assert.equal(reset.workingFile.id, source);
-  for (const key of [...group, deadline]) assert.equal(item(reset, key).suggestion.status, "open");
-  fails(await resolve(head, reset, address, "undo"));
-
-  ok(await accept(head, reset, group, positions));
-  ok(await negotiate(head, await detail(head, id), "PHAP_CHE"));
-  fails(await resolve(head, await detail(head, id), address, "undo"));
-  ok(await vote(legal, await detail(legal, id), "PHAP_CHE"));
-  const v2 = await detail(head, id);
-  assert.deepEqual([v2.status, v2.version, v2.levelOneVersion], ["THUONG_THAO", 2, 1]);
-  assert.equal(item(v2, identity).suggestion.canUndo, false);
-  fails(await accept(head, v2, [deadline]));
-  fails(await resolve(head, v2, deadline, "keep"));
-  assert.equal(await wordXml(v2.versions[1].sourceId), xml);
-  await checkChanges(v2);
+require("./contracts-khdt.cjs")({
+  db, setup, appraisalSetup, ok, fails, ready, send, decide, detail, checkRecipients, checkNoAccess, checkInbox,
+  setRole, negotiate, upload,
 });

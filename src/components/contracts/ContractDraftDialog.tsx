@@ -92,16 +92,16 @@ export function ContractDraftDialog({ draft, backHref, source, otherReaderCount 
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button variant={draft ? "outline" : "default"} size={draft ? "default" : "lg"} className="min-h-10">
-          {document ? <><ScanText aria-hidden />Đọc thông tin</> : draft ? <><Pencil aria-hidden />Sửa bản nháp</> : <><Plus aria-hidden />Lập hợp đồng</>}
+          {document ? <><ScanText aria-hidden />Đọc thông tin</> : draft ? <><Pencil aria-hidden />Sửa thông tin hồ sơ</> : <><Plus aria-hidden />Lập hợp đồng</>}
         </Button>
       </DialogTrigger>
       <DialogContent showCloseButton={false} className={cn("max-h-[85dvh] w-[95vw] scroll-pb-32 grid-cols-1 gap-0 overflow-y-auto p-0 sm:max-w-xl", !draft && "sm:max-w-2xl lg:max-w-5xl")}
         onInteractOutside={event => { if (isDirty || isSubmitting || upload) event.preventDefault(); }}>
         <DialogHeader className="px-5 pt-5 text-left">
-          <DialogTitle>{document ? "Điền thông tin từ văn bản" : draft ? "Sửa bản nháp" : "Lập hợp đồng"}</DialogTitle>
+          <DialogTitle>{document ? "Điền thông tin từ văn bản" : draft ? "Sửa thông tin hồ sơ" : "Lập hợp đồng"}</DialogTitle>
           <DialogDescription className={draft ? "" : "sr-only"}>{document
             ? "Dữ liệu đã lưu hoặc nhập tay được giữ nguyên. Xem nguồn, sửa nếu cần rồi lưu nháp để xác nhận."
-            : draft ? "Bạn có thể bổ sung thông tin trước khi trình duyệt."
+            : draft ? "Thao tác này chỉ cập nhật thông tin hồ sơ. Văn bản gốc được giữ nguyên."
             : "Chọn tệp để điền thông tin hoặc nhập tay rồi lưu nháp."}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -112,7 +112,7 @@ export function ContractDraftDialog({ draft, backHref, source, otherReaderCount 
                   <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
                     <FileText aria-hidden className="size-10 shrink-0 rounded-lg bg-card p-2 text-transfer-ink" />
                     <div className="min-w-0">
-                      <p className="font-semibold [overflow-wrap:anywhere]">{upload?.file.name ?? "Đọc thông tin từ hợp đồng"}</p>
+                      <p className="font-semibold [overflow-wrap:anywhere]">{upload ? "V0 · " + upload.file.name : "Đọc thông tin từ hợp đồng"}</p>
                       <div role="status" className="mt-0.5 text-xs leading-5 text-muted-foreground">
                         {reader.loading ? <span className="flex items-center gap-1 text-transfer-ink">
                           <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />Đang đọc thông tin chung và các bên… Bạn có thể tiếp tục nhập.
@@ -129,6 +129,7 @@ export function ContractDraftDialog({ draft, backHref, source, otherReaderCount 
                 {reader.error && <p role="alert" className="text-negative-ink">{reader.error}</p>}
                 <ContractAiNotice automatic />
               </section>}
+              {!draft && upload && <p className="text-sm text-muted-foreground">Sau khi lưu nháp, ERP sẽ khóa tệp gốc. Bạn vẫn có thể cập nhật thông tin hồ sơ.</p>}
               {document && reader.panel(document)}
               <ContractDraftFields creating={!draft} reader={reader} />
             </div>

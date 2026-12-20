@@ -8,15 +8,16 @@ import { contractOfficeFile, contractOfficeKey, contractTicket, officeCheck, off
 import { OfficeError, officeEnvironment, signOfficePayload } from "@/lib/shared/onlyoffice";
 import { documentAreas } from "@/lib/document-library";
 import {
-  assertContractOfficeClosed, contractCreator, ContractFileError, contractFileLimit, contractTemplateBytes,
-  contractOfficeLease, editableContract, releaseContractOfficeLease, templateScope, writeContractFile,
+  assertCanAttach, assertContractOfficeClosed, contractCreator, ContractFileError, contractFileLimit, contractTemplateBytes,
+  contractOfficeLease, editableContract, readContractBytes, releaseContractOfficeLease, templateScope, writeContractFile,
 } from "@/lib/contract-files";
+import { negotiationPdf, negotiationPdfOrigin } from "@/lib/contract-negotiation-pdf";
 
 const id = z.number().int().positive().max(2147483647);
 const positive = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(id);
 const common = { contractId: positive, revision: positive, requestId: z.string().uuid() };
 const uploadSchema = z.union([
-  z.object({ ...common, file: z.instanceof(File).refine(f => f.size > 0 && f.size <= contractFileLimit) }).strict(),
+  z.object({ ...common, purpose: z.literal("negotiated").optional(), file: z.instanceof(File).refine(f => f.size > 0 && f.size <= contractFileLimit) }).strict(),
   z.object({ ...common, templateId: positive,
     templateRevision: z.string().regex(/^\d{1,10}$/).transform(Number).pipe(id.or(z.literal(0))) }).strict(),
 ]);
@@ -32,7 +33,9 @@ export async function listContractTemplates(contractId: number | null, search = 
   if (!user) return failure(null);
   try {
     const templates = await db.$transaction(async tx => {
-      const actor = contractId === null ? await contractCreator(tx, user) : (await editableContract(tx, user, contractId)).actor;
+      const edit = contractId === null ? null : await editableContract(tx, user, contractId);
+      if (edit) await assertCanAttach(tx, edit.row);
+      const actor = edit?.actor ?? await contractCreator(tx, user);
       const areas = documentAreas(actor);
       const rows = await tx.tai_lieu.findMany({
         where: { ...templateScope(actor), ten: { contains: parsed.data.search, mode: "insensitive" } },
@@ -57,20 +60,38 @@ export async function importContractFile(form: FormData) {
   const user = await getSession();
   if (!user) return failure(null);
   try {
+    const purpose = "file" in value.data ? value.data.purpose : undefined;
     const template = "templateId" in value.data
       ? { templateId: value.data.templateId, templateRevision: value.data.templateRevision } : undefined;
-    const copy = await db.$transaction(async tx => {
-      const { actor, row } = await editableContract(tx, user, contractId);
+    const upload = "file" in value.data ? value.data.file : null;
+    const file = upload && { name: upload.name, bytes: Buffer.from(await upload.arrayBuffer()) };
+    const origin = purpose && file && /\.pdf$/i.test(file.name) ? negotiationPdfOrigin(file.bytes) : null;
+    const { copy, version } = await db.$transaction(async tx => {
+      const { actor, row } = await editableContract(tx, user, contractId, false, purpose);
+      if (row.phien_ban_ghi === revision) await assertCanAttach(tx, row);
       if (row.tep_lam_viec_id) await assertContractOfficeClosed(contractId, row.tep_lam_viec_id);
       if (row.phien_ban_ghi !== revision && !await tx.tep_hop_dong.findFirst({ where: {
         company_id: actor.companyId, hop_dong_id: contractId, ma_yeu_cau: requestId, id: row.tep_lam_viec_id ?? -1,
       }, select: { id: true } })) throw new ContractFileError("Hồ sơ vừa thay đổi. Hãy tải lại trước khi thay tệp.");
-      return template ? contractTemplateBytes(tx, actor, template) : null;
+      return {
+        copy: template ? await contractTemplateBytes(tx, actor, template) : null,
+        version: origin ? await tx.phien_ban_hop_dong.findFirst({
+          where: { company_id: actor.companyId, hop_dong_id: row.id, so_phien_ban: row.so_phien_ban_hien_tai },
+          select: { id: true, tep_pdf: true, tep_nguon: true },
+        }) : null,
+      };
     });
-    const upload = "file" in value.data ? value.data.file : null;
-    const source = upload ? { name: upload.name, bytes: Buffer.from(await upload.arrayBuffer()) } : copy;
+    let source: { name: string; bytes: Buffer } | null = file ?? copy;
     if (!source) throw new ContractFileError("Hãy chọn một tệp.");
-    const result = await writeContractFile(user, { contractId, revision, requestId, template, ...source });
+    // Đối chiếu toàn bộ byte với bản in từ kho trước khi nhận ra tệp tải về chưa sửa.
+    // Giữ đúng nguồn Word khi PDF này được kết xuất từ DOCX.
+    if (origin && version) {
+      const pdf = await readContractBytes(version.tep_pdf);
+      const issued = await negotiationPdf(pdf, origin, contractId, version.id, version.tep_pdf.id);
+      if (source.bytes.equals(issued))
+        source = { name: version.tep_nguon.ten_tep_goc, bytes: await readContractBytes(version.tep_nguon) };
+    }
+    const result = await writeContractFile(user, { contractId, revision, requestId, template, purpose, ...source });
     revalidatePath("/contracts");
     revalidatePath(`/contracts/${contractId}`);
     return { success: true as const, ...result };
@@ -86,15 +107,15 @@ export async function openContractOffice(input: unknown) {
     const env = officeEnvironment();
     const { contractId, fileId, mobile } = parsed.data;
     if (mobile && process.env.OFFICE_MOBILE_EDIT_ENABLED !== "true")
-      throw new OfficeError("Hãy mở trên máy tính để sửa Word. Trên điện thoại, bạn có thể xem hoặc tải tệp thay thế.");
-    const { file, lease } = await db.$transaction(tx => contractOfficeFile(tx, user, parsed.data));
+      throw new OfficeError("Hãy mở trên máy tính để chỉnh sửa. Trên điện thoại, bạn có thể xem hoặc tải tệp thay thế.");
+    const { file, fileType, lease } = await db.$transaction(tx => contractOfficeFile(tx, user, parsed.data));
     const data = { contractId, fileId, lease, userId: user.userId, employeeId: user.employeeId,
       companyId: user.companyId, version: user.sessionVersion ?? 0 };
     const url = async (purpose: "source" | "callback") =>
       `${env.appUrl}/api/office/contracts/${purpose}?ticket=${await contractTicket(data, purpose)}`;
     const config = {
-      width: "100%", height: "100%", documentType: "word", type: mobile ? "mobile" : "desktop",
-      document: { fileType: "docx", key: contractOfficeKey(data), title: file.ten_tep_goc, url: await url("source"),
+      width: "100%", height: "100%", documentType: fileType === "pdf" ? "pdf" : "word", type: mobile ? "mobile" : "desktop",
+      document: { fileType, key: contractOfficeKey(data), title: file.ten_tep_goc, url: await url("source"),
         permissions: { edit: true, review: false, comment: false, download: true, print: true } },
       editorConfig: { mode: "edit", lang: "vi", callbackUrl: await url("callback"),
         user: { id: String(user.userId), name: user.fullName }, coEditing: { mode: "fast", change: false },
@@ -137,11 +158,11 @@ export async function discardContractOffice(input: unknown) {
     await db.$transaction(async tx => {
       const { row } = await editableContract(tx, user, contractId, true);
       if (row.tep_lam_viec_id !== fileId || await contractOfficeLease(contractId, fileId) !== lease)
-        throw new ContractFileError("Phiên Word vừa thay đổi. Hãy tải lại hồ sơ.");
+        throw new ContractFileError("Phiên chỉnh sửa vừa thay đổi. Hãy tải lại hồ sơ.");
       await tx.nhat_ky_hoat_dong.create({ data: {
         company_id: user.companyId, account_id: user.userId, ten_dang_nhap: user.username, ho_ten: user.fullName,
         phan_he: "CONTRACT", hanh_dong: "UPDATE", doi_tuong_id: String(row.id), ten_doi_tuong: row.ma,
-        mo_ta: "Dừng chờ bản Word và giữ nguyên tệp đã lưu tại ERP", du_lieu_moi: { tep_id: fileId },
+        mo_ta: "Dừng chờ ONLYOFFICE và giữ nguyên tệp đã lưu tại ERP", du_lieu_moi: { tep_id: fileId },
       } });
       await releaseContractOfficeLease(contractId, fileId, lease);
     });

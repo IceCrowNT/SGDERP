@@ -124,6 +124,7 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
   }, {isolationLevel:"RepeatableRead"}) : [];
   // Pháp chế thẩm định, người lập bổ sung hoặc thương thảo trong “Cần tôi xử lý”.
   const approvals = contracts.filter(h => [
+    "CHO_DUYET_KHDT", "CHO_DUYET_BQLDA",
     "CHO_TRUONG_BO_PHAN", "CHO_TRUONG_PHONG", "KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN", "DUYET_DONG_THOI",
   ].includes(h.trang_thai));
   const contractsIn = (key: View) => key === "actionable" ? contracts : key === "approve" ? approvals : [];

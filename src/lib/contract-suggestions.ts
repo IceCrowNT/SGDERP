@@ -1,21 +1,30 @@
-import type { tep_hop_dong } from "@prisma/client";
+import type { Prisma, hop_dong, tep_hop_dong } from "@prisma/client";
 import type { z } from "zod";
-import type { storedContractAnchorSchema } from "@/lib/validations/contract";
-import { contractWordType } from "@/lib/contract-files";
+import { storedContractAnchorSchema } from "@/lib/validations/contract";
+import { contractWordType, type ContractPhase4 } from "@/lib/contract";
 
 type Source = Pick<tep_hop_dong, "id" | "sha256" | "loai_mime">;
 export type StoredAnchor = z.infer<typeof storedContractAnchorSchema>;
 type Change = { original: string; replacement: string; offset?: number };
 
+// Quyết định đã khép lại ở phiên bản cũ vẫn thuộc lịch sử. Đề xuất còn mở
+// trên cùng văn bản phải được xử lý cả khi người lập chỉ giải trình ở lượt trước.
+export function mandatoryChange(anchor: StoredAnchor | undefined, round: number) {
+  const proposal = anchor?.suggestion;
+  if (!proposal) return false;
+  const saved = proposal.resolution;
+  return !saved || (saved.round === round && saved.status !== "kept");
+}
+
 // Chỉ ghép các lần nhận trong cùng đợt, bắt đầu từ bản trình bất biến.
 // Một lần sửa riêng hoặc thay tệp làm đứt chuỗi. Không lấy nháp mới đè lên công việc đó.
-export function acceptedWordChanges(
+export function acceptedFileChanges(
   source: Source | undefined,
   draft: Source | null,
   round: number,
   items: { anchor?: StoredAnchor; replacement: string }[],
 ): Change[] | null {
-  if (source?.loai_mime !== contractWordType || draft?.loai_mime !== contractWordType) return null;
+  if (!source || !draft || source.loai_mime !== draft.loai_mime) return null;
   const chain = new Map<number, { before: number; size: number; changes: Change[] }>();
   for (const { anchor, replacement } of items) {
     const saved = anchor?.suggestion?.resolution;
@@ -45,4 +54,47 @@ export function acceptedWordChanges(
   }
   // Lần nhận đầu tiên đã đối chiếu mã băm, kể cả khi trình lại cùng nội dung từ tệp khác.
   return groups.reverse().flat();
+}
+
+export function acceptedWordChanges(...args: Parameters<typeof acceptedFileChanges>) {
+  return args[0]?.loai_mime === contractWordType ? acceptedFileChanges(...args) : null;
+}
+
+// Chỉ nháp dựng từ chính các quyết định trong đợt mới được chốt mà không thẩm định lại.
+// Nháp sửa tay từ trước 4.3 cũng phải đi qua nhánh thẩm định lại.
+export function negotiationStage(
+  ...args: Parameters<typeof acceptedFileChanges>
+): NonNullable<ContractPhase4["stage"]> {
+  const [source, draft, round, items] = args;
+  const changes = acceptedFileChanges(...args);
+  if (!changes) return "external";
+  if (items.some(({ anchor }) => {
+    const proposal = anchor?.suggestion;
+    if (!proposal) return false;
+    const decision = proposal.resolution;
+    return !decision || (decision.round === round && decision.status === "agreed");
+  })) return "decide";
+  return changes.length && source?.sha256 !== draft?.sha256 ? "seal" : "ready";
+}
+
+export async function readNegotiationStage(
+  tx: Prisma.TransactionClient,
+  h: Pick<hop_dong, "company_id" | "id" | "so_phien_ban_hien_tai" | "dot_xu_ly" | "tep_lam_viec_id">,
+) {
+  const scope = { company_id: h.company_id, hop_dong_id: h.id };
+  const select = { id: true, sha256: true, loai_mime: true };
+  const version = await tx.phien_ban_hop_dong.findFirstOrThrow({
+    where: { ...scope, so_phien_ban: h.so_phien_ban_hien_tai },
+    select: {
+      tep_nguon: { select },
+      danh_sach_y_kien: { where: { parent_id: null }, select: { vi_tri: true, noi_dung: true } },
+    },
+  });
+  const draft = await tx.tep_hop_dong.findFirstOrThrow({
+    where: { ...scope, id: h.tep_lam_viec_id ?? -1 }, select,
+  });
+  return negotiationStage(version.tep_nguon, draft, h.dot_xu_ly, version.danh_sach_y_kien.map(c => ({
+    anchor: storedContractAnchorSchema.safeParse(c.vi_tri).data,
+    replacement: c.noi_dung,
+  })));
 }

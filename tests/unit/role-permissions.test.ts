@@ -22,7 +22,7 @@ test("quyền Công việc chỉ nhận đúng phân hệ, phạm vi và cần q
 });
 
 test("PC01 giữ từng quyền độc lập, chỉ nhận đúng phân hệ và phạm vi", () => {
-  const actions = ["CREATE", "READ_ALL", "LEGAL_REVIEW", "LEGAL_ASSIGN", "CHIEF_APPROVE",
+  const actions = ["CREATE", "READ_ALL", "KHDT_APPROVE", "BQLDA_APPROVE", "LEGAL_REVIEW", "LEGAL_ASSIGN", "CHIEF_APPROVE",
     "ACCOUNTING_APPROVE", "UPLOAD_SCAN", "ARCHIVE"];
   assert.deepEqual(CONTRACT_ACTIONS, actions);
   const grant = (hanh_dong: string) => ({
@@ -60,10 +60,10 @@ test("PC01 phân biệt biểu mẫu cũ, thu hồi và cấp mới trong ma tr�
   const remove = RoleSchema.parse({ ...draft, contractActions: [] });
   assert.deepEqual(remove.contractActions, []);
   const all = RoleSchema.parse({ ...draft, contractActions: CONTRACT_ACTIONS });
-  assert.equal(rows.filter(row => row.group === "Hợp đồng").length, 8);
+  assert.equal(rows.filter(row => row.group === "Hợp đồng").length, CONTRACT_ACTIONS.length);
   assert.deepEqual(assignedGroups(all), ["Hợp đồng"]);
-  assert.equal(permissionChanges(legacy, all).filter(change => change.increase).length, 8);
-  assert.equal(permissionChanges(all, remove).filter(change => !change.increase).length, 8);
+  assert.equal(permissionChanges(legacy, all).filter(change => change.increase).length, CONTRACT_ACTIONS.length);
+  assert.equal(permissionChanges(all, remove).filter(change => !change.increase).length, CONTRACT_ACTIONS.length);
   for (const invalid of [["MANAGE"], ["VIEW_ALL"], ["CREATE", "CREATE"]]) {
     assert.equal(RoleSchema.safeParse({ ...draft, contractActions: invalid }).success, false);
   }

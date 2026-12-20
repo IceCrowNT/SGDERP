@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { actionFailure, ActionError } from "@/lib/shared/action-failure";
 import { TASK_EVENTS } from "@/lib/support-task";
 import { taskButtons, taskButtonFields, type TaskActor } from "@/lib/support-task-access";
-import { CONTRACT_STATUS, type ContractStatus } from "@/lib/contract";
+import { CONTRACT_STATUS, versionLabel, type ContractStatus } from "@/lib/contract";
 import { notificationAccess } from "@/lib/notification-access";
 import { paymentStatusLabels, type PaymentRequestStatus } from "@/lib/payment-request";
 import { WORKFLOW_EVENTS } from "@/lib/workflow-labels";
@@ -47,7 +47,7 @@ function contractNotice(id:number, h:Prisma.hop_dongGetPayload<typeof contractNo
   return {
     id, source:"contract" as const, targetId:h.id, cong_viec_id:null,
     title:h.ma+" · "+h.ten, actionLabel,
-    summary:"Hợp đồng · V"+h.so_phien_ban_hien_tai,
+    summary:"Hợp đồng · "+versionLabel(h.so_phien_ban_hien_tai),
   };
 }
 const paymentNoticeFields = { de_nghi_ke_toan: { select: { id: true, ma: true, ten_nguoi_lap: true, trang_thai:true } } } as const;

@@ -9,7 +9,7 @@ import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
-import type { ContractWordChoice } from "@/lib/contract";
+import { versionLabel, type ContractWordChoice } from "@/lib/contract";
 
 export type WordPosition = {commentId: number; offset: number};
 export type PendingChoice = {
@@ -27,10 +27,11 @@ type Props = {
   busy: boolean;
   stale: boolean;
   onClose: () => void;
+  onManual?: () => void;
   onConfirm: (positions: WordPosition[]) => void;
 };
 
-export function ContractWordChoiceDialog({pending, busy, stale, onClose, onConfirm}: Props) {
+export function ContractWordChoiceDialog({pending, busy, stale, onClose, onManual, onConfirm}: Props) {
   const {choice: {commentId, choices}, ids, positions} = pending;
   const label = useId();
   const fullNumber = choices.length === 1 && /^0\d{11}$/.test(choices[0].original)
@@ -54,7 +55,7 @@ export function ContractWordChoiceDialog({pending, busy, stale, onClose, onConfi
           if (!busy && !stale) onConfirm([...positions, {commentId, offset:Number(offset)}]);
         })}>
           <FormField control={form.control} name="offset" render={({field}) => <FormItem className="min-w-0">
-            <FormLabel id={label} required>{fullNumber ? "Đối chiếu số gốc và số thay thế" : "Vị trí trong bản trình V" + pending.version}</FormLabel>
+            <FormLabel id={label} required>{fullNumber ? "Đối chiếu số gốc và số thay thế" : "Vị trí trong bản trình " + versionLabel(pending.version)}</FormLabel>
             <FormControl>
               <RadioGroup.Root className="grid min-w-0 gap-2" value={field.value} onValueChange={field.onChange}
                 aria-labelledby={label} aria-required disabled={busy || stale} onBlur={field.onBlur}>
@@ -83,6 +84,9 @@ export function ContractWordChoiceDialog({pending, busy, stale, onClose, onConfi
           </p>}
           <DialogFooter className="flex-row flex-wrap justify-end">
             <Button type="button" className="min-h-10" disabled={busy} variant="outline" onClick={onClose}>Hủy</Button>
+            {onManual && <Button type="button" className="min-h-10" disabled={busy || stale} variant="outline" onClick={onManual}>
+              Đồng ý và tự sửa{ids.length > 1 && ` (${ids.length})`}
+            </Button>}
             <Button type="submit" className="min-h-10" tone="positive" disabled={busy || stale}>
               {busy ? <Loader2 aria-hidden className="animate-spin" /> : <Check aria-hidden />}
               {busy ? "Đang xử lý…" : "Xác nhận"}

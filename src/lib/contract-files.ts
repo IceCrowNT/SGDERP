@@ -8,6 +8,8 @@ import { AttachmentError, safeAttachmentName } from "@/lib/shared/attachment";
 import { convertOfficeToPdf, runDocumentWorker, validateEditableOffice } from "@/lib/shared/document-runtime";
 import type { SessionUser } from "@/lib/auth";
 import { contractScopes, createdContracts } from "@/lib/contract-access";
+import { contractWordType } from "@/lib/contract";
+import { readNegotiationStage } from "@/lib/contract-suggestions";
 import { db } from "@/lib/db";
 import { documentFilename, documentReadScope } from "@/lib/document-library";
 import { readDocument } from "@/lib/document-storage";
@@ -15,11 +17,12 @@ import { officeUploadId } from "@/lib/shared/onlyoffice";
 import { currentActor } from "@/lib/rbac-server";
 
 export class ContractFileError extends Error {}
-export const contractWordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export { contractWordType };
 const pdfType = "application/pdf";
 export const contractFileLimit = DOCUMENT_LIMITS.files.maxBytes;
 const root = () => path.resolve(process.env.CONTRACT_STORAGE_DIR || "var/contract-files");
 const diskPath = (key: string) => path.join(root(), z.string().uuid().parse(key));
+export const contractPreviewMarker = (key: string) => diskPath(key) + ".preview";
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 type FileDigest = Pick<tep_hop_dong, "khoa_luu_tru" | "sha256" | "kich_thuoc">;
 type Tx = Prisma.TransactionClient;
@@ -37,15 +40,25 @@ export async function readContractBytes(file: FileDigest) {
 // dành riêng cho PDF để mọi lần đọc đều tìm đúng bản đã kết xuất, kể cả sau khi thay tệp.
 const pdfRequestId = (key: string) => officeUploadId(key, "pc01-pdf");
 
-export async function getContractFilePair(tx: Tx, contractId: number, companyId: number, sourceId: number) {
+export async function getContractSource(tx: Tx, contractId: number, companyId: number, sourceId: number) {
   const where = { company_id: companyId, hop_dong_id: contractId };
   const source = await tx.tep_hop_dong.findFirst({ where: { ...where, id: sourceId, loai_tep: { in: ["NGUON", "LAM_VIEC"] } } });
   if (!source || ![pdfType, contractWordType].includes(source.loai_mime))
     throw new ContractFileError("Thiếu tệp gốc của hợp đồng.");
-  const pdf = source.loai_mime === pdfType ? source : await tx.tep_hop_dong.findFirst({ where: {
-    ...where, loai_tep: "PDF_TRINH", loai_mime: pdfType, ma_yeu_cau: pdfRequestId(source.khoa_luu_tru),
+  return source;
+}
+
+export function findContractPdf(tx: Tx, contractId: number, companyId: number, key: string) {
+  return tx.tep_hop_dong.findFirst({ where: {
+    company_id: companyId, hop_dong_id: contractId,
+    loai_tep: "PDF_TRINH", loai_mime: pdfType, ma_yeu_cau: pdfRequestId(key),
   } });
-  if (!pdf) throw new ContractFileError("Chưa có PDF để trình duyệt.");
+}
+
+export async function getContractFilePair(tx: Tx, contractId: number, companyId: number, sourceId: number) {
+  const source = await getContractSource(tx, contractId, companyId, sourceId);
+  const pdf = source.loai_mime === pdfType ? source : await findContractPdf(tx, contractId, companyId, source.khoa_luu_tru);
+  if (!pdf) throw new ContractFileError("Bản PDF chưa đồng bộ với nháp Word. Hãy chờ hoặc thử tạo lại PDF trước khi trình.");
   await readContractBytes(source);
   if (source.id !== pdf.id) await readContractBytes(pdf);
   return { source, pdf };
@@ -59,7 +72,7 @@ export async function contractOfficeLease(contractId: number, fileId: number) {
   try { return z.string().uuid().parse(await readFile(leasePath(contractId, fileId), "utf8")); }
   catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw new ContractFileError("Không xác minh được trạng thái lưu Word.");
+    throw new ContractFileError("Không xác minh được trạng thái lưu của ONLYOFFICE.");
   }
 }
 export async function startContractOfficeLease(contractId: number, fileId: number) {
@@ -75,7 +88,7 @@ export async function releaseContractOfficeLease(contractId: number, fileId: num
 }
 export async function assertContractOfficeClosed(contractId: number, sourceId: number) {
   if (await contractOfficeLease(contractId, sourceId))
-    throw new ContractFileError("Word đang mở hoặc chưa lưu xong. Đóng các cửa sổ soạn thảo và chờ bản lưu về ERP.");
+    throw new ContractFileError("ONLYOFFICE đang mở hoặc chưa lưu xong. Đóng các cửa sổ soạn thảo và chờ bản lưu về ERP.");
 }
 
 export async function contractCreator(tx: Tx, user: SessionUser) {
@@ -85,7 +98,8 @@ export async function contractCreator(tx: Tx, user: SessionUser) {
   return { ...user, ...actor, employeeId: actor.employeeId, departmentId: actor.departmentId };
 }
 
-export async function editableContract(tx: Tx, user: SessionUser, contractId: number, lock = false) {
+export async function editableContract(tx: Tx, user: SessionUser, contractId: number, lock = false,
+  purpose: "draft" | "resolution" | "negotiated" | "preview" | "office" = "draft") {
   if (lock) {
     await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${user.userId} AND company_id=${user.companyId} FOR NO KEY UPDATE`;
     await tx.$queryRaw`SELECT id FROM hop_dong.hop_dong WHERE id=${contractId} AND company_id=${user.companyId} FOR UPDATE`;
@@ -96,15 +110,35 @@ export async function editableContract(tx: Tx, user: SessionUser, contractId: nu
       { trang_thai: { in: ["NHAP", "BO_SUNG"] }, phien_ban_chot_muc_1_id: null },
       { trang_thai: "THUONG_THAO", phien_ban_chot_muc_1_id: { not: null } },
     ] },
-    select: { id: true, ma: true, phien_ban_ghi: true, tep_lam_viec_id: true, trang_thai: true,
+    select: { id: true, company_id: true, ma: true, phien_ban_ghi: true, tep_lam_viec_id: true, trang_thai: true,
       dot_xu_ly: true, so_phien_ban_hien_tai: true },
   });
   if (!row) throw new ContractFileError("Hồ sơ đã chuyển bước hoặc bạn không có quyền sửa.");
-  // Sau lần trình đầu tiên chỉ sửa bản làm việc khi đúng lượt của người lập,
-  // kể cả lúc ONLYOFFICE trả tệp về sau khi đã mở trình soạn thảo.
+  // Kiểm tra cả đường mở tài liệu, lấy nguồn và callback của phiên Office cũ.
+  if (purpose === "office") throw new ContractFileError("Tệp gốc đã khóa từ khi tải lên. Không thể chỉnh sửa trực tiếp.");
   if (row.trang_thai !== "NHAP" && !(await contractScopes(tx, actor, contractId)).pendingIds.has(contractId))
     throw new ContractFileError("Hồ sơ không còn ở lượt xử lý của người lập.");
+  if (row.trang_thai === "THUONG_THAO") {
+    if (purpose === "draft")
+      throw new ContractFileError("Đã chốt mức 1. Chỉ được xác nhận toàn bộ chỉnh sửa hoặc tải bản sau thương thảo.");
+    if (purpose === "negotiated") {
+      const stage = await readNegotiationStage(tx, row);
+      if (stage !== "ready" && stage !== "external")
+        throw new ContractFileError("Hãy xử lý hết đề xuất và chốt bản đi thương thảo trước khi tải bản mới.");
+    }
+  } else if (purpose === "negotiated") {
+    throw new ContractFileError("Hồ sơ chưa đến bước thương thảo.");
+  }
   return { row, actor };
+}
+
+export async function assertCanAttach(tx: Tx, row: Awaited<ReturnType<typeof editableContract>>["row"]) {
+  if (!row.tep_lam_viec_id || row.trang_thai === "THUONG_THAO") return;
+  if (row.trang_thai !== "BO_SUNG")
+    throw new ContractFileError("Tệp V0 đã khóa. Không thể thay tệp gốc sau khi lưu.");
+  const stage = await readNegotiationStage(tx, row);
+  if (stage === "decide" || stage === "seal")
+    throw new ContractFileError("Hồ sơ có chỉnh sửa bắt buộc. Hãy trình lại để áp dụng toàn bộ chỉnh sửa.");
 }
 
 export type ContractTemplate = { templateId: number; templateRevision: number };
@@ -196,25 +230,25 @@ export async function validateNewContractFile(name: string, bytes: Buffer) {
 
 type WriteInput = {
   contractId: number; requestId: string; name: string; bytes: Buffer;
-} & ({ revision: number; template?: ContractTemplate; office?: never } |
-  { office: { fileId: number }; revision?: never; template?: never });
+} & ({ revision: number; template?: ContractTemplate; office?: never; purpose?: "negotiated" } |
+  { office: { fileId: number; mime: string }; revision?: never; template?: never; purpose?: never });
 
-export type PreparedContractFile = { safeName: string; source: FileDigest; pdf: FileDigest | null };
+export type PreparedContractFile = { safeName: string; mime: string; source: FileDigest; pdf: FileDigest | null };
 
-// Dùng chung khi tạo hồ sơ kèm tệp và khi thay bản làm việc. Chỉ giữ tệp
-// nếu giao dịch đã gắn nó vào đúng hồ sơ, kể cả khi có hai lần bấm lưu.
-export async function withPreparedContractFile<T extends { duplicate: boolean }>(
-  { name, bytes }: { name: string; bytes: Buffer }, persist: (file: PreparedContractFile) => Promise<T>,
-) {
-  const { safeName, isDocx } = sourceInfo(name, bytes);
-  let preview = bytes;
-  if (isDocx) {
-    try { preview = await convertOfficeToPdf(bytes, "docx", { allowFooterPageNumber: "complex" }); }
-    catch (err) {
-      throw new ContractFileError("Không thể tạo PDF từ Word. " + (err instanceof AttachmentError ? err.message : "Hãy thử lại hoặc chọn tệp PDF."));
-    }
+async function renderWordPdf(bytes: Buffer) {
+  let preview: Buffer;
+  try { preview = await convertOfficeToPdf(bytes, "docx", { allowFooterPageNumber: "complex" }); }
+  catch (err) {
+    throw new ContractFileError("Không thể tạo PDF từ Word. " + (err instanceof AttachmentError ? err.message : "Hãy thử lại hoặc chọn tệp PDF."));
   }
   await validatePdf(preview);
+  return preview;
+}
+
+// Chỉ giữ các tệp mà giao dịch đã gắn vào hồ sơ, kể cả khi hai tiến trình cùng lưu.
+async function withStoredFiles<T extends { duplicate: boolean }>(
+  persist: (store: (bytes: Buffer) => Promise<FileDigest>) => Promise<T>,
+) {
   const stored: string[] = [];
   async function store(content: Buffer) {
     const key = randomUUID();
@@ -225,9 +259,7 @@ export async function withPreparedContractFile<T extends { duplicate: boolean }>
   // Việc đổi Word sang PDF có thể mất thời gian. Không giữ khóa DB khi chạy LibreOffice.
   try {
     await mkdir(root(), { recursive: true, mode: 0o700 });
-    const source = await store(bytes);
-    const pdf = isDocx ? await store(preview) : null;
-    const result = await persist({ safeName, source, pdf });
+    const result = await persist(store);
     if (!result.duplicate) stored.length = 0;
     return result;
   } finally {
@@ -241,21 +273,53 @@ export async function withPreparedContractFile<T extends { duplicate: boolean }>
   }
 }
 
+export async function withPreparedContractFile<T extends { duplicate: boolean }>(
+  { name, bytes }: { name: string; bytes: Buffer }, persist: (file: PreparedContractFile) => Promise<T>,
+  mode: "import" | "draftWord" = "import",
+) {
+  const { safeName, isDocx } = sourceInfo(name, bytes);
+  let preview: Buffer | undefined;
+  if (mode === "draftWord") {
+    if (!isDocx) throw new ContractFileError("Bản lưu phải là tệp Word.");
+    await validateNewContractFile(name, bytes);
+  } else if (isDocx) preview = await renderWordPdf(bytes);
+  else await validatePdf(bytes);
+  return withStoredFiles(async store => persist({
+    safeName, mime: isDocx ? contractWordType : pdfType,
+    source: await store(bytes), pdf: preview ? await store(preview) : null,
+  }));
+}
+
+export async function withRenderedContractPdf<T extends { duplicate: boolean }>(
+  word: Buffer, persist: (pdf: FileDigest) => Promise<T>,
+) {
+  const bytes = await renderWordPdf(word);
+  return withStoredFiles(async store => persist(await store(bytes)));
+}
+
+export function insertContractPdf(tx: Tx, source: tep_hop_dong, pdf: FileDigest) {
+  const { company_id, hop_dong_id, tai_khoan_tao_id } = source;
+  return tx.tep_hop_dong.create({ data: {
+    company_id, hop_dong_id, tai_khoan_tao_id, ...pdf, loai_tep: "PDF_TRINH", loai_mime: pdfType,
+    ten_tep_goc: source.ten_tep_goc.replace(/\.docx$/i, ".pdf"), ma_yeu_cau: pdfRequestId(source.khoa_luu_tru),
+  } });
+}
+
 export async function insertContractFile(tx: Tx, actor: SessionUser, contractId: number, requestId: string,
-  { safeName, source, pdf }: PreparedContractFile) {
+  { safeName, mime, source, pdf }: PreparedContractFile) {
   const owner = { company_id: actor.companyId, hop_dong_id: contractId, tai_khoan_tao_id: actor.userId };
   const file = await tx.tep_hop_dong.create({ data: { ...owner, ...source, loai_tep: "LAM_VIEC",
-    ten_tep_goc: safeName, loai_mime: pdf ? contractWordType : pdfType, ma_yeu_cau: requestId } });
-  if (pdf) await tx.tep_hop_dong.create({ data: { ...owner, ...pdf, loai_tep: "PDF_TRINH", loai_mime: pdfType,
-    ten_tep_goc: safeName.replace(/\.docx$/i, ".pdf"), ma_yeu_cau: pdfRequestId(source.khoa_luu_tru) } });
+    ten_tep_goc: safeName, loai_mime: mime, ma_yeu_cau: requestId } });
+  if (pdf) await insertContractPdf(tx, file, pdf);
   return file;
 }
 
 export async function writeContractFile(user: SessionUser, input: WriteInput) {
   const { contractId, requestId, office, template } = input;
+  if (input.purpose && (template || office)) throw new ContractFileError("Bản sau thương thảo phải là tệp tải lên.");
   const result = await withPreparedContractFile(input, prepared =>
     db.$transaction(async tx => {
-      const { row, actor } = await editableContract(tx, user, contractId, true);
+      const { row, actor } = await editableContract(tx, user, contractId, true, office ? "office" : input.purpose);
       const owner = { company_id: actor.companyId, hop_dong_id: contractId, tai_khoan_tao_id: actor.userId };
       const prior = await tx.tep_hop_dong.findFirst({ where: { ...owner, ma_yeu_cau: requestId, loai_tep: "LAM_VIEC" } });
       if (prior) {
@@ -263,9 +327,11 @@ export async function writeContractFile(user: SessionUser, input: WriteInput) {
           throw new ContractFileError("Yêu cầu đã dùng cho lần lưu khác. Hãy tải lại hồ sơ.");
         return { fileId: prior.id, revision: row.phien_ban_ghi, duplicate: true };
       }
+      await assertCanAttach(tx, row);
       if (office) {
-        if (office.fileId !== row.tep_lam_viec_id || await contractOfficeLease(contractId, office.fileId) !== requestId)
-          throw new ContractFileError("Phiên Word này đã hết hiệu lực.");
+        if (office.mime !== prepared.mime || office.fileId !== row.tep_lam_viec_id ||
+          await contractOfficeLease(contractId, office.fileId) !== requestId)
+          throw new ContractFileError("Phiên chỉnh sửa này đã hết hiệu lực hoặc định dạng tệp đã thay đổi.");
       } else {
         if (input.revision !== row.phien_ban_ghi)
           throw new ContractFileError("Hồ sơ vừa thay đổi. Hãy tải lại trước khi thay tệp.");
@@ -278,10 +344,11 @@ export async function writeContractFile(user: SessionUser, input: WriteInput) {
       await tx.nhat_ky_hoat_dong.create({ data: {
         company_id: actor.companyId, account_id: actor.userId, ten_dang_nhap: actor.username, ho_ten: actor.fullName,
         phan_he: "CONTRACT", hanh_dong: "UPDATE", doi_tuong_id: String(row.id), ten_doi_tuong: row.ma,
-        mo_ta: office ? "Lưu bản Word từ ONLYOFFICE" : template ? "Sao chép mẫu vào hồ sơ hợp đồng" : "Tải văn bản hợp đồng",
+        mo_ta: office ? `Lưu bản ${prepared.mime === pdfType ? "PDF" : "Word"} từ ONLYOFFICE`
+          : template ? "Sao chép mẫu vào hồ sơ hợp đồng" : input.purpose ? "Tải bản sau thương thảo" : "Tải văn bản hợp đồng",
         du_lieu_moi: { tep_id: file.id, phien_ban_ghi: updated.phien_ban_ghi, mau_id: template?.templateId ?? null },
       } });
       return { fileId: file.id, revision: updated.phien_ban_ghi, duplicate: false };
-    }));
+    }), office?.mime === contractWordType ? "draftWord" : "import");
   return { fileId: result.fileId, revision: result.revision };
 }

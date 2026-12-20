@@ -8,6 +8,7 @@ import { importContractFile, listContractTemplates } from "@/actions/contract-fi
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { versionLabel } from "@/lib/contract";
 import { createRequestId } from "@/lib/request-id";
 import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,8 @@ type Props = {
   contractId: number;
   revision: number;
   replacing: boolean;
+  negotiatedVersion?: number;
+  disabled?: boolean;
   onImported: (fileId: number, fromUpload: boolean) => void;
 } | {
   onPick: (source: ContractFileChoice) => void;
@@ -50,17 +53,20 @@ export function ContractFilePicker(props: Props) {
   const [choice, setChoice] = useState<ContractFileChoice>();
   const [error, setError] = useState("");
   const picking = "onPick" in props;
-  const disabled = picking ? props.disabled : busy;
+  const disabled = props.disabled || busy;
+  const negotiated = picking ? undefined : props.negotiatedVersion;
   const { replacing } = props;
+  const supplement = replacing && !picking && !negotiated;
   const buttonClass = cn("min-h-10", picking && "max-sm:grow max-sm:gap-1 max-sm:has-[>svg]:px-2");
 
   async function save(source: ContractFileChoice) {
-    if (pending.current || picking) return;
+    if (pending.current || picking || disabled || (replacing && "location" in source)) return;
     pending.current = true;
     setBusy(true);
     setError("");
     try {
       const form = contractSourceForm(source);
+      if (negotiated) form.set("purpose", "negotiated");
       form.set("contractId", String(props.contractId));
       form.set("revision", String(props.revision));
       form.set("requestId", createRequestId());
@@ -73,7 +79,8 @@ export function ContractFilePicker(props: Props) {
       setLibrary(false);
       setChoice(undefined);
       router.refresh();
-      toast.success(replacing ? "Đã thay văn bản đang soạn." : "Đã thêm văn bản vào hồ sơ.");
+      toast.success(negotiated ? "Đã tải tệp. Nếu nội dung thay đổi, hãy gửi thẩm định lại."
+        : replacing ? "Đã tải bản bổ sung. Hãy kiểm tra và trình lại từ đầu." : "Đã thêm văn bản vào hồ sơ.");
     } catch {
       setError("Chưa xác nhận được kết quả. Kiểm tra kết nối và mở lại hồ sơ trước khi thử lại.");
     } finally {
@@ -108,22 +115,24 @@ export function ContractFilePicker(props: Props) {
     <Button type="button" className={buttonClass} variant={picking || replacing ? "outline" : "default"}
       tone={picking ? "info" : undefined} disabled={disabled} onClick={() => input.current?.click()}>
       {busy ? <Loader2 className="animate-spin" aria-hidden /> : <FileUp aria-hidden />}
-      {busy ? "Đang lưu tệp…" : replacing ? (picking ? "Đổi tệp" : "Thay tệp") : "Tải tệp lên"}
+      {busy ? "Đang lưu tệp…" : negotiated ? "Tải bản sau thương thảo" : replacing ? (picking ? "Đổi tệp" : "Tải bản bổ sung") : "Tải tệp lên"}
     </Button>
-    <Button type="button" className={buttonClass} variant="outline" disabled={disabled}
+    {!negotiated && !supplement && <Button type="button" className={buttonClass} variant="outline" disabled={disabled}
       onClick={() => { setLibrary(true); setError(""); }}>
       <BookOpen aria-hidden /><span><span className={picking && replacing ? "max-sm:sr-only" : undefined}>Chọn từ </span>Tài liệu</span>
-    </Button>
+    </Button>}
     {error && !modal && <p role="alert" className="w-full text-sm text-negative-ink">{error}</p>}
     <Dialog open={modal} onOpenChange={open => {
       if (!open && !pending.current) { setLibrary(false); setChoice(undefined); setError(""); }
     }}>
       <DialogContent className="max-h-[85dvh] w-[95vw] max-w-[95vw] overflow-y-auto p-4 sm:max-w-xl sm:p-6" showCloseButton={false}>
         <DialogHeader className="min-w-0 text-left">
-          <DialogTitle>{choice ? "Thay văn bản đang soạn?" : "Chọn mẫu từ Tài liệu"}</DialogTitle>
+          <DialogTitle>{negotiated ? "Tải bản sau thương thảo?" : choice ? "Tải bản bổ sung?" : "Chọn mẫu từ Tài liệu"}</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">
-            {choice
-              ? <>Tệp <strong className="text-foreground">{choice.name}</strong> sẽ thay bản đang soạn. Thông tin hồ sơ, các bản đã trình và ý kiến được giữ nguyên. Bạn có thể chọn từng gợi ý sau khi thay tệp.</>
+            {choice && negotiated
+              ? <>Nếu <strong className="text-foreground">{choice.name}</strong> khác bản {versionLabel(negotiated)}, bạn cần gửi thẩm định lại. Khi gửi, ERP tạo {versionLabel(negotiated + 1)} và giữ nguyên {versionLabel(negotiated)} cùng các ý kiến đã nhận. Tệp trùng giữ nguyên phiên bản.</>
+              : choice
+              ? <>Tệp <strong className="text-foreground">{choice.name}</strong> sẽ được dùng khi trình lại từ đầu. ERP giữ nguyên bản đã trình và toàn bộ ý kiến.</>
               : "ERP tạo bản sao riêng cho hợp đồng này. Tệp gốc trong thư viện được giữ nguyên."}
           </DialogDescription>
         </DialogHeader>
@@ -135,8 +144,8 @@ export function ContractFilePicker(props: Props) {
             setChoice(undefined);
             setError("");
           }}>{choice && library ? "Quay lại" : "Hủy"}</Button>
-          {choice && <Button tone="info" className="min-h-10" disabled={busy} onClick={() => void save(choice)}>
-            {busy && <Loader2 className="animate-spin" aria-hidden />}Xác nhận thay
+          {choice && <Button tone="info" className="min-h-10" disabled={disabled} onClick={() => void save(choice)}>
+            {busy && <Loader2 className="animate-spin" aria-hidden />}Xác nhận tải lên
           </Button>}
           {!choice && busy && <span role="status" className="self-center text-sm">Đang sao chép…</span>}
         </DialogFooter>

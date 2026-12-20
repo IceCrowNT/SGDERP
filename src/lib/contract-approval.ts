@@ -26,8 +26,11 @@ export function contractSubmissionIssue(h: { ten: string; tep_lam_viec_id: numbe
 export const managerLabels = {
   TRUONG_BO_PHAN: "Trưởng bộ phận",
   TRUONG_PHONG: "Trưởng phòng",
+  DUYET_KHDT: "Trưởng phòng KHĐT",
+  DUYET_BQLDA: "Ban QLDA",
 };
-export const internalReview = (step: string) => step === "CHO_TRUONG_BO_PHAN" || step === "CHO_TRUONG_PHONG";
+export const internalReview = (step: string) =>
+  ["CHO_TRUONG_BO_PHAN", "CHO_TRUONG_PHONG", "CHO_DUYET_KHDT", "CHO_DUYET_BQLDA"].includes(step);
 export const expertReview = (step: string) =>
   step === "THAM_DINH_PHAP_CHE" || step === "KE_TOAN_TRUONG" || step === "TRUONG_PHONG_KE_TOAN";
 
@@ -37,6 +40,10 @@ export function reviewRole(step: string) {
       return "TRUONG_BO_PHAN";
     case "CHO_TRUONG_PHONG":
       return "TRUONG_PHONG";
+    case "CHO_DUYET_KHDT":
+      return "DUYET_KHDT";
+    case "CHO_DUYET_BQLDA":
+      return "DUYET_BQLDA";
     case "THAM_DINH_PHAP_CHE":
       return "PHAP_CHE";
     case "KE_TOAN_TRUONG":
@@ -298,4 +305,51 @@ export async function approvalManagers(tx: Tx, h: Source, finalOnly = false): Pr
     });
   }
   return managers;
+}
+
+const khdtSteps = [
+  { step: "CHO_DUYET_KHDT", role: "DUYET_KHDT", grant: "KHDT_APPROVE" },
+  { step: "CHO_DUYET_BQLDA", role: "DUYET_BQLDA", grant: "BQLDA_APPROVE" },
+] as const;
+type InternalSource = Source & { department_id: number; dot_xu_ly: number };
+
+// Khóa lộ trình theo lượt nội bộ đầu tiên. Đổi mã phòng hay chuyển công tác
+// không được đổi luồng giữa các đợt bổ sung, kể cả hồ sơ cũ duyệt theo HR.
+export async function usesKhdtApproval(tx: Tx, h: InternalSource) {
+  if (!h.dot_xu_ly) {
+    const unit = await tx.phong_ban.findUniqueOrThrow({
+      where: { id: h.department_id, company_id: h.company_id },
+      select: { ma_phong_ban: true },
+    });
+    return unit.ma_phong_ban === "KHDT";
+  }
+  return Boolean(await tx.luot_xu_ly_hop_dong.findFirst({
+    where: {
+      company_id: h.company_id, hop_dong_id: h.id, dot_xu_ly: 1,
+      buoc: { in: khdtSteps.map(s => s.step) },
+    },
+    select: { id: true },
+  }));
+}
+
+// Riêng hai lượt trước Pháp chế. Phiếu quản lý cuối vẫn tìm Trưởng phòng theo HR.
+export async function internalApprovalPath(tx: Tx, h: InternalSource) {
+  if (!(await usesKhdtApproval(tx, h))) {
+    return (await approvalManagers(tx, h)).map(m => ({ ...m, recipients: [m], shared: false }));
+  }
+  const unit = await tx.phong_ban.findUniqueOrThrow({
+    where: { id: h.department_id, company_id: h.company_id },
+    select: { nguoi_phu_trach_id: true },
+  });
+  return Promise.all(khdtSteps.map(async ({ step, role, grant }) => {
+    const recipients = await recipientsByGrant(tx, h.company_id, [grant]);
+    const auto = role === "DUYET_KHDT" && unit.nguoi_phu_trach_id === h.nhan_su_lap_id &&
+      recipients.some(r => r.account === h.tai_khoan_lap_id && r.employee === h.nhan_su_lap_id);
+    const name = auto ? "Người lập" : recipients.length ? recipients.length + " tài khoản đủ quyền" : "Chưa có người nhận";
+    return { step, role, auto, name, recipients, shared: true };
+  }));
+}
+
+export function missingInternalRecipient(role: keyof typeof managerLabels) {
+  return "Chưa có người nhận lượt " + managerLabels[role] + ". Hãy kiểm tra quyền duyệt nội bộ và tài khoản đang hoạt động.";
 }

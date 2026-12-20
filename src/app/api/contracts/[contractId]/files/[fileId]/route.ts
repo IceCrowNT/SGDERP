@@ -3,6 +3,9 @@ import { getSession } from "@/lib/auth";
 import { contractScopes } from "@/lib/contract-access";
 import { contractWordType, getContractFilePair, readContractBytes } from "@/lib/contract-files";
 import { db } from "@/lib/db";
+import { negotiationPdf, negotiationPdfVersion } from "@/lib/contract-negotiation-pdf";
+import { ContractPdfQrError } from "@/lib/contract-pdf-qr";
+import { requestOrigin } from "@/lib/shared/request-origin";
 
 const paramId = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.number().max(2147483647));
 const paramsSchema = z.object({ contractId: paramId, fileId: paramId }).strict();
@@ -15,7 +18,7 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
   const { contractId, fileId } = input.data;
   const preview = new URL(request.url).searchParams.get("preview") === "1";
   try {
-    const file = await db.$transaction(async tx => {
+    const { file, versionId } = await db.$transaction(async tx => {
       const { all } = await contractScopes(tx, user, contractId);
       // Các bản nháp đã thay và chưa từng trình không được công khai qua ID đoán được.
       const row = await tx.tep_hop_dong.findFirst({ where: {
@@ -24,15 +27,32 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
           { danh_sach_ban_nguon: { some: { hop_dong_id: contractId } } },
           { danh_sach_ban_pdf: { some: { hop_dong_id: contractId } } }],
       } });
-      if (preview && row?.loai_mime === contractWordType)
-        return (await getContractFilePair(tx, contractId, user.companyId, fileId)).pdf;
-      return row;
+      const file = preview && row?.loai_mime === contractWordType
+        ? (await getContractFilePair(tx, contractId, user.companyId, fileId)).pdf : row;
+      const versionId = file?.loai_mime === "application/pdf"
+        ? await negotiationPdfVersion(tx, user.companyId, contractId, file.id) : null;
+      return { file, versionId };
     }, { isolationLevel: "RepeatableRead" });
     if (!file || (preview && file.loai_mime !== "application/pdf")) return denied();
-    const bytes = await readContractBytes(file);
+    const source = await readContractBytes(file);
+    const origin = requestOrigin(request.headers, request.url);
+    let bytes = source;
+    let warning = "";
+    if (versionId) {
+      try {
+        if (!origin) throw new ContractPdfQrError("Không xác định được địa chỉ ERP để tạo QR.");
+        bytes = await negotiationPdf(source, origin, contractId, versionId, file.id);
+        if (bytes === source) warning = "PDF có trường chữ ký. ERP giữ nguyên tệp và không chèn QR.";
+      } catch (error) {
+        if (!(error instanceof ContractPdfQrError)) throw error;
+        // Thiếu lề không được làm mất quyền đọc/tải bản đã lưu.
+        warning = error.message + " ERP giữ nguyên tệp.";
+      }
+    }
     const filename = encodeURIComponent(file.ten_tep_goc).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16));
     return new Response(new Uint8Array(bytes), { headers: {
       "Content-Type": file.loai_mime, "Content-Length": String(bytes.length),
+      ...(warning && { "X-Contract-QR-Warning": encodeURIComponent(warning) }),
       "Content-Disposition": `${preview ? "inline" : "attachment"}; filename*=UTF-8''${filename}`,
       "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
       "Cross-Origin-Resource-Policy": "same-origin", "Content-Security-Policy": "frame-ancestors 'self'",

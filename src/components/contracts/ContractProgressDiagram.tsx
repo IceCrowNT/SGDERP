@@ -6,6 +6,7 @@ import {
   Handshake, LockKeyhole, PenLine, Repeat2, Undo2, Users, type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { versionLabel } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import type { ContractProgress, ProgressNode, ProgressState } from "./contract-progress";
 
@@ -149,7 +150,11 @@ export function ContractProgressDiagram({ progress: p, expanded }: Props) {
         ? "grid-cols-2 gap-x-[9%] gap-y-6 @min-[42rem]:grid-cols-5 @min-[42rem]:gap-x-[3.4%]"
         : "grid-cols-3 gap-x-[6.5%] gap-y-4")}>
         <Step id="start" node={p.start} details={expanded} />
-        <Step id="internal" node={p.internal} details={expanded} />
+        {p.khdt ? <ol data-step="internal" aria-label="Duyệt nội bộ KHĐT" className="grid min-w-0 gap-3">
+          {p.khdt.map((step, i) => <li key={step.label} className="grid">
+            <Step id={"internal" + i} node={step} details={expanded} className="gap-1 py-1.5" />
+          </li>)}
+        </ol> : <Step id="internal" node={p.internal} details={expanded} />}
         {expanded ? p.reviews.map((item, i) => <Step key={item.label} id={"review" + i} node={item} details
           className={cn(i === 0 && "@max-[42rem]:col-start-2 @max-[42rem]:row-start-2",
             i === 1 && "@max-[42rem]:col-start-1 @max-[42rem]:row-start-2",
@@ -159,7 +164,7 @@ export function ContractProgressDiagram({ progress: p, expanded }: Props) {
       <div data-step="lock" className={cn("mx-auto mt-8 mb-6 flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold",
         p.locked ? "border-positive-mark/50 bg-status-complete-soft text-status-complete-ink" : cn("bg-card", marks.pending.box))}>
         <LockKeyhole aria-hidden className="size-3.5" />
-        {p.locked ? "Đã chốt mức 1 · V" + p.lockedVersion : "Chốt mức 1"}
+        {p.lockedVersion ? "Đã chốt mức 1 · " + versionLabel(p.lockedVersion) : "Chốt mức 1"}
       </div>
       <Branch progress={p} expanded={expanded} />
       <div className={cn("grid", expanded
@@ -217,18 +222,22 @@ function connections(boxes: Record<string, Box>, width: number, p: ContractProgr
 
   const locked = p.locked ? "done" : "pending";
   const narrow = expanded && review0.top > internal.bottom;
-  across(start, internal, passed(p.start));
+  const lastInternal = p.khdt ? boxes.internal1 : internal;
+  if (p.khdt) {
+    link([[start.right, boxes.internal0.y], [boxes.internal0.left - 1, boxes.internal0.y]], passed(p.start));
+    down(boxes.internal0, lastInternal, passed(p.khdt[0]));
+  } else across(start, internal, passed(p.start));
   if (!expanded) {
-    across(internal, assessment, passed(p.internal));
+    across(lastInternal, assessment, passed(p.internal));
     if (open) link([[assessment.x, assessment.bottom], [assessment.x, list.top]], passed(p.assessment), false);
     down(open ? list : assessment, lock, locked);
   } else {
     if (narrow) {
-      down(internal, review0, passed(p.internal));
+      down(lastInternal, review0, passed(p.internal));
       link([[review0.left, review0.y], [review1.right+1, review0.y]], passed(p.reviews[0]));
       down(review1, review2, passed(p.reviews[1]));
     } else {
-      across(internal, review0, passed(p.internal));
+      across(lastInternal, review0, passed(p.internal));
       across(review0, review1, passed(p.reviews[0]));
       across(review1, review2, passed(p.reviews[1]));
     }

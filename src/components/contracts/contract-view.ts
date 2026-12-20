@@ -11,11 +11,6 @@ export function commentTone(comment: Pick<ContractComment, "roleCode">) {
   }
 }
 
-export function undoLabel(comment: ContractComment) {
-  const count = comment.suggestion?.batchSize ?? 1;
-  return count > 1 ? "Hoàn tác " + count + " mục" : "Hoàn tác";
-}
-
 export function detailHref(id: number, backHref: string) {
   return `/contracts/${id}` + (backHref === "/contracts" ? "" : `?back=${encodeURIComponent(backHref)}`);
 }

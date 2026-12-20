@@ -1,4 +1,4 @@
-import { CONTRACT_STATUS, finalRoleLabels, type ContractDetailData, type ContractPhase4, type ContractScope } from "@/lib/contract";
+import { CONTRACT_STATUS, finalRoleLabels, versionLabel, type ContractDetailData, type ContractPhase4, type ContractScope } from "@/lib/contract";
 import { formatContractDate } from "./contract-view";
 
 export const scopeLabels = {
@@ -32,6 +32,7 @@ export type ProgressNode = {
 export type ContractProgress = {
   start: ProgressNode;
   internal: ProgressNode;
+  khdt?: ProgressNode[];
   assessment: ProgressNode;
   reviews: ProgressNode[];
   approvedCount: number;
@@ -51,7 +52,8 @@ export type ContractProgress = {
   reason?: string;
 };
 
-type ProgressSource = Pick<ContractDetailData, "version" | "round" | "status" | "assignees" | "author" | "history" | "levelOneVersion" | "phase4">;
+type ProgressSource = Pick<ContractDetailData, "version" | "round" | "status" | "assignees" | "author" | "history" | "levelOneVersion" | "phase4">
+  & Partial<Pick<ContractDetailData, "approvalPath">>;
 type Turn = ContractDetailData["history"][number];
 
 function person(turn: Turn) {
@@ -87,15 +89,31 @@ export function getContractProgress(data: ProgressSource): ContractProgress {
   const lock = locked && data.history.find(t => t.version === levelOneVersion &&
     t.stepCode === "TRUONG_PHONG_KE_TOAN" && t.outcomeCode === "DONG_Y");
   const initial = lock ? data.history.filter(t => t.version === levelOneVersion && t.round === lock.round) : turns;
+  const negotiationLabel = phase4?.stage === "decide" || phase4?.stage === "seal" ? "Chờ xác nhận chỉnh sửa và xuất PDF"
+    : phase4?.stage === "external" ? "Chờ trình " + versionLabel(version + 1) + " sau thương thảo"
+    : "Đang thương thảo";
   const current: ProgressNode = {
-    label: negotiating ? "Đang thương thảo" : CONTRACT_STATUS[status],
+    label: negotiating ? negotiationLabel : CONTRACT_STATUS[status],
     state: "active",
     detail: data.assignees.join(", ") || open?.recipient || (drafting || negotiating || signing ? author : undefined),
     time: open ? "Nhận " + formatContractDate(open.createdAt, true) : undefined,
   };
 
-  const internalCodes = ["CHO_TRUONG_BO_PHAN", "CHO_TRUONG_PHONG"];
-  const manager = initial.find(t => t.stepCode === "CHO_TRUONG_PHONG" &&
+  const khdtSteps = [
+    { code: "CHO_DUYET_KHDT", label: "Trưởng phòng KHĐT" },
+    { code: "CHO_DUYET_BQLDA", label: "Ban QLDA" },
+  ];
+  const isKhdt = khdtSteps.some(s => s.code === status || initial.some(t => t.stepCode === s.code) ||
+    data.approvalPath?.some(m => m.stepCode === s.code));
+  const khdt = isKhdt ? khdtSteps.map(({ code, label }): ProgressNode => {
+    if (code === status) return { label, state: "active" };
+    if (code === returned?.stepCode) return { label, state: "returned", detail: person(returned) };
+    const turn = initial.find(t => t.stepCode === code && (t.outcomeCode === "DONG_Y" || t.outcomeCode === "TU_DUYET"));
+    return turn ? { label, state: "done", detail: (turn.outcomeCode === "TU_DUYET" ? "Tự duyệt · " : "") + person(turn) }
+      : { label, state: "pending" };
+  }) : undefined;
+  const internalCodes = khdt ? khdtSteps.map(s => s.code) : ["CHO_TRUONG_BO_PHAN", "CHO_TRUONG_PHONG"];
+  const manager = initial.find(t => t.stepCode === internalCodes[1] &&
     (t.outcomeCode === "DONG_Y" || t.outcomeCode === "TU_DUYET"));
   const internal: ProgressNode = { label: "Duyệt nội bộ", state: "pending" };
   if (internalCodes.includes(status)) {
@@ -131,7 +149,7 @@ export function getContractProgress(data: ProgressSource): ContractProgress {
     : request?.stepCode === "DUYET_DONG_THOI"
     ? {label: "Duyệt đồng thời", state: "returned", detail: "Yêu cầu sửa"}
     : pending("Duyệt đồng thời", "4 vai trò");
-  const mustReassess = negotiating && !!(phase4?.required || phase4?.changed);
+  const mustReassess = negotiating && !!(phase4?.required || (phase4?.stage ? phase4.stage === "external" : phase4?.changed));
   const last = !mustReassess && completedReassessment(data);
   const repeat: ProgressNode = reassessing
     ? { ...current, detail: phase4?.scope ? scopeLabels[phase4.scope] : current.detail }
@@ -142,7 +160,7 @@ export function getContractProgress(data: ProgressSource): ContractProgress {
     : pending("Thẩm định lại", "Pháp chế, Kế toán hoặc cả hai");
   return {
     start: { label: status === "BO_SUNG" ? "Bổ sung hồ sơ" : "Lập hồ sơ", state: drafting ? "active" : "done", detail: author },
-    internal,
+    internal, khdt,
     assessment: { label: "Thẩm định", state: reviewState ?? (approvedCount === reviews.length ? "done" : "pending") },
     reviews, approvedCount, locked, lockedVersion: locked ? levelOneVersion : undefined, current,
     returnedBy: returned && [returned.role, person(returned)].filter(Boolean).join(" · "),

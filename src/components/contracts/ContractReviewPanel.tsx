@@ -1,16 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Ban, Check, ChevronRight, Clock3, FileStack, GitCompareArrows, ListChecks, Loader2, MessageCirclePlus, Reply, RotateCcw, Scan, Undo2, UserRoundPlus } from "lucide-react";
+import { Ban, Check, ChevronRight, Clock3, FileStack, GitCompareArrows, MessageCirclePlus, Reply, RotateCcw, Scan, Undo2, UserRoundPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { ContractComment, ContractDetailData } from "@/lib/contract";
+import { versionLabel, type ContractComment, type ContractDetailData } from "@/lib/contract";
 import { cn } from "@/lib/utils";
-import { maxSuggestions } from "@/lib/validations/contract";
 import { AssessmentProgress } from "./ContractAssessment";
-import { ContractSuggestionDiff, ResolveButtons, type ResolutionActions } from "./ContractInlineSuggestion";
+import { ContractSuggestionDiff, suggestionLabel } from "./ContractInlineSuggestion";
 import { ContractProgressPanel } from "./ContractProgressPanel";
 import { scopeLabels } from "./contract-progress";
 import { commentTone, formatAmount, formatContractDate } from "./contract-view";
@@ -18,18 +16,13 @@ import { commentTone, formatAmount, formatContractDate } from "./contract-view";
 type Props = {
   data: ContractDetailData;
   version: number;
-  onVersion: (version: number) => void;
+  onVersion: (version: number, showComments?: boolean) => void;
   tab: string;
   onTab: (tab: string) => void;
   focus?: {id: number};
   onLocate: (comment: ContractComment) => void;
   onComment: (parent?: ContractComment) => void;
-  resolution: ResolutionActions & {
-    eligible: Set<number>;
-    checked: number[];
-    onSelect: (ids: number[]) => void;
-    onApply: () => void;
-  };
+  busy: boolean;
 };
 
 export function ContractReviewPanel(props: Props) {
@@ -51,7 +44,7 @@ export function ContractReviewPanel(props: Props) {
           <History data={data} />
         </ContractProgressPanel>
       </TabsContent>
-      <TabsContent value="comments" className={cn(content, "p-3")}><Discussion {...props} /></TabsContent>
+      <TabsContent value="comments" className={cn(content, "p-3")}><Discussion key={version} {...props} /></TabsContent>
     </Tabs>
   </Card>;
 }
@@ -71,7 +64,7 @@ function Information({ data, version, onVersion }: Props) {
   const when = (value: string) => value && formatContractDate(value);
   return <div className="@container text-sm">
     <h2 className="mb-4 font-semibold">
-      Thông tin hợp đồng{fields !== data && " · V" + version}
+      Thông tin hợp đồng{fields !== data && " · " + versionLabel(version)}
     </h2>
     <dl className="grid grid-cols-1 gap-x-4 gap-y-3 @min-[20rem]:grid-cols-2">
       {fields.title && fields.title !== data.title && <div className="col-span-full"><Field label="Tên khi trình" value={fields.title} /></div>}
@@ -88,10 +81,10 @@ function Information({ data, version, onVersion }: Props) {
       {data.archiveLocation && <Field label="Nơi lưu bản giấy" value={data.archiveLocation} />}
     </dl>
     <p className="mt-4 text-xs text-muted-foreground">
-      {submitted ? "Đã trình " + formatContractDate(submitted.createdAt, true) : "Cập nhật " + formatContractDate(data.updatedAt, true)}
+      {submitted ? "Tạo phiên bản " + formatContractDate(submitted.createdAt, true) : "Cập nhật " + formatContractDate(data.updatedAt, true)}
     </p>
     <h2 className="mt-5 mb-3 flex items-center gap-2 border-t pt-4 font-semibold">
-      <FileStack aria-hidden className="size-4 text-transfer-ink" /> Phiên bản đã trình
+      <FileStack aria-hidden className="size-4 text-transfer-ink" /> Phiên bản hợp đồng
     </h2>
     {data.versions.length ? <ol className="divide-y">{data.versions.map(item => {
       const count = data.comments.filter(c => c.version === item.version).length;
@@ -100,7 +93,7 @@ function Information({ data, version, onVersion }: Props) {
           aria-pressed={item.version === version} className="h-auto min-h-12 w-full justify-between gap-1 py-2 text-left whitespace-normal"
           onClick={() => onVersion(item.version)}>
           <span className="min-w-0">
-            V{item.version} · {item.author}
+            {versionLabel(item.version)} · {item.author}
             {item.version === data.levelOneVersion && <span className="mt-1 block font-medium text-status-complete-ink">
               Bản chốt mức 1
             </span>}
@@ -112,7 +105,7 @@ function Information({ data, version, onVersion }: Props) {
           <ChevronRight aria-hidden />
         </Button>
       </li>;
-    })}</ol> : <p className="text-muted-foreground">Chưa có phiên bản nào được trình duyệt.</p>}
+    })}</ol> : <p className="text-muted-foreground">{data.workingFile ? "V0 · Bản nháp chưa trình duyệt." : "Chưa có văn bản hợp đồng."}</p>}
   </div>;
 }
 
@@ -145,7 +138,7 @@ function History({ data }: { data: ContractDetailData }) {
             <Icon aria-hidden className="size-4" />
           </span>
           <div className="min-w-0 space-y-1">
-            <p className="text-xs text-muted-foreground">V{item.version} · Đợt {item.round}{review && " · " + item.step}</p>
+            <p className="text-xs text-muted-foreground">{versionLabel(item.version)} · Đợt {item.round}{review && " · " + item.step}</p>
             <h3 className="font-semibold">{item.role} · {item.actor || item.recipient}</h3>
             <p className={cn("font-medium", (returned || recalled) && "text-warning-ink", (!item.endedAt || assigned) && "text-transfer-ink",
               approved && "text-status-complete-ink")}>
@@ -174,11 +167,10 @@ function History({ data }: { data: ContractDetailData }) {
   </div>;
 }
 
-function Discussion({data, version, focus, onComment, onLocate, onVersion, resolution}: Props) {
+function Discussion({data, version, focus, onComment, onLocate, onVersion, busy}: Props) {
   const v = version || data.version;
   const items = data.comments.filter(c => c.version === v);
   const active = data.canComment && v === data.version && !!v;
-  const {canResolve, canApplyWord, busy, eligible, checked, onSelect, onApply} = resolution;
   const discussion = useRef<HTMLDivElement>(null);
   const selected = items.find(item => item.id === focus?.id);
   const threadId = selected?.parentId ?? selected?.id;
@@ -197,12 +189,12 @@ function Discussion({data, version, focus, onComment, onLocate, onVersion, resol
     if (panel && getComputedStyle(panel).overflowY === "auto") {
       const box = target.getBoundingClientRect();
       const bounds = panel.getBoundingClientRect();
-      const top = bounds.top + (discussion.current?.querySelector<HTMLElement>("[data-batch]")?.offsetHeight ?? 0);
+      const top = bounds.top;
       if (box.top < top || box.bottom > bounds.bottom) panel.scrollTop += box.top - top - 8;
     } else if (!isSuggestion) target.scrollIntoView({block:"nearest"});
   }, [focus, threadId, isSuggestion]);
 
-  if (!v) return <p className="text-sm text-muted-foreground">Sau khi trình V1, người duyệt có thể đánh dấu điều khoản và để lại ý kiến tại đây.</p>;
+  if (!v) return <p className="text-sm text-muted-foreground">Sau khi trình V0, người duyệt có thể đánh dấu điều khoản và để lại ý kiến tại đây.</p>;
 
   const replies = new Map<number,ContractComment[]>();
   for (const item of items) {
@@ -214,68 +206,35 @@ function Discussion({data, version, focus, onComment, onLocate, onVersion, resol
   }
   return <div ref={discussion} className="space-y-2 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-semibold">Ý kiến trên V{v}</h2>
+      <h2 className="font-semibold">Ý kiến trên {versionLabel(v)}</h2>
       {active && <Button variant="outline" tone="info" size="sm" className="max-md:min-h-10" disabled={busy} onClick={() => onComment()}>
         <MessageCirclePlus aria-hidden />Thêm ý kiến
       </Button>}
     </div>
     {!version && <p className="text-muted-foreground">Các ý kiến thuộc văn bản đã trình.
-      <Button variant="link" tone="info" className="min-h-10" onClick={() => onVersion(v)}>Xem V{v}</Button>
+      <Button variant="link" tone="info" className="min-h-10" onClick={() => onVersion(v)}>Xem {versionLabel(v)}</Button>
     </p>}
-    {canResolve && (busy || eligible.size > 1) && <div data-batch
-      className="sticky top-16 z-10 -mx-3 flex flex-wrap items-center justify-between gap-1 border-b bg-card px-3 py-2 @min-[55rem]:-top-3">
-      {busy ? <p role="status" className="flex min-h-8 items-center gap-2 font-medium text-transfer-ink">
-        <Loader2 aria-hidden className="size-4 animate-spin" />Đang xử lý đề xuất…
-      </p> : !checked.length ? <Button size="sm" variant="ghost" tone="info" className="px-1.5 text-xs max-md:min-h-10"
-        onClick={() => onSelect([...eligible].slice(0,maxSuggestions))}>
-        <ListChecks aria-hidden />{eligible.size > maxSuggestions ? "Chọn " + maxSuggestions + " đề xuất đầu tiên" : "Chọn tất cả (" + eligible.size + ")"}
-      </Button> : <>
-        <Button size="sm" variant="ghost" className="px-1.5 text-xs max-md:min-h-10" onClick={() => onSelect([])}>
-          Bỏ chọn
-        </Button>
-        <Button size="sm" tone="positive" className="text-xs max-md:min-h-10" onClick={onApply}>
-          <Check aria-hidden />Áp dụng vào Word ({checked.length})
-        </Button>
-        {checked.length === maxSuggestions && <p className="w-full text-xs text-muted-foreground">Mỗi lần áp dụng tối đa {maxSuggestions} đề xuất.</p>}
-      </>}
-    </div>}
-    {!items.length && <p className="text-muted-foreground">Chưa có ý kiến trên V{v}.</p>}
+    {!items.length && <p className="text-muted-foreground">Chưa có ý kiến trên {versionLabel(v)}.</p>}
     {items.filter(c => !c.parentId).map(c => {
       const answers = replies.get(c.id);
       const tone = commentTone(c);
-      const chosen = checked.includes(c.id);
-      const actions = canResolve && (c.suggestion?.status === "open" || c.suggestion?.canUndo);
       return <article key={c.id} data-thread={c.id}
         className={cn("@container/comment space-y-1.5 rounded-lg border px-2.5 py-2",
           tone === "warning" && "border-l-[3px] border-l-warning-ink/70",
           tone === "info" && "border-l-[3px] border-l-transfer-ink/70",
-          threadId === c.id && (tone === "warning" ? "border-warning-ink bg-warning/5" : "border-transfer-ink bg-status-progress-soft/35"),
-          chosen && "ring-2 ring-positive-mark")}>
-        <div className="flex items-start gap-2">
-          {eligible.size > 1 && eligible.has(c.id) && <Checkbox
-            aria-label={"Chọn đề xuất của " + c.author + ", trang " + c.anchor?.page}
-            className="relative border-control-border after:absolute after:-inset-2.5 data-[state=checked]:border-positive data-[state=checked]:bg-positive"
-            disabled={busy || (!chosen && checked.length >= maxSuggestions)} checked={chosen}
-            onCheckedChange={value => onSelect(value === true ? [...checked,c.id] : checked.filter(id => id !== c.id))} />}
-          <CommentHeader item={c} />
-        </div>
+          threadId === c.id && (tone === "warning" ? "border-warning-ink bg-warning/5" : "border-transfer-ink bg-status-progress-soft/35"))}>
+        <CommentHeader item={c} />
         {c.suggestion && <CommentBody body={c.suggestion.replacement} quote={c.anchor?.quote} />}
         {c.body && <CommentBody body={c.body} />}
-        {canResolve && c.suggestion?.status === "open" && (!canApplyWord || !c.anchor?.quote) &&
-          <p className="text-xs text-warning-ink">{!c.anchor?.quote ? "Vùng khoanh cần sửa thủ công." : "Cần đối chiếu và sửa hoặc thay tệp thủ công."}</p>}
-        {(c.anchor || active || actions) && <div className="flex flex-wrap items-center gap-1">
+        {(c.anchor || active) && <div className="flex flex-wrap items-center gap-1">
           {c.anchor && <Button variant="secondary" tone={tone} size="sm" onClick={() => onLocate(c)}
             title={c.anchor.quote || "Xem vùng đã đánh dấu"}
-            className="min-w-0 max-w-[calc(100%-5.5rem)] shrink justify-start text-xs max-md:min-h-10">
+            className="min-w-0 max-w-[calc(100%-5.5rem)] shrink justify-start gap-1 text-xs has-[>svg]:px-1.5 max-md:min-h-10">
             <Scan aria-hidden />
             <span className="shrink-0">Trang {c.anchor.page}</span>
-            <span className={cn("truncate font-normal text-foreground",actions && "@min-[23rem]/comment:sr-only")}>{c.suggestion ? "Xem đoạn góp ý" : c.anchor.quote || "Xem vùng"}</span>
+            <span className="truncate font-normal text-foreground">{c.suggestion ? "Xem chỉnh sửa" : c.anchor.quote || "Xem vùng"}</span>
           </Button>}
-          {actions && <div className="order-last flex w-full flex-wrap items-center gap-1.5 @min-[23rem]/comment:order-none @min-[23rem]/comment:w-auto"
-            title={checked.length ? "Bỏ chọn để xử lý từng đề xuất" : undefined}>
-            <ResolveButtons {...resolution} comment={c} busy={busy || checked.length > 0} compact />
-          </div>}
-          {active && <Button variant="ghost" tone="info" size="sm" disabled={busy} className="ml-auto text-xs max-md:min-h-10" onClick={() => onComment(c)}>
+          {active && <Button variant="ghost" tone="info" size="sm" disabled={busy} className="ml-auto gap-1 text-xs has-[>svg]:px-1.5 max-md:min-h-10" onClick={() => onComment(c)}>
             <Reply aria-hidden />Trả lời
           </Button>}
         </div>}
@@ -306,9 +265,9 @@ function CommentHeader({item}: {item: ContractComment}) {
     {(role || item.suggestion) && <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       {role && <span className={cn("font-medium", tone === "info" ? "text-transfer-ink" : tone === "warning" ? "text-warning-ink" : "text-muted-foreground")}>{role}</span>}
       {item.suggestion && <span className={cn("inline-flex items-center gap-1 font-medium",
-        item.suggestion.status === "open" ? "text-muted-foreground" : "text-positive-ink")}>
-        <GitCompareArrows aria-hidden className="size-3.5" />
-        {{open:"Đề xuất sửa",accepted:"Đã nhận vào nháp Word",kept:"Đã giữ nguyên"}[item.suggestion.status]}
+        item.suggestion.mandatory || item.suggestion.status === "open" ? "text-muted-foreground" : "text-positive-ink")}>
+        <GitCompareArrows aria-hidden className="size-3.5 shrink-0" />
+        {suggestionLabel(item.suggestion)}
       </span>}
     </div>}
   </header>;
@@ -328,7 +287,7 @@ function CommentBody({body, quote}: {body: string; quote?: string}) {
   return <div>
     <p ref={text} className={cn("whitespace-pre-wrap", !expanded && "line-clamp-3")}>
       {quote && quote.length + body.length <= 400 ? <ContractSuggestionDiff quote={quote} replacement={body} />
-        : quote ? <><span className="font-medium">Đề nghị đổi thành </span>{body}</> : body}
+        : quote ? <><span className="font-medium">Sửa thành </span>{body}</> : body}
     </p>
     {clipped && <Button variant="link" tone="info" size="xs" className="px-0 max-md:min-h-10"
       aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
