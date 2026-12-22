@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { loadOfficeScript, type Editor } from "@/lib/office-client";
 
-type Props = { contractId: number; fileId: number; revision: number; mime: string };
+type Props = { contractId: number; fileId: number; revision: number; mime: string; disabled: boolean; onSaved: () => void };
 type Session = Extract<Awaited<ReturnType<typeof openContractOffice>>, { success: true }>;
 
-export function ContractOffice({ contractId, fileId, revision, mime }: Props) {
+export function ContractOffice({ contractId, fileId, revision, mime, disabled, onSaved }: Props) {
   const router = useRouter();
   const mount = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const host = useRef<HTMLDivElement>(null);
@@ -101,24 +101,26 @@ export function ContractOffice({ contractId, fileId, revision, mime }: Props) {
         if (!result.success) { setProblem(result.error); return; }
         if (result.state !== "pending") {
           setSession(null);
+          if (result.state === "saved") onSaved();
           toast.success(result.state === "closed" ? "Đã đóng trình soạn thảo. Tệp trên ERP giữ nguyên."
+            : result.sameAsBaseline ? "Tệp trùng với bản đi thương thảo. Đã giữ nguyên bản chốt."
             : isPdf ? "Đã lưu nháp PDF. Hãy kiểm tra nội dung và bố cục trước khi trình."
-            : "Đã lưu nháp Word. PDF sẽ tự cập nhật.");
+            : "Đã lưu bản nháp Word sau thương thảo.");
           router.refresh();
           return;
         }
       } catch { if (!active) return; }
-      if (attempt === 10) setProblem("ERP chưa nhận xác nhận. Hãy đóng các thẻ ONLYOFFICE còn mở hoặc mở lại để kiểm tra.");
-      if (attempt < 60) timer = setTimeout(() => void poll(attempt + 1), 1800);
+      if (attempt === 30) setProblem("ERP vẫn đang chờ bản lưu. Hãy kiểm tra các thẻ ONLYOFFICE còn mở.");
+      if (attempt < 120) timer = setTimeout(() => void poll(attempt + 1), 1800);
     }
     timer = setTimeout(() => void poll(1), 900);
     return () => { active = false; clearTimeout(timer); };
-  }, [contractId, fileId, isPdf, router, saving, session]);
+  }, [contractId, fileId, isPdf, onSaved, router, saving, session]);
 
   function close() {
     if (busy) return;
     // Có thể quay lại xem hồ sơ trong lúc Office tạo bản lưu. Tiếp tục
-    // kiểm tra đến khi máy chủ nhận tệp. Với Word, hồ sơ theo dõi PDF riêng.
+    // kiểm tra đến khi máy chủ nhận tệp.
     if (saving) {
       if (problem) { setSession(null); router.refresh(); }
       else setMinimized(true);
@@ -142,9 +144,9 @@ export function ContractOffice({ contractId, fileId, revision, mime }: Props) {
   }
 
   return <>
-    <Button type="button" variant="outline" tone="info" size="sm" className="min-h-10" disabled={busy}
+    <Button type="button" variant="outline" tone="info" className="min-h-10" disabled={busy || disabled}
       onClick={session && saving ? () => setMinimized(false) : open}>
-      {busy || (session && saving && !problem) ? <Loader2 className="animate-spin" /> : <FilePenLine />}
+      {busy || (session && saving && !problem) ? <Loader2 className="animate-spin" aria-hidden /> : <FilePenLine aria-hidden />}
       {session && saving ? (problem ? "Kiểm tra bản lưu" : `Đang chờ ${format}`) : `Sửa ${format}`}
     </Button>
     <Dialog open={!!session && !minimized} onOpenChange={value => { if (!value) close(); }}>
@@ -156,7 +158,7 @@ export function ContractOffice({ contractId, fileId, revision, mime }: Props) {
           {!saving && <Button type="button" className="min-h-10" onClick={close}>Đóng và cập nhật</Button>}
         </div>
         <DialogDescription>{saving
-          ? "ONLYOFFICE gửi tệp sau khi đóng cửa sổ sửa cuối cùng. Chờ ERP cập nhật bản PDF rồi hãy trình."
+          ? "ERP sẽ cập nhật bản nháp khi nhận được tệp. Bạn có thể trở về hồ sơ trong lúc chờ."
           : isPdf ? "Chọn Edit PDF → Edit Text, rồi chọn vùng chữ cần sửa. Nếu bản quét không có chữ để sửa, hãy dùng Thay tệp."
           : "Thay đổi được lưu tự động trong Word. Đóng trình soạn thảo để cập nhật bản nháp trong ERP."}</DialogDescription>
         {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}

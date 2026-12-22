@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib";
 import { createCanvas } from "@napi-rs/canvas";
 import {
-  PDFArray, PDFDocument, PDFName, PDFPage, PDFRawStream,
+  PDFArray, PDFDocument, PDFImage, PDFName, PDFPage, PDFRawStream,
   concatTransformationMatrix, drawObject, popGraphicsState, pushGraphicsState,
 } from "pdf-lib";
 import type { PDFPageProxy } from "pdfjs-dist";
@@ -11,6 +11,7 @@ import { DOCUMENT_LIMITS } from "./shared/document-limits";
 
 export class ContractPdfQrError extends Error {}
 
+export const contractSignMark = PDFName.of("SDGContractSign");
 const qrMark = PDFName.of("SDGContractQR");
 const saveOptions = { addDefaultPage: false, updateFieldAppearances: false };
 
@@ -49,7 +50,12 @@ function isQrLayer(stream: PDFRawStream) {
 const legacyLayer = /^q\s+BT\s+0\.72 0\.08 0\.05 rg\s+\/\S+-\d+ 11 Tf\s+24 TL\s+1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm\s+<[\da-fA-F]+> Tj\s+T\*\s+ET\s+Q\s*$/;
 
 async function removeLegacyLabel(page: PDFPage, proxy: PDFPageProxy) {
-  if (!(page.node.Contents() instanceof PDFArray)) return;
+  // Không trích xuất toàn bộ chữ trên từng trang khi không có luồng vẽ nhãn cũ.
+  const contents = page.node.Contents();
+  if (!(contents instanceof PDFArray) || !contents.asArray().some(ref => {
+    const stream = page.doc.context.lookup(ref);
+    return stream instanceof PDFRawStream && legacyLayer.test(smallStream(stream));
+  })) return;
   const [left, bottom, right, top] = proxy.view;
   const labels = Object.values(legacyContractPdfLabels);
   const { items } = await proxy.getTextContent();
@@ -89,37 +95,49 @@ async function placement(proxy: PDFPageProxy, modules: number) {
   throw new ContractPdfQrError("Trang " + proxy.pageNumber + " không đủ lề trống ở góc dưới bên trái để chèn mã QR.");
 }
 
+export async function embedContractQr(doc: PDFDocument, url: string) {
+  if (url.length > 512 || !/^https?:\/\//i.test(url))
+    throw new ContractPdfQrError("Địa chỉ tra cứu hợp đồng không hợp lệ.");
+  return doc.embedPng(await QRCode.toBuffer(url, { errorCorrectionLevel: "M", margin: 4, scale: 8 }));
+}
+
+// Đối tác có thể gửi lại bản đã in từ ERP. Bỏ riêng lớp QR thương thảo cũ
+// trước khi đo khoảng trống. Dấu nhận diện không cấp quyền hoặc xác thực nội dung.
+export async function forEachContractPrintPage(
+  doc: PDFDocument, source: Buffer, draw: (page: PDFPage, proxy: PDFPageProxy) => Promise<void>,
+) {
+  if (doc.getPageCount() < 1 || doc.getPageCount() > DOCUMENT_LIMITS.pdf.maxPages)
+    throw new ContractPdfQrError("Số trang PDF vượt giới hạn.");
+  const pages = doc.getPages();
+  const restamp = pages.map(page => filterLayers(page, isQrLayer)).some(Boolean);
+  const pdf = await openPdf(restamp ? await doc.save(saveOptions) : source);
+  try {
+    for (const [index, page] of pages.entries()) {
+      const proxy = await pdf.doc.getPage(index + 1);
+      await removeLegacyLabel(page, proxy);
+      await draw(page, proxy);
+      proxy.cleanup();
+    }
+  } finally { await pdf.task.destroy(); }
+}
+
 /** Chỉ tạo bản xem/in. Tệp có trường ký phải nguyên byte, kể cả khi tải lại. */
 export async function stampContractPdfQr(source: Buffer, url: string): Promise<Buffer> {
   try {
     if (!source.length || source.length > DOCUMENT_LIMITS.files.maxBytes)
       throw new ContractPdfQrError("Dung lượng PDF vượt giới hạn.");
     const doc = await PDFDocument.load(source, { updateMetadata: false });
-    if (hasSignatureFields(doc)) return source;
-    if (doc.getPageCount() < 1 || doc.getPageCount() > DOCUMENT_LIMITS.pdf.maxPages)
-      throw new ContractPdfQrError("Số trang PDF vượt giới hạn.");
-    if (url.length > 512 || !/^https?:\/\//i.test(url))
-      throw new ContractPdfQrError("Địa chỉ tra cứu hợp đồng không hợp lệ.");
-
-    // Đối tác có thể gửi lại bản đã in từ ERP. Bỏ riêng lớp QR cũ trước khi
-    // đo khoảng trống. Dấu nhận diện không cấp quyền và không xác thực nội dung.
-    const pages = doc.getPages();
-    const restamp = pages.map(page => filterLayers(page, isQrLayer)).some(Boolean);
-    const pdf = await openPdf(restamp ? await doc.save(saveOptions) : source);
-    try {
-      const qr = await doc.embedPng(await QRCode.toBuffer(url, { errorCorrectionLevel: "M", margin: 4, scale: 8 }));
-      for (const [index, page] of pages.entries()) {
-        const proxy = await pdf.doc.getPage(index + 1);
-        await removeLegacyLabel(page, proxy);
-        const matrix = await placement(proxy, qr.width / 8);
-        const name = page.node.newXObject("SDGContractQR", qr.ref);
-        const layer = doc.context.contentStream([
-          pushGraphicsState(), matrix, drawObject(name), popGraphicsState(),
-        ], { SDGContractQR: "V1" });
-        page.node.addContentStream(doc.context.register(layer));
-        proxy.cleanup();
-      }
-    } finally { await pdf.task.destroy(); }
+    if (hasSignatureFields(doc) || doc.catalog.has(contractSignMark)) return source;
+    let qr: PDFImage | undefined;
+    await forEachContractPrintPage(doc, source, async (page, proxy) => {
+      qr ??= await embedContractQr(doc, url);
+      const matrix = await placement(proxy, qr.width / 8);
+      const name = page.node.newXObject("SDGContractQR", qr.ref);
+      const layer = doc.context.contentStream([
+        pushGraphicsState(), matrix, drawObject(name), popGraphicsState(),
+      ], { SDGContractQR: "V1" });
+      page.node.addContentStream(doc.context.register(layer));
+    });
     return Buffer.from(await doc.save(saveOptions));
   } catch (error) {
     if (error instanceof ContractPdfQrError) throw error;

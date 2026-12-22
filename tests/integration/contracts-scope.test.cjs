@@ -8,6 +8,8 @@ const { CONTRACT_ACTIONS } = require("../../src/lib/role-catalog.ts");
 const { db } = require("../../src/lib/db.ts");
 const { readAccountSession } = require("../../src/lib/account-session.ts");
 const { hasContractRecords } = require("../../src/lib/contract-access.ts");
+const { notifyContractDifferences } = require("../../src/lib/contract-notices.ts");
+const { notificationAccess } = require("../../src/lib/notification-access.ts");
 const { loadContractRegister, loadContractDetail } = require("../../src/lib/contract-queries.ts");
 after(() => db.$disconnect());
 
@@ -88,6 +90,59 @@ function decided(person, delegated = false) {
   };
 }
 const legal = ["LEGAL_REVIEW", "LEGAL_ASSIGN"];
+
+test("PC01 · Báo cáo chỉ gửi một lần cho mỗi tài khoản đồng duyệt đúng bản, đợt và vai trò", async () => {
+  const c = await company();
+  const h = await c.contract();
+  const lawyer = await c.account("Pháp chế kiêm Văn thư", ["ARCHIVE"]);
+  const accountant = await c.account("Kiêm hai cấp Kế toán");
+  const previous = await c.account("Người duyệt trước");
+  const first = await submit(h, 1, "DUYET_DONG_THOI");
+  const current = await submit(h, 2, "CHO_BAN_QUET");
+  const version = current.ref.phien_ban_id;
+  const vote = (person, role, extra = {}) => current.task(person, {
+    ...decided(person), buoc: "DUYET_DONG_THOI", vai_tro: role, ...extra,
+  });
+  await first.task(previous, { ...decided(previous), dot_xu_ly: 2 });
+  await vote(previous, "PHAP_CHE", { dot_xu_ly: 1 });
+  await vote(c.author, "TRUONG_PHONG");
+  await vote(lawyer, "PHAP_CHE");
+  await vote(accountant, "KE_TOAN_TRUONG");
+  await vote(accountant, "TRUONG_PHONG_KE_TOAN");
+  await current.task(lawyer, { vai_tro: "VAN_THU" });
+  const base = { company_id: c.id, hop_dong_id: h.id, loai: "HOP_DONG", tai_khoan_nhan_id: lawyer.user };
+  await db.thong_bao_cong_viec.create({ data: base });
+  await assert.rejects(db.thong_bao_cong_viec.create({ data: base }), { code: "P2002" });
+  const report = async () => db.tep_hop_dong.create({ data: {
+    company_id: c.id, hop_dong_id: h.id, phien_ban_da_duyet_id: version,
+    loai_tep: "BAO_CAO_DOI_CHIEU", ten_tep_goc: "bao-cao.json", loai_mime: "application/json",
+    khoa_luu_tru: randomUUID(), kich_thuoc: 500, sha256: "b".repeat(64),
+    tai_khoan_tao_id: lawyer.user, ma_yeu_cau: randomUUID(),
+  } });
+  const a = await report(), b = await report();
+  const send = (id, v = version, round = 2) => db.$transaction(tx => notifyContractDifferences(tx, h.id, v, round, id));
+  await assert.rejects(send(a.id, version, 1));
+  await assert.rejects(send(a.id, first.ref.phien_ban_id));
+  await assert.rejects(send(current.file.id));
+  const other = await c.contract();
+  await assert.rejects(db.thong_bao_cong_viec.create({
+    data: { ...base, hop_dong_id: other.id, bao_cao_doi_chieu_id: a.id },
+  }), { code: "P2003" });
+  await Promise.all([send(a.id), send(a.id), send(b.id)]);
+  const count = async (person, actionable = false) => {
+    const scope = await notificationAccess(db, await person.session());
+    return db.thong_bao_cong_viec.count({ where: { AND: [scope.owner, actionable ? scope.actionable : scope.visible] } });
+  };
+  assert.equal(await count(lawyer), 3);
+  assert.equal(await count(lawyer, true), 1);
+  assert.equal(await count(accountant), 2);
+  assert.equal(await count(accountant, true), 0);
+  assert.equal(await db.thong_bao_cong_viec.count({ where: { hop_dong_id: h.id } }), 5);
+  await db.hop_dong.update({ where: { id: h.id }, data: { trang_thai: "DA_HUY" } });
+  assert.equal(await count(lawyer), 2);
+  await db.tai_khoan.update({ where: { id: accountant.user }, data: { employee_id: c.author.employee } });
+  assert.equal(await count(accountant), 0);
+});
 
 test("PC01 · Cùng công ty, đúng tài khoản và đúng hồ sơ cho cả năm bảng", async () => {
   const a = await company();
@@ -226,7 +281,10 @@ test("PC01 · Tham gia từ V2 vẫn đọc V1, V3 và bản lưu, ứng viên c
   await v2.task(an, decided(an));
   assert.deepEqual((await an.detail(h)).versions.map(v => v.version), [2, 1]);
   const v3 = await submit(h, 3, "CHO_LUU_TRU");
-  await v3.task(archive, { trang_thai: "CHO_XU_LY", vai_tro: "VAN_THU" });
+  // Văn thư nhận theo nhóm. Lượt cá nhân chỉ hợp lệ sau khi giữ để kiểm tra lại.
+  const turn = await v3.task(archive, { trang_thai: "CHO_XU_LY", vai_tro: "VAN_THU" });
+  assert.equal((await archive.detail(h)).pending, false);
+  await db.luot_xu_ly_hop_dong.update({ where: { id: turn.id }, data: { trang_thai: "CHO_NHOM" } });
   assert.equal((await archive.detail(h)).pending, true);
   assert.equal((await an.detail(h)).pending, false);
   const file = await db.tep_hop_dong.create({ data: {

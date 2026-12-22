@@ -209,7 +209,9 @@ async function reviewedPdf(...pages: string[][]) {
   const font = await doc.embedFont(StandardFonts.Helvetica);
   for (const lines of pages) {
     const page = doc.addPage([600, 800]);
-    lines.forEach((line, i) => page.drawText(line, { x: 60, y: 600 - i * 200, size: 14, font }));
+    lines.forEach((line, i) => page.drawText(line, {
+      x: 60, y: 600 - i * 200, size: Math.min(14, 485 / font.widthOfTextAtSize(line, 1)), font,
+    }));
   }
   return Buffer.from(await doc.save());
 }
@@ -217,6 +219,98 @@ async function reviewedPdf(...pages: string[][]) {
 // Dải chọn bám sát dòng chữ phía trên đường cơ sở của phông trên trang PDF.
 const proposal = (quote: string, replacement: string, page = 1, y = 0.234) => ({
   anchor: { page, quote, rects: [{ x: 0.08, y, width: 0.83, height: 0.018 }] }, replacement,
+});
+
+const marked = (quote: string, replacement: string, n: number) =>
+  ({ ...proposal(quote, replacement), bookmark: "SDG" + String(n).padStart(32, "0") });
+
+function bookmarkText(doc: Awaited<ReturnType<typeof read>>, name: string) {
+  const start = Array.from(doc.getElementsByTagNameNS(word, "bookmarkStart"))
+    .find(node => node.getAttributeNS(word, "name") === name);
+  assert.ok(start);
+  assert.equal(start.parentElement?.localName, "p");
+  const id = start.getAttributeNS(word, "id");
+  let text = "";
+  let inside = false;
+  for (const paragraph of Array.from(doc.getElementsByTagNameNS(word, "p"))) {
+    if (inside) text += "\n";
+    for (const node of Array.from(paragraph.children)) {
+      if (node === start) inside = true;
+      else if (inside) {
+        if (node.localName === "bookmarkEnd" && node.getAttributeNS(word, "id") === id) return text;
+        text += node.textContent;
+      }
+    }
+  }
+  assert.fail("Thiếu mốc đóng cho " + name);
+}
+
+test("Đặt mốc bao đúng chữ thay trong cùng run, giữ định dạng và sửa tiếp được cả câu qua các mốc", async () => {
+  const line = "Pay 30 days or 45 days later.";
+  const original = fixture("<w:p>" + run(line, "<w:rPr><w:b/></w:rPr>") + "</w:p>");
+  const first = marked("30 days", "60 working days", 1), last = marked("45 days", "a week", 2);
+  const updated = await applyReviewedWordSuggestions(original, await reviewedPdf([line]), [first, last]);
+  const doc = await read(updated);
+  const after = "Pay 60 working days or a week later.";
+  assert.equal(doc.documentElement?.textContent, after);
+  assert.equal(bookmarkText(doc, first.bookmark), "60 working days");
+  assert.equal(bookmarkText(doc, last.bookmark), "a week");
+  assert.equal(doc.getElementsByTagNameNS(word, "b").length, 5);
+  const edited = await applyReviewedWordSuggestions(updated, await reviewedPdf([after]), [proposal(after, "Pay now.")]);
+  assert.equal((await read(edited)).documentElement?.textContent, "Pay now.");
+});
+
+test("Mốc qua nhiều run và nhiều w:t giữ nguyên chữ quanh vùng, phần in nghiêng, tab và xuống dòng", async () => {
+  const bytes = fixture("<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Start. </w:t><w:t>See </w:t></w:r>" +
+    run("Annex", "<w:rPr><w:i/></w:rPr>") + "<w:r><w:t> 01.</w:t><w:t> End.</w:t></w:r></w:p></w:tc></w:tr></w:tbl>");
+  const edit = marked("See Annex 01", "Read Annex 10\nMore\ttext", 3);
+  const doc = await read(await applyReviewedWordSuggestions(bytes, await reviewedPdf(["Start. See Annex 01. End."]), [edit]));
+  assert.equal(doc.documentElement?.textContent, "Start. Read Annex 10Moretext. End.");
+  assert.equal(bookmarkText(doc, edit.bookmark), "Read Annex 10\nMoretext");
+  assert.equal(doc.getElementsByTagNameNS(word, "i")[0].parentElement?.parentElement?.textContent, "Annex");
+  for (const key of ["tab", "tc"]) assert.equal(doc.getElementsByTagNameNS(word, key).length, 1);
+  assert.equal(doc.getElementsByTagNameNS(word, "br").length, 0);
+  assert.equal(doc.getElementsByTagNameNS(word, "p").length, 2);
+});
+
+test("Mục không gắn mốc đứng sau trên cùng run vẫn chỉ được ghi một lần", async () => {
+  const line = "See Annex 01 and Annex 02.";
+  const first = marked("Annex 01", "Annex 11", 1);
+  const edits = [first, proposal("Annex 02", "Annex 12\ncontinued")];
+  const doc = await read(await applyReviewedWordSuggestions(wordFixture(line), await reviewedPdf([line]), edits));
+  assert.equal(doc.documentElement?.textContent, "See Annex 11 and Annex 12continued.");
+  assert.deepEqual(Array.from(doc.getElementsByTagNameNS(word, "p"), p => p.textContent),
+    ["See Annex 11 and Annex 12", "continued."]);
+  assert.equal(bookmarkText(doc, first.bookmark), "Annex 11");
+});
+
+test("Dùng ID riêng, giữ dấu trang người soạn và từ chối trùng tên hoặc mốc sai", async () => {
+  const line = "See Annex 01.";
+  const bytes = fixture('<w:p><w:bookmarkStart w:id="1" w:name="Source"/>' +
+    run("See ") + '<w:bookmarkEnd w:id="1"/>' + run("Annex 01.") + "</w:p>");
+  const pdf = await reviewedPdf([line]);
+  const edit = marked("Annex 01", "Annex 10", 4);
+  const next = await applyReviewedWordSuggestions(bytes, pdf, [edit]);
+  const doc = await read(next);
+  assert.equal(bookmarkText(doc, "Source"), "See ");
+  assert.equal(bookmarkText(doc, edit.bookmark), "Annex 10");
+  assert.deepEqual(Array.from(doc.getElementsByTagNameNS(word, "bookmarkStart"), n => n.getAttributeNS(word, "id")), ["1", "2"]);
+  await assert.rejects(applyReviewedWordSuggestions(bytes, pdf, [proposal("See Annex", "Read")]), manual);
+  await assert.rejects(applyReviewedWordSuggestions(bytes, pdf, [{ ...edit, bookmark: "error" }]), /dấu trang/);
+  await assert.rejects(applyReviewedWordSuggestions(bytes, pdf, [edit, marked("See", "Read", 4)]), /dấu trang/);
+  await assert.rejects(applyReviewedWordSuggestions(next, await reviewedPdf(["See Annex 10."]),
+    [marked("Annex 10", "Annex 20", 4)]), /dấu trang/);
+});
+
+test("Mốc chỉ bao cả số 0 đầu khi người dùng đã nhập đủ dãy", async () => {
+  const bytes = fixture("<w:p>" + run("ID: 0") + run("12345678901.") + "</w:p>");
+  const pdf = await reviewedPdf(["ID: 012345678901."]);
+  for (const replacement of ["12345678902", "012345678902"]) {
+    const edit = marked("12345678901", replacement, 5);
+    const doc = await read(await applyReviewedWordSuggestions(bytes, pdf, [edit]));
+    assert.equal(bookmarkText(doc, edit.bookmark), replacement);
+    assert.equal(doc.documentElement?.textContent, "ID: 012345678902.");
+  }
 });
 
 test("Xác nhận một lần cho các đoạn trùng trên cùng trang, khác trang và dãy thiếu số 0 đầu", async () => {
@@ -253,4 +347,53 @@ test("Đoạn trùng phải khớp cả lớp chữ PDF, vị trí và ngữ c�
     (e: unknown) => e instanceof ContractWordSuggestionError && e.changeIndex === 1 && /vị trí/.test(e.message));
   await assert.rejects(applyReviewedWordSuggestions(wordFixture("ID: 012345678901."), await reviewedPdf(["ID: 12345678901."]),
     [proposal("12345678901", "12345678902")]), manual);
+});
+
+test("Kiểm tra tọa độ kể cả với một vị trí duy nhất và không thay một phần số", async () => {
+  const bytes = wordFixture("Code 01. Total 101.");
+  const pdf = await reviewedPdf(["Code 01.", "Total 101."]);
+  await assert.rejects(applyReviewedWordSuggestions(bytes, pdf, [proposal("Code", "Item", 1, 0.484)]), /Chưa xác định/);
+  await assert.rejects(applyReviewedWordSuggestions(bytes, pdf, [proposal("01", "10", 1, 0.484)]), manual);
+  const updated = await read(await applyReviewedWordSuggestions(bytes, pdf, [proposal("01", "10")]));
+  assert.equal(updated.documentElement?.textContent, "Code 10. Total 101.");
+});
+
+test("Dấu danh sách tự động hai phía, hai vị trí trùng cùng dòng và tiêu đề viết hoa", async () => {
+  const list = (text: string) => '<w:p><w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr>' + run(text) + "</w:p>";
+  const bytes = fixture("<w:p>" + run("See Annex 01.") + "</w:p>" + list("a) Annex 01;") + list("b) Next") +
+    "<w:p>" + run("ANNEX 01") + "</w:p>");
+  const pdf = await reviewedPdf(["See Annex 01.", "• a) Annex 01;", "• b) Next"], ["ANNEX 01"]);
+  const updated = await read(await applyReviewedWordSuggestions(bytes, pdf, [
+    proposal("ANNEX 01", "ANNEX 10", 2), proposal("Annex 01", "Annex 10", 1, 0.484),
+  ]));
+  assert.equal(updated.documentElement?.textContent, "See Annex 01.a) Annex 10;b) NextANNEX 10");
+  assert.equal(updated.getElementsByTagNameNS(word, "numPr").length, 2);
+  // Không tự ý bỏ ký tự khác biệt nếu đoạn Word không có thuộc tính danh sách.
+  await assert.rejects(applyReviewedWordSuggestions(wordFixture("See Annex 01. a) Annex 01; b) Next"), pdf,
+    [proposal("Annex 01", "Annex 10", 1, 0.484)]), /Chưa xác định/);
+
+  const repeated = await reviewedPdf(["Annex 01 or Annex 01."]);
+  const second = proposal("Annex 01", "Annex 10");
+  second.anchor.rects[0].x = 0.22;
+  const sameLine = await read(await applyReviewedWordSuggestions(wordFixture("Annex 01 or Annex 01."), repeated, [second]));
+  assert.equal(sameLine.documentElement?.textContent, "Annex 01 or Annex 10.");
+});
+
+test("Mở rộng ngữ cảnh xa hơn 188 ký tự, vẫn chặn khi hai đoạn giống hệt", async () => {
+  const tail = "identical text ".repeat(21);
+  const a = "Clause A " + tail + "Annex 01.";
+  const b = "Clause B " + tail + "Annex 01.";
+  const pdf = await reviewedPdf([a], [b]);
+  const edit = proposal("Annex 01", "Annex 10", 2);
+  const updated = await read(await applyReviewedWordSuggestions(wordFixture(a + " " + b), pdf, [edit]));
+  assert.equal(updated.documentElement?.textContent, a + " " + b.replace("01", "10"));
+  await assert.rejects(applyReviewedWordSuggestions(wordFixture(b + " " + b), pdf, [edit]), /Chưa xác định/);
+});
+
+test("Định vị một cụm xuất hiện hơn 12 lần, giữ nguyên các đoạn còn lại", async () => {
+  const clauses = Array.from({ length: 15 }, (_, i) => "Clause " + (i + 1) + ": Annex 01.");
+  const pdf = await reviewedPdf(...clauses.map(line => [line]));
+  const bytes = wordFixture(clauses.join(" "));
+  const edited = await read(await applyReviewedWordSuggestions(bytes, pdf, [proposal("Annex 01", "Annex 10", 14)]));
+  assert.equal(edited.documentElement?.textContent, clauses.join(" ").replace("14: Annex 01", "14: Annex 10"));
 });

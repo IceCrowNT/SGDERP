@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { CONTRACT_STATUS, registerHref, type ContractQuery, type ContractStatus } from "@/lib/contract";
+import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
+import { CONTRACT_STATUS, contractApprovalRoutes, registerHref, type ContractQuery, type ContractStatus, type NegotiationChanges } from "@/lib/contract";
 
 const id = z.number().int().positive().max(2147483647);
 const text = (max: number) => z.string().trim().max(max, `Tối đa ${max} ký tự.`).refine(
@@ -11,6 +12,7 @@ const optionalDay = z.union([z.literal(""), z.string().date("Ngày không hợp 
 
 export const contractDraftSchema = z.object({
   requestId: z.string().uuid(),
+  approvalRoute: z.enum(contractApprovalRoutes).optional(),
   id: id.optional(),
   revision: id.optional(),
   title: text(255).refine(Boolean, "Nhập tên hợp đồng."),
@@ -35,6 +37,27 @@ export const contractDraftSchema = z.object({
 });
 
 const revision = { id, revision: id };
+export const contractSignSchema = z.object({
+  ...revision, versionId: id, recipientCount: id, requestId: z.string().uuid(),
+}).strict();
+const archiveInput = { ...revision, versionId: id, requestId: z.string().uuid() };
+const formId = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(id);
+export const contractScanSchema = z.object({
+  id: formId, revision: formId, versionId: formId, requestId: archiveInput.requestId,
+  file: z.custom<File>(value => typeof File !== "undefined" && value instanceof File &&
+    value.size > 0 && value.size <= DOCUMENT_LIMITS.files.maxBytes && /\.pdf$/i.test(value.name),
+    "Chọn một bản quét PDF tối đa 10 MiB."),
+}).strict();
+export const contractCompareSchema = z.object({ ...archiveInput, scanId: id }).strict();
+const decisionInput = { ...archiveInput, scanId: id, reportId: id };
+const archiveReason = text(1000).refine(Boolean, "Nhập lý do để lưu cùng lịch sử xử lý.");
+export const contractArchiveSchema = z.discriminatedUnion("decision", [
+  z.object({ ...archiveInput, decision: z.literal("assign"), accountId: id, employeeId: id }).strict(),
+  z.object({ ...decisionInput, decision: z.literal("hold"), reason: archiveReason }).strict(),
+  z.object({ ...decisionInput, decision: z.literal("cancel"), reason: archiveReason }).strict(),
+  z.object({ ...decisionInput, decision: z.literal("archive"), received: z.literal(true),
+    location: text(255).optional(), reason: text(1000).optional() }).strict(),
+]);
 const negotiation = { ...revision, requestId: z.string().uuid(), note: text(3000).optional() };
 export const contractNegotiationSchema = z.discriminatedUnion("decision", [
   z.object({ ...negotiation, decision: z.literal("reassess"), scope: z.enum(["PHAP_CHE","KE_TOAN","CA_HAI"]) }).strict(),
@@ -69,8 +92,73 @@ export const contractSuggestionSchema = z.object({
   reason:text(3000),
 }).strict();
 
+// Ngắt dòng trên PDF có thể chỉ do dàn trang. Khi đã đối chiếu với Word,
+// giữ ranh giới đoạn để nhận cả gộp và tách mà không thay chữ.
+export function contractSuggestionText(value: string, keepParagraphs = false) {
+  const text = value.trim().normalize("NFC");
+  return keepParagraphs ? text.split(/\r\n?|\n/).map(line => line.trim().replace(/\s+/gu, " ")).join("\n") : text.replace(/\s+/gu, " ");
+}
+
 const wordOffset = z.number().int().nonnegative().max(2147483647);
 export const maxSuggestions = 50;
+
+const directEdit = {
+  anchor:contractAnchorSchema.extend({quote:text(2000).refine(Boolean, "Hãy bôi đen đoạn chữ cần sửa.")}),
+  ...contractSuggestionSchema.shape,
+};
+const draftRequest = { ...revision, version:id, requestId:z.string().uuid() };
+export const negotiationDraftSchema = z.discriminatedUnion("action", [
+  z.object({...draftRequest, action:z.literal("save"), ...directEdit, editId:z.string().uuid().optional()}).strict(),
+  z.object({...draftRequest, action:z.literal("remove"), editId:z.string().uuid()}).strict(),
+  z.object({...draftRequest, action:z.literal("discard")}).strict(),
+]);
+
+// Chỉ máy chủ lập danh sách này, gắn với đúng cặp tệp đã dùng để dựng nháp.
+export const negotiationChangesSchema = z.object({
+  baseVersion:id, baseVersionId:id, baseSourceId:id, basePdfId:id,
+  requestHash:z.string().regex(/^[a-f0-9]{64}$/),
+  edits:z.array(z.object({
+    id:z.string().uuid(), ...directEdit,
+    bookmark:z.string().regex(/^SDG[a-f0-9]{32}$/).optional(),
+    // PDF sau dàn trang còn có số thứ tự tự động ngoài phần chữ đã nhập.
+    after:z.array(contractAnchorSchema.extend({quote:text(DOCUMENT_LIMITS.pdf.pageChars).refine(Boolean)}))
+      .min(1).max(DOCUMENT_LIMITS.pdf.maxPages).optional(),
+    context:z.object({prefix:z.string().max(360), suffix:z.string().max(360)}).strict().optional(),
+  }).strict()).min(1).max(maxSuggestions),
+}).strict();
+
+// Kết quả tự động chỉ để đọc. Một đoạn mới không có tọa độ gốc, đoạn bị xóa
+// không có nội dung sau. Không nới điều kiện của đề xuất do người dùng nhập.
+const wordQuote = text(DOCUMENT_LIMITS.files.wordChars);
+export const wordComparisonSchema = negotiationChangesSchema.omit({requestHash:true}).extend({
+  source:z.literal("word"),
+  status:z.enum(["ready","partial","unavailable"]),
+  edits:z.array(z.object({
+    id:z.string().uuid(),
+    anchor:z.union([
+      contractAnchorSchema.extend({quote:wordQuote.refine(Boolean)}),
+      z.object({page:z.literal(0), rects:z.tuple([]), quote:wordQuote}).strict(),
+    ]),
+    replacement:wordQuote,
+    reason:z.literal(""),
+    after:negotiationChangesSchema.shape.edits.element.shape.after,
+    context:negotiationChangesSchema.shape.edits.element.shape.context,
+  }).strict()).max(1000),
+}).strict();
+
+export function isWordComparison(value:unknown) {
+  return !!value && typeof value === "object" && "source" in value && value.source === "word";
+}
+
+export function negotiationChanges(value:unknown): NegotiationChanges | undefined {
+  if (!value) return;
+  if (isWordComparison(value)) {
+    const {baseVersion, edits, source, status} = wordComparisonSchema.parse(value);
+    return {baseVersion, edits, source, status};
+  }
+  const {baseVersion, edits} = negotiationChangesSchema.parse(value);
+  return {baseVersion, edits};
+}
 
 // Quyết định và tệp trước/sau do máy chủ ghi, tuyệt đối không nhận qua vị trí từ trình duyệt.
 export const storedContractAnchorSchema = contractAnchorSchema.extend({
@@ -91,10 +179,12 @@ export const storedContractAnchorSchema = contractAnchorSchema.extend({
 export const contractCommentSchema = z.object({
   ...revision, version:id, body:text(3000).optional(), suggestion:contractSuggestionSchema.optional(),
   anchor:contractAnchorSchema.optional(), parentId:id.optional(),
+  edit:z.object({commentId:id, updatedAt:z.string().datetime({precision:3})}).strict().optional(),
 }).strict().superRefine((v,ctx) => {
   if (v.parentId && v.anchor)
     ctx.addIssue({code:"custom",message:"Phản hồi dùng vị trí đã đánh dấu của ý kiến gốc."});
   if (!v.suggestion) {
+    if (v.edit) ctx.addIssue({code:"custom",path:["edit"],message:"Chỉ có thể sửa lại nội dung thay thế đã ghi."});
     if (!v.body) ctx.addIssue({code:"custom",path:["body"],message:"Nhập ý kiến."});
     return;
   }
@@ -102,7 +192,8 @@ export const contractCommentSchema = z.object({
     ctx.addIssue({code:"custom",message:"Chọn đoạn hoặc vùng để đề xuất sửa."});
   if (!v.anchor?.quote)
     ctx.addIssue({code:"custom",path:["suggestion"],message:"Hãy bôi đoạn chữ cần thay. Vùng khoanh chỉ dùng để ghi ý kiến."});
-  if (v.anchor?.quote?.replace(/\s+/g, " ") === v.suggestion.replacement.replace(/\s+/g, " "))
+  // Máy chủ kiểm tra thêm theo nguồn thật của từng hồ sơ khi thử áp dụng.
+  if (v.anchor?.quote && contractSuggestionText(v.anchor.quote, true) === contractSuggestionText(v.suggestion.replacement, true))
     ctx.addIssue({code:"custom",path:["suggestion"],message:"Nội dung đề xuất trùng với đoạn đã chọn."});
 });
 

@@ -73,7 +73,7 @@ export function AiGovernance({ initial, initialConnections }: { initial: Governa
         onInteractOutside={event => event.preventDefault()}>
       <DialogHeader className={editingContract ? "gap-1 px-4 pt-4 pr-10 text-left sm:px-6 sm:pt-5" : undefined}>
         <DialogTitle>{policy ? `Ngân sách · ${policy.name}` : account ? "Hạn mức tài khoản" : job ? AI_JOB_LABELS[job] : editingContract ? "Trợ lý Hợp đồng" : "Cấu hình AI"}</DialogTitle>
-        <DialogDescription>{editingContract ? "Cấu hình chung cho cả công ty. Đối chiếu bản ký sẽ có ở giai đoạn 6." : "Thay đổi áp dụng cho lần gọi tiếp theo. Lịch sử sử dụng được giữ nguyên."}</DialogDescription>
+        <DialogDescription>{editingContract ? "Cả công ty dùng chung cấu hình này để đọc hợp đồng và đối chiếu bản ký." : "Thay đổi áp dụng cho lần gọi tiếp theo. Lịch sử sử dụng được giữ nguyên."}</DialogDescription>
       </DialogHeader>
       {policy && <AiPolicyForm key={policy.version} row={policy} done={() => reload()} />}
       {account && <AiLimitForm key={account.version} row={account} done={() => reload()} />}

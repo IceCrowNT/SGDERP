@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
-import type { ContractDraftInput, ContractSaveResult } from "@/lib/contract";
+import type { ContractApprovalRoute, ContractDraftInput, ContractSaveResult } from "@/lib/contract";
 import { createRequestId } from "@/lib/request-id";
 import { contractDraftSchema } from "@/lib/validations/contract";
 import { detailHref } from "./contract-view";
@@ -20,13 +20,13 @@ import { ContractFilePicker } from "./ContractFilePicker";
 import { ContractDraftFields } from "./ContractDraftFields";
 
 type DraftProps = {
-  draft?: Omit<ContractDraftInput, "requestId">;
+  draft?: Omit<ContractDraftInput, "requestId" | "approvalRoute">;
+  initialApprovalRoute?: ContractApprovalRoute;
   backHref: string;
-  otherReaderCount?: number;
   source?: { fileId: number; autoOpen?: boolean; onOpen?: () => void };
 };
 
-export function ContractDraftDialog({ draft, backHref, source, otherReaderCount }: DraftProps) {
+export function ContractDraftDialog({ draft, initialApprovalRoute, backHref, source }: DraftProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const saving = useRef(false);
@@ -34,7 +34,7 @@ export function ContractDraftDialog({ draft, backHref, source, otherReaderCount 
   const reader = useContractReading(form, saving);
   const document = source && draft?.id && draft.revision
     ? { id: draft.id, revision: draft.revision, fileId: source.fileId } : undefined;
-  const { isSubmitting, isDirty, errors } = form.formState;
+  const { isSubmitting, isDirty, errors, defaultValues } = form.formState;
   const { upload, result: reading } = reader;
 
   function changeOpen(next: boolean) {
@@ -44,7 +44,9 @@ export function ContractDraftDialog({ draft, backHref, source, otherReaderCount 
       form.reset({
         title: "", number: "", type: "", partner: "", taxCode: "", amount: "", currency: "VND",
         signedOn: "", validFrom: "", validTo: "",
-        ...draft, requestId: createRequestId(),
+        ...draft,
+        ...(initialApprovalRoute && { approvalRoute: initialApprovalRoute }),
+        requestId: createRequestId(),
       });
       if (document) void reader.read(document);
     }
@@ -63,6 +65,12 @@ export function ContractDraftDialog({ draft, backHref, source, otherReaderCount 
 
   async function save(input: ContractDraftInput) {
     if (saving.current || reader.blocked) return;
+    // So với dữ liệu lúc mở, tránh ghi lại nháp sau khi người dùng sửa rồi nhập lại giá trị cũ.
+    if (draft?.id && !upload && defaultValues &&
+        (Object.keys(input) as (keyof ContractDraftInput)[]).every(key => input[key] === defaultValues[key])) {
+      changeOpen(false);
+      return;
+    }
     saving.current = true;
     try {
       const result: ContractSaveResult = await saveContractDraft(input, reader.sourceForm());
@@ -95,14 +103,15 @@ export function ContractDraftDialog({ draft, backHref, source, otherReaderCount 
           {document ? <><ScanText aria-hidden />Đọc thông tin</> : draft ? <><Pencil aria-hidden />Sửa thông tin hồ sơ</> : <><Plus aria-hidden />Lập hợp đồng</>}
         </Button>
       </DialogTrigger>
-      <DialogContent showCloseButton={false} className={cn("max-h-[85dvh] w-[95vw] scroll-pb-32 grid-cols-1 gap-0 overflow-y-auto p-0 sm:max-w-xl", !draft && "sm:max-w-2xl lg:max-w-5xl")}
+      <DialogContent showCloseButton={false} className={cn("max-h-[85dvh] w-[95vw] scroll-pb-32 grid-cols-1 gap-0 overflow-y-auto p-0 sm:max-w-xl",
+        !draft && (upload ? "sm:max-w-2xl lg:max-w-5xl" : "sm:max-w-[51.5rem]"))}
         onInteractOutside={event => { if (isDirty || isSubmitting || upload) event.preventDefault(); }}>
         <DialogHeader className="px-5 pt-5 text-left">
           <DialogTitle>{document ? "Điền thông tin từ văn bản" : draft ? "Sửa thông tin hồ sơ" : "Lập hợp đồng"}</DialogTitle>
           <DialogDescription className={draft ? "" : "sr-only"}>{document
             ? "Dữ liệu đã lưu hoặc nhập tay được giữ nguyên. Xem nguồn, sửa nếu cần rồi lưu nháp để xác nhận."
             : draft ? "Thao tác này chỉ cập nhật thông tin hồ sơ. Văn bản gốc được giữ nguyên."
-            : "Chọn tệp để điền thông tin hoặc nhập tay rồi lưu nháp."}</DialogDescription>
+            : "Word (.docx) hoặc PDF · Tối đa 10 MB"}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form noValidate onSubmit={event => void form.handleSubmit(save, () => toast.error("Kiểm tra các trường được đánh dấu."))(event)}>
@@ -112,12 +121,12 @@ export function ContractDraftDialog({ draft, backHref, source, otherReaderCount 
                   <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
                     <FileText aria-hidden className="size-10 shrink-0 rounded-lg bg-card p-2 text-transfer-ink" />
                     <div className="min-w-0">
-                      <p className="font-semibold [overflow-wrap:anywhere]">{upload ? "V0 · " + upload.file.name : "Đọc thông tin từ hợp đồng"}</p>
-                      <div role="status" className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                      <p className="font-semibold [overflow-wrap:anywhere]">{upload ? "Bản soạn thảo · " + upload.file.name : "Chọn tệp hoặc nhập thông tin"}</p>
+                      {upload && <div role="status" className="mt-0.5 text-xs leading-5 text-muted-foreground">
                         {reader.loading ? <span className="flex items-center gap-1 text-transfer-ink">
                           <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />Đang đọc thông tin chung và các bên… Bạn có thể tiếp tục nhập.
                         </span> : reading ? <ReadingSummary reading={reading} clauses={reader.clauses} /> : "Word (.docx) hoặc PDF · Tối đa 10 MB"}
-                      </div>
+                      </div>}
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
@@ -127,18 +136,18 @@ export function ContractDraftDialog({ draft, backHref, source, otherReaderCount 
                   </div>
                 </div>
                 {reader.error && <p role="alert" className="text-negative-ink">{reader.error}</p>}
-                <ContractAiNotice automatic />
+                {upload && <ContractAiNotice automatic />}
               </section>}
-              {!draft && upload && <p className="text-sm text-muted-foreground">Sau khi lưu nháp, ERP sẽ khóa tệp gốc. Bạn vẫn có thể cập nhật thông tin hồ sơ.</p>}
+              {!draft && upload && <p className="text-sm text-muted-foreground">Bạn không thể đổi tệp sau khi lưu nháp.</p>}
               {document && reader.panel(document)}
               <ContractDraftFields creating={!draft} reader={reader} />
             </div>
             <div className="sticky bottom-0 z-10 border-t bg-background px-4 py-3 sm:px-5">
               {errors.root?.message && <p role="alert" className="mb-3 text-sm text-negative-ink">{errors.root.message}</p>}
               <DialogFooter className="flex-col sm:items-center">
-                {!draft && (reader.error || !!otherReaderCount) && <p className="flex items-start gap-1.5 text-xs leading-5 text-warning-ink sm:mr-auto">
+                {!draft && reader.error && <p className="flex items-start gap-1.5 text-xs leading-5 text-warning-ink sm:mr-auto">
                   <ShieldAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-                  {reader.error ? "Đổi hoặc gỡ tệp trước khi lưu." : `${otherReaderCount} tài khoản khác có thể đọc bản nháp và tệp sau khi lưu.`}
+                  Đổi hoặc gỡ tệp trước khi lưu.
                 </p>}
                 <div className="grid grid-cols-2 gap-2 sm:flex">
                   <Button type="button" variant="outline" className="min-h-10" onClick={() => changeOpen(false)} disabled={isSubmitting}>Hủy</Button>

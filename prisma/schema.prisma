@@ -1459,9 +1459,12 @@ model muc_ke_hoach {
 }
 
 model thong_bao_cong_viec {
+  // Chỉ mục riêng phần hd_thong_bao_nguoi_nhan trong SQL chỉ gộp các lượt đang chờ.
   hop_dong_id Int?
   hop_dong hop_dong? @relation(fields: [hop_dong_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_thong_bao_fk")
-  @@unique([hop_dong_id, tai_khoan_nhan_id], map: "hd_thong_bao_nguoi_nhan")
+  bao_cao_doi_chieu_id Int?
+  bao_cao_doi_chieu tep_hop_dong? @relation(fields: [bao_cao_doi_chieu_id, hop_dong_id, company_id], references: [id, hop_dong_id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_thong_bao_doi_chieu_fk")
+  @@unique([bao_cao_doi_chieu_id, tai_khoan_nhan_id], map: "hd_thong_bao_doi_chieu_nguoi_nhan")
   de_nghi_ke_toan_id Int?
   de_nghi_ke_toan de_nghi_ke_toan? @relation(fields: [de_nghi_ke_toan_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "dntt_thong_bao_fk")
   @@unique([de_nghi_ke_toan_id, tai_khoan_nhan_id], map: "dntt_thong_bao_nguoi_nhan")
@@ -1667,6 +1670,7 @@ model hop_dong {
   so_hop_dong             String?   @db.VarChar(100)
   ten                     String    @db.VarChar(255)
   loai_hop_dong           String?   @db.VarChar(100)
+  luong_duyet_noi_bo      String?   @db.VarChar(12)
   ten_doi_tac             String?   @db.VarChar(255)
   ma_so_thue_doi_tac      String?   @db.VarChar(50)
   gia_tri                 Decimal?  @db.Decimal(20, 2)
@@ -1713,6 +1717,7 @@ model hop_dong {
 
 model tep_hop_dong {
   id                    Int      @id @default(autoincrement())
+  thay_doi_thuong_thao  Json?    @db.JsonB
   company_id            Int
   hop_dong_id           Int
   phien_ban_id          Int?
@@ -1736,6 +1741,7 @@ model tep_hop_dong {
   tai_khoan_tao            tai_khoan            @relation(fields: [tai_khoan_tao_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict, map: "hd_tep_tai_khoan_tao_fk")
   danh_sach_ban_nguon      phien_ban_hop_dong[] @relation("hd_ban_tep_nguon")
   danh_sach_ban_pdf        phien_ban_hop_dong[] @relation("hd_ban_tep_pdf")
+  danh_sach_thong_bao      thong_bao_cong_viec[]
   danh_sach_y_kien         y_kien_hop_dong[]
 
   @@unique([id, hop_dong_id, company_id])

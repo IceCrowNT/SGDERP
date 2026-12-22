@@ -1,14 +1,16 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { revalidatePath } from "next/cache";
 import { PDFDocument } from "pdf-lib";
 import type { hop_dong, Prisma } from "@prisma/client";
-import type { z } from "zod";
-import { getSession, type SessionUser } from "@/lib/auth";
+import { z } from "zod";
+import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { currentAccountActor } from "@/lib/rbac-server";
 import { contractScopes } from "@/lib/contract-access";
+import { wordSelectionText } from "@/lib/contract-word-suggestion";
 import { checkReviewEdit, commitReviewCopy, withReviewCopy, type PreparedReview } from "@/lib/contract-review-copy";
 import { readNegotiationStage } from "@/lib/contract-suggestions";
 import { contractActions } from "@/lib/role-catalog";
@@ -26,32 +28,39 @@ import {
   managerLabels,
   nextExpertStep,
   reviewRole,
-  type ContractRecipient,
 } from "@/lib/contract-approval";
 import {
   assertContractOfficeClosed,
   ContractFileError,
+  contractWordType,
   getContractFilePair,
   readContractBytes,
 } from "@/lib/contract-files";
 import {
+  contractAnchorSchema,
   contractAssignmentSchema,
   contractNegotiationSchema,
+  negotiationChangesSchema,
+  wordComparisonSchema,
+  isWordComparison,
   contractTurnSchema,
   contractCommentSchema,
+  storedContractAnchorSchema,
   contractReviewSchema,
   contractSubmitSchema,
 } from "@/lib/validations/contract";
 import {
   finalRecipients,
-  finalRoles,
+  assertParallelVotes,
+  parallelVoteFields,
   inParallelReview,
   needsReassessment,
   reassessmentRecipients,
   reviewScope,
   rolesInScope,
 } from "@/lib/contract-negotiation";
-import type { ContractSaveResult, ContractScope, ContractStatus } from "@/lib/contract";
+import { audit, key, openRole, openStep, outcome, setStep, type Actor, type Round } from "@/lib/contract-turns";
+import type { ContractSaveResult, ContractScope } from "@/lib/contract";
 
 type Tx = Prisma.TransactionClient;
 type Submit = z.infer<typeof contractSubmitSchema>;
@@ -60,34 +69,41 @@ type Assignment = z.infer<typeof contractAssignmentSchema>;
 type Comment = z.infer<typeof contractCommentSchema>;
 type Negotiation = z.infer<typeof contractNegotiationSchema>;
 type TurnDecision = z.infer<typeof contractTurnSchema>;
-type Actor = SessionUser & { employeeId: number };
-type RecordKey = { company_id: number; hop_dong_id: number };
-type Round = RecordKey & { phien_ban_id: number; dot_xu_ly: number };
-const key = (h: hop_dong): RecordKey => ({ company_id: h.company_id, hop_dong_id: h.id });
 const stale = "Hồ sơ hoặc lượt xử lý đã thay đổi. Hãy mở lại hợp đồng.";
 
-async function audit(
-  tx: Tx,
-  user: Actor,
-  h: hop_dong,
-  action: string,
-  message: string,
-  details: Prisma.InputJsonObject,
-) {
-  await tx.nhat_ky_hoat_dong.create({
-    data: {
-      company_id: h.company_id,
-      account_id: user.userId,
-      ten_dang_nhap: user.username,
-      ho_ten: user.fullName,
-      phan_he: "CONTRACT",
-      hanh_dong: action,
-      doi_tuong_id: String(h.id),
-      ten_doi_tuong: h.ma,
-      mo_ta: message,
-      du_lieu_moi: details,
-    },
-  });
+const selectionSchema = z.object({
+  id: z.number().int().positive().max(2147483647),
+  version: z.number().int().positive().max(2147483647),
+  anchor: contractAnchorSchema,
+}).strict();
+
+// Chỉ đọc cặp tệp đã trình khi người dùng mở ô sửa nhiều dòng. Không
+// nhận ID tệp từ trình duyệt và không dựng lại PDF để điền nội dung.
+export async function getContractWordSelection(input: z.infer<typeof selectionSchema>): Promise<string | null> {
+  const parsed = selectionSchema.safeParse(input);
+  if (!parsed.success || !parsed.data.anchor.quote) return null;
+  const user = await getSession();
+  if (!user) return null;
+  const { id, version, anchor } = parsed.data;
+  try {
+    const pair = await db.$transaction(async tx => {
+      const { all } = await contractScopes(tx, user, id);
+      return tx.phien_ban_hop_dong.findFirst({
+        where: {
+          company_id: user.companyId, hop_dong_id: id, so_phien_ban: version,
+          hop_dong: { AND: [all], so_phien_ban_hien_tai: version },
+          tep_nguon: { loai_mime: contractWordType },
+        },
+        select: { tep_nguon: true, tep_pdf: true },
+      });
+    });
+    if (!pair) return null;
+    const [source, pdf] = await Promise.all([readContractBytes(pair.tep_nguon), readContractBytes(pair.tep_pdf)]);
+    return await wordSelectionText(source, pdf, anchor);
+  } catch {
+    // Nếu chưa ghép được, vẫn cho nhập ngay trên trích đoạn PDF.
+    return null;
+  }
 }
 
 async function mutate(
@@ -140,16 +156,6 @@ async function mutate(
     return { success: false, error: "Không thể ghi nhận thao tác. Hãy kiểm tra quyền và tải lại hồ sơ." };
   }
 }
-
-const outcome = (user: Actor, decision: string, requestId: string, note?: string) => ({
-  trang_thai: "DA_XU_LY",
-  quyet_dinh: decision,
-  ly_do: note || null,
-  ket_thuc_luc: new Date(),
-  tai_khoan_thuc_hien_id: user.userId,
-  nhan_su_thuc_hien_id: user.employeeId,
-  ma_yeu_cau: requestId,
-});
 
 async function alreadyProcessed(
   tx: Tx,
@@ -251,88 +257,6 @@ async function closeGroup(tx: Tx, round: Round, step: string, role: string) {
   });
 }
 
-async function openRole(
-  tx: Tx,
-  user: Actor,
-  round: Round,
-  step: ContractStatus,
-  role: string,
-  recipients: ContractRecipient[],
-  shared: boolean,
-  scope?: ContractScope,
-) {
-  if (!recipients.length) throw new ContractReviewError("Chưa có người nhận lượt xử lý.");
-  await tx.luot_xu_ly_hop_dong.createMany({
-    data: recipients.map((r) => ({
-      ...round,
-      buoc: step,
-      vai_tro: role,
-      pham_vi_tham_dinh_lai: scope,
-      tai_khoan_giao_id: user.userId,
-      tai_khoan_nhan_id: r.account,
-      nhan_su_nhan_id: r.employee,
-      trang_thai: shared ? "CHO_NHOM" : "CHO_XU_LY",
-    })),
-  });
-}
-
-// Một chuông cho mỗi tài khoản, kể cả khi người nhận có hai phiếu.
-// Khi một nhánh chuyển cấp, giữ trạng thái đã đọc của những nhánh không đổi.
-async function setStep(
-  tx: Tx,
-  h: hop_dong,
-  round: Round,
-  version: number,
-  step: ContractStatus,
-  pending: number[],
-  newlyAssigned: number[] = pending,
-) {
-  await tx.hop_dong.update({
-    where: { id: h.id, company_id: h.company_id, phien_ban_ghi: h.phien_ban_ghi },
-    data: {
-      trang_thai: step,
-      phien_ban_chot_muc_1_id:
-        step === "THUONG_THAO" && !h.phien_ban_chot_muc_1_id ? round.phien_ban_id : undefined,
-      so_phien_ban_hien_tai: version,
-      dot_xu_ly: round.dot_xu_ly,
-      phien_ban_ghi: { increment: 1 },
-    },
-  });
-  const accounts = [...new Set(pending)];
-  await tx.thong_bao_cong_viec.deleteMany({
-    where: {
-      ...key(h),
-      OR: [{ tai_khoan_nhan_id: { notIn: accounts } }, { tai_khoan_nhan_id: { in: newlyAssigned } }],
-    },
-  });
-  await tx.thong_bao_cong_viec.createMany({
-    data: accounts.map((account) => ({ ...key(h), loai: "HOP_DONG" as const, tai_khoan_nhan_id: account })),
-    skipDuplicates: true,
-  });
-}
-
-async function openStep(
-  tx: Tx,
-  user: Actor,
-  h: hop_dong,
-  round: Round,
-  version: number,
-  step: ContractStatus,
-  role: string,
-  recipients: ContractRecipient[],
-  shared = expertReview(step),
-) {
-  await openRole(tx, user, round, step, role, recipients, shared);
-  await setStep(
-    tx,
-    h,
-    round,
-    version,
-    step,
-    recipients.map((r) => r.account),
-  );
-}
-
 async function advance(
   tx: Tx,
   user: Actor,
@@ -372,7 +296,7 @@ async function advance(
   if (!recipients.length)
     throw new ContractReviewError("Chưa có người tiếp nhận Pháp chế. Cần cả quyền thẩm định và giao việc.");
   if (recipients.length !== legalCount)
-    throw new ContractReviewError("Số người nhận Pháp chế đã thay đổi. Hãy tải lại để kiểm tra.");
+    throw new ContractReviewError("Danh sách người nhận Pháp chế đã thay đổi. Hãy tải lại để kiểm tra.");
   return openStep(tx, user, h, round, version, "THAM_DINH_PHAP_CHE", "PHAP_CHE", recipients);
 }
 
@@ -401,11 +325,19 @@ async function presentationVersion(tx: Tx, user: Actor, h: hop_dong, note?: stri
     ? await tx.phien_ban_hop_dong.findFirstOrThrow({
         where: { ...key(h), so_phien_ban: h.so_phien_ban_hien_tai },
         select: {
-          id: true, so_phien_ban: true, tep_pdf_id: true, tep_nguon: { select: { sha256: true } },
+          id: true, so_phien_ban: true, tep_pdf_id: true, tep_nguon_id:true, tep_nguon: { select: { sha256: true } },
         },
       })
     : null;
   // Đổi tên tệp hoặc giải trình trên cùng nội dung chỉ mở đợt mới. Bản chốt cũ giữ nguyên.
+  if (source.thay_doi_thuong_thao && current?.tep_nguon_id !== source.id) {
+    const schema = isWordComparison(source.thay_doi_thuong_thao) ? wordComparisonSchema : negotiationChangesSchema;
+    const manifest = schema.safeParse(source.thay_doi_thuong_thao);
+    if (!manifest.success || !current || manifest.data.baseVersion !== current.so_phien_ban ||
+        manifest.data.baseVersionId !== current.id || manifest.data.baseSourceId !== current.tep_nguon_id ||
+        manifest.data.basePdfId !== current.tep_pdf_id)
+      throw new ContractReviewError("Bản nháp không khớp với bản đã chốt. Hãy kiểm tra lại trước khi trình.");
+  }
   if (final && current?.tep_nguon.sha256 !== source.sha256)
     throw new ContractReviewError("Văn bản đã thay đổi. Hãy gửi thẩm định lại trước khi đồng duyệt.");
   return current?.tep_nguon.sha256 === source.sha256
@@ -603,7 +535,7 @@ async function assertLevelOne(tx: Tx, h: hop_dong, round: Round) {
     !chief ||
     !head
   )
-    throw new ContractReviewError("Chưa đủ kết luận hợp lệ trên cùng phiên bản và đợt trình để chốt mức 1.");
+    throw new ContractReviewError("Chưa đủ kết luận thẩm định cho cùng phiên bản và đợt trình.");
 }
 
 export async function reviewContract(input: Decision): Promise<ContractSaveResult> {
@@ -637,7 +569,7 @@ export async function reviewContract(input: Decision): Promise<ContractSaveResul
       const next = await nextExpertStep(tx, h);
       if (!next.recipients.length) throw new ContractReviewError(next.issue);
       if (v.nextRecipientCount !== next.recipients.length)
-        throw new ContractReviewError("Số người nhận bước tiếp theo đã thay đổi. Hãy tải lại hợp đồng.");
+        throw new ContractReviewError("Danh sách người nhận bước tiếp theo đã thay đổi. Hãy tải lại hợp đồng.");
       if (levelOne) await assertLevelOne(tx, h, round);
       const role = reviewRole(next.step);
       if (!role) throw new ContractReviewError(stale);
@@ -657,7 +589,7 @@ export async function reviewContract(input: Decision): Promise<ContractSaveResul
       h,
       levelOne ? "LEVEL_ONE" : approve ? "APPROVE" : "RETURN",
       levelOne
-        ? "Duyệt và chốt mức 1 để thương thảo"
+        ? "Duyệt thẩm định"
         : !approve
           ? "Trả hợp đồng bổ sung"
           : expert
@@ -832,39 +764,12 @@ async function updateParallel(
   const step = scope ? "THAM_DINH_LAI" : "DUYET_DONG_THOI";
   const turns = await tx.luot_xu_ly_hop_dong.findMany({
     where: { ...round, buoc: step, trang_thai: { in: ["CHO_XU_LY", "CHO_NHOM", "DA_XU_LY"] } },
-    select: {
-      vai_tro: true,
-      pham_vi_tham_dinh_lai: true,
-      trang_thai: true,
-      quyet_dinh: true,
-      tai_khoan_nhan_id: true,
-      nhan_su_nhan_id: true,
-      tai_khoan_thuc_hien_id: true,
-      nhan_su_thuc_hien_id: true,
-    },
+    select: parallelVoteFields,
   });
   const pending = turns.filter((t) => t.trang_thai !== "DA_XU_LY").map((t) => t.tai_khoan_nhan_id);
   if (pending.length) return setStep(tx, h, round, h.so_phien_ban_hien_tai, step, pending, newlyAssigned);
 
-  // Không cộng số người hoặc dùng lại kết luận của đợt khác, kể cả trên cùng một tệp.
-  const roles = scope ? rolesInScope(scope) : finalRoles;
-  const complete =
-    turns.length === roles.length &&
-    roles.every((role) =>
-      turns.some(
-        (t) =>
-          t.vai_tro === role &&
-          t.pham_vi_tham_dinh_lai === scope &&
-          t.tai_khoan_thuc_hien_id === t.tai_khoan_nhan_id &&
-          t.nhan_su_thuc_hien_id === t.nhan_su_nhan_id &&
-          (t.quyet_dinh === "DONG_Y" ||
-            (role === "TRUONG_PHONG" &&
-              t.quyet_dinh === "TU_DUYET" &&
-              t.tai_khoan_nhan_id === h.tai_khoan_lap_id &&
-              t.nhan_su_nhan_id === h.nhan_su_lap_id)),
-      ),
-    );
-  if (!complete) throw new ContractReviewError("Chưa đủ kết luận hợp lệ trên cùng phiên bản và đợt xử lý.");
+  assertParallelVotes(h, turns, scope);
   return handBack(tx, user, h, round, scope ? "THUONG_THAO" : "CHO_KY_NHAY");
 }
 
@@ -934,13 +839,41 @@ export async function decideContractTurn(input: TurnDecision): Promise<ContractS
 const editableReview = (h: hop_dong) =>
   internalReview(h.trang_thai) || expertReview(h.trang_thai) || inParallelReview(h.trang_thai);
 
+// Lấy đúng lượt đã ghi chỉnh sửa, kể cả khi một người phụ trách hai cấp.
+// Kiểm tra trước khi thử dựng văn bản và kiểm tra lại sau khi khóa hồ sơ.
+async function reviewerNote(tx: Tx, user: Actor, h: hop_dong, v: Comment) {
+  if (!v.edit || !editableReview(h)) throw new ContractReviewError(stale);
+  const note = await tx.y_kien_hop_dong.findFirst({
+    where: {
+      ...key(h), id: v.edit.commentId, parent_id: null, trang_thai: "MO",
+      tai_khoan_tao_id: user.userId, nhan_su_tao_id: user.employeeId,
+      phien_ban: { so_phien_ban: h.so_phien_ban_hien_tai },
+    },
+    select: {
+      id: true, luot_xu_ly_id: true, phien_ban_id: true, tep_id: true, vi_tri: true, updated_at: true,
+      phien_ban: { select: { tep_pdf_id: true } },
+    },
+  });
+  if (!note?.luot_xu_ly_id || note.tep_id !== note.phien_ban.tep_pdf_id)
+    throw new ContractReviewError("Chỉ được sửa lại chỉnh sửa của mình trong lượt đang mở.");
+  const turn = await getTurn(tx, user, h, note.luot_xu_ly_id);
+  const anchor = storedContractAnchorSchema.safeParse(note.vi_tri).data;
+  if (note.phien_ban_id !== turn.phien_ban_id || !anchor?.suggestion || anchor.suggestion.resolution ||
+      !anchor.quote || !isDeepStrictEqual(v.anchor, { page: anchor.page, quote: anchor.quote, rects: anchor.rects }))
+    throw new ContractReviewError("Không thể đổi vùng gốc hoặc sửa lại chỉnh sửa đã chốt.");
+  if (note.updated_at.toISOString() !== v.edit.updatedAt)
+    throw new ContractReviewError("Chỉnh sửa này đã được cập nhật. Hãy mở lại để xem nội dung mới nhất.");
+  return { note, anchor };
+}
+
 async function prepareReviewerEdit(user: Actor, v: Comment) {
   const h = await db.hop_dong.findFirst({
     where: { id: v.id, company_id: user.companyId, phien_ban_ghi: v.revision, so_phien_ban_hien_tai: v.version },
   });
   if (!h || !editableReview(h) || !v.anchor?.quote || !v.suggestion) throw new ContractReviewError(stale);
-  await getTurn(db, user, h);
-  return checkReviewEdit(h, v.anchor, v.suggestion.replacement);
+  if (v.edit) await reviewerNote(db, user, h, v);
+  else await getTurn(db, user, h);
+  return checkReviewEdit(h, v.anchor, v.suggestion.replacement, v.edit?.commentId);
 }
 
 export async function commentContract(input: Comment): Promise<ContractSaveResult> {
@@ -955,6 +888,21 @@ export async function commentContract(input: Comment): Promise<ContractSaveResul
   return mutate(v.id, async (tx, user, h) => {
     if (h.phien_ban_ghi !== v.revision || h.so_phien_ban_hien_tai !== v.version)
       throw new ContractReviewError(stale);
+    if (v.edit) {
+      if (!v.suggestion) throw new ContractReviewError(stale);
+      const { note, anchor } = await reviewerNote(tx, user, h, v);
+      await tx.y_kien_hop_dong.update({
+        where: { ...key(h), id: note.id, updated_at: note.updated_at },
+        data: {
+          noi_dung: v.suggestion.replacement,
+          vi_tri: { ...anchor, suggestion: { reason: v.suggestion.reason } },
+        },
+      });
+      await audit(tx, user, h, "UPDATE", "Cập nhật chỉnh sửa thẩm định", {
+        y_kien: note.id, ban: v.version, dot: h.dot_xu_ly, luot: note.luot_xu_ly_id,
+      });
+      return note.id;
+    }
     const turn = await getTurn(tx, user, h);
     if (v.suggestion && !editableReview(h))
       throw new ContractReviewError("Chỉ người đang duyệt hoặc thẩm định mới được đề xuất sửa.");

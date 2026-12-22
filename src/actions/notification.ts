@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { actionFailure, ActionError } from "@/lib/shared/action-failure";
 import { TASK_EVENTS } from "@/lib/support-task";
 import { taskButtons, taskButtonFields, type TaskActor } from "@/lib/support-task-access";
-import { CONTRACT_STATUS, versionLabel, type ContractStatus } from "@/lib/contract";
+import { CONTRACT_STATUS, type ContractStatus } from "@/lib/contract";
+import { submittedVersionName, versionTurnFields } from "@/lib/contract-turns";
 import { notificationAccess } from "@/lib/notification-access";
 import { paymentStatusLabels, type PaymentRequestStatus } from "@/lib/payment-request";
 import { WORKFLOW_EVENTS } from "@/lib/workflow-labels";
@@ -28,27 +29,56 @@ function checkNotificationAccount(sessionAccountId: number, expectedAccountId?: 
 
 const notificationTaskFields = { ...taskButtonFields, id: true, tieu_de: true } as const;
 const contractNoticeFields = {
+  bao_cao_doi_chieu: { select: {
+    id: true, phien_ban_da_duyet: { select: { so_phien_ban: true } },
+  } },
   hop_dong: { select: {
     id:true, ma:true, ten:true, trang_thai:true, so_phien_ban_hien_tai:true, dot_xu_ly:true,
+    phien_ban_chot_muc_1: { select: { so_phien_ban: true } },
     danh_sach_luot_xu_ly: {
-      where: { buoc: { in: ["THAM_DINH_LAI","DUYET_DONG_THOI"] }, trang_thai: "DA_XU_LY" },
-      orderBy: { ket_thuc_luc: "desc" }, take: 1, select: { dot_xu_ly:true, quyet_dinh:true },
+      where: { OR: [
+        versionTurnFields.where,
+        { buoc: { in: ["THAM_DINH_LAI","DUYET_DONG_THOI"] }, trang_thai: "DA_XU_LY" },
+        { quyet_dinh: { in: ["NHAP_BAN_QUET","DOI_CHIEU","LOI_DOI_CHIEU"] }, trang_thai: "DA_CHUYEN_GIAO" },
+      ] },
+      orderBy: { ket_thuc_luc: "desc" }, select: { ...versionTurnFields.select, buoc:true, dot_xu_ly:true },
     },
   } },
 } satisfies Prisma.thong_bao_cong_viecSelect;
-function contractNotice(id:number, h:Prisma.hop_dongGetPayload<typeof contractNoticeFields.hop_dong>) {
-  const last = h.danh_sach_luot_xu_ly[0];
+function contractNotice(
+  id: number,
+  h: Prisma.hop_dongGetPayload<typeof contractNoticeFields.hop_dong>,
+  report: Prisma.tep_hop_dongGetPayload<typeof contractNoticeFields.bao_cao_doi_chieu> | null,
+  scanIds: ReadonlySet<number>,
+) {
+  const base = {
+    id, source: "contract" as const, targetId: h.id, cong_viec_id: null,
+    title: h.ma + " · " + h.ten, reportId: report?.id ?? null,
+  };
+  if (report) {
+    const label = submittedVersionName(h, report.phien_ban_da_duyet?.so_phien_ban);
+    return { ...base, actionLabel: null, summary: `Bản quét có sai khác · ${label} · Báo cáo #${report.id} (chỉ xem)` };
+  }
+  const last = h.danh_sach_luot_xu_ly.find(t => t.buoc !== "THUONG_THAO");
   let actionLabel: string = CONTRACT_STATUS[h.trang_thai as ContractStatus];
+  // Kế toán được giao nhập tệp chỉ cần biết khi nào cần quét hoặc quét lại.
+  if (h.trang_thai === "CHO_BAN_QUET")
+    actionLabel = scanIds.has(h.id) ? "Kế toán giao bạn nhập bản quét" : "Đã ký nháy · Kế toán chờ bản quét";
+  if (h.trang_thai === "CHO_LUU_TRU")
+    actionLabel = scanIds.has(h.id) ? "Kế toán giao bạn nhập lại bản quét" : "Đã đối chiếu · Kế toán kiểm tra để lưu";
+  if (h.trang_thai === "CHO_XAC_NHAN_LAI")
+    actionLabel = "Kế toán chờ xác nhận lại sau trao đổi";
+  if (last?.dot_xu_ly === h.dot_xu_ly && last.quyet_dinh === "LOI_DOI_CHIEU")
+    actionLabel = "Chưa đối chiếu được bản quét · Cần thử lại";
   if (h.trang_thai === "THUONG_THAO") {
-    actionLabel = last?.dot_xu_ly !== h.dot_xu_ly ? "Đã chốt mức 1 · Đến lượt bạn thương thảo"
+    actionLabel = last?.dot_xu_ly !== h.dot_xu_ly ? "Đã duyệt thẩm định · Đến lượt bạn thương thảo"
       : last.quyet_dinh === "YEU_CAU_SUA" ? "Có yêu cầu sửa · Quay lại thương thảo"
       : "Đã thẩm định lại · Tiếp tục thương thảo";
   }
-  return {
-    id, source:"contract" as const, targetId:h.id, cong_viec_id:null,
-    title:h.ma+" · "+h.ten, actionLabel,
-    summary:"Hợp đồng · "+versionLabel(h.so_phien_ban_hien_tai),
-  };
+  // Sau khi duyệt thẩm định có thể còn chỉnh sửa chờ xác nhận. Chỉ hồ sơ chi tiết có dữ liệu để phân biệt.
+  const label = h.trang_thai === "THUONG_THAO" && h.phien_ban_chot_muc_1?.so_phien_ban === h.so_phien_ban_hien_tai
+    ? "Đợt " + h.dot_xu_ly : submittedVersionName(h);
+  return { ...base, actionLabel, summary: "Hợp đồng · " + label };
 }
 const paymentNoticeFields = { de_nghi_ke_toan: { select: { id: true, ma: true, ten_nguoi_lap: true, trang_thai:true } } } as const;
 
@@ -141,7 +171,7 @@ export async function getNotificationPulse(afterId: number | null = null, expect
       ]);
       let notice = null;
       if (latest?.hop_dong) {
-        notice = contractNotice(latest.id,latest.hop_dong);
+        notice = contractNotice(latest.id, latest.hop_dong, latest.bao_cao_doi_chieu, access.scanIds);
       } else if (latest?.de_nghi_ke_toan) {
         notice = paymentNotice(latest.id, latest.de_nghi_ke_toan);
       } else if (latest && (latest.muc_ke_hoach || latest.ke_hoach_nam)) {
@@ -196,7 +226,7 @@ export async function getAccountNotifications(
       const filtered: NoticeWhere = onlyActionable ? { AND: [inbox, access.actionable] } : inbox;
       const [groups, taskCount, workflowCount, itemCount, planCount, paymentCount, contractCount, unread] = await Promise.all([
         tx.thong_bao_cong_viec.groupBy({
-          by: ["cong_viec_id", "ho_so_quy_trinh_id", "muc_ke_hoach_id", "ke_hoach_nam_id", "de_nghi_ke_toan_id", "hop_dong_id"], where: filtered,
+          by: ["cong_viec_id", "ho_so_quy_trinh_id", "muc_ke_hoach_id", "ke_hoach_nam_id", "de_nghi_ke_toan_id", "hop_dong_id", "bao_cao_doi_chieu_id"], where: filtered,
           orderBy: { _max: { id: "desc" } }, _max: { id: true }, _count: { _all: true, da_doc_luc: true },
           skip: (page - 1) * 20, take: 20,
         }),
@@ -205,7 +235,7 @@ export async function getAccountNotifications(
         access.annual && tx.muc_ke_hoach.count({ where: { danh_sach_thong_bao: { some: filtered } } }),
         access.annual && tx.ke_hoach_nam.count({ where: { danh_sach_thong_bao: { some: filtered } } }),
         access.payment && tx.de_nghi_ke_toan.count({ where: { thong_bao: { some: filtered } } }),
-        access.pendingIds.size ? tx.thong_bao_cong_viec.count({where:{AND:[filtered,{hop_dong_id:{not:null}}]}}) : 0,
+        forChat ? 0 : tx.thong_bao_cong_viec.count({ where: { AND: [filtered, { hop_dong_id: { not: null } }] } }),
         tx.thong_bao_cong_viec.count({ where: { ...inbox, da_doc_luc: null } }),
       ]);
       const [rows, tasks, workflows, actionablePlanRows] = await Promise.all([
@@ -235,9 +265,9 @@ export async function getAccountNotifications(
       const unreadByLatest = new Map(groups.map(g => [g._max.id, g._count._all - g._count.da_doc_luc]));
       return {
         success: true as const, unread, total: (taskCount ?? 0) + (workflowCount ?? 0) + (itemCount ?? 0) + (planCount ?? 0) + (paymentCount ?? 0) + contractCount, throughId: snapshot,
-        rows: rows.map(({ su_kien, su_kien_quy_trinh, muc_ke_hoach, ke_hoach_nam, hop_dong, de_nghi_ke_toan, ...row }) => {
+        rows: rows.map(({ su_kien, su_kien_quy_trinh, muc_ke_hoach, ke_hoach_nam, hop_dong, bao_cao_doi_chieu, de_nghi_ke_toan, ...row }) => {
           const unreadCount = unreadByLatest.get(row.id) ?? 0;
-          if (hop_dong) return { ...row, ...contractNotice(row.id,hop_dong), unreadCount };
+          if (hop_dong) return { ...row, ...contractNotice(row.id, hop_dong, bao_cao_doi_chieu, access.scanIds), unreadCount };
           if (de_nghi_ke_toan) return { ...row, ...paymentNotice(row.id, de_nghi_ke_toan), unreadCount };
           const planNotice = annualNotice({ ...row, muc_ke_hoach, ke_hoach_nam }, actionablePlanRows.some(n => n.id === row.id));
           if (planNotice) return { ...row, ...planNotice, unreadCount };
@@ -283,7 +313,7 @@ export async function markNotificationRead(
     await db.$transaction(async (tx) => {
       const { owner } = await notificationAccess(tx, s, true);
       const boundary = await tx.thong_bao_cong_viec.findFirst({
-        where: { ...owner, id }, select: { cong_viec_id: true, ho_so_quy_trinh_id: true, muc_ke_hoach_id: true, ke_hoach_nam_id: true, de_nghi_ke_toan_id: true, hop_dong_id: true },
+        where: { ...owner, id }, select: { cong_viec_id: true, ho_so_quy_trinh_id: true, muc_ke_hoach_id: true, ke_hoach_nam_id: true, de_nghi_ke_toan_id: true, hop_dong_id: true, bao_cao_doi_chieu_id: true },
       });
       if (!boundary) return;
       // Giá trị "task" cũ đại diện cho cả nhóm cùng hồ sơ, kể cả hồ sơ ngoài Công việc.

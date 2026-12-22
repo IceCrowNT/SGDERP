@@ -1,50 +1,75 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Ban, Check, ChevronRight, Clock3, FileStack, GitCompareArrows, MessageCirclePlus, Reply, RotateCcw, Scan, Undo2, UserRoundPlus } from "lucide-react";
+import Link from "next/link";
+import { ArrowUp, Ban, Check, ChevronRight, Clock3, FileCheck2, FileStack, GitCompareArrows, MessageCirclePlus, PencilLine, Reply, RotateCcw, Scan, Undo2, UserRoundPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { versionLabel, type ContractComment, type ContractDetailData } from "@/lib/contract";
+import { contractVersionName, contractWordType, type ContractComment, type ContractDetailData } from "@/lib/contract";
+import { contractReportPath } from "@/lib/contract-link";
 import { cn } from "@/lib/utils";
 import { AssessmentProgress } from "./ContractAssessment";
 import { ContractSuggestionDiff, suggestionLabel } from "./ContractInlineSuggestion";
+import type { CommentFocus } from "./ContractPdf";
 import { ContractProgressPanel } from "./ContractProgressPanel";
-import { scopeLabels } from "./contract-progress";
+import { negotiationLabel, scopeLabels } from "./contract-progress";
 import { commentTone, formatAmount, formatContractDate } from "./contract-view";
 
 type Props = {
   data: ContractDetailData;
   version: number;
   onVersion: (version: number, showComments?: boolean) => void;
+  printId?: number;
+  onPrintFile: (fileId: number) => void;
   tab: string;
+  changes?: ReactNode;
   onTab: (tab: string) => void;
-  focus?: {id: number};
+  focus?: CommentFocus;
   onLocate: (comment: ContractComment) => void;
-  onComment: (parent?: ContractComment) => void;
+  onEdit: (comment: ContractComment) => void;
+  onComment: () => void;
+  onReply: (parent: ContractComment) => void;
+  reply?: {id: number; form: ReactNode};
   busy: boolean;
 };
 
 export function ContractReviewPanel(props: Props) {
   const { data, version, tab, onTab } = props;
   const count = data.comments.filter(c => c.version === (version || data.version)).length;
-  const content = "min-h-0 p-4 @min-[55rem]:overflow-y-auto";
-  return <Card className="min-w-0 gap-0 overflow-clip py-0 shadow-none @min-[55rem]:sticky @min-[55rem]:top-16 @min-[55rem]:max-h-[calc(100dvh-6rem)]">
+  // Chỉ giới hạn các tab ngoài. Sơ đồ và Lịch sử có khung riêng hẹp cả trên máy tính.
+  const compactHeight = props.changes && "@max-[55rem]:max-h-[36dvh]";
+  const content = cn("min-h-0 p-4", compactHeight, props.changes ? "overflow-y-auto" : "@min-[55rem]:overflow-y-auto");
+  return <Card className={cn("min-h-0 min-w-0 gap-0 overflow-clip py-0 shadow-none",
+    props.changes && "@max-[55rem]:order-first")}>
     <Tabs className="min-h-0 min-w-0 gap-0" value={tab} onValueChange={onTab}>
-      <TabsList variant="line" aria-label="Chi tiết hồ sơ" className="grid w-full shrink-0 grid-cols-3 rounded-none border-b p-0 group-data-[orientation=horizontal]/tabs:h-auto">
-        <TabsTrigger className="h-12 px-1 after:bottom-0 data-[state=active]:text-transfer-ink" value="info">Thông tin</TabsTrigger>
-        <TabsTrigger className="h-12 px-1 after:bottom-0 data-[state=active]:text-transfer-ink" value="history">Tiến độ</TabsTrigger>
-        <TabsTrigger className="h-12 px-1 after:bottom-0 data-[state=active]:text-transfer-ink" value="comments">
+      <TabsList variant="line" aria-label="Chi tiết hồ sơ" className={cn("grid w-full shrink-0 rounded-none border-b p-0 group-data-[orientation=horizontal]/tabs:h-12",
+          props.changes ? "grid-cols-4 @max-[64rem]:[&_button]:gap-1 @max-[64rem]:[&_button]:text-xs" : "grid-cols-3")}>
+        <TabsTrigger className="h-full px-1 group-data-[orientation=horizontal]/tabs:after:bottom-0 data-[state=active]:text-transfer-ink" value="info">Thông tin</TabsTrigger>
+        <TabsTrigger className="h-full px-1 group-data-[orientation=horizontal]/tabs:after:bottom-0 data-[state=active]:text-transfer-ink" value="history">Tiến độ</TabsTrigger>
+        <TabsTrigger className="h-full px-1 group-data-[orientation=horizontal]/tabs:after:bottom-0 data-[state=active]:text-transfer-ink" value="comments">
           Ý kiến{count > 0 && <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums">{count}</span>}
         </TabsTrigger>
+        {props.changes && <TabsTrigger className="h-full px-1 group-data-[orientation=horizontal]/tabs:after:bottom-0 data-[state=active]:text-transfer-ink" value="changes">
+          Thay đổi
+        </TabsTrigger>}
       </TabsList>
+      {props.changes && <TabsContent value="changes" className={cn(content, "p-3")}>{props.changes}</TabsContent>}
       <TabsContent value="info" className={content}><Information {...props} /></TabsContent>
-      <TabsContent value="history" className="flex min-h-0 min-w-0 flex-col">
+      <TabsContent value="history" className={cn("flex min-h-0 min-w-0 flex-col", compactHeight)}>
         <ContractProgressPanel data={data} viewingVersion={version}>
           <History data={data} />
         </ContractProgressPanel>
       </TabsContent>
-      <TabsContent value="comments" className={cn(content, "p-3")}><Discussion key={version} {...props} /></TabsContent>
+      <TabsContent value="comments" forceMount={props.reply ? true : undefined}
+        className={cn(content, "p-3 data-[state=inactive]:hidden")}>
+        {props.printId ? <div className="space-y-2 text-sm">
+          <p>Ý kiến thẩm định gắn với bản đã trình trước khi ký nháy.</p>
+          <Button tone="info" variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" onClick={() => props.onVersion(version, true)}>
+            Xem {contractVersionName(data, version).toLowerCase()}
+          </Button>
+        </div> : <Discussion key={version} {...props} />}
+      </TabsContent>
     </Tabs>
   </Card>;
 }
@@ -57,14 +82,16 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
   </div>;
 }
 
-function Information({ data, version, onVersion }: Props) {
+function Information({ data, version, onVersion, printId, onPrintFile }: Props) {
+  const initialDraft = data.status === "NHAP";
   const submitted = data.versions.find(v => v.version === version);
+  const reports = data.archive?.reports ?? [];
   const snapshot = submitted?.snapshot;
   const fields = snapshot && Object.keys(snapshot).length ? snapshot : data;
   const when = (value: string) => value && formatContractDate(value);
   return <div className="@container text-sm">
-    <h2 className="mb-4 font-semibold">
-      Thông tin hợp đồng{fields !== data && " · " + versionLabel(version)}
+    <h2 className={initialDraft ? "sr-only" : "mb-4 font-semibold"}>
+      Thông tin hợp đồng{fields !== data && " · " + contractVersionName(data, version)}
     </h2>
     <dl className="grid grid-cols-1 gap-x-4 gap-y-3 @min-[20rem]:grid-cols-2">
       {fields.title && fields.title !== data.title && <div className="col-span-full"><Field label="Tên khi trình" value={fields.title} /></div>}
@@ -74,6 +101,10 @@ function Information({ data, version, onVersion }: Props) {
       <Field label="Số hợp đồng" value={fields.number} />
       <Field label="Giá trị hợp đồng" value={fields.amount && <span className="font-semibold tabular-nums">{formatAmount(fields.amount)} {fields.currency}</span>} />
       <Field label="Ngày lập" value={when(data.createdAt)} />
+      {initialDraft && <>
+        <Field label="Người lập" value={data.author} />
+        <Field label="Đơn vị" value={data.department} />
+      </>}
       {fields.signedOn && <Field label="Ngày ký" value={when(fields.signedOn)} />}
       {fields.validFrom && <Field label="Có hiệu lực từ" value={when(fields.validFrom)} />}
       {fields.validTo && <Field label="Hết hiệu lực" value={when(fields.validTo)} />}
@@ -83,29 +114,55 @@ function Information({ data, version, onVersion }: Props) {
     <p className="mt-4 text-xs text-muted-foreground">
       {submitted ? "Tạo phiên bản " + formatContractDate(submitted.createdAt, true) : "Cập nhật " + formatContractDate(data.updatedAt, true)}
     </p>
-    <h2 className="mt-5 mb-3 flex items-center gap-2 border-t pt-4 font-semibold">
-      <FileStack aria-hidden className="size-4 text-transfer-ink" /> Phiên bản hợp đồng
-    </h2>
-    {data.versions.length ? <ol className="divide-y">{data.versions.map(item => {
-      const count = data.comments.filter(c => c.version === item.version).length;
-      return <li key={item.version}>
-        <Button variant={item.version === version ? "secondary" : "ghost"} tone={item.version === version ? "info" : "neutral"}
-          aria-pressed={item.version === version} className="h-auto min-h-12 w-full justify-between gap-1 py-2 text-left whitespace-normal"
-          onClick={() => onVersion(item.version)}>
-          <span className="min-w-0">
-            {versionLabel(item.version)} · {item.author}
-            {item.version === data.levelOneVersion && <span className="mt-1 block font-medium text-status-complete-ink">
-              Bản chốt mức 1
-            </span>}
-            <span className="mt-1 block text-xs font-normal text-muted-foreground">
-              {formatContractDate(item.createdAt, true)}{count > 0 && " · " + count + " ý kiến"}
+    {reports.length > 0 && <>
+      <h2 className="mt-5 mb-3 flex items-center gap-2 border-t pt-4 font-semibold">
+        <GitCompareArrows aria-hidden className="size-4 text-transfer-ink" /> Báo cáo đối chiếu
+      </h2>
+      <ol className="divide-y">{reports.map((entry, i) => <li key={entry.id}>
+        <Button asChild variant="ghost" tone="info" className="h-auto min-h-12 w-full justify-between px-2 py-2 text-left whitespace-normal">
+          <Link prefetch={false} href={contractReportPath(data.id, entry.id) + (data.backHref === "/contracts" ? "" : "&back=" + encodeURIComponent(data.backHref))}>
+            <span className="min-w-0">{entry.name}
+              <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                Lần {reports.length - i} · {formatContractDate(entry.createdAt, true)}{entry.id === data.archive?.reportId && " · Hiện tại"}
+              </span>
             </span>
-            {item.summary && <span className="mt-1 block font-normal whitespace-pre-line">{item.summary}</span>}
+            <ChevronRight aria-hidden />
+          </Link>
+        </Button>
+      </li>)}</ol>
+    </>}
+    {!!data.signing?.files.length && <>
+      <h2 className="mt-5 mb-3 flex items-center gap-2 border-t pt-4 font-semibold">
+        <FileCheck2 aria-hidden className="size-4 text-transfer-ink" /> Bản trình ký
+      </h2>
+      <ul className="divide-y">{data.signing.files.map((file, index) => <li key={file.id}>
+        <Button variant={file.id === printId ? "secondary" : "ghost"} tone={file.id === printId ? "info" : "neutral"}
+          aria-pressed={file.id === printId} className="h-auto min-h-12 w-full justify-between gap-1 py-2 text-left whitespace-normal"
+          onClick={() => onPrintFile(file.id)}>
+          <span className="min-w-0">
+            {index ? "Đính kèm " + index : "Hợp đồng"}
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">{file.name}</span>
           </span>
           <ChevronRight aria-hidden />
         </Button>
-      </li>;
-    })}</ol> : <p className="text-muted-foreground">{data.workingFile ? "V0 · Bản nháp chưa trình duyệt." : "Chưa có văn bản hợp đồng."}</p>}
+      </li>)}</ul>
+    </>}
+    {!initialDraft && <>
+      <h2 className="mt-5 mb-3 flex items-center gap-2 border-t pt-4 font-semibold">
+        <FileStack aria-hidden className="size-4 text-transfer-ink" /> {data.signing?.files.length ? "Phiên bản trước khi ký nháy" : "Phiên bản hợp đồng"}
+      </h2>
+      {data.versions.length ? <ol className="divide-y">{data.versions.map(item => {
+        const selected = !printId && item.version === version;
+        return <li key={item.version}>
+          <Button variant={selected ? "secondary" : "ghost"} tone={selected ? "info" : "neutral"}
+            aria-pressed={selected} className="h-auto min-h-10 w-full justify-between gap-2 text-left whitespace-normal"
+            onClick={() => onVersion(item.version)}>
+            <span className="min-w-0">{contractVersionName(data, item.version)}</span>
+            {selected ? <Check aria-hidden /> : <ChevronRight aria-hidden />}
+          </Button>
+        </li>;
+      })}</ol> : <p className="text-muted-foreground">{data.workingFile ? "Bản soạn thảo chưa trình duyệt." : "Chưa có văn bản hợp đồng."}</p>}
+    </>}
   </div>;
 }
 
@@ -122,28 +179,31 @@ function History({ data }: { data: ContractDetailData }) {
     </div>}
     <ol aria-label="Lịch sử xử lý" className="space-y-5">
       {data.history.map(item => {
-        const returned = item.outcomeCode === "TRA_BO_SUNG" || item.outcomeCode === "YEU_CAU_SUA";
-        const cancelled = item.outcomeCode === "DA_HUY";
+        const returned = item.outcomeCode === "TRA_BO_SUNG" || item.outcomeCode === "YEU_CAU_SUA" || item.outcomeCode === "CHO_KIEM_TRA";
+        const cancelled = item.outcomeCode === "DA_HUY" || item.outcomeCode === "HUY";
         const review = item.stepCode === "THAM_DINH_LAI" || item.stepCode === "DUYET_DONG_THOI";
         const assigned = item.outcomeCode === "GIAO_VIEC" || item.outcomeCode === "GIAO_LAI";
+        const delegated = assigned || item.outcomeCode === "GIAO_NHAP";
         const recalled = item.outcomeCode === "THU_HOI";
         const approved = item.stepCode === "TRUONG_PHONG_KE_TOAN" && item.outcomeCode === "DONG_Y"
           && data.levelOneVersion === item.version;
         const negotiating = item.stepCode === "THUONG_THAO" && !item.endedAt;
-        const Icon = !item.endedAt ? Clock3 : cancelled ? Ban : returned ? Undo2 : assigned ? UserRoundPlus : recalled ? RotateCcw : Check;
+        const Icon = !item.endedAt ? Clock3 : cancelled ? Ban : returned ? Undo2 : delegated ? UserRoundPlus : recalled ? RotateCcw : Check;
         return <li key={item.id} className="relative flex gap-3 before:absolute before:top-7 before:bottom-[-1.25rem] before:left-3.5 before:border-l before:border-border">
           <span className={cn("grid size-7 shrink-0 place-items-center rounded-full",
-            cancelled ? "bg-muted text-muted-foreground" : !item.endedAt || assigned ? "bg-status-progress-soft text-status-progress-ink" : returned || recalled
+            item.outcomeCode === "HUY" ? "bg-negative/10 text-negative-ink"
+            : cancelled ? "bg-muted text-muted-foreground" : !item.endedAt || delegated ? "bg-status-progress-soft text-status-progress-ink" : returned || recalled
               ? "bg-warning/10 text-warning-ink" : "bg-status-complete-soft text-status-complete-ink")}>
             <Icon aria-hidden className="size-4" />
           </span>
           <div className="min-w-0 space-y-1">
-            <p className="text-xs text-muted-foreground">{versionLabel(item.version)} · Đợt {item.round}{review && " · " + item.step}</p>
+            <p className="text-xs text-muted-foreground">{contractVersionName(data, item.version, item.stepCode)} · Đợt {item.round}{review && " · " + item.step}</p>
             <h3 className="font-semibold">{item.role} · {item.actor || item.recipient}</h3>
-            <p className={cn("font-medium", (returned || recalled) && "text-warning-ink", (!item.endedAt || assigned) && "text-transfer-ink",
+            <p className={cn("font-medium", item.outcomeCode === "HUY" && "text-negative-ink", (returned || recalled) && "text-warning-ink", (!item.endedAt || delegated) && "text-transfer-ink",
               approved && "text-status-complete-ink")}>
-              {negotiating ? "Đang thương thảo" : approved ? "Đã duyệt và chốt mức 1" : cancelled && review ? "Dừng lượt duyệt" : item.outcome}
+              {negotiating ? negotiationLabel(data.phase4?.stage) : approved ? "Đã duyệt thẩm định" : cancelled && review ? "Dừng lượt duyệt" : item.outcome}
               {assigned && " cho " + item.recipient}
+              {item.outcomeCode === "KY_NHAY" && " và chuyển bản số đến Kế toán"}
               {item.scope && item.outcomeCode === "GUI_THAM_DINH_LAI" && " · " + scopeLabels[item.scope]}
             </p>
             {item.reason && <p className="whitespace-pre-line">{item.reason}</p>}
@@ -167,77 +227,95 @@ function History({ data }: { data: ContractDetailData }) {
   </div>;
 }
 
-function Discussion({data, version, focus, onComment, onLocate, onVersion, busy}: Props) {
+function Discussion({data, version, focus, onComment, onLocate, onEdit, onReply, reply, onVersion, busy}: Props) {
   const v = version || data.version;
+  const wordSource = data.versions.find(item => item.version === v)?.mime === contractWordType;
   const items = data.comments.filter(c => c.version === v);
   const active = data.canComment && v === data.version && !!v;
   const discussion = useRef<HTMLDivElement>(null);
   const selected = items.find(item => item.id === focus?.id);
   const threadId = selected?.parentId ?? selected?.id;
-  const isSuggestion = !!selected?.suggestion;
+  const replying = !!reply && reply.id === threadId;
   useEffect(() => {
-    if (!focus || !threadId) return;
+    if (!focus || !threadId || focus.target === "top") return;
     const thread = discussion.current?.querySelector('[data-thread="' + threadId + '"]');
     if (!thread) return;
     // Sau khi gửi, mở đúng nhóm và đưa phản hồi mới vào vùng nhìn thấy.
+    const form = replying ? thread.querySelector("form") : null;
+    form?.querySelector("textarea")?.focus({preventScroll:true});
     const reply = thread.querySelector('[data-reply="' + focus.id + '"]');
     const details = thread.querySelector("details");
     if (reply && details) details.open = true;
-    const target = reply ?? thread;
+    const target = form ?? reply ?? thread;
     const panel = thread.closest<HTMLElement>('[role="tabpanel"]');
     // Chỉ cuộn danh sách bên cạnh, tránh kéo đoạn góp ý ra khỏi màn hình.
     if (panel && getComputedStyle(panel).overflowY === "auto") {
       const box = target.getBoundingClientRect();
       const bounds = panel.getBoundingClientRect();
+      // Giữ nguyên thẻ vừa bấm, kể cả khi chỉ một phần thẻ đang hiện.
+      if (!form && focus.target === "document" && box.top < bounds.bottom && box.bottom > bounds.top) return;
       const top = bounds.top;
-      if (box.top < top || box.bottom > bounds.bottom) panel.scrollTop += box.top - top - 8;
-    } else if (!isSuggestion) target.scrollIntoView({block:"nearest"});
-  }, [focus, threadId, isSuggestion]);
+      if (box.top < top || box.height > panel.clientHeight) panel.scrollTop += box.top - top - 8;
+      else if (box.bottom > bounds.bottom) panel.scrollTop += box.bottom - bounds.bottom + 8;
+    } else if (form || focus.target === "comment") target.scrollIntoView({block:"nearest"});
+  }, [focus, threadId, replying]);
 
-  if (!v) return <p className="text-sm text-muted-foreground">Sau khi trình V0, người duyệt có thể đánh dấu điều khoản và để lại ý kiến tại đây.</p>;
+  if (!v) return <p className="text-sm text-muted-foreground">Sau khi trình bản soạn thảo, người duyệt có thể đánh dấu điều khoản và để lại ý kiến tại đây.</p>;
 
+  const general: ContractComment[] = [];
+  const anchored: ContractComment[] = [];
   const replies = new Map<number,ContractComment[]>();
   for (const item of items) {
     if (item.parentId) {
       const thread = replies.get(item.parentId) ?? [];
       thread.push(item);
       replies.set(item.parentId, thread);
-    }
+    } else if (item.anchor) anchored.push(item);
+    else general.push(item);
   }
   return <div ref={discussion} className="space-y-2 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-semibold">Ý kiến trên {versionLabel(v)}</h2>
+      <h2 className="font-semibold">Ý kiến trên {contractVersionName(data, v).toLowerCase()}</h2>
       {active && <Button variant="outline" tone="info" size="sm" className="max-md:min-h-10" disabled={busy} onClick={() => onComment()}>
-        <MessageCirclePlus aria-hidden />Thêm ý kiến
+        <MessageCirclePlus aria-hidden />Ý kiến chung
       </Button>}
     </div>
-    {!version && <p className="text-muted-foreground">Các ý kiến thuộc văn bản đã trình.
-      <Button variant="link" tone="info" className="min-h-10" onClick={() => onVersion(v)}>Xem {versionLabel(v)}</Button>
+    {!version && <p className="text-muted-foreground">Tệp đang xem chưa được trình.
+      <Button variant="link" tone="info" className="min-h-10" onClick={() => onVersion(v)}>Xem bản đã trình</Button>
     </p>}
-    {!items.length && <p className="text-muted-foreground">Chưa có ý kiến trên {versionLabel(v)}.</p>}
-    {items.filter(c => !c.parentId).map(c => {
+    {!items.length && <p className="text-muted-foreground">Chưa có ý kiến trên bản này.</p>}
+    {[...general, ...anchored].map(c => {
       const answers = replies.get(c.id);
       const tone = commentTone(c);
+      const editable = active && data.canReview && c.suggestion?.canEdit && c.updatedAt;
       return <article key={c.id} data-thread={c.id}
-        className={cn("@container/comment space-y-1.5 rounded-lg border px-2.5 py-2",
+        onClick={event => {
+          if (event.defaultPrevented || (event.target as Element).closest("button, a, summary, form")) return;
+          const selection = window.getSelection();
+          if (selection && !selection.isCollapsed && selection.containsNode(event.currentTarget, true)) return;
+          onLocate(c);
+        }}
+        className={cn("@container/comment cursor-pointer space-y-1.5 rounded-lg border px-2.5 py-2 transition-colors hover:bg-status-progress-soft/25",
           tone === "warning" && "border-l-[3px] border-l-warning-ink/70",
           tone === "info" && "border-l-[3px] border-l-transfer-ink/70",
-          threadId === c.id && (tone === "warning" ? "border-warning-ink bg-warning/5" : "border-transfer-ink bg-status-progress-soft/35"))}>
+          threadId === c.id && "border-transfer-ink bg-status-progress-soft/35 hover:bg-status-progress-soft/35")}>
         <CommentHeader item={c} />
-        {c.suggestion && <CommentBody body={c.suggestion.replacement} quote={c.anchor?.quote} />}
+        {c.suggestion && <CommentBody body={c.suggestion.replacement} quote={c.anchor?.quote} suggestion={c.suggestion} wordSource={wordSource} />}
         {c.body && <CommentBody body={c.body} />}
-        {(c.anchor || active) && <div className="flex flex-wrap items-center gap-1">
-          {c.anchor && <Button variant="secondary" tone={tone} size="sm" onClick={() => onLocate(c)}
-            title={c.anchor.quote || "Xem vùng đã đánh dấu"}
-            className="min-w-0 max-w-[calc(100%-5.5rem)] shrink justify-start gap-1 text-xs has-[>svg]:px-1.5 max-md:min-h-10">
-            <Scan aria-hidden />
-            <span className="shrink-0">Trang {c.anchor.page}</span>
-            <span className="truncate font-normal text-foreground">{c.suggestion ? "Xem chỉnh sửa" : c.anchor.quote || "Xem vùng"}</span>
+        <div className="flex flex-wrap items-center gap-1">
+          <Button variant="ghost" tone={tone} size="sm" onClick={() => onLocate(c)}
+            aria-label={c.anchor ? `Trang ${c.anchor.page} · Xem vị trí ý kiến của ${c.author}` : `Ý kiến chung của ${c.author} · Về đầu hồ sơ`}
+            className="gap-1 text-xs has-[>svg]:px-1.5 max-md:min-h-10">
+            {c.anchor ? <><Scan aria-hidden />Trang {c.anchor.page}</> : <><ArrowUp aria-hidden />Ý kiến chung</>}
+          </Button>
+          {editable && <Button variant="ghost" tone="info" size="sm" disabled={busy} className="gap-1 text-xs has-[>svg]:px-1.5 max-md:min-h-10" onClick={() => onEdit(c)}>
+            <PencilLine aria-hidden />Sửa lại
           </Button>}
-          {active && <Button variant="ghost" tone="info" size="sm" disabled={busy} className="ml-auto gap-1 text-xs has-[>svg]:px-1.5 max-md:min-h-10" onClick={() => onComment(c)}>
+          {active && <Button variant="ghost" tone="info" size="sm" disabled={busy} aria-expanded={reply?.id === c.id}
+            className="ml-auto gap-1 text-xs has-[>svg]:px-1.5 max-md:min-h-10" onClick={() => onReply(c)}>
             <Reply aria-hidden />Trả lời
           </Button>}
-        </div>}
+        </div>
         {answers && <details className="group/replies">
           <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 rounded text-xs font-medium text-transfer-ink hover:underline focus-visible:outline-ring md:min-h-6 [&::-webkit-details-marker]:hidden">
             <ChevronRight aria-hidden className="size-3.5 group-open/replies:rotate-90" />{answers.length} phản hồi
@@ -249,6 +327,7 @@ function Discussion({data, version, focus, onComment, onLocate, onVersion, busy}
             </div>)}
           </div>
         </details>}
+        {reply?.id === c.id && reply.form}
       </article>;
     })}
   </div>;
@@ -257,36 +336,38 @@ function Discussion({data, version, focus, onComment, onLocate, onVersion, busy}
 function CommentHeader({item}: {item: ContractComment}) {
   const tone = commentTone(item);
   const role = item.role || item.suggestion?.role;
-  return <header className="min-w-0 flex-1">
-    <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-      <h3 className="min-w-0 font-semibold">{item.author}</h3>
-      <time className="whitespace-nowrap text-xs text-muted-foreground" dateTime={item.createdAt}>{formatContractDate(item.createdAt,true)}</time>
-    </div>
-    {(role || item.suggestion) && <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-      {role && <span className={cn("font-medium", tone === "info" ? "text-transfer-ink" : tone === "warning" ? "text-warning-ink" : "text-muted-foreground")}>{role}</span>}
-      {item.suggestion && <span className={cn("inline-flex items-center gap-1 font-medium",
-        item.suggestion.mandatory || item.suggestion.status === "open" ? "text-muted-foreground" : "text-positive-ink")}>
-        <GitCompareArrows aria-hidden className="size-3.5 shrink-0" />
-        {suggestionLabel(item.suggestion)}
+  return <header className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+    <h3 className="min-w-0 font-semibold">
+      {item.author}
+      {role && <span className={cn("text-xs font-medium",
+        tone === "info" ? "text-transfer-ink" : tone === "warning" ? "text-warning-ink" : "text-muted-foreground")}>
+        {" "}<span aria-hidden className="text-muted-foreground">·</span>&nbsp;{role}
       </span>}
-    </div>}
+    </h3>
+    <time className="ml-auto whitespace-nowrap text-xs text-muted-foreground" dateTime={item.createdAt}>{formatContractDate(item.createdAt,true)}</time>
   </header>;
 }
 
-function CommentBody({body, quote}: {body: string; quote?: string}) {
+function CommentBody({body, quote, suggestion, wordSource = false}: {body: string; quote?: string; suggestion?: ContractComment["suggestion"]; wordSource?: boolean}) {
   const text = useRef<HTMLParagraphElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [clipped, setClipped] = useState(false);
+  const label = suggestion && suggestionLabel(suggestion);
   useEffect(() => {
     const p = text.current;
     if (!p || expanded) return;
     const observer = new ResizeObserver(() => setClipped(p.scrollHeight > p.clientHeight + 1));
     observer.observe(p);
     return () => observer.disconnect();
-  }, [expanded, body]);
+  }, [expanded, body, quote, label]);
   return <div>
     <p ref={text} className={cn("whitespace-pre-wrap", !expanded && "line-clamp-3")}>
-      {quote && quote.length + body.length <= 400 ? <ContractSuggestionDiff quote={quote} replacement={body} />
+      {suggestion && <span className={cn("inline-flex items-center gap-1 align-middle text-xs font-medium",
+        suggestion.mandatory || suggestion.status === "open" ? "text-muted-foreground" : "text-positive-ink")}>
+        <GitCompareArrows aria-hidden className="size-3.5 shrink-0" />
+        {label}
+      </span>}{suggestion && " "}
+      {quote && quote.length + body.length <= 400 ? <ContractSuggestionDiff quote={quote} replacement={body} wordSource={wordSource} />
         : quote ? <><span className="font-medium">Sửa thành </span>{body}</> : body}
     </p>
     {clipped && <Button variant="link" tone="info" size="xs" className="px-0 max-md:min-h-10"

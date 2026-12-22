@@ -8,7 +8,6 @@ import { importContractFile, listContractTemplates } from "@/actions/contract-fi
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { versionLabel } from "@/lib/contract";
 import { createRequestId } from "@/lib/request-id";
 import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
 import { cn } from "@/lib/utils";
@@ -79,7 +78,8 @@ export function ContractFilePicker(props: Props) {
       setLibrary(false);
       setChoice(undefined);
       router.refresh();
-      toast.success(negotiated ? "Đã tải tệp. Nếu nội dung thay đổi, hãy gửi thẩm định lại."
+      toast.success(negotiated
+        ? result.sameAsBaseline ? "Tệp trùng với bản đi thương thảo. Đã giữ nguyên bản chốt." : "Đã tải bản sau thương thảo."
         : replacing ? "Đã tải bản bổ sung. Hãy kiểm tra và trình lại từ đầu." : "Đã thêm văn bản vào hồ sơ.");
     } catch {
       setError("Chưa xác nhận được kết quả. Kiểm tra kết nối và mở lại hồ sơ trước khi thử lại.");
@@ -115,7 +115,7 @@ export function ContractFilePicker(props: Props) {
     <Button type="button" className={buttonClass} variant={picking || replacing ? "outline" : "default"}
       tone={picking ? "info" : undefined} disabled={disabled} onClick={() => input.current?.click()}>
       {busy ? <Loader2 className="animate-spin" aria-hidden /> : <FileUp aria-hidden />}
-      {busy ? "Đang lưu tệp…" : negotiated ? "Tải bản sau thương thảo" : replacing ? (picking ? "Đổi tệp" : "Tải bản bổ sung") : "Tải tệp lên"}
+      {busy ? "Đang lưu tệp…" : picking ? (replacing ? "Đổi tệp" : "Chọn tệp") : supplement ? "Tải bản bổ sung" : "Tải tệp lên"}
     </Button>
     {!negotiated && !supplement && <Button type="button" className={buttonClass} variant="outline" disabled={disabled}
       onClick={() => { setLibrary(true); setError(""); }}>
@@ -130,10 +130,10 @@ export function ContractFilePicker(props: Props) {
           <DialogTitle>{negotiated ? "Tải bản sau thương thảo?" : choice ? "Tải bản bổ sung?" : "Chọn mẫu từ Tài liệu"}</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">
             {choice && negotiated
-              ? <>Nếu <strong className="text-foreground">{choice.name}</strong> khác bản {versionLabel(negotiated)}, bạn cần gửi thẩm định lại. Khi gửi, ERP tạo {versionLabel(negotiated + 1)} và giữ nguyên {versionLabel(negotiated)} cùng các ý kiến đã nhận. Tệp trùng giữ nguyên phiên bản.</>
+              ? <>Nếu <strong className="text-foreground">{choice.name}</strong> khác bản đã đem đi thương thảo, bạn cần gửi thẩm định lại.</>
               : choice
-              ? <>Tệp <strong className="text-foreground">{choice.name}</strong> sẽ được dùng khi trình lại từ đầu. ERP giữ nguyên bản đã trình và toàn bộ ý kiến.</>
-              : "ERP tạo bản sao riêng cho hợp đồng này. Tệp gốc trong thư viện được giữ nguyên."}
+              ? <>Tệp <strong className="text-foreground">{choice.name}</strong> sẽ được dùng khi trình lại từ đầu.</>
+              : "Chọn mẫu để lập hợp đồng."}
           </DialogDescription>
         </DialogHeader>
         {library && !choice && <Library contractId={picking ? null : props.contractId} disabled={disabled} select={select} />}

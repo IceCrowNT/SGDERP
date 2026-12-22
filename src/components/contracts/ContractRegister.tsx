@@ -27,7 +27,8 @@ export function ContractRegister({ data }: { data: ContractRegisterData }) {
             {data.readAll ? "Hồ sơ của toàn công ty" : "Hồ sơ bạn lập, được giao hoặc từng tham gia"}
           </p>
         </div>
-        {canCreate && !createBlockedReason && <ContractDraftDialog backHref={backHref} otherReaderCount={data.otherReaderCount} />}
+        {canCreate && !createBlockedReason && <ContractDraftDialog backHref={backHref}
+          initialApprovalRoute={data.canChooseApprovalRoute ? "THONG_THUONG" : undefined} />}
         {createBlockedReason && <p className="max-w-lg text-sm text-warning-ink">{createBlockedReason}</p>}
       </header>
 
@@ -81,7 +82,8 @@ export function ContractRegister({ data }: { data: ContractRegisterData }) {
                     </td>
                     <td>
                       <ContractStatusBadge status={row.status} />
-                      {row.pending ? <span className="mt-1 block text-xs font-medium text-warning-ink">Đến lượt bạn</span>
+                      {row.pending ? <span className="mt-1 block text-xs font-medium text-warning-ink">{row.status === "CHO_KY_NHAY" ? "Bạn cần ký nháy" : row.status === "CHO_BAN_QUET" ? "Đến lượt bạn nhập bản quét" : "Đến lượt bạn"}</span>
+                        : row.status === "CHO_BAN_QUET" ? <span className="mt-1 block text-xs text-muted-foreground">Đã chuyển bản số đến Kế toán</span>
                         : row.assignees.length > 0 && <span className="mt-1 block text-xs text-muted-foreground">{row.assignees.join(", ")}</span>}
                     </td>
                     <td className="text-muted-foreground">

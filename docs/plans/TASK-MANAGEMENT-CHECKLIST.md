@@ -1,6 +1,6 @@
 # Công việc và phiếu giao việc
 
-Cập nhật **10/12/2026**. **Đã triển khai tổng quan công việc cá nhân và điều phối phòng.** Kết quả kiểm tra giao việc, bàn giao và các màn hình công việc ở B.6 (CV14–CV17) và B.10–B.11. Pilot và nghiệm thu vận hành còn trong kế hoạch. [Quy tắc Công việc](../../.agents/rules/TASK-MANAGEMENT-RULES.md)
+Cập nhật **21/12/2026**. **Đã triển khai tổng quan công việc cá nhân và điều phối phòng.** [Nhắc hạn và thông báo trên điện thoại](#nhắc-hạn-và-thông-báo-trên-điện-thoại) đang ở mức đề xuất. Kết quả kiểm tra giao việc, bàn giao và các màn hình công việc ở B.6 (CV14–CV17) và B.10–B.11. Pilot và nghiệm thu vận hành còn trong kế hoạch. [Quy tắc Công việc](../../.agents/rules/TASK-MANAGEMENT-RULES.md)
 
 Phạm vi dự kiến của chỉ đạo và việc phát sinh từ đề xuất đã duyệt xem tại [plan tổng Công việc và Quy trình](TASK-WORKFLOW-COORDINATION-CHECKLIST.md).
 
@@ -132,6 +132,38 @@ Người dùng đã yêu cầu triển khai; áp dụng D1–D5 dưới đây. D
 - [x] Ràng buộc `cv_nghiem_thu` cho phép người làm trùng người nghiệm thu khi chính người đó là người yêu cầu và được giao nghiệm thu, kể cả khi họ nhận việc qua phân công lại.
 - [x] Kiểm chứng trên DB thử riêng gồm luồng tự giao từ nháp đến đóng, hai sự kiện lịch sử riêng, xung đột quản lý, quyền và bàn giao. Ca Chrome mở lại hội thoại, bấm phương án, kiểm tra nháp và đối chiếu DB trước/sau khi gửi đã đạt. Minh chứng tại `outputs/self-ticket-20261127/`.
 
+#### Nhắc hạn và thông báo trên điện thoại
+
+Đề xuất CV18 dùng [Hạn và nhắc việc chung](SYSTEM-SETTINGS-CHECKLIST.md#han-va-nhac-viec). Công việc giữ hạn nhập tay và xác định ai đang có trách nhiệm xử lý. Việc từ kế hoạch năm dùng mốc của hạng mục gốc.
+
+**Đề xuất, chưa duyệt, chưa triển khai.** Giữ thông báo giao việc hiện có. Thử trước với phiếu có hạn cụ thể đến giờ, phút. Cả hai lời nhắc đều mở đúng phiếu từ [chuông cá nhân](PROFILE-DASHBOARD-CHECKLIST.md). [Microsoft Planner](https://support.microsoft.com/en-us/planner/stay-updated-with-notifications-in-planner) cũng báo cho người được giao khi gần hoặc quá hạn. Các mốc dưới đây là đề xuất riêng cho Sao Đỏ, theo giờ Việt Nam.
+
+| Mốc | Khi nào nhắc | Ai nhận |
+| --- | --- | --- |
+| Sắp đến hạn | Cùng giờ, phút với hạn vào ngày làm việc liền trước. Chỉ xét cuối tuần theo đơn vị nhận. | Người đang chờ nhận, đang làm hoặc cần bổ sung. Nếu phòng chưa phân công, chỉ nhắc người phụ trách có quyền phân công. |
+| Đã quá hạn | Một lần ngay sau khi vượt hạn, kể cả ngoài giờ làm. Đề xuất máy chủ kiểm tra phiếu tại mốc hạn cộng một giây. | Kiểm tra lại ai đang giữ việc theo cùng quy tắc. Dừng khi đã báo xong chờ nghiệm thu, hoàn thành, bị từ chối hoặc đã hủy. |
+
+**Ví dụ 48 giờ liên tục.** Giao 14:00 thứ Hai, hạn 14:00 thứ Tư. Nếu thứ Ba đi làm, nhắc 14:00 thứ Ba khi còn 24 giờ. Nhắc lúc 08:00 sẽ sớm hơn 6 giờ. Đúng 14:00:00 thứ Tư vẫn trong hạn. Lúc 14:00:01 việc chưa báo xong đã trễ. Luôn tính từ hạn ghi trên phiếu, không tự gán thời lượng 48 giờ. [Todoist](https://www.todoist.com/help/todoist/features/introduction-to-reminders-9PezfU) cũng cho đặt lời nhắc theo thời gian còn lại đến hạn.
+
+<a id="quy-tac-cuoi-tuan"></a>
+
+**Phạm vi đã xác định.** Tạm hoãn tính năng Lịch. Chỉ xét thứ Bảy theo đơn vị nhận và bỏ qua Chủ nhật. Thứ Hai đến thứ Sáu luôn tính, kể cả lễ, Tết hoặc nghỉ phép. Không điều chỉnh theo ngày làm bù. Thời lượng tự động chỉ áp dụng cho đầu việc được chỉ định, trước mắt là [đề xuất cho từng bước duyệt Hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01). Phiếu giao việc thường giữ hạn do người giao nhập.
+
+**Quy tắc cuối tuần đề xuất.** Nhánh Ban QLDA KCN Nam Đình Vũ gồm cả bộ phận Văn phòng thuộc Ban. Khi đã giao đích danh, xét phòng công tác của người đang chờ nhận hoặc đang làm. Khi chưa phân công, xét phòng nhận phiếu, kể cả khi người phụ trách kiêm nhiệm ở phòng khác.
+
+| Phạm vi | Thứ Bảy thường lệ | Nhắc nếu hạn 10:00 thứ Hai | Nhắc nếu hạn 14:00 thứ Hai |
+| --- | --- | --- | --- |
+| Ban QLDA và toàn bộ đơn vị trực thuộc | Cả ngày | 10:00 thứ Bảy | 14:00 thứ Bảy |
+| Các đơn vị còn lại | Chỉ buổi sáng, dự kiến 07:30–11:30 | 10:00 thứ Bảy | 07:30 thứ Bảy |
+
+Với phiếu có hạn nhập tay, nếu giờ nhắc rơi ngoài buổi làm thứ Bảy, đề xuất nhắc đầu buổi sáng thứ Bảy. Hạn gốc và mốc báo trễ giữ nguyên cả khi hạn rơi vào chiều thứ Bảy.
+
+[Cẩm nang](../strategy/DOI-CHIEU-CAM-NANG-HOI-NHAP-VA-CO-CAU.md#6-các-thông-tin-vận-hành-khác) ghi văn phòng làm sáng thứ Bảy, BQLDA và công trường làm cả ngày. Việc tính công thuộc [kế hoạch Nhân sự](HR-ATTENDANCE-CHECKLIST.md).
+
+Nếu giao sau mốc nhắc sớm, ghi hạn ngay trong tin giao việc. Khi đổi hạn hoặc bàn giao, tính lại các mốc còn hiệu lực. Chuông gộp theo việc, ghi rõ nhãn và hạn cụ thể. Trên điện thoại, người dùng có thể bật **Nhận thông báo trên thiết bị này** trong chuông. Màn hình khóa chỉ hiện trạng thái và hạn. Chạm để mở đúng phiếu sau khi kiểm tra quyền. Nhiều việc cùng mốc gộp thành một tin mở danh sách tương ứng.
+
+Nếu mở rộng sang [việc kế hoạch](../../.agents/rules/ANNUAL-PLANNING-RULES.md) chỉ có ngày hạn, đề xuất ghi quá hạn vào chuông khi sang ngày và gửi điện thoại đầu buổi làm việc kế tiếp nếu vẫn còn việc. [Trợ lý hiện có](PROFILE-DASHBOARD-CHECKLIST.md) có thể liệt kê việc hôm nay và quá hạn theo quyền khi nhân viên hỏi. Để sau phần tự động tóm tắt đầu ngày. ERP tính mốc bằng lịch và trạng thái.
+
 ### A.6. Tiêu chí nghiệm thu
 
 | Mã | Kết quả người dùng phải quan sát được |
@@ -153,6 +185,8 @@ Người dùng đã yêu cầu triển khai; áp dụng D1–D5 dưới đây. D
 | CV15 | Dải tiến trình cho thấy việc đang chờ phân công, nhận, xử lý hay nghiệm thu. Người dùng chỉ ra bước hiện tại, người đang đến lượt và hành động của mình từ màn hình chính. Khi bàn giao, người mới phải nhận lại. Khi trả bổ sung, người làm thấy bước cần bổ sung và lý do. Việc hủy hoặc từ chối dừng ở kết quả tương ứng. |
 | CV16 | Bảng trạng thái chỉ hiện việc trong phạm vi xem của tài khoản. Biểu đồ chỉ tổng hợp phòng do người có quyền điều phối phụ trách. Việc chờ nhận tính cho người được giao. Việc đang làm hoặc cần bổ sung tính cho người thực hiện. Quá hạn dùng cùng điều kiện với danh sách. Bấm số đếm phải ra đúng các việc tạo nên con số đó, kể cả khi có nhiều trang. |
 | CV17 | Bấm tên phân hệ mở tổng quan. Mỗi số đếm hoặc thanh mở đúng các việc theo quyền. Gửi yêu cầu hoặc mở chi tiết từ tổng quan rồi quay về đúng nơi xuất phát. |
+| CV18 (đề xuất) | Nhắc đúng giờ theo lịch làm việc và đúng người. Mỗi mốc chỉ báo một lần cho một hạn. Không báo trễ đúng giây đến hạn hoặc khi đã báo xong chờ nghiệm thu. |
+| CV19 (đề xuất) | Khi đóng trang, máy đã bật thông báo có thể nhận và mở đúng việc. Từ chối quyền hoặc mất kết nối vẫn tra được tin trong chuông khi vào lại ERP. |
 
 ## B. Thiết kế kỹ thuật
 
@@ -457,6 +491,12 @@ Danh tính quản lý và người nghiệm thu được chụp tại lúc gửi
 
 Mỗi tài khoản nhận một thông báo cho mỗi sự kiện. Người vừa thao tác nhận thông báo khi đến lượt chính họ nhận việc, phân công, bổ sung hoặc nghiệm thu. Tệp bằng chứng được thông báo cùng lần báo xong. Người đã mất phạm vi chỉ thấy trạng thái không còn quyền xem. Với đích phòng, form cho biết thành viên thiếu tài khoản hoặc quyền theo D2/D6. Kiểm tra lại vai trò và phòng khi ghi. Trường hợp người làm trùng người nghiệm thu áp dụng điều kiện tự giao tại A.5.
 
+#### Phương án kỹ thuật cho CV18 và CV19, chưa duyệt
+
+- **Cuối tuần cho CV18.** Dùng [phòng của người nhận hoặc phòng đích](../../src/lib/support-task-access.ts) và [cây đơn vị HR](../../src/lib/hr-overview.ts) để kiểm tra đơn vị có nằm trong nhánh Ban QLDA theo định danh cùng công ty. Khi đổi phòng, chuyển nhánh hoặc bàn giao, tính lại lời nhắc chưa gửi của phiếu và kiểm tra lại trước khi gửi. Không thêm dữ liệu lịch HR.
+- **CV18.** [Chuông](../../src/components/layout/use-notification-alerts.ts) kiểm tra mỗi 30 giây khi trang hiển thị. Đề xuất máy chủ lên lịch theo từng mốc tại A.5 và rà mỗi phút để bù lượt bị lỡ sau gián đoạn. [Điều kiện quá hạn](../../src/actions/support-task.ts) là giờ máy chủ vượt hạn và phiếu còn chờ nhận, đang làm hoặc cần bổ sung. Mốc hẹn là mục tiêu xử lý, [bộ hẹn giờ Node.js](https://nodejs.org/api/timers.html#settimeoutcallback-delay-args) có thể chạy muộn. Kiểm tra lại hạn, trạng thái, công ty, người nhận và quyền khi ghi. Chống lặp theo phiếu, hạn, loại nhắc và tài khoản, độc lập với phiên bản thao tác tại DB.5. Không tạo thao tác giả trong lịch sử. Khi chạy bù, loại mốc sớm nếu đã quá hạn.
+- **CV19.** Dùng [Web Push trên Next.js](https://nextjs.org/docs/app/guides/progressive-web-apps) qua HTTPS sau khi ghi chuông thành công. Trên [Chrome Android](https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=vi) người dùng mở trang ERP. Trên [iOS 16.4 trở lên](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) cần thêm ứng dụng web vào Màn hình chính rồi mở từ biểu tượng. Cả hai chỉ xin quyền khi người dùng bấm bật. Gỡ liên kết thiết bị khi đăng xuất, kiểm tra quyền trước khi gửi và mở. Giới hạn [thời gian lưu tin chờ gửi](https://datatracker.ietf.org/doc/html/rfc8030#section-5.2) theo hiệu lực lời nhắc. Thời điểm thiết bị hiển thị phụ thuộc kết nối và cài đặt hệ điều hành.
+
 ### B.3. Trạng thái, thời gian và đồng thời
 
 | Từ | Hành động/điều kiện | Sang |
@@ -547,6 +587,10 @@ Công cụ thủ công và hướng dẫn khôi phục tại [Kiến trúc](../A
 Log, ảnh và backup cục bộ: `outputs/task-implementation-20261120/`. Lần chạy E2E đầu gặp selector tên lựa chọn và PNG fixture lỗi; đã sửa fixture/selector, dùng PNG sinh bằng sharp và chạy lại đạt. Build có cảnh báo sẵn có về phiên bản Next.js và convention middleware; chạy lại theo công cụ đạt, chưa nâng dependency. Chưa chạy lại toàn bộ hồi quy workflow/toàn hệ thống; chưa nghiệm thu nghiệp vụ, tải lớn, lịch sao lưu tự động hoặc kiểm tra mã độc tệp. Ba ca E2E không thay thế toàn bộ tình huống UX CV09.
 
 ### B.7. Checklist triển khai
+
+- [x] CV18–CV19 · Đã đối chiếu mã chuông, trạng thái phiếu, lịch tham khảo và hỗ trợ của trình duyệt. Truy vấn chỉ đọc ERP cục bộ ngày 21/12/2026 cho thấy 28 nhân sự đang làm việc trong nhánh Ban QLDA (3 trực thuộc Ban, 25 ở 7 đơn vị con), 43 ở các nhánh khác, không ai thiếu phòng. Đây là phạm vi giả định nếu áp dụng lịch, chưa xác minh ca thực tế hoặc thử gửi trên thiết bị thật.
+- [ ] CV18 · Xác nhận giờ nhắc và phạm vi người nhận. Khi được duyệt, thử bảng thứ Bảy và ví dụ 48 giờ ở A.5, giao chéo phòng, quản lý kiêm nhiệm, chuyển nhánh, đúng hạn và sau hạn một giây, ngày lễ trong tuần vẫn tính, giao sát hạn, đổi hạn, bàn giao, báo xong, trả bổ sung, mất quyền và chạy bù trùng lượt đã hẹn.
+- [ ] CV19 · Khi được duyệt, thử iPhone và Android thật khi mở trang, đóng trang, khóa máy, mất mạng, từ chối quyền, đăng xuất và chuyển tài khoản. Đo riêng lúc ghi chuông và lúc nhận trên máy, kiểm tra gộp tin và đường dẫn.
 
 - [x] **Phiếu giao việc (10/12/2026).** Bàn làm việc, Tổng quan công việc và chat dùng chung luồng giao việc. Đã bỏ mục **Thông tin thêm** trên phiếu tạo. Máy chủ ghi thời điểm bắt đầu khi gửi thành công và giữ mốc này khi sửa hoặc gửi lại. Đã đạt 31 ca tích hợp PostgreSQL và 6 ca Chrome, gồm tự giao, giao cho phòng, nhận việc, báo xong, nghiệm thu và gửi bản nháp AI cũ. Minh chứng tại `outputs/task-dispatch-integration-rzq54w/` và `outputs/assignment-slip-qa-20261210/`.
 - [x] Tạo và xem ba ảnh minh họa kế hoạch phân cấp bằng imagegen: tổng quan công ty, phân việc HCNS, chi tiết cá nhân; kiểm tra chữ/nhãn, bố cục và số liệu minh họa nhất quán (12 việc, 7 hoàn thành; HCNS 5/8, Kế toán 2/4). PNG và bộ prompt chỉ lưu cục bộ tại `outputs/ke-hoach-giao-dien/2026-12-01/`, ngoài Git. Đây là ảnh tĩnh để thảo luận, chưa kiểm chứng tương tác và không thay mã nguồn/DB.

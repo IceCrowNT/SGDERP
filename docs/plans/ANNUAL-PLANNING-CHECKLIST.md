@@ -103,6 +103,8 @@ Tháng tô màu và chu kỳ từ nguồn giữ dưới dạng diễn giải. Ch
 
 ### A.6. Các phiên bản tiếp theo
 
+**Đề xuất, chưa triển khai.** Dùng [Hạn và nhắc việc chung](SYSTEM-SETTINGS-CHECKLIST.md#han-va-nhac-viec) cho hạng mục có hiệu lực. Phân biệt nhắc theo ngày hạn và nhắc tiến độ theo tháng. Chưa chốt mốc nhắc theo kỳ. Khi xem qua Công việc, cùng hạng mục chỉ nhận một lần nhắc cho mỗi mốc.
+
 Sau khi trưởng phòng và giám đốc dùng thử, xem xét AI chia việc trong giai đoạn thực hiện và mở một mẫu Quy trình đã phát hành từ việc hoặc việc con. Liên kết phục vụ thống kê và mở đúng hồ sơ nguồn. Có thể bổ sung ủy quyền cho trưởng bộ phận, sao chép năm, tự sinh kỳ, báo cáo, phiên bản điều chỉnh và chỉ tiêu công ty.
 
 ### A.7. Căn cứ lựa chọn và các điểm cần chốt

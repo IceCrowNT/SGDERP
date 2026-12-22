@@ -9,7 +9,7 @@ import { OfficeError, officeEnvironment, signOfficePayload } from "@/lib/shared/
 import { documentAreas } from "@/lib/document-library";
 import {
   assertCanAttach, assertContractOfficeClosed, contractCreator, ContractFileError, contractFileLimit, contractTemplateBytes,
-  contractOfficeLease, editableContract, readContractBytes, releaseContractOfficeLease, templateScope, writeContractFile,
+  contractOfficeLease, editableContract, readContractBytes, releaseContractOfficeLease, sameNegotiationFile, templateScope, writeContractFile,
 } from "@/lib/contract-files";
 import { negotiationPdf, negotiationPdfOrigin } from "@/lib/contract-negotiation-pdf";
 
@@ -114,7 +114,7 @@ export async function openContractOffice(input: unknown) {
     const url = async (purpose: "source" | "callback") =>
       `${env.appUrl}/api/office/contracts/${purpose}?ticket=${await contractTicket(data, purpose)}`;
     const config = {
-      width: "100%", height: "100%", documentType: fileType === "pdf" ? "pdf" : "word", type: mobile ? "mobile" : "desktop",
+      width: "100%", height: "100%", documentType: "word", type: mobile ? "mobile" : "desktop",
       document: { fileType, key: contractOfficeKey(data), title: file.ten_tep_goc, url: await url("source"),
         permissions: { edit: true, review: false, comment: false, download: true, print: true } },
       editorConfig: { mode: "edit", lang: "vi", callbackUrl: await url("callback"),
@@ -133,17 +133,19 @@ export async function contractOfficeStatus(input: unknown) {
   try {
     const { contractId, fileId, lease } = parsed.data;
     const state = await db.$transaction(async tx => {
-      const { row } = await editableContract(tx, user, contractId);
+      // Đọc cùng khóa mà callback dùng khi đổi tệp. Tránh nhận nhầm “đóng
+      // không sửa” nếu Word vừa lưu xong giữa lúc đọc hồ sơ và kiểm tra phiên.
+      const { row } = await editableContract(tx, user, contractId, true, "office");
       if (row.tep_lam_viec_id !== fileId) {
         const received = await tx.tep_hop_dong.findFirst({ where: {
           company_id: user.companyId, hop_dong_id: contractId, ma_yeu_cau: lease, id: row.tep_lam_viec_id ?? -1,
-        }, select: { id: true } });
+        }, select: { sha256: true } });
         if (!received) throw new ContractFileError("Tệp đã được thay ở cửa sổ khác. Hãy tải lại hồ sơ.");
-        return "saved" as const;
+        return { state: "saved" as const, sameAsBaseline: await sameNegotiationFile(tx, row, received.sha256) };
       }
-      return await contractOfficeLease(contractId, fileId) === lease ? "pending" as const : "closed" as const;
+      return { state: await contractOfficeLease(contractId, fileId) === lease ? "pending" as const : "closed" as const };
     });
-    return { success: true as const, state };
+    return { success: true as const, ...state };
   } catch (err) { return failure(err); }
 }
 
@@ -156,7 +158,7 @@ export async function discardContractOffice(input: unknown) {
   try {
     const { contractId, fileId, lease } = parsed.data;
     await db.$transaction(async tx => {
-      const { row } = await editableContract(tx, user, contractId, true);
+      const { row } = await editableContract(tx, user, contractId, true, "office");
       if (row.tep_lam_viec_id !== fileId || await contractOfficeLease(contractId, fileId) !== lease)
         throw new ContractFileError("Phiên chỉnh sửa vừa thay đổi. Hãy tải lại hồ sơ.");
       await tx.nhat_ky_hoat_dong.create({ data: {

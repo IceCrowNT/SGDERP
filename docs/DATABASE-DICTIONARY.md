@@ -2,7 +2,7 @@
 
 ## Hợp đồng PC01
 
-Schema `hop_dong` có năm bảng, 89 cột. [Từ điển từng trường, khóa liên kết, trạng thái và sơ đồ](THIET-KE-HOP-DONG.md) · [Kế hoạch và kiểm chứng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ).
+Schema `hop_dong` có năm bảng, 91 cột. [Từ điển từng trường, khóa liên kết, trạng thái và sơ đồ](THIET-KE-HOP-DONG.md) · [Kế hoạch và kiểm chứng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ).
 
 ## Kế toán
 
@@ -120,7 +120,7 @@ Migration `20261116220000_hoi_thoai_va_ca_nhan_hoa_ai` thêm hai bảng hội th
 | Công việc/ticket hỗ trợ | `cong_viec_ho_tro` | [Thiết kế Công việc](plans/TASK-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ) |
 | Sự kiện/lịch sử công việc chỉ ghi thêm | `lich_su_cong_viec` | — |
 | Tệp mô tả/bằng chứng công việc | `tep_cong_viec` | Byte lưu private ngoài DB |
-| Thông báo Công việc, Quy trình, Kế hoạch năm và ĐNTT theo tài khoản | `thong_bao_cong_viec` | Mỗi dòng tham chiếu một nguồn cùng công ty. |
+| Thông báo Công việc, Quy trình, Kế hoạch năm, ĐNTT và Hợp đồng theo tài khoản | `thong_bao_cong_viec` | Mỗi dòng tham chiếu một nguồn cùng công ty. |
 | Công việc AI chờ duyệt và kết quả | `cong_viec_ai` | — |
 | Hội thoại riêng theo tài khoản | `hoi_thoai_ai` | — |
 | Tin nhắn, bối cảnh tham chiếu và trạng thái lượt | `tin_nhan_ai` | — |

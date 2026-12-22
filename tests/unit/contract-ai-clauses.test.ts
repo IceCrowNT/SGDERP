@@ -20,9 +20,9 @@ test("Một ô hướng dẫn nhận ba mẫu ERP và các ưu tiên. Câu thêm
   assert.equal(rules[1].kind, "ai");
   assert.equal(rules[1].number, 3);
   assert.equal(rules[1].priority, "deposit");
-  assert.ok(rules.slice(2).every(rule => rule.kind === "unsupported" && !rule.priority));
+  assert.ok(rules.slice(2, 6).every(rule => rule.kind === "unsupported" && !rule.priority));
   assert.match(rules[4].example, /bảng giá/u);
-  assert.match(rules[6].example, /giai đoạn 6/u);
+  assert.ok(rules.slice(6).every(rule => rule.kind === "ai" && !rule.priority && /đối chiếu bản ký/u.test(rule.example)));
   assert.deepEqual(prepareContractClauses([], "docx", instructions).priorities, ["deposit"]);
 });
 
@@ -30,7 +30,7 @@ test("Thử dữ liệu mẫu áp dụng các hậu kiểm ERP và có dữ li�
   const all = CONTRACT_RULE_TEMPLATES.join("\n");
   const rules = analyzeContractRules(all);
   assert.equal(rules.filter(rule => rule.kind === "erp").length, 3);
-  assert.equal(rules.filter(rule => rule.kind === "ai").length, CONTRACT_TOPIC_CODES.length);
+  assert.equal(rules.filter(rule => rule.kind === "ai").length, CONTRACT_TOPIC_CODES.length + CONTRACT_AI_GUIDES.CONTRACT_COMPARE.length);
   const unrestricted = previewContractRules("");
   assert.equal(unrestricted.filled.length, 4);
   assert.deepEqual(unrestricted.warnings, []);

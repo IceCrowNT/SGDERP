@@ -3,20 +3,36 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { openPdfDocument } from "@/lib/shared/pdf-viewer";
 import type { PDFDocumentProxy, RenderTask, TextLayer } from "pdfjs-dist";
-import { ChevronLeft, ChevronRight, Highlighter, Loader2, MessageSquareText, Minus, PencilLine, Plus, Scan, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Download, Ellipsis, Highlighter, Loader2, MessageSquareText, Minus, PencilLine, Plus, Scan, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import type { ContractAnchor, ContractComment } from "@/lib/contract";
+import type { ContractAnchor, ContractComment, NegotiationEdit } from "@/lib/contract";
+import { InlineNegotiationChange } from "./ContractNegotiationChanges";
 import { RequiredChange, ContractInlineSuggestion, type SuggestionActions } from "./ContractInlineSuggestion";
-import { commentTone } from "./contract-view";
+import { overlapsSelection, pageQuotes, type QuoteHit } from "./contract-quote-matches";
+import { commentTone, reselectedEdit, reselectedSuggestion } from "./contract-view";
 
 type Rect = ContractAnchor["rects"][number];
 type Point = { x: number; y: number };
 export type ReadingPosition = Point & { page: number };
+export type SuggestionDraft = {
+  anchor: ContractAnchor;
+  loadingQuote?: boolean;
+  negotiationEdit?: NegotiationEdit;
+  negotiationRevision?: number;
+  original?: ContractComment & {updatedAt: string};
+};
+export type CommentFocus = {id: number; target: "comment" | "top"}
+  | {id:0; target:"missing"; changeId:string}
+  | {id: number; target: "document"; changeId?: string; anchor: ContractAnchor};
 type Props = SuggestionActions & {
   url: string;
   children: ReactNode;
+  fileSelector: ReactNode;
+  draftTools?: ReactNode;
+  downloads: ReactNode;
   placeholder?: ReactNode;
   showChanges?: boolean;
   zoom: number;
@@ -26,10 +42,13 @@ type Props = SuggestionActions & {
   comments: ContractComment[];
   canComment: boolean;
   commentRoleCode?: string;
-  focus?: {id: number; anchor: ContractAnchor};
-  onMark: (anchor?: ContractAnchor) => void;
+  focus?: CommentFocus;
+  onMark: (anchor: ContractAnchor) => void;
   onRead: (id: number) => void;
-  onEditingChange?: (editing: boolean) => void;
+  writing?: SuggestionDraft;
+  negotiationEdits?: NegotiationEdit[];
+  change?: NegotiationEdit;
+  onWritingChange: (draft?: SuggestionDraft) => void;
 };
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
@@ -100,6 +119,62 @@ function selectedText(surface: HTMLElement, page: number) {
   return quote && rects.length ? {page, quote, rects} : undefined;
 }
 
+const layerStyle = cn(
+  "absolute inset-0 origin-top-left overflow-clip text-left leading-none tracking-normal [--scale-round-x:1px] [--scale-round-y:1px] [--min-font-size:1] [text-size-adjust:none]",
+  "[&_span]:absolute [&_span]:origin-top-left [&_span]:cursor-text [&_span]:text-transparent [&_span]:whitespace-pre [&_span]:select-text [&_br]:absolute",
+  "[&_span]:[font-size:calc(var(--total-scale-factor)*var(--font-height)*var(--min-font-size))] [&_span]:[transform:rotate(var(--rotate,0deg))_scaleX(var(--scale-x,1))_scale(calc(1/var(--min-font-size)))]",
+  "data-[main-rotation=90]:[transform:rotate(90deg)_translateY(-100%)] data-[main-rotation=180]:[transform:rotate(180deg)_translate(-100%,-100%)] data-[main-rotation=270]:[transform:rotate(270deg)_translateX(-100%)]"
+);
+
+// Chỉ dựng lớp chữ tạm cho trang có cụm trùng. Đo bằng Range như vùng người dùng
+// bôi đen để tránh suy tỉ lệ theo số ký tự khi các chữ có độ rộng khác nhau.
+async function relatedQuotes(pdf: PDFDocumentProxy, anchor: ContractAnchor, signal: AbortSignal) {
+  const hits: QuoteHit[] = [];
+  const lib = await import("pdfjs-dist");
+  for (let page = 1; page <= pdf.numPages; page++) {
+    signal.throwIfAborted();
+    const source = await pdf.getPage(page);
+    const content = await source.getTextContent();
+    signal.throwIfAborted();
+    const matches = pageQuotes(content.items.filter(item => "str" in item), anchor.quote!);
+    if (!matches.length) continue;
+    const viewport = source.getViewport({scale: 1});
+    const container = document.createElement("div");
+    container.className = layerStyle;
+    container.style.setProperty("--total-scale-factor", String(source.userUnit));
+    const layer = new lib.TextLayer({textContentSource: content, container, viewport});
+    await layer.render();
+    signal.throwIfAborted();
+    const frame = document.createElement("div");
+    frame.className = "pointer-events-none invisible fixed inset-0 overflow-hidden";
+    frame.inert = true;
+    frame.append(container);
+    document.body.append(frame);
+    try {
+      const box = container.getBoundingClientRect();
+      const range = document.createRange();
+      for (const {first, last, before, text, after} of matches) {
+        const rects: Rect[] = [];
+        for (let i = first.item; i <= last.item; i++) {
+          const node = layer.textDivs[i]?.firstChild;
+          if (!node) continue;
+          range.setStart(node, i === first.item ? first.start : 0);
+          range.setEnd(node, i === last.item ? last.end : node.textContent!.length);
+          const r = range.getBoundingClientRect();
+          const rect = rectangle(position(box, r.left, r.top), position(box, r.right, r.bottom));
+          if (rect.width && rect.height) rects.push(rect);
+        }
+        if (!rects.length || overlapsSelection({page,rects}, anchor)) continue;
+        if (hits.length === 100) return {hits, more:true};
+        hits.push({page, rects, before, text, after});
+      }
+    } finally {
+      frame.remove();
+    }
+  }
+  return {hits, more:false};
+}
+
 type LoadedPdf = { pdf: PDFDocumentProxy; ratios: number[]; qrWarning?: string };
 
 // Phần chèn không thuộc hệ tọa độ PDF. Trừ tất cả phần chèn phía trên điểm
@@ -145,7 +220,7 @@ function useDocumentView(doc: LoadedPdf | undefined, {url, getPosition, onPositi
     return () => observer.disconnect();
   }, [doc]);
 
-  // Đo cả hàng tên tệp và các nút có thể xuống dòng. Vị trí trang luôn tính dưới thanh ghim.
+  // Đo thanh công cụ theo kích thước thực. Vị trí trang luôn tính dưới thanh ghim.
   const jump = useCallback((number: number, mark?: Rect) => {
     const bar = toolbar.current;
     const pane = viewport.current;
@@ -231,7 +306,7 @@ function useDocumentView(doc: LoadedPdf | undefined, {url, getPosition, onPositi
   }, [doc, url, getPosition, onPosition, appliedIds]);
 
   useLayoutEffect(() => {
-    if (doc && focus) jump(focus.anchor.page, focus.anchor.rects[0]);
+    if (doc && focus?.target === "document") jump(focus.anchor.page, focus.anchor.rects[0]);
   }, [doc, focus, jump]);
   return {toolbar, viewport, sheets, near, page, jump};
 }
@@ -243,13 +318,37 @@ export function ContractPdf(props: Props) {
   const doc = paused ? undefined : loaded;
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [areaMode, setAreaMode] = useState(false);
+  const [selectArea, setAreaMode] = useState(false);
+  const moreTools = useRef<HTMLDivElement>(null);
   const [highlight, setHighlight] = useState<ContractAnchor>();
-  const [editing, setEditing] = useState<ContractAnchor>();
-  const [preview, setPreview] = useState<{id?: number; focus?: Props["focus"]}>({});
-  const selectedId = focus && preview.focus !== focus ? focus.id : preview.id;
-  const selected = comments.find(c => c.id === selectedId && c.suggestion);
+  const editing = props.writing?.anchor;
+  const loadingQuote = props.writing?.loadingQuote;
+  const original = props.writing?.original;
+  const [related, setRelated] = useState<{pdf: PDFDocumentProxy; anchor: ContractAnchor; hits: QuoteHit[]; more: boolean}>();
+  const [preview, setPreview] = useState<QuoteHit>();
+  const backToEdit = useRef<HTMLButtonElement>(null);
+  const matches = related && related.pdf === doc?.pdf && related.anchor === editing ? related : undefined;
+  const inspecting = preview && matches?.hits.includes(preview) ? preview : undefined;
+  useEffect(() => {
+    // Chờ ranh giới đoạn từ Word để chỉ dò các vị trí trùng một lần.
+    if (!doc || !editing?.quote || loadingQuote || !canSuggest) return;
+    const controller = new AbortController();
+    relatedQuotes(doc.pdf, editing, controller.signal).then(result => {
+      if (!controller.signal.aborted) setRelated({pdf:doc.pdf, anchor:editing, ...result});
+    }).catch(() => {
+      // Không để lỗi dò cụm trùng trên bản xem trước cản người dùng ghi chỉnh sửa.
+    });
+    return () => controller.abort();
+  }, [doc, editing, loadingQuote, canSuggest]);
+  const areaMode = canComment && selectArea && !editing;
+  const existingEdit = props.negotiating && highlight && props.negotiationEdits ? reselectedEdit(props.negotiationEdits, highlight) : undefined;
+  const existing = canSuggest && highlight?.quote && highlight.rects.length <= 100
+    ? reselectedSuggestion(comments, highlight) : undefined;
+  const [collapsed, setCollapsed] = useState<CommentFocus>();
+  const selectedId = comments.find(c => c.id === focus?.id)?.parentId ?? focus?.id;
+  const selected = editing || collapsed === focus ? undefined : comments.find(c => c.id === selectedId && c.suggestion);
   const inline = editing ?? selected?.anchor;
+  const comparison = !editing && !selected && !focus?.id && collapsed !== focus ? props.change : undefined;
   const [noTextPages, setNoTextPages] = useState<Set<number>>(new Set());
   const noTextOn = useCallback((number: number) => {
     setNoTextPages(prev => prev.has(number) ? prev : new Set(prev).add(number));
@@ -287,7 +386,7 @@ export function ContractPdf(props: Props) {
   }, [url, attempt, paused]);
 
   useEffect(() => {
-    if (!canComment || areaMode || editing) return;
+    if ((!canComment && !canSuggest) || areaMode || editing) return;
     function read() {
       const selection = window.getSelection();
       const start = selection?.rangeCount ? selection.getRangeAt(0).startContainer : null;
@@ -295,18 +394,19 @@ export function ContractPdf(props: Props) {
       const surface = element?.closest<HTMLElement>("[data-pdf-surface]");
       if (surface && sheets.current?.contains(surface)) {
         setHighlight(selectedText(surface, Number(surface.dataset.pdfSurface)));
-      } else if (!toolbar.current?.contains(document.activeElement)) {
+      } else if (!toolbar.current?.contains(document.activeElement) && !moreTools.current?.contains(document.activeElement)) {
         setHighlight(prev => prev?.quote ? undefined : prev);
       }
     }
     document.addEventListener("selectionchange", read);
     return () => document.removeEventListener("selectionchange", read);
-  }, [canComment, areaMode, editing, sheets, toolbar]);
+  }, [canComment, canSuggest, areaMode, editing, sheets, toolbar]);
 
   function close() {
-    if (editing) props.onEditingChange?.(false);
-    setEditing(undefined);
-    setPreview({focus});
+    if (editing) props.onWritingChange();
+    setAreaMode(false);
+    setHighlight(undefined);
+    if (!original) setCollapsed(focus);
   }
 
   function clearSelection() {
@@ -320,110 +420,183 @@ export function ContractPdf(props: Props) {
       return;
     }
     setHighlight(undefined);
-    setPreview({id: selectedId === id ? undefined : id, focus});
     onRead(id);
   }
 
   function add(suggest: boolean) {
-    if (highlight && ((highlight.quote?.length ?? 0) > 2000 || highlight.rects.length > 100)) {
+    if (!highlight) return;
+    if ((highlight.quote?.length ?? 0) > 2000 || highlight.rects.length > 100) {
       toast.error("Đoạn đã chọn quá dài. Hãy chọn một phần ngắn hơn hoặc khoanh vùng.");
       return;
     }
-    if (suggest && !highlight?.quote) return;
-    if (suggest && highlight) {
-      props.onEditingChange?.(true);
-      setEditing(highlight);
-      setPreview({focus});
+    if (suggest) {
+      if (!highlight.quote) return;
+      if (existingEdit) props.onWritingChange({anchor:existingEdit.anchor, negotiationEdit:existingEdit});
+      else if (existing) props.onEdit(existing);
+      else props.onWritingChange({anchor:highlight});
+      setCollapsed(focus);
     } else {
       onMark(highlight);
     }
     clearSelection();
   }
 
-  const hint = editing ? "ERP sẽ áp dụng toàn bộ chỉnh sửa khi người lập xác nhận. Dùng Ghi ý kiến nếu chỉ cần trao đổi."
+  const hint = props.negotiating
+    ? noText ? "Trang này không có lớp chữ. Bạn có thể tải lên bản đã sửa bên ngoài."
+      : "Bôi đen đoạn cần sửa trên bản gốc rồi chọn Chỉnh sửa. Chỉ bản nháp sau thương thảo được cập nhật."
+    : original ? "Bạn đang sửa lại nội dung đã ghi."
+    : editing ? "Để trao đổi, hãy chọn Ghi ý kiến."
     : areaMode ? "Kéo trên trang để khoanh vùng cần góp ý."
+    : existing ? "Bạn đã chỉnh sửa đoạn này. Chọn Sửa lại để cập nhật nội dung đã ghi."
     : highlight ? "Đã chọn " + (highlight.quote ? "đoạn văn" : "vùng") + " ở trang " + highlight.page + ". " +
       (canSuggest && highlight.quote ? "Chọn Ghi ý kiến để trao đổi hoặc Chỉnh sửa để thay chữ."
         : canSuggest ? "Ghi ý kiến cho vùng này hoặc bôi đen chữ để chỉnh sửa." : "Bấm Ghi ý kiến để lưu cùng vị trí này.")
     : noText ? "Không có lớp chữ. Chọn Khoanh vùng để đánh dấu."
     : "Bôi đen đoạn chữ hoặc khoanh vùng để góp ý.";
+  const pages = doc && <div className="flex shrink-0 items-center text-sm">
+    <Button aria-label="Trang trước" size="icon-lg" variant="ghost" disabled={page <= 1} onClick={() => jump(page-1)}><ChevronLeft /></Button>
+    <span className="min-w-12 text-center tabular-nums" aria-live="polite">{page} / {doc.pdf.numPages}</span>
+    <Button aria-label="Trang sau" size="icon-lg" variant="ghost" disabled={page >= doc.pdf.numPages} onClick={() => jump(page+1)}><ChevronRight /></Button>
+  </div>;
+  const zoomTools = doc && <div className="flex shrink-0 items-center text-sm">
+    <Button aria-label="Thu nhỏ" size="icon-lg" variant="ghost" disabled={zoom <= 100} onClick={() => onZoom(zoom-25)}><Minus /></Button>
+    <span className="w-11 text-center tabular-nums">{zoom}%</span>
+    <Button aria-label="Phóng to" size="icon-lg" variant="ghost" disabled={zoom >= 300} onClick={() => onZoom(zoom+25)}><Plus /></Button>
+  </div>;
+  const cancel = (canComment || canSuggest) && highlight && <Button size="icon-lg" type="button" variant="ghost"
+    aria-label="Bỏ chọn" title="Bỏ chọn" onPointerDown={event => event.preventDefault()} onClick={clearSelection}>
+    <X aria-hidden />
+  </Button>;
+  const areaLabel = areaMode ? "Hủy khoanh" : "Khoanh vùng";
+  const editLabel = existing || existingEdit ? "Sửa lại" : "Chỉnh sửa";
+  const toolStyle = "size-10 has-[>svg]:px-0 @min-[45rem]/pdf:w-auto @min-[45rem]/pdf:has-[>svg]:px-2";
+  const helpLabel = props.negotiating ? "Hướng dẫn chỉnh sửa" : "Hướng dẫn góp ý";
+  const help = doc && (canComment || canSuggest) && <p className="p-2 text-sm">{hint}</p>;
+
   return <>
-    <div ref={toolbar} data-pdf-toolbar className="sticky top-16 z-20 shrink-0 rounded-t-xl bg-card shadow-xs">
-      {children}
-      {doc?.qrWarning && <p role="status" className="border-t px-4 py-2 text-sm text-warning-ink">{doc.qrWarning}</p>}
-      {doc && <>
-        <div className="flex flex-wrap items-center justify-between gap-1 border-y px-2 py-1">
-          <div className="flex items-center text-sm">
-            <Button aria-label="Trang trước" size="icon-lg" variant="ghost" disabled={page <= 1} onClick={() => jump(page-1)}><ChevronLeft /></Button>
-            <span className="min-w-12 text-center tabular-nums" aria-live="polite">{page} / {doc.pdf.numPages}</span>
-            <Button aria-label="Trang sau" size="icon-lg" variant="ghost" disabled={page >= doc.pdf.numPages} onClick={() => jump(page+1)}><ChevronRight /></Button>
+    {/* Viền trên đi cùng thanh ghim. Nền che trang PDF sau hai góc và khe dưới header ERP. */}
+    <div ref={toolbar} data-pdf-toolbar className="@container/pdf sticky top-[var(--reader-top)] z-20 shrink-0 bg-background before:absolute before:inset-x-0 before:bottom-full before:h-2 before:bg-background">
+      <div role="group" aria-label="Công cụ hợp đồng" className="flex items-center rounded-t-xl border-x border-t bg-card">
+        <div className={cn("flex h-12 w-full items-center gap-1 border-b px-1 @min-[52rem]/pdf:gap-2 @min-[52rem]/pdf:px-2",
+          props.draftTools && "@max-[44rem]/pdf:h-auto @max-[44rem]/pdf:flex-wrap @max-[44rem]/pdf:py-1")}>
+          {props.fileSelector}
+          {props.draftTools && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-1 @max-[44rem]/pdf:order-last @max-[44rem]/pdf:w-full">
+            {props.draftTools}
+          </div>}
+          {doc && <>
+            <div className="hidden shrink-0 border-l @min-[24rem]/pdf:block">{pages}</div>
+            <span aria-live="polite" className="shrink-0 text-sm tabular-nums @min-[24rem]/pdf:hidden">{page} / {doc.pdf.numPages}</span>
+            <div className="hidden shrink-0 border-x @min-[36rem]/pdf:block">{zoomTools}</div>
+            {(canComment || canSuggest) && (editing ?
+              <Button tone="info" variant="outline" className={toolStyle} ref={backToEdit} title="Về chỉnh sửa đang viết" aria-label="Về chỉnh sửa đang viết"
+                onClick={() => {setPreview(undefined); jump(editing.page, editing.rects.at(-1));}}>
+                <PencilLine aria-hidden /><span className="hidden @min-[45rem]/pdf:inline">Về chỉnh sửa đang viết</span>
+              </Button> : <div className="flex shrink-0 gap-1">
+                {canComment && <><Button className={toolStyle} variant={areaMode ? "secondary" : "ghost"} tone="info"
+                  aria-label={areaLabel} title={areaLabel} aria-pressed={areaMode} onClick={() => {
+                    close();
+                    clearSelection();
+                    setAreaMode(!areaMode);
+                  }}>
+                  {areaMode ? <X aria-hidden /> : <Scan aria-hidden />}<span className="hidden @min-[52rem]/pdf:inline">{areaLabel}</span>
+                </Button>
+                <Button className={toolStyle} aria-label="Ghi ý kiến" title="Ghi ý kiến"
+                  variant={highlight && (!canSuggest || !highlight.quote) ? "default" : "outline"} tone="info" disabled={!highlight || areaMode || props.busy}
+                  onPointerDown={event => { if (highlight) event.preventDefault(); }} onClick={() => add(false)}>
+                  <Highlighter aria-hidden /><span className="hidden @min-[45rem]/pdf:inline">Ghi ý kiến</span>
+                </Button></>}
+                {canSuggest && <Button className={toolStyle} tone="info" aria-label={editLabel} title={editLabel}
+                  disabled={!highlight?.quote || areaMode || props.busy} onPointerDown={event => event.preventDefault()} onClick={() => add(true)}>
+                  <PencilLine aria-hidden /><span className="hidden @min-[45rem]/pdf:inline">{editLabel}</span>
+                </Button>}
+              </div>)}
+          </>}
+          <div className="hidden shrink-0 items-center @min-[36rem]/pdf:flex">
+            {cancel}
+            {props.downloads && <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" className="min-h-10 min-w-10 gap-1 has-[>svg]:px-1" aria-label="Tải xuống" title="Tải xuống">
+                  <Download aria-hidden /><ChevronDown className="size-3" aria-hidden />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" aria-label="Tải xuống" className="flex flex-col p-1">{props.downloads}</PopoverContent>
+            </Popover>}
+            {help && <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="icon-lg" aria-label={helpLabel} title={helpLabel}>
+                  <CircleHelp aria-hidden />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" aria-label={helpLabel} className="w-72 p-1">{help}</PopoverContent>
+            </Popover>}
           </div>
-          <div className="flex items-center text-sm">
-            <Button aria-label="Thu nhỏ" size="icon-lg" variant="ghost" disabled={zoom <= 100} onClick={() => onZoom(zoom-25)}><Minus /></Button>
-            <span className="w-11 text-center tabular-nums">{zoom}%</span>
-            <Button aria-label="Phóng to" size="icon-lg" variant="ghost" disabled={zoom >= 300} onClick={() => onZoom(zoom+25)}><Plus /></Button>
-          </div>
-          {canComment && (editing ? <Button tone="info" variant="outline" className="min-h-10"
-            onClick={() => jump(editing.page, editing.rects.at(-1))}>
-            <PencilLine aria-hidden />Về chỉnh sửa đang viết
-          </Button> : <div className="flex flex-wrap gap-1">
-            <Button className="min-h-10 px-2" variant={areaMode ? "secondary" : "ghost"} tone="info"
-              aria-pressed={areaMode} onClick={() => {
-                close();
-                clearSelection();
-                setAreaMode(!areaMode);
-              }}>
-              <Scan aria-hidden />{areaMode ? "Hủy khoanh" : "Khoanh vùng"}
-            </Button>
-            <Button className="min-h-10 px-2" variant={highlight && (!canSuggest || !highlight.quote) ? "default" : "outline"} tone="info" disabled={areaMode}
-              onPointerDown={event => { if (highlight) event.preventDefault(); }} onClick={() => add(false)}>
-              <Highlighter aria-hidden />Ghi ý kiến
-            </Button>
-            {canSuggest && <Button className="min-h-10 px-2" tone="info" disabled={!highlight?.quote || areaMode || props.busy}
-              onPointerDown={event => event.preventDefault()} onClick={() => add(true)}>
-              <PencilLine aria-hidden />Chỉnh sửa
-            </Button>}
-          </div>)}
+          {(doc || props.downloads) && <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" size="icon-lg" aria-label="Thêm công cụ" className="@min-[36rem]/pdf:hidden">
+                <Ellipsis aria-hidden />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent ref={moreTools} align="end" aria-label="Thêm công cụ"
+              className="flex max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[calc(100vw-2rem)] flex-col overflow-y-auto p-1">
+              <div className="flex flex-wrap justify-between">{pages}{zoomTools}</div>
+              {props.downloads}
+              {cancel && <Button variant="ghost" className="min-h-10 justify-start" onClick={clearSelection}><X aria-hidden />Bỏ chọn</Button>}
+              {help}
+            </PopoverContent>
+          </Popover>}
+          {help && <span className="sr-only" role="status">{hint}</span>}
         </div>
-        {canComment && <div className="flex min-h-8 items-center justify-between gap-1 bg-muted/70 px-4 text-sm text-muted-foreground">
-          <p className="py-1.5" role="status">{hint}</p>
-          {highlight && <Button size="icon-xs" type="button" variant="ghost" className="max-md:size-10"
-            aria-label="Bỏ chọn" title="Bỏ chọn" onPointerDown={event => event.preventDefault()} onClick={clearSelection}>
-            <X aria-hidden />
-          </Button>}
-        </div>}
-      </>}
-    </div>
-    {paused ? props.placeholder : failed ? <p role="alert" className="p-5 text-sm">
-      Chưa mở được bản xem trước. Bạn có thể tải tệp gốc hoặc
-      <Button variant="link" tone="info" className="min-h-10" onClick={() => {setFailed(false); setAttempt(v => v+1);}}>Thử lại</Button>
-    </p> : !doc ? <p role="status" className="flex min-h-64 items-center justify-center gap-2 bg-muted/50 text-sm">
-      <Loader2 className="size-4 animate-spin" aria-hidden />Đang mở văn bản…
-    </p> : <div role="region" aria-label="Bản xem trước hợp đồng" tabIndex={0} ref={viewport}
-      className="@container overflow-x-auto bg-muted/70 p-2 outline-offset-[-2px] [overflow-anchor:none] focus-visible:outline-ring sm:p-4">
-      <div ref={sheets} style={{width: zoom + "%"}} className="space-y-3 sm:space-y-5">
-        {doc.ratios.map((ratio, index) => {
-          const number = index + 1;
-          const anchor = inline?.page === number ? inline : undefined;
-          const visible = near.has(number);
-          const marks = visible ? comments.filter(c => c.anchor?.page === number) : [];
-          const current = highlight ?? editing;
-          const inserts: Insert[] = required.filter(c => c.anchor?.page === number && c.id !== selected?.id)
-            .map(c => ({key: c.id, y: afterAnchor(c.anchor!), area: !c.anchor?.quote,
-              panel: <RequiredChange comment={c} onOpen={() => see(c.id)} />}));
-          if (anchor) inserts.push({
-            key: selected?.id ?? "edit",
-            y: afterAnchor(anchor), area: !anchor.quote,
-            panel: <ContractInlineSuggestion {...props} comment={editing ? undefined : selected} anchor={anchor} onClose={close} />,
-          });
-          return <PdfPage key={number} pdf={doc.pdf} page={number} visible={visible} ratio={ratio} inserts={inserts}
-            commentRoleCode={props.commentRoleCode} comments={marks} focus={focus}
-            active={selected?.id} selection={current?.page === number ? current : undefined}
-            onRead={see} areaMode={areaMode} onNoText={noTextOn}
-            onMark={region => {setAreaMode(false); setHighlight(region);}} />;
-        })}
       </div>
-    </div>}
+    </div>
+    <div className="min-w-0 rounded-b-xl border-x border-b">
+      {children}
+      {doc?.qrWarning && <p role="status" className="border-b px-4 py-2 text-sm text-warning-ink">{doc.qrWarning}</p>}
+      {paused ? props.placeholder : failed ? <p role="alert" className="p-5 text-sm">
+        Chưa mở được bản xem trước. Bạn có thể tải tệp gốc hoặc
+        <Button variant="link" tone="info" className="min-h-10" onClick={() => {setFailed(false); setAttempt(v => v+1);}}>Thử lại</Button>
+      </p> : !doc ? <p role="status" className="flex min-h-64 items-center justify-center gap-2 bg-muted/50 text-sm">
+        <Loader2 className="size-4 animate-spin" aria-hidden />Đang mở văn bản…
+      </p> : <div role="region" aria-label="Bản xem trước hợp đồng" tabIndex={0} ref={viewport}
+        className="@container overflow-x-auto bg-muted/70 p-2 outline-offset-[-2px] [overflow-anchor:none] focus-visible:outline-ring sm:p-4">
+        <div ref={sheets} style={{width: zoom + "%"}} className="space-y-3 sm:space-y-5">
+          {doc.ratios.map((ratio, index) => {
+            const number = index + 1;
+            const anchor = inline?.page === number ? inline : undefined;
+            const visible = near.has(number);
+            const marks = visible ? comments.filter(c => c.anchor?.page === number) : [];
+            const changeMark = props.change?.after?.find(a => a.page === number);
+            const current = editing ? (original ? undefined : editing)
+              : highlight ?? (!props.change && focus?.target === "document" && focus.changeId ? focus.anchor : undefined);
+            const inserts: Insert[] = required.filter(c => c.anchor?.page === number && c.id !== selected?.id)
+              .map(c => ({key: c.id, y: afterAnchor(c.anchor!), area: !c.anchor?.quote,
+                panel: <RequiredChange comment={c} wordSource={props.wordSource} onOpen={() => see(c.id)} />}));
+            if (comparison && changeMark && comparison.after?.[0] === changeMark) inserts.push({
+              key:"change-" + comparison.id, y: afterAnchor(changeMark), area:false,
+              panel: <InlineNegotiationChange edit={comparison} onClose={close} />,
+            });
+            if (anchor) inserts.push({
+              key: selected?.id ?? "edit",
+              y: afterAnchor(anchor), area: !anchor.quote,
+              panel: <ContractInlineSuggestion {...props} comment={selected} original={original} negotiationEdit={props.writing?.negotiationEdit} anchor={anchor} onClose={close}
+                loadingQuote={loadingQuote}
+                related={matches} onInspect={hit => {
+                  setPreview(hit);
+                  jump(hit.page, hit.rects[0]);
+                  backToEdit.current?.focus({preventScroll:true});
+                }} />,
+            });
+            return <PdfPage key={number} pdf={doc.pdf} page={number} visible={visible} ratio={ratio} inserts={inserts}
+              commentRoleCode={props.commentRoleCode} comments={marks} focus={focus}
+              inspection={inspecting?.page === number ? inspecting : undefined}
+              changeMark={!focus?.id && !current && !editing && changeMark
+                ? {rects:changeMark.rects, removed:props.change?.replacement === ""} : undefined}
+              active={original?.id ?? selectedId} expanded={selected?.id} selection={current?.page === number ? current : undefined}
+              onRead={see} areaMode={areaMode} onNoText={noTextOn}
+              onMark={region => {setAreaMode(false); setHighlight(region);}} />;
+          })}
+        </div>
+      </div>}
+    </div>
   </>;
 }
 
@@ -476,11 +649,14 @@ type PageProps = Pick<Props, "comments" | "onRead" | "onMark" | "focus" | "comme
   inserts: Insert[];
   areaMode: boolean;
   active?: number;
+  expanded?: number;
+  inspection?: QuoteHit;
   selection?: ContractAnchor;
+  changeMark?: {rects: Rect[]; removed: boolean};
   onNoText: (page: number) => void;
 };
 
-function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, comments: marks, onRead, onMark, focus, active, selection, areaMode, onNoText}: PageProps) {
+function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, comments: marks, onRead, onMark, focus, active, expanded, selection, changeMark, inspection, areaMode, onNoText}: PageProps) {
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
@@ -496,6 +672,18 @@ function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, c
   const inserts = panels.map(item => item.area ? {...item,y:boundaries.get(item.y) ?? item.y} : item)
     .sort((a,b) => a.y - b.y);
   const cuts = inserts.map(item => item.key + "/" + item.y).join(",");
+
+  // Trang ở xa chỉ có lớp đánh dấu sau khi PDF.js dựng đến vị trí vừa chọn.
+  useEffect(() => {
+    if (!ready || !visible || !active || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const sheet = surface.current?.closest("[data-pdf-page]");
+    const marks = sheet?.querySelectorAll<HTMLElement>(`[data-comment-id="${active}"]`);
+    const flashes = Array.from(marks ?? [], mark => mark.animate([
+      {boxShadow:"0 0 0 3px " + getComputedStyle(mark).borderBottomColor},
+      {boxShadow:"0 0 0 0 transparent"},
+    ], {duration:1000, easing:"ease-out"}));
+    return () => flashes.forEach(flash => flash.cancel());
+  }, [active, focus, ready, visible]);
 
   useLayoutEffect(() => {
     const sheet = surface.current?.closest("[data-pdf-page]");
@@ -587,7 +775,7 @@ function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, c
     setBox(undefined);
   }
   function up(event: PointerEvent<HTMLDivElement>) {
-    if (!event.isPrimary) return;
+    if (!event.isPrimary || event.button !== 0) return;
     const end = pointer(event);
     if (start.current) {
       const rect = rectangle(start.current, end);
@@ -599,19 +787,13 @@ function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, c
       onMark({page, rects: [rect]});
       return;
     }
-    if (!window.getSelection()?.isCollapsed) return;
+    if (areaMode || !window.getSelection()?.isCollapsed) return;
     const item = marks.find(c => c.anchor?.rects.some(r =>
       end.x >= r.x && end.x <= r.x + r.width && end.y >= r.y && end.y <= r.y + r.height));
     if (item) onRead(item.id);
   }
 
-  const textClass = cn(
-      "absolute inset-0 origin-top-left overflow-clip text-left leading-none tracking-normal [--scale-round-x:1px] [--scale-round-y:1px] [--min-font-size:1] [text-size-adjust:none]",
-      "[&_span]:absolute [&_span]:origin-top-left [&_span]:cursor-text [&_span]:text-transparent [&_span]:whitespace-pre [&_span]:select-text [&_br]:absolute",
-      "[&_span]:[font-size:calc(var(--total-scale-factor)*var(--font-height)*var(--min-font-size))] [&_span]:[transform:rotate(var(--rotate,0deg))_scaleX(var(--scale-x,1))_scale(calc(1/var(--min-font-size)))]",
-      "data-[main-rotation=90]:[transform:rotate(90deg)_translateY(-100%)] data-[main-rotation=180]:[transform:rotate(180deg)_translate(-100%,-100%)] data-[main-rotation=270]:[transform:rotate(270deg)_translateX(-100%)]",
-      areaMode && "pointer-events-none invisible"
-  );
+  const textClass = cn(layerStyle, areaMode && "pointer-events-none invisible");
   function strip(from: number, to: number) {
     if (to <= from) return null;
     const first = from === 0;
@@ -630,8 +812,11 @@ function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, c
           </div>}
           {marks.map(c => c.anchor?.rects.map((r, i) => r.y < to && r.y + r.height > from &&
             <Mark key={c.id+"-"+i} rect={r} commentId={c.id} roleCode={c.roleCode} suggestion={!!c.suggestion && !!c.anchor?.quote}
-              active={focus?.id === c.id || active === c.id} />))}
+              active={active === c.id} />))}
+          {changeMark?.rects.map((rect, i) => rect.y < to && rect.y + rect.height > from &&
+            <Mark key={"change-"+i} rect={rect} change active suggestion removed={changeMark.removed} />)}
           {selection?.rects.map((rect, i) => <Mark key={i} rect={rect} roleCode={commentRoleCode} active suggestion={!!selection.quote} />)}
+          {inspection?.rects.map((rect, i) => <Mark key={"inspect-"+i} rect={rect} inspect active />)}
           {box && <Mark rect={box} roleCode={commentRoleCode} active />}
         </div>}
       </div>
@@ -643,7 +828,7 @@ function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, c
       <div data-pdf-gap={y}>{panel}</div>
       {strip(y, inserts[i+1]?.y ?? 1)}
     </Fragment>)}
-    {marks.some(c => c.suggestion) && <Pins comments={marks} selected={active} onRead={onRead} />}
+    {marks.some(c => c.suggestion) && <Pins comments={marks} selected={expanded} onRead={onRead} />}
     {error && <p role="alert" className="absolute inset-x-0 top-0 bg-background p-4 text-sm">Không đọc được trang {page}.
       <Button variant="link" tone="info" className="min-h-10" onClick={() => { setError(false); setReady(0); setAttempt(n => n+1); }}>Thử lại</Button>
     </p>}
@@ -688,16 +873,17 @@ function Pins({comments, selected, onRead}: Pick<Props, "comments" | "onRead"> &
   </div>;
 }
 
-function Mark({rect, commentId, roleCode, active, suggestion}: {
-  rect: Rect; commentId?: number; roleCode?: string; active: boolean; suggestion?: boolean;
+function Mark({rect, commentId, roleCode, active, suggestion, inspect, change, removed}: {
+  rect: Rect; commentId?: number; roleCode?: string; active: boolean; suggestion?: boolean; inspect?: boolean; change?:boolean; removed?:boolean;
 }) {
-  const tone = commentTone({roleCode});
+  const tone = inspect || change ? "info" : commentTone({roleCode});
   // PDF dùng giấy trắng ở cả hai giao diện. Dùng màu nền đậm để giữ nét gạch dưới.
-  return <span aria-hidden data-comment-id={commentId}
+  return <span aria-hidden data-comment-id={commentId} data-pdf-inspect={inspect} data-pdf-change={change}
     className={cn("pointer-events-none absolute", suggestion ? "border-b-2" : active && "outline-2",
       tone === "info" ? "border-transfer bg-transfer/15 outline-transfer"
         : tone === "neutral" ? "border-muted-foreground bg-muted-foreground/15 outline-muted-foreground"
         : "border-warning bg-warning/15 outline-warning",
-      active && (tone === "info" ? "bg-transfer/25" : tone === "neutral" ? "bg-muted-foreground/25" : "bg-warning/25"))}
+      active && (tone === "info" ? "bg-transfer/25" : tone === "neutral" ? "bg-muted-foreground/25" : "bg-warning/25"),
+      removed && "min-w-0.5 border-0 bg-negative")}
     style={{left: rect.x*100+"%", top: rect.y*100+"%", width: rect.width*100+"%", height: rect.height*100+"%"}} />;
 }

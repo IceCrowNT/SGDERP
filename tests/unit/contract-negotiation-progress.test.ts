@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getContractProgress } from "../../src/components/contracts/contract-progress";
+import { assessmentSteps, getContractProgress } from "../../src/components/contracts/contract-progress";
 import type { ContractPhase4 } from "../../src/lib/contract";
 
 function progress(stage: ContractPhase4["stage"], required = false) {
@@ -11,15 +11,20 @@ function progress(stage: ContractPhase4["stage"], required = false) {
   });
 }
 
-test("Tiến độ phân biệt nháp do nhận đề xuất trên V0 và tệp sau thương thảo", () => {
+test("Trưởng phòng Kế toán duyệt thẩm định", () => {
+  assert.equal(assessmentSteps.find(step => step.status === "TRUONG_PHONG_KE_TOAN")?.action, "Duyệt thẩm định");
+});
+
+test("Tiến độ phân biệt xác nhận thẩm định với chờ trình bản sau thương thảo", () => {
   const deciding = progress("decide");
-  assert.match(deciding.negotiation.label, /xác nhận chỉnh sửa/i);
+  assert.equal(deciding.negotiation.label, "Chờ xác nhận thẩm định và thương thảo");
   assert.equal(deciding.mustReassess, false);
   const seal = progress("seal");
-  assert.match(seal.negotiation.label, /xác nhận chỉnh sửa/i);
+  assert.equal(seal.negotiation.label, deciding.negotiation.label);
   assert.equal(seal.mustReassess, false);
   assert.equal(progress("seal", true).mustReassess, true);
+  assert.equal(progress("ready").negotiation.label, "Đang thương thảo");
   const external = progress("external");
-  assert.match(external.negotiation.label, /trình V1 sau thương thảo/);
+  assert.equal(external.negotiation.label, "Chờ trình bản sau thương thảo");
   assert.equal(external.mustReassess, true);
 });

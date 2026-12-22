@@ -1,0 +1,52 @@
+import { z } from "zod";
+import { DOCUMENT_LIMITS } from "./shared/document-limits";
+
+export class ContractCompareError extends Error {}
+
+// Tọa độ theo khổ trang sau khi xoay, gốc trên trái như vùng ý kiến PC01.
+const ratio = z.number().min(0).max(1);
+const rect = z.object({ x: ratio, y: ratio, width: ratio, height: ratio }).strict();
+export type ContractRect = z.infer<typeof rect>;
+
+const issue = z.object({
+  kind: z.enum(["amount", "date", "text", "missing", "extra", "order", "wrong", "rotation",
+    "unreadable", "signature", "uncertain"]),
+  clause: z.string().max(180),
+  before: z.string().max(600),
+  after: z.string().max(600),
+  printRect: rect.nullable(),
+  scanRect: rect.nullable(),
+}).strict();
+export type ContractComparisonIssue = z.infer<typeof issue>;
+
+const pageNo = z.number().int().positive().max(DOCUMENT_LIMITS.pdf.maxPages).nullable();
+const page = z.object({
+  printId: z.number().int().positive().nullable(),
+  printPage: pageNo,
+  scanPage: pageNo,
+  issues: z.array(issue),
+  priority: z.boolean(),
+}).strict().refine(p => (p.printId === null) === (p.printPage === null) &&
+  (p.printPage !== null || p.scanPage !== null) &&
+  (p.printPage === null) === p.issues.some(i => i.kind === "extra") &&
+  (p.scanPage === null) === p.issues.some(i => i.kind === "missing"));
+export type ContractComparisonPage = z.infer<typeof page>;
+
+// Không gửi cảnh báo thay đổi điều khoản chỉ vì OCR thiếu chắc chắn hoặc thấy nét ký.
+export function comparisonFlags(pages: ContractComparisonPage[]) {
+  const issues = pages.flatMap(page => page.issues);
+  return {
+    blocked: issues.some(i => ["missing", "extra", "order", "wrong", "rotation", "unreadable"].includes(i.kind)),
+    hasDifferences: issues.some(i => !["signature", "uncertain", "unreadable", "rotation"].includes(i.kind)),
+  };
+}
+
+export const ContractComparisonSchema = z.object({
+  pages: z.array(page).min(1).max(2 * DOCUMENT_LIMITS.pdf.maxPages),
+  hasDifferences: z.boolean(),
+  blocked: z.boolean(),
+}).strict().refine(report => {
+  const flags = comparisonFlags(report.pages);
+  return flags.blocked === report.blocked && flags.hasDifferences === report.hasDifferences;
+});
+export type ContractComparison = z.infer<typeof ContractComparisonSchema>;

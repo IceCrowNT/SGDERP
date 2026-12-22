@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { hop_dong, Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
-import { versionLabel } from "@/lib/contract";
+import { contractWordAnchorError, reviewFileName } from "@/lib/contract";
 import { db } from "@/lib/db";
 import {
   assertContractOfficeClosed, ContractFileError, contractWordType, editableContract,
@@ -10,6 +10,7 @@ import {
 } from "@/lib/contract-files";
 import { applyContractPdfSuggestions, ContractPdfSuggestionError } from "@/lib/contract-pdf-suggestion";
 import { applyReviewedWordSuggestions, ContractWordSuggestionError } from "@/lib/contract-word-suggestion";
+import type { WordParagraphs } from "@/lib/contract-negotiation-anchors";
 import { mandatoryChange, negotiationStage, type StoredAnchor } from "@/lib/contract-suggestions";
 import { storedContractAnchorSchema } from "@/lib/validations/contract";
 
@@ -27,7 +28,7 @@ async function reviewedContent(tx: Tx, h: RecordState) {
       id: true, tep_nguon: true, tep_pdf: true,
       danh_sach_y_kien: {
         where: { parent_id: null }, orderBy: { id: "asc" },
-        select: { id: true, vi_tri: true, noi_dung: true },
+        select: { id: true, tep_id: true, vi_tri: true, noi_dung: true },
       },
     },
   });
@@ -36,6 +37,7 @@ async function reviewedContent(tx: Tx, h: RecordState) {
     const parsed = storedContractAnchorSchema.safeParse(c.vi_tri);
     if (!parsed.success) throw new ContractFileError("Không đọc được vị trí chỉnh sửa #" + c.id + ". Chưa thay đổi văn bản.");
     if (!mandatoryChange(parsed.data, h.dot_xu_ly)) return [];
+    if (c.tep_id !== version.tep_pdf.id) throw new ContractFileError(changed);
     return [{ id: c.id, anchor: parsed.data, replacement: c.noi_dung }];
   });
   return { versionId: version.id, source: version.tep_nguon, pdf: version.tep_pdf, edits };
@@ -45,10 +47,18 @@ type Content = Awaited<ReturnType<typeof reviewedContent>>;
 
 // Thử trên bản sao trong bộ nhớ khi người duyệt còn có thể sửa câu vừa nhập.
 // Nếu có người khác ghi thêm trong lúc thử, yêu cầu kiểm tra lại cả nhóm.
-export async function checkReviewEdit(h: RecordState, anchor: StoredAnchor, replacement: string) {
+export async function checkReviewEdit(h: RecordState, anchor: StoredAnchor, replacement: string, editId?: number) {
   const current = await reviewedContent(db, h);
-  const edits = [...current.edits, { id: 0, anchor, replacement }];
-  await render({ ...current, edits }, "THUONG_THAO");
+  // Khi sửa lại, thử câu mới trên đúng vùng cũ. Mọi chỉnh sửa khác vẫn tham gia kiểm tra chồng vùng.
+  const edits = current.edits.slice();
+  if (editId !== undefined) {
+    const index = edits.findIndex(e => e.id === editId);
+    if (index < 0) throw new ContractFileError(changed);
+    edits[index] = { ...edits[index], replacement };
+  } else {
+    edits.push({ id: 0, anchor, replacement });
+  }
+  await renderContractChanges({ ...current, edits }, "THUONG_THAO");
   return async (tx: Tx, row: RecordState) => {
     if (row.so_phien_ban_hien_tai !== h.so_phien_ban_hien_tai || row.dot_xu_ly !== h.dot_xu_ly ||
         !isDeepStrictEqual(current, await reviewedContent(tx, row))) throw new ContractFileError(changed);
@@ -74,7 +84,7 @@ async function reviewSource(tx: Tx, h: RecordState) {
 type Snapshot = NonNullable<Awaited<ReturnType<typeof reviewSource>>>;
 export type PreparedReview = { snapshot: Snapshot; file: PreparedContractFile; used?: boolean };
 
-async function render(snapshot: Content, step: ReviewRequest["step"]) {
+export async function renderContractChanges(snapshot: Content, step: ReviewRequest["step"], paragraphs?: WordParagraphs) {
   const { source, pdf, edits } = snapshot;
   const bytes = await readContractBytes(source);
   const region = edits.find(e => !e.anchor.quote);
@@ -83,11 +93,15 @@ async function render(snapshot: Content, step: ReviewRequest["step"]) {
   );
   try {
     return source.loai_mime === contractWordType
-      ? await applyReviewedWordSuggestions(bytes, await readContractBytes(pdf), edits)
+      ? await applyReviewedWordSuggestions(bytes, await readContractBytes(pdf), edits, paragraphs)
       : await applyContractPdfSuggestions(bytes, edits, step);
   } catch (error) {
     if (!(error instanceof ContractPdfSuggestionError || error instanceof ContractWordSuggestionError)) throw error;
     const item = edits[error.changeIndex];
+    if (error.message.startsWith(contractWordAnchorError)) {
+      if (!item?.id) throw new ContractFileError(error.message);
+      throw new ContractFileError(`Chỉnh sửa #${item.id} ở trang ${item.anchor.page}. ${contractWordAnchorError} Tệp hiện tại được giữ nguyên.`);
+    }
     const prefix = item?.id ? "Chỉnh sửa #" + item.id + " ở trang " + item.anchor.page + ". " : "";
     if (edits.at(-1)?.id === 0)
       throw new ContractFileError(prefix + error.message + " Hãy kiểm tra lại đoạn chọn hoặc ghi ý kiến để trao đổi.");
@@ -115,9 +129,8 @@ export async function withReviewCopy<T>(
   });
   if (!snapshot) return persist();
   const word = snapshot.source.loai_mime === contractWordType;
-  const suffix = request.step === "BO_SUNG" ? "bo-sung" : "thuong-thao";
-  const name = "HD-" + request.id + "-" + suffix + "-" + versionLabel(snapshot.sourceVersion + 1) + (word ? ".docx" : ".pdf");
-  const bytes = await render(snapshot, request.step);
+  const name = reviewFileName("HD-" + request.id, snapshot.round, request.step === "BO_SUNG") + (word ? ".docx" : ".pdf");
+  const bytes = await renderContractChanges(snapshot, request.step);
   const result = await withPreparedContractFile({ name, bytes }, async file => {
     const copy: PreparedReview = { snapshot, file };
     const value = await persist(copy);

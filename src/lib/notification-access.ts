@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { contractScopes } from "./contract-access";
+import { differenceNoticeScope } from "./contract-notices";
 import { hasPermission, type SessionUser } from "./auth";
 import { pendingPaymentReview, readablePaymentRequest } from "./payment-request-access";
 import { annualNoticeScope } from "./annual-plan-access";
@@ -36,14 +37,15 @@ export async function notificationAccess(tx: Prisma.TransactionClient, session: 
   // Quyền tiếp nhận cho xem phiếu đã gửi. Cùng điều kiện cho cả số đếm và nội dung chuông.
   const payment: NoticeWhere = {de_nghi_ke_toan:readablePaymentRequest(session)};
 
-  // Một tài khoản có thể nhận lại thông báo ở đợt mới. Chỉ lượt hiện hành cho đúng người mới hiện trên chuông.
-  const { pendingIds } = await contractScopes(tx, session);
-  const contract: NoticeWhere = { hop_dong_id: { in: [...pendingIds] } };
+  // Chỉ lượt hiện hành mới vào "Cần bạn xử lý". Báo cáo sai khác vẫn đọc được sau khi đóng hồ sơ.
+  const { pendingIds, scanIds } = await contractScopes(tx, session);
+  const contract: NoticeWhere = { hop_dong_id: { in: [...pendingIds] }, bao_cao_doi_chieu_id: null };
+  const reports = differenceNoticeScope(session);
   const owner: NoticeWhere = {
     company_id: session.companyId,
     tai_khoan_nhan_id: session.userId,
     OR: [
-      contract,
+      contract, reports,
       ...(payment ? [payment] : []),
       ...(task ? [{ cong_viec_id: { not: null } }] : []),
       ...(workflow ? [{ ho_so_quy_trinh_id: { not: null } }] : []),
@@ -55,7 +57,7 @@ export async function notificationAccess(tx: Prisma.TransactionClient, session: 
     ...session, employeeId: workflow.account.employee_id, workflowActions: workflow.actions,
   }) : null;
 
-  // Use the current step and current rights when the user opens the bell.
+  // Xét bước và quyền hiện hành khi người dùng mở chuông.
   const steps: Prisma.buoc_xu_ly_quy_trinhWhereInput[] = [];
   if (workflow) {
     if (canWorkflow(workflow.actions, "MANAGE")) steps.push({ trang_thai: "BLOCKED" });
@@ -74,7 +76,7 @@ export async function notificationAccess(tx: Prisma.TransactionClient, session: 
     },
   } as const;
   const visible: NoticeWhere = { OR: [
-    contract,
+    contract, reports,
     ...(payment ? [payment] : []),
     ...(annual ? [{ muc_ke_hoach: annual.visible }, { ke_hoach_nam: annual.planVisible }] : []),
     ...(taskVisible ? [{ cong_viec: taskVisible }] : []),
@@ -90,6 +92,6 @@ export async function notificationAccess(tx: Prisma.TransactionClient, session: 
       trang_thai: "IN_PROGRESS" as const, danh_sach_buoc: { some: pendingStep },
     }] } }] : []),
   ] };
-  return { owner, pendingIds, task, taskVisible, workflowVisible, workflowFields, annual, payment, visible, actionable };
+  return { owner, pendingIds, scanIds, task, taskVisible, workflowVisible, workflowFields, annual, payment, visible, actionable };
 }
 

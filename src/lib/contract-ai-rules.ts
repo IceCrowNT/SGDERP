@@ -51,6 +51,7 @@ export const CONTRACT_RULE_TEMPLATES = [
   ...erpChecks,
   ...CONTRACT_TOPIC_CODES.map(code => code === "amount" ? amountGuide
     : "Ưu tiên rà soát " + CONTRACT_CLAUSE_TOPICS[code].title.toLowerCase() + "."),
+  ...CONTRACT_AI_GUIDES.CONTRACT_COMPARE,
 ];
 
 function readPriority(line: string) {
@@ -83,10 +84,10 @@ export function analyzeContractRules(instructions: string): ContractRule[] {
     const priority = readPriority(line);
     if (erp >= 0) result.push({ ...source, kind: "erp", example: erpExamples[erp] });
     else if (priority) result.push({ ...source, kind: "ai", priority, example: CONTRACT_CLAUSE_TOPICS[priority].detail });
+    else if (CONTRACT_AI_GUIDES.CONTRACT_COMPARE.includes(line)) result.push({ ...source, kind: "ai",
+      example: "Khi đối chiếu bản ký, AI đánh dấu trang cần kiểm tra theo ưu tiên này." });
     else {
-      const example = CONTRACT_AI_GUIDES.CONTRACT_COMPARE.includes(line)
-        ? "Giữ lại để đối chiếu bản ký ở giai đoạn 6. Hiện chưa áp dụng."
-        : /bảng giá/iu.test(line) ? "Chưa có nguồn bảng giá được phép đối chiếu."
+      const example = /bảng giá/iu.test(line) ? "Chưa có nguồn bảng giá được phép đối chiếu."
         : "Dòng này chưa có cách xử lý. Hãy dùng một trong các mẫu được hỗ trợ.";
       result.push({ ...source, kind: "unsupported", example });
     }
@@ -119,6 +120,9 @@ export function previewContractRules(instructions: string) {
   if (fields.validFrom) filled.push("Hiệu lực từ " + fields.validFrom.value.split("-").reverse().join("/"));
   for (const code of contractClausePriorities(instructions, true)) {
     warnings.push("Ưu tiên · " + CONTRACT_CLAUSE_TOPICS[code].detail);
+  }
+  for (const guide of contractAiGuides("CONTRACT_COMPARE", instructions)) {
+    warnings.push("Khi đối chiếu bản ký · " + guide);
   }
   return { filled, warnings };
 }

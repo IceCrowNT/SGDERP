@@ -120,6 +120,44 @@ export async function needsReassessment(tx: Tx, h: Dossier) {
   }));
 }
 
+export const parallelVoteFields = {
+  vai_tro: true,
+  pham_vi_tham_dinh_lai: true,
+  trang_thai: true,
+  quyet_dinh: true,
+  tai_khoan_nhan_id: true,
+  nhan_su_nhan_id: true,
+  tai_khoan_thuc_hien_id: true,
+  nhan_su_thuc_hien_id: true,
+} satisfies Prisma.luot_xu_ly_hop_dongSelect;
+
+export function assertParallelVotes(
+  h: Dossier,
+  turns: Prisma.luot_xu_ly_hop_dongGetPayload<{ select: typeof parallelVoteFields }>[],
+  scope: ContractScope | null,
+) {
+  // Không cộng số người hoặc dùng lại kết luận của đợt khác, kể cả trên cùng một tệp.
+  const roles = scope ? rolesInScope(scope) : finalRoles;
+  const complete =
+    turns.length === roles.length &&
+    roles.every((role) =>
+      turns.some(
+        (t) =>
+          t.trang_thai === "DA_XU_LY" &&
+          t.vai_tro === role &&
+          t.pham_vi_tham_dinh_lai === scope &&
+          t.tai_khoan_thuc_hien_id === t.tai_khoan_nhan_id &&
+          t.nhan_su_thuc_hien_id === t.nhan_su_nhan_id &&
+          (t.quyet_dinh === "DONG_Y" ||
+            (role === "TRUONG_PHONG" &&
+              t.quyet_dinh === "TU_DUYET" &&
+              t.tai_khoan_nhan_id === h.tai_khoan_lap_id &&
+              t.nhan_su_nhan_id === h.nhan_su_lap_id)),
+      ),
+    );
+  if (!complete) throw new ContractReviewError("Chưa đủ kết luận hợp lệ trên cùng phiên bản và đợt xử lý.");
+}
+
 export async function negotiationView(
   tx: Tx,
   h: Dossier,
@@ -153,7 +191,7 @@ export async function negotiationView(
       hop_dong_id: h.id,
       phien_ban_id: versionId,
       dot_xu_ly: h.dot_xu_ly,
-      buoc: h.trang_thai === "CHO_KY_NHAY" ? "DUYET_DONG_THOI" : h.trang_thai,
+      buoc: inParallelReview(h.trang_thai) ? h.trang_thai : "DUYET_DONG_THOI",
       trang_thai: { in: ["CHO_XU_LY", "CHO_NHOM", "DA_XU_LY", "DA_HUY"] },
     },
     select: {

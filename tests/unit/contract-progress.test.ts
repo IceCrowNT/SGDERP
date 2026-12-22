@@ -100,7 +100,7 @@ const negotiated = { ...base, status: "THUONG_THAO" as const, levelOneVersion: 1
 const reassessed = (roleCode: string, scope: ContractScope, overrides: Partial<Turn> = {}) =>
   turn("THAM_DINH_LAI", "DONG_Y", { roleCode, scope, ...overrides });
 
-test("Thương thảo V2 vẫn hiển thị người duyệt và ba kết luận của đúng đợt chốt mức 1 trên V1", () => {
+test("Thương thảo V2 vẫn hiển thị người duyệt và ba kết luận của đúng đợt duyệt thẩm định trên V1", () => {
   const lock = { version: 1, round: 2 };
   const history = [
     reassessed("PHAP_CHE", "PHAP_CHE", { actor: "Pháp chế mới" }),
@@ -149,11 +149,20 @@ test("Duyệt đồng thời đếm tự duyệt và hai phiếu Kế toán riê
   assert.deepEqual(p.finalRoles.map(node => node.detail), ["Tự duyệt · Người lập", "Bình", "Hoa", "Hoa"]);
   assert.equal(p.approval.detail, "3/4 đã duyệt");
   assert.equal(p.sign.state, "pending");
-  const signedOff = getContractProgress({ ...negotiated, status: "CHO_KY_NHAY",
-    phase4: { ...phase4, turns: turns.map(t => t.mine ? { ...t, mine: false, state: "approved" } : t) } });
+  const approved: ContractPhase4 = { ...phase4, turns: turns.map(t => t.mine ? { ...t, mine: false, state: "approved" } : t) };
+  const signedOff = getContractProgress({ ...negotiated, status: "CHO_KY_NHAY", phase4: approved });
   assert.equal(signedOff.approval.detail, "4/4 đã duyệt");
   assert.equal(signedOff.approval.state, "done");
   assert.equal(signedOff.sign.state, "active");
+  assert.equal(signedOff.digital.label, "Kế toán nhận bản số");
+  assert.equal(signedOff.archive.detail, "Kế toán");
+  const delivered = getContractProgress({ ...negotiated, status: "CHO_BAN_QUET", phase4: approved,
+    assignees: ["Nhóm Kế toán"], history: [turn("CHO_KY_NHAY", "KY_NHAY", { actor: base.author })] });
+  assert.equal(delivered.approval.detail, "4/4 đã duyệt");
+  assert.equal(delivered.sign.detail, base.author);
+  assert.equal(delivered.digital.label, "Đã chuyển bản số đến Kế toán");
+  assert.deepEqual([delivered.sign, delivered.digital, delivered.paper, delivered.archive].map(t => t.state),
+    ["done", "done", "active", "pending"]);
 });
 
 test("Trả sửa ở 3/4 quay về thương thảo, không dùng lại kết quả thẩm định hay phiếu đã duyệt", () => {
@@ -176,4 +185,38 @@ test("Trả sửa ở 3/4 quay về thương thảo, không dùng lại kết qu
   assert.equal(next.repeat.state, "active");
   assert.equal(next.repeat.detail, "Kế toán");
   assert.equal(next.approval.state, "pending");
+});
+
+test("Đối chiếu và chờ xác nhận lại cùng giữ bản ký nháy, bản quét và bốn phiếu đã duyệt", () => {
+  const roles = ["PHAP_CHE", "TRUONG_PHONG", "KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN"] as const;
+  const turns: ContractPhase4["turns"] = roles.map((role,id) => ({id, role, label:role, name:"Người duyệt", mine:false, state:"approved"}));
+  const archive: NonNullable<ContractDetailData["archive"]> = {
+    canUpload:true, canAssign:false, canCompare:false, canDecide:true, canCancel:false, candidates:[], assignedTo:null,
+    scan:{id:4, name:"Giấy.pdf", size:800, createdAt:timestamp, uploadedBy:"Người quét"},
+    report:null, reportId:null, reports:[], readOnly:false, reason:null, decidedBy:null, decidedAt:null, error:null,
+  };
+  const scan = getContractProgress({ ...negotiated, status:"CHO_BAN_QUET", archive });
+  assert.equal(scan.paper.state, "done");
+  assert.equal(scan.archive.state, "active");
+  assert.equal(scan.current.label, "Chờ đối chiếu bản quét");
+  for (const status of ["CHO_LUU_TRU","CHO_XAC_NHAN_LAI"] as const) {
+    const progress = getContractProgress({ ...negotiated, status, archive, phase4:{...phase4,turns}, assignees:["Kế toán"] });
+    assert.equal(progress.approval.detail, "4/4 đã duyệt");
+    assert.equal(progress.sign.state, "done");
+    assert.equal(progress.paper.detail, "Người quét");
+    assert.equal(progress.digital.state, "done");
+    assert.equal(progress.archive.state, "active");
+    assert.equal(progress.archive.detail, "Kế toán");
+    assert.equal(progress.archive.label, status === "CHO_LUU_TRU" ? "Chờ duyệt lưu" : "Chờ xác nhận lại");
+  }
+  const decision = { ...negotiated, phase4:{...phase4,turns}, archive:{...archive, decidedBy:"Người lưu", decidedAt:timestamp} };
+  const completed = getContractProgress({ ...decision, status:"HOAN_THANH" });
+  assert.equal(completed.current.state, "done");
+  assert.equal(completed.archive.detail, "Người lưu");
+  assert.match(completed.archive.time!, /15:04/);
+  const cancelled = getContractProgress({ ...decision, status:"DA_HUY" });
+  assert.equal(cancelled.current.state, "cancelled");
+  assert.equal(cancelled.archive.state, "cancelled");
+  assert.equal(cancelled.archive.label, "Đã hủy");
+  assert.equal(cancelled.paper.state, "done");
 });

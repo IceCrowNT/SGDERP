@@ -48,8 +48,8 @@ export const moduleHelp = {
 export const contractHelp: Record<ContractAction, string> = {
   CREATE: "Lập hồ sơ cho công ty hiện tại. Tài khoản cần gắn với nhân sự đang làm việc và có phòng công tác.",
   READ_ALL: "Xem mọi hồ sơ trong công ty, kể cả hồ sơ chưa tham gia. Quyền này không cho phép sửa, duyệt hoặc lưu trữ.",
-  KHDT_APPROVE: "Nhận lượt đầu của hồ sơ do phòng KHĐT lập. Duyệt để chuyển đến Ban QLDA hoặc trả người lập bổ sung.",
-  BQLDA_APPROVE: "Nhận lượt thứ hai của hồ sơ do phòng KHĐT lập. Duyệt để chuyển đến Pháp chế hoặc trả người lập bổ sung.",
+  KHDT_APPROVE: "Nhận lượt đầu khi phòng KHĐT chọn Qua Ban QLDA. Duyệt để chuyển đến Ban QLDA hoặc trả người lập bổ sung.",
+  BQLDA_APPROVE: "Nhận lượt thứ hai khi phòng KHĐT chọn Qua Ban QLDA. Duyệt để chuyển đến Pháp chế hoặc trả người lập bổ sung.",
   LEGAL_REVIEW: "Thẩm định hồ sơ được giao đích danh. Để nhận cả lượt chung của Pháp chế, cần thêm quyền Giao việc thẩm định.",
   LEGAL_ASSIGN: "Cùng với quyền Thẩm định pháp chế, được nhận lượt chung và giao cho người đủ quyền thẩm định trong công ty.",
   CHIEF_APPROVE: "Xử lý lượt Kế toán trưởng trước khi chuyển đến Trưởng phòng Kế toán và tham gia duyệt cuối khi được giao.",

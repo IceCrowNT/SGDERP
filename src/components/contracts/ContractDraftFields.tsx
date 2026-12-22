@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
+import { RadioGroup } from "radix-ui";
 import { BookOpen, ChevronDown, ListChecks, Loader2, ScanText, TriangleAlert } from "lucide-react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import type { ContractDraftInput } from "@/lib/contract";
+import type { ContractApprovalRoute, ContractDraftInput } from "@/lib/contract";
 import type { ContractAiField, ContractEvidence, ContractReference } from "@/lib/contract-ai-extract";
 import { cn } from "@/lib/utils";
 import { SuggestedChange, type useContractReading } from "./ContractAiEvidence";
@@ -25,6 +26,15 @@ const fields: { name: ContractAiField; label: string; max?: number; date?: boole
   { name: "signedOn", label: "Ngày ký", date: true },
   { name: "validFrom", label: "Có hiệu lực từ", date: true },
   { name: "validTo", label: "Hết hiệu lực", date: true },
+];
+
+const entryOrder: ContractAiField[] = [
+  "title", "type", "partner", "taxCode", "number", "amount", "currency", "signedOn", "validFrom", "validTo",
+];
+const entryFields = [...fields].sort((a, b) => entryOrder.indexOf(a.name) - entryOrder.indexOf(b.name));
+const approvalRoutes: { value: ContractApprovalRoute; label: string }[] = [
+  { value: "THONG_THUONG", label: "Thông thường" },
+  { value: "QUA_BQLDA", label: "Qua Ban QLDA" },
 ];
 
 type Props = { creating: boolean; reader: ReturnType<typeof useContractReading> };
@@ -104,8 +114,11 @@ function ClauseReview({ clauses }: Pick<Props["reader"], "clauses">) {
 
 export function ContractDraftFields({ creating, reader }: Props) {
   const form = useFormContext<ContractDraftInput>();
+  const routeLabel = useId();
   const { isSubmitting } = form.formState;
   const values = useWatch({ control: form.control });
+  const entering = creating && !reader.upload;
+  const comparing = creating && !!reader.upload;
   const [selection, setSelection] = useState<{ name: ContractAiField; item: ContractEvidence }>();
   const suggestions = creating ? reader.result?.fields : undefined;
   const references = reader.result?.references ?? [];
@@ -129,21 +142,41 @@ export function ContractDraftFields({ creating, reader }: Props) {
     </div>;
   }
 
-  return <div className={cn("grid gap-5", creating && "lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]")}>
+  return <div className={cn("grid gap-5", comparing && "lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]")}>
     {!!changes.length && <div role="status" className="col-span-full rounded-lg bg-transfer-ink/5 px-3 py-2 text-sm leading-relaxed">
       <strong className="font-medium text-transfer-ink">{changes.length} ô khác với văn bản.</strong>{" "}
-      ERP giữ giá trị đang dùng. Chọn “Dùng gợi ý” để thay từng ô.
+      Chọn “Dùng gợi ý” để thay từng ô.
       {!!related.length && <span className="block text-muted-foreground">Kiểm tra lại {related.join(", ")} trước khi lưu.</span>}
     </div>}
     {!creating && !!references.length && <ReferenceList items={references} />}
-    <div className="grid min-w-0 content-start gap-x-4 gap-y-3 sm:grid-cols-2">
-      {fields.map(({ name, label, max, date, wide }) => {
+    <div className={cn("grid min-w-0 content-start gap-x-4 gap-y-3 sm:grid-cols-2", entering && "md:grid-cols-3")}>
+      {values.approvalRoute && <FormField control={form.control} name="approvalRoute" render={({ field }) => (
+        <FormItem className="col-span-full gap-0">
+          <FormLabel id={routeLabel}>Duyệt nội bộ</FormLabel>
+          <FormControl>
+            <RadioGroup.Root aria-labelledby={routeLabel} value={field.value} onValueChange={field.onChange}
+              onBlur={field.onBlur} disabled={isSubmitting} className="flex flex-wrap gap-x-3 sm:gap-x-6">
+              {approvalRoutes.map(({ value, label }) => (
+                <RadioGroup.Item key={value} value={value} ref={field.value === value ? field.ref : undefined}
+                  className="flex min-h-10 items-center gap-1.5 rounded-md text-sm font-medium hover:text-transfer-ink focus-visible:outline-ring disabled:opacity-75 data-[state=checked]:text-transfer-ink sm:gap-2">
+                  <span className="grid size-4 shrink-0 place-items-center rounded-full border border-current">
+                    <RadioGroup.Indicator className="size-2 rounded-full bg-current" />
+                  </span>
+                  {label}
+                </RadioGroup.Item>
+              ))}
+            </RadioGroup.Root>
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )} />}
+      {(entering ? entryFields : fields).map(({ name, label, max, date, wide }) => {
         const required = name === "title" || (name === "currency" && !!values.amount?.trim());
         const item = suggestions?.[name];
         const differing = differs(name, values[name], item?.value);
         const action = differing ? values[name] ? "Xem thay đổi" : "Gợi ý" : "Nguồn";
         return <FormField key={name} control={form.control} name={name} render={({ field }) => (
-          <FormItem className={cn("min-w-0 content-start gap-1.5", wide && "sm:col-span-2")}>
+          <FormItem className={cn("min-w-0 content-start gap-1.5", wide && (entering ? "md:col-span-2" : "sm:col-span-2"))}>
             <div className="flex min-h-6 items-center justify-between gap-1">
               <FormLabel required={required}>{label}</FormLabel>
               {item && <Button type="button" size="xs" variant="ghost" tone="info"
@@ -181,15 +214,14 @@ export function ContractDraftFields({ creating, reader }: Props) {
           </FormItem>
         )} />;
       })}
-      <div className="sm:col-span-2"><FormRequiredHint /></div>
+      <div className="col-span-full"><FormRequiredHint /></div>
     </div>
-    {creating && <aside className="min-w-0 space-y-4 self-start lg:border-l lg:pl-5">
+    {comparing && <aside className="min-w-0 space-y-4 self-start lg:border-l lg:pl-5">
       {(active || !references.length) && <div className="hidden space-y-2 lg:block">
         <h3 className="flex items-center gap-2 font-semibold"><BookOpen aria-hidden className="size-4" />Đối chiếu văn bản</h3>
         {active ? preview(active) : <p className="rounded-lg border bg-muted/50 p-3 text-sm leading-relaxed text-muted-foreground">
           {reader.loading || reader.clauses === "pending" ? "Bạn có thể nhập trong lúc chờ. Các ô bạn đã sửa sẽ được giữ lại."
-            : reader.upload ? "Chưa có trích đoạn để đối chiếu. Bạn có thể nhập thông tin từ văn bản gốc."
-            : "Chọn tệp để xem gợi ý kèm trích đoạn, hoặc nhập tay và thêm tệp sau khi lưu nháp."}
+            : "Chưa có trích đoạn để đối chiếu. Bạn có thể nhập thông tin từ văn bản gốc."}
         </p>}
       </div>}
       {!!references.length && <ReferenceList items={references} />}

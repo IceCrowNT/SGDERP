@@ -61,6 +61,8 @@ function isPendingFor(user: SessionUser, item: WorkItem) {
       !["TRUONG_PHONG","PHAP_CHE","KE_TOAN_TRUONG","TRUONG_PHONG_KE_TOAN"].includes(item.vai_tro))) return false;
   if (item.buoc === "THAM_DINH_LAI" && !["PHAP_CHE","KE_TOAN_TRUONG","TRUONG_PHONG_KE_TOAN"].includes(item.vai_tro)) return false;
   if (item.trang_thai === "CHO_NHOM") {
+    if (item.buoc === "CHO_BAN_QUET" || item.buoc === "CHO_LUU_TRU")
+      return item.vai_tro === "VAN_THU" && has("ARCHIVE");
     const level = item.buoc === "THAM_DINH_LAI" ? item.vai_tro : item.buoc;
     if (level === "CHO_DUYET_KHDT") return has("KHDT_APPROVE");
     if (level === "CHO_DUYET_BQLDA") return has("BQLDA_APPROVE");
@@ -78,8 +80,8 @@ function isPendingFor(user: SessionUser, item: WorkItem) {
     case "PHAP_CHE": return has("LEGAL_REVIEW");
     case "KE_TOAN_TRUONG": return has("CHIEF_APPROVE");
     case "TRUONG_PHONG_KE_TOAN": return has("ACCOUNTING_APPROVE");
-    case "NHAP_BAN_QUET": return has("UPLOAD_SCAN");
-    case "VAN_THU": return has("ARCHIVE");
+    case "NHAP_BAN_QUET": return ["CHO_BAN_QUET", "CHO_LUU_TRU"].includes(item.buoc) && has("UPLOAD_SCAN");
+    case "VAN_THU": return item.buoc === "CHO_XAC_NHAN_LAI" && has("ARCHIVE");
     default: return false;
   }
 }
@@ -98,9 +100,10 @@ export async function contractScopes(tx: Prisma.TransactionClient, user: Session
   const allowed = items.filter(item => isPendingFor(user, item));
   const pendingIds = new Set(allowed.map(item => item.hop_dong_id));
   const pendingTurnIds = new Set(allowed.map(item => item.id));
+  const scanIds = new Set(allowed.filter(item => item.vai_tro === "NHAP_BAN_QUET").map(item => item.hop_dong_id));
   const pending: Scope = { company_id: user.companyId, id: { in: [...pendingIds] } };
   const readAll = user.contractActions?.includes("READ_ALL") === true;
   const all: Scope = readAll ? { company_id: user.companyId } :
     { company_id: user.companyId, OR: [participatedContracts(user), pending] };
-  return { all, pending, mine: createdContracts(user), readAll, pendingIds, pendingTurnIds };
+  return { all, pending, mine: createdContracts(user), readAll, pendingIds, pendingTurnIds, scanIds };
 }

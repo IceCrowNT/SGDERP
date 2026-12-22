@@ -1,13 +1,17 @@
 import type { Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
-import { contractSubmissionIssue, internalApprovalPath, missingInternalRecipient, ContractReviewError, internalReview, expertReview, legalAssignmentState, nextExpertStep, legalRecipients, otherCompanyReaders, managerLabels, reviewRole } from "@/lib/contract-approval";
+import { contractSubmissionIssue, internalApprovalPath, isKhdtDepartment, missingInternalRecipient, ContractReviewError, internalReview, expertReview, legalAssignmentState, nextExpertStep, legalRecipients, managerLabels, recipientsByGrant, reviewRole } from "@/lib/contract-approval";
 import { contractPdfStatus } from "@/lib/contract-preview";
+import { getContractFilePair, readContractBytes } from "@/lib/contract-files";
+import { contractOfficeConfigured } from "@/lib/contract-office";
+import { recoverNegotiationEdits } from "@/lib/contract-negotiation-anchors";
 import { mandatoryChange, negotiationStage } from "@/lib/contract-suggestions";
 import { db } from "@/lib/db";
 import { contractScopes } from "@/lib/contract-access";
+import { archiveSteps, archiveView } from "@/lib/contract-archive";
 import { inParallelReview, negotiationView, reviewScope } from "@/lib/contract-negotiation";
-import { CONTRACT_STATUS, type ContractDetailData, type ContractQuery, type ContractRegisterData, type ContractRow, type ContractStatus } from "@/lib/contract";
-import { contractBackHref, parseContractQuery, storedContractAnchorSchema, type ContractParams } from "@/lib/validations/contract";
+import { CONTRACT_STATUS, contractWordType, type ContractDetailData, type ContractQuery, type ContractRegisterData, type ContractRow, type ContractStatus } from "@/lib/contract";
+import { contractBackHref, isWordComparison, negotiationChanges, parseContractQuery, storedContractAnchorSchema, type ContractParams } from "@/lib/validations/contract";
 
 const pageSize = 20;
 const selectRow = {
@@ -80,7 +84,8 @@ export async function loadContractRegister(user: SessionUser, params: ContractPa
     return {
       rows: records.map(h => toRow(h, scopes.pendingIds.has(h.id))),
       query, counts, total, pageSize, canCreate, createBlockedReason, readAll: scopes.readAll,
-      otherReaderCount: canCreate && !createBlockedReason ? await otherCompanyReaders(tx, user.companyId, user.userId) : 0,
+      canChooseApprovalRoute: canCreate && !createBlockedReason && !!user.departmentId &&
+        await isKhdtDepartment(tx, user.companyId, user.departmentId),
     };
   }, {isolationLevel: "RepeatableRead"});
 }
@@ -88,7 +93,7 @@ export async function loadContractRegister(user: SessionUser, params: ContractPa
 const roles: Record<string,string> = {
   NGUOI_LAP:"Người lập", ...managerLabels,
   PHAP_CHE:"Pháp chế", KE_TOAN_TRUONG:"Kế toán trưởng", TRUONG_PHONG_KE_TOAN:"Trưởng phòng Kế toán",
-  VAN_THU:"Văn thư", NHAP_BAN_QUET:"Nhập bản quét", KE_TOAN:"Kế toán",
+  VAN_THU:"Kế toán", NHAP_BAN_QUET:"Nhập bản quét", KE_TOAN:"Kế toán",
 };
 const outcomes: Record<string,string> = {
   CHO_XU_LY:"Chờ xử lý", CHO_NHOM:"Chờ tiếp nhận", DA_XU_LY:"Đã xử lý", DA_CHUYEN_GIAO:"Đã giao lại",
@@ -98,28 +103,31 @@ const outcomes: Record<string,string> = {
   GIAO_LAI:"Đã giao lại", THU_HOI:"Đã thu hồi",
   CHOT_THUONG_THAO:"Đã chốt bản đi thương thảo",
   GUI_THAM_DINH_LAI:"Đã gửi thẩm định lại", XAC_NHAN_ON_DINH:"Đã xác nhận không còn thay đổi",
+  NHAP_BAN_QUET:"Đã nhập bản quét", DOI_CHIEU:"Đã đối chiếu", GIAO_NHAP:"Đã giao nhập bản quét",
+  CHO_KIEM_TRA:"Cần kiểm tra lại", KET_THUC_NHAP:"Đã kết thúc lượt nhập", LOI_DOI_CHIEU:"Chưa đối chiếu được",
 };
-export async function loadContractDetail(user: SessionUser, id: number, back?: unknown): Promise<ContractDetailData | null> {
+export async function loadContractDetail(user: SessionUser, id: number, back?: unknown, reportId?: number): Promise<ContractDetailData | null> {
   if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) return null;
-  return db.$transaction(async tx => {
+  const detail = await db.$transaction<ContractDetailData | null>(async tx => {
     const scopes = await contractScopes(tx, user, id);
     const h = await tx.hop_dong.findFirst({
       where: { id, AND: [scopes.all] },
       select: {
-        ...selectRow, company_id:true, department_id:true, tep_lam_viec_id:true, ma_so_thue_doi_tac: true, ngay_ky:true, ngay_hieu_luc:true, ngay_het_han:true,
+        ...selectRow, company_id:true, department_id:true, luong_duyet_noi_bo:true, tep_lam_viec_id:true, ma_so_thue_doi_tac: true, ngay_ky:true, ngay_hieu_luc:true, ngay_het_han:true,
         nhan_su_lap_id:true, tai_khoan_lap_id:true, noi_luu_ban_giay:true, hoan_thanh_luc:true, phien_ban_ghi:true,
         _count: {select: {danh_sach_tep:true, danh_sach_y_kien:true}},
         phien_ban_chot_muc_1: {select:{so_phien_ban:true}},
-        tep_lam_viec: {select:{id:true,khoa_luu_tru:true,ten_tep_goc:true,loai_mime:true,kich_thuoc:true,sha256:true}},
+        tep_lam_viec: {select:{id:true,khoa_luu_tru:true,ten_tep_goc:true,loai_mime:true,kich_thuoc:true,sha256:true,thay_doi_thuong_thao:true}},
         danh_sach_y_kien: {
-          select:{id:true,parent_id:true,noi_dung:true,vi_tri:true,created_at:true,phien_ban:{select:{so_phien_ban:true}},
+          select:{id:true,parent_id:true,noi_dung:true,vi_tri:true,created_at:true,updated_at:true,phien_ban:{select:{so_phien_ban:true}},
+            trang_thai:true,tai_khoan_tao_id:true,nhan_su_tao_id:true,luot_xu_ly_id:true,tep_id:true,phien_ban_id:true,
             nhan_su_tao:{select:{ho_ten:true}},luot_xu_ly:{select:{vai_tro:true}}},
           orderBy:[{created_at:"asc"},{id:"asc"}],
         },
         danh_sach_phien_ban: {
           select: {id:true, tep_nguon_id:true, tep_pdf_id:true, thong_tin_chot:true,
             tep_pdf:{select:{sha256:true}},
-            tep_nguon:{select:{id:true,sha256:true,ten_tep_goc:true,loai_mime:true,kich_thuoc:true}},
+            tep_nguon:{select:{id:true,sha256:true,ten_tep_goc:true,loai_mime:true,kich_thuoc:true,thay_doi_thuong_thao:true}},
             so_phien_ban:true, created_at:true, tom_tat_thay_doi:true, nhan_su_chot:{select:{ho_ten:true}}},
           orderBy: {so_phien_ban:"desc"},
         },
@@ -151,7 +159,40 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       c, anchor:storedContractAnchorSchema.safeParse(c.vi_tri).data, replacement:c.noi_dung,
     }));
     const latest = h.danh_sach_phien_ban.find(v => v.so_phien_ban === h.so_phien_ban_hien_tai);
-    const phase4 = latest && (negotiating || inParallelReview(h.trang_thai) || h.trang_thai === "CHO_KY_NHAY")
+    const archiveStep = archiveSteps.includes(h.trang_thai) || ["HOAN_THANH", "DA_HUY"].includes(h.trang_thai);
+    const signingStep = h.trang_thai === "CHO_KY_NHAY" || archiveStep;
+    let signing: ContractDetailData["signing"];
+    if (signingStep && latest) {
+      const mine = h.trang_thai === "CHO_KY_NHAY" && pending &&
+        h.nhan_su_lap_id === user.employeeId && h.tai_khoan_lap_id === user.userId;
+      const record = { company_id: h.company_id, hop_dong_id: h.id };
+      const signed = history.find(t => t.buoc === "CHO_KY_NHAY" && t.quyet_dinh === "KY_NHAY" &&
+        t.dot_xu_ly === h.dot_xu_ly && t.phien_ban.so_phien_ban === latest.so_phien_ban);
+      const files = signed ? await tx.tep_hop_dong.findMany({
+        where: { ...record, phien_ban_da_duyet_id: latest.id, loai_tep: "KY_NHAY", loai_mime: "application/pdf" },
+        select: { id: true, ten_tep_goc: true, kich_thuoc: true }, orderBy: { id: "asc" },
+      }) : [];
+      const recipientCount = mine ? (await recipientsByGrant(tx, h.company_id, ["ARCHIVE"])).length :
+        h.danh_sach_luot_xu_ly.filter(t => t.buoc === h.trang_thai && t.vai_tro === "VAN_THU" &&
+          t.dot_xu_ly === h.dot_xu_ly && t.phien_ban.so_phien_ban === latest.so_phien_ban).length;
+      signing = {
+        canSign: mine && recipientCount > 0,
+        blockedReason: mine && !recipientCount
+          ? "Chưa có tài khoản Kế toán nhận bản số. Cần cấp quyền Quản lý lưu trữ hợp đồng cho người nhận." : null,
+        recipientCount,
+        attachmentCount: signed ? Math.max(0, files.length - 1) : await tx.tep_hop_dong.count({
+          where: { ...record, phien_ban_id: latest.id, loai_tep: { in: ["PHU_LUC", "CHUNG_TU"] } },
+        }),
+        signedBy: signed?.nhan_su_thuc_hien?.ho_ten ?? null,
+        signedAt: signed?.ket_thuc_luc?.toISOString() ?? null,
+        files: files.map(f => ({ id: f.id, versionId: latest.id, name: f.ten_tep_goc, size: f.kich_thuoc })),
+      };
+    }
+    const archive = archiveStep && latest && signing?.files.length ? await archiveView(tx, {
+      company_id:h.company_id,hop_dong_id:h.id,phien_ban_id:latest.id,dot_xu_ly:h.dot_xu_ly,
+    }, h.trang_thai, scopes.pendingTurnIds, reportId) : undefined;
+    if (reportId !== undefined && !archive) return null;
+    const phase4 = latest && (negotiating || inParallelReview(h.trang_thai) || signingStep)
       ? await negotiationView(tx,h,scopes.pendingTurnIds,latest.tep_nguon.sha256 !== file?.sha256,latest.id) : undefined;
     const latestComments = comments.filter(({c}) => c.phien_ban.so_phien_ban === h.so_phien_ban_hien_tai);
     if (phase4 && negotiating) phase4.stage = negotiationStage(latest?.tep_nguon, file, h.dot_xu_ly, latestComments);
@@ -161,7 +202,12 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       latestComments.filter(({anchor}) => mandatoryChange(anchor, h.dot_xu_ly)).map(({c}) => c.id) : []);
     const hasSupplementFile = supplement && !!latest && !!file && latest.tep_nguon.sha256 !== file.sha256 &&
       negotiationStage(latest.tep_nguon, file, h.dot_xu_ly, latestComments) === "external";
-    const pdfStatus = file ? await contractPdfStatus(tx,h.id,h.company_id,file) : undefined;
+    const draftChanges = phase4?.stage === "external" && file?.thay_doi_thuong_thao;
+    const showFile = !file?.thay_doi_thuong_thao || latest?.tep_nguon_id === file.id || canNegotiate;
+    const canEditNegotiationWord = canNegotiate && file?.loai_mime === contractWordType &&
+      (phase4?.stage === "ready" || (phase4?.stage === "external" && (!draftChanges || isWordComparison(draftChanges)))) &&
+      contractOfficeConfigured();
+    const pdfStatus = showFile && file ? await contractPdfStatus(tx,h.id,h.company_id,file) : undefined;
     let submitBlockedReason=contractSubmissionIssue(h);
     let approvalPath:ContractDetailData["approvalPath"] = [];
     const internal = (canEdit && !negotiating) || (canReview && internalReview(h.trang_thai));
@@ -169,7 +215,18 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
     if (internal) {
       try {
         const managers = await internalApprovalPath(tx,h);
-        approvalPath = managers.map(m=>({stepCode:m.step,name:m.name,role:managerLabels[m.role],auto:m.auto}));
+        // Chỉ người lập đang xem nháp cần biết tên các thành viên nhận lượt chung KHĐT và Ban QLDA.
+        const groups = canEdit && h.trang_thai === "NHAP" ? managers.filter(m => m.shared && !m.auto) : [];
+        const employeeIds = groups.flatMap(m => m.recipients.map(r => r.employee));
+        const employees = employeeIds.length ? await tx.nhan_su.findMany({
+          where: {company_id:h.company_id, id:{in:employeeIds}},
+          select: {id:true, ho_ten:true},
+        }) : [];
+        const names = new Map(employees.map(person => [person.id, person.ho_ten]));
+        approvalPath = managers.map(m => {
+          const recipients = groups.includes(m) ? m.recipients.map(r => names.get(r.employee)).filter(Boolean) : [];
+          return {stepCode:m.step, role:managerLabels[m.role], auto:m.auto, name:recipients.join(", ") || m.name};
+        });
         const next = managers.slice(managers.findIndex(m=>m.step===h.trang_thai)+1).find(m=>!m.auto);
         if (next && !next.recipients.length) submitBlockedReason ??= missingInternalRecipient(next.role);
         if (!next && !legalRecipientCount)
@@ -182,15 +239,19 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
     const day = (d: Date | null) => d?.toISOString().slice(0,10) ?? "";
     return {
       ...toRow(h, scopes.pendingIds.has(h.id)),
-      canEdit,canNegotiate,canReview,approvalPath,legalRecipientCount,submitBlockedReason,phase4,
+      approvalRoute: canEdit && h.trang_thai === "NHAP" && !h.dot_xu_ly &&
+        await isKhdtDepartment(tx, h.company_id, h.department_id)
+        ? (h.luong_duyet_noi_bo === "QUA_BQLDA" ? "QUA_BQLDA" : "THONG_THUONG") : undefined,
+      canEdit,canNegotiate,canReview,approvalPath,legalRecipientCount,submitBlockedReason,phase4,signing,archive,
       canAssign,canRecall,legalCandidates,nextRecipientCount,
       levelOneVersion:h.phien_ban_chot_muc_1?.so_phien_ban ?? null,
-      otherReaderCount:authorTurn ? await otherCompanyReaders(tx,h.company_id,h.tai_khoan_lap_id) : 0,
       canComment:canReview || canReply, canApplyWord:false, mandatoryChanges:mandatoryIds.size, hasSupplementFile,
       // Cùng thứ tự với getTurn khi người viết có nhiều lượt đồng thời.
       commentRoleCode:canReview || canReply ? reviewRole(h.trang_thai) ??
         phase4?.turns.filter(turn => turn.mine).sort((a,b) => a.id - b.id)[0]?.role : undefined,
-      workingFile:file ? {id:file.id,name:file.ten_tep_goc,mime:file.loai_mime,size:file.kich_thuoc,pdfStatus} : null,
+      canEditNegotiationWord,
+      negotiationDraft: canNegotiate && draftChanges ? negotiationChanges(draftChanges) : undefined,
+      workingFile:showFile && file ? {id:file.id,name:file.ten_tep_goc,mime:file.loai_mime,size:file.kich_thuoc,pdfStatus} : null,
       comments:comments.map(({c,anchor}) => {
         const proposal = anchor?.suggestion;
         const resolution = proposal?.resolution;
@@ -199,10 +260,15 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
           (resolution.status === "agreed" && resolution.confirmedFileId === file?.id));
         return {
           id:c.id,author:c.nhan_su_tao.ho_ten,createdAt:c.created_at.toISOString(),version:c.phien_ban.so_phien_ban,
+          updatedAt:c.updated_at.toISOString(),
           roleCode:c.luot_xu_ly?.vai_tro,role:roles[c.luot_xu_ly?.vai_tro ?? ""],
           parentId:c.parent_id,body:proposal?.reason ?? c.noi_dung,
           anchor:anchor ? {page:anchor.page,...(anchor.quote && {quote:anchor.quote}),rects:anchor.rects} : null,
           suggestion:proposal && {replacement:c.noi_dung,role:roles[c.luot_xu_ly?.vai_tro ?? ""] ?? "",
+            canEdit:canReview && !resolution && !!anchor?.quote && c.parent_id === null && c.trang_thai === "MO" &&
+              c.tai_khoan_tao_id === user.userId && c.nhan_su_tao_id === user.employeeId &&
+              c.phien_ban_id === latest?.id && c.tep_id === latest.tep_pdf_id &&
+              c.luot_xu_ly_id !== null && scopes.pendingTurnIds.has(c.luot_xu_ly_id),
             status:resolution?.status ?? "open", mandatory:mandatoryIds.has(c.id), canUndo:false, inDraft,
             canConfirm:false,
             batchSize:resolution?.status==="accepted" ? resolution.batchSize : undefined},
@@ -213,6 +279,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       revision:h.phien_ban_ghi, round:h.dot_xu_ly, backHref:contractBackHref(back),
       fileCount:h._count.danh_sach_tep, commentCount:h._count.danh_sach_y_kien,
       versions:h.danh_sach_phien_ban.map(v=>({id:v.id,sourceId:v.tep_nguon_id,pdfId:v.tep_pdf_id,
+        negotiationChanges:negotiationChanges(v.tep_nguon.thay_doi_thuong_thao),
         name:v.tep_nguon.ten_tep_goc,mime:v.tep_nguon.loai_mime,size:v.tep_nguon.kich_thuoc,
         snapshot:Object.fromEntries(Object.entries(v.thong_tin_chot ?? {}).filter(([k,value])=>
           ["title","number","type","partner","taxCode","amount","currency","signedOn","validFrom","validTo"].includes(k)
@@ -222,7 +289,8 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       history:history.map((l,index)=>{
         // Lượt giao và lượt nhận đích danh kế tiếp được tạo dưới cùng khóa hồ sơ.
         const next = history[index-1];
-        const target = l.trang_thai === "DA_CHUYEN_GIAO" && next?.buoc === l.buoc &&
+        const target = l.quyet_dinh === "GIAO_NHAP" && next?.vai_tro === "NHAP_BAN_QUET" ? next :
+          l.trang_thai === "DA_CHUYEN_GIAO" && !archiveSteps.includes(l.buoc) && next?.buoc === l.buoc &&
           next.vai_tro === l.vai_tro && next.dot_xu_ly === l.dot_xu_ly &&
           next.phien_ban.so_phien_ban === l.phien_ban.so_phien_ban ? next : l;
         return {id:l.id, step:l.buoc==="TRINH_DUYET"?"Trình duyệt":CONTRACT_STATUS[l.buoc as ContractStatus] ?? "Xử lý hợp đồng",
@@ -235,4 +303,28 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       }),
     };
   }, {isolationLevel: "RepeatableRead"});
+  // Nháp và bản trình cũ chưa có vùng sau. Chỉ đọc cặp tệp người dùng được
+  // phép xem, sau khi đóng giao dịch. Không sửa lịch sử hay ghi lại tệp cũ.
+  if (detail && !reportId) {
+    const latest = detail.versions.find(v => v.version === detail.version);
+    const changes = detail.negotiationDraft ?? latest?.negotiationChanges;
+    const sourceId = detail.negotiationDraft ? detail.workingFile?.id : latest?.sourceId;
+    if (sourceId && changes?.source !== "word" && changes?.edits.some(edit => !edit.after && !edit.bookmark)) {
+      const base = detail.versions.find(v => v.version === changes.baseVersion);
+      if (base) {
+        try {
+          const previous = await db.tep_hop_dong.findFirstOrThrow({
+            where: { id:base.pdfId, hop_dong_id:id, company_id:user.companyId },
+          });
+          const current = await getContractFilePair(db, id, user.companyId, sourceId);
+          if (detail.negotiationDraft || current.pdf.id === latest?.pdfId) {
+            changes.edits = await recoverNegotiationEdits(
+              await readContractBytes(previous), await readContractBytes(current.pdf), changes.edits,
+            );
+          }
+        } catch { /* Vẫn xem được danh sách, yêu cầu bôi lại nếu không xác minh được vị trí. */ }
+      }
+    }
+  }
+  return detail;
 }

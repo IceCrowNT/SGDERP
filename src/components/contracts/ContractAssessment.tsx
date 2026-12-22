@@ -1,13 +1,12 @@
 import { Check, Circle, Clock3 } from "lucide-react";
-import { versionLabel, type ContractDetailData } from "@/lib/contract";
+import { contractVersionName, type ContractDetailData } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { assessmentSteps, getContractProgress } from "./contract-progress";
 
 export function assessmentStep(data: ContractDetailData) {
   const step = assessmentSteps.find(step => step.status === data.status);
   if (!step) return;
-  const task = step.status === "THAM_DINH_PHAP_CHE" ? "Thẩm định" : "Duyệt";
-  const title = step.role + " · " + task + " " + versionLabel(data.version) + (step.nextRole ? "" : " và chốt mức 1");
+  const title = step.role + " · " + (step.status === "THAM_DINH_PHAP_CHE" ? "Thẩm định" : step.action);
   return {...step, title};
 }
 
@@ -15,7 +14,7 @@ export function AssessmentProgress({ data }: { data: ContractDetailData }) {
   if (!assessmentStep(data) && (data.status !== "THUONG_THAO" || data.phase4)) return null;
   const { reviews } = getContractProgress(data);
   return <section aria-label="Thẩm định lần đầu" className="mb-4 rounded-lg border p-3">
-    <h3 className="font-semibold">Thẩm định · {versionLabel(data.version)} · Đợt {data.round}</h3>
+    <h3 className="font-semibold">Thẩm định · {contractVersionName(data)} · Đợt {data.round}</h3>
     <ol className="mt-3 space-y-3">
       {reviews.map(step => {
         const active = step.state === "active";

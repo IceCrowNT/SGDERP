@@ -1,4 +1,64 @@
-import type { ContractComment } from "@/lib/contract";
+import type { ContractAnchor, ContractComment, NegotiationChanges } from "@/lib/contract";
+import type { ContractComparisonIssue } from "@/lib/contract-compare-types";
+
+export function negotiationNotice(changes?: Partial<NegotiationChanges>) {
+  if (!changes?.edits || changes.status === "unavailable" || (changes.source === "word" && !changes.status))
+    return "Chưa có kết quả đối chiếu cho bản này.";
+  if (changes.status === "partial") return "Chỉ đối chiếu được một phần văn bản. Hãy kiểm tra thêm bản gốc.";
+  if (!changes.edits.length) return changes.source === "word"
+    ? "Chưa thấy khác biệt trong phần văn bản đã đối chiếu."
+    : "Chưa có thay đổi nào được lưu.";
+}
+
+export function multiLineSelection(anchor: ContractAnchor) {
+  // Khi bôi qua thẻ ý kiến, PDF.js có thể tách các dòng thành nhiều dải
+  // mà không có dấu xuống dòng trong đoạn chữ trình duyệt trả về.
+  const first = anchor.rects[0];
+  return /[\r\n]/.test(anchor.quote ?? "") || anchor.rects.some(rect =>
+    Math.abs(first.y + first.height/2 - rect.y - rect.height/2) > Math.max(first.height, rect.height)/2);
+}
+
+// Khi bôi lại, PDF.js có thể tách cùng dòng thành các mảnh khác nhau sau khi
+// đổi độ phóng to. Đối chiếu cả hai chiều để tránh nhận nhầm một phần của câu.
+export function reselectedSuggestion(comments: ContractComment[], selected: ContractAnchor) {
+  return reselectedEdit(comments.filter(c => c.suggestion?.canEdit && c.updatedAt), selected);
+}
+
+export function reselectedEdit<T extends {anchor:ContractAnchor | null}>(edits: T[], selected: ContractAnchor) {
+  if (!selected.quote || !selected.rects.length) return;
+  const normalize = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ");
+  const quote = normalize(selected.quote);
+  const covers = (a: ContractAnchor, b: ContractAnchor) => b.rects.every(r =>
+    [0.25, 0.75].every(fraction => {
+      const x = r.x + r.width * fraction, y = r.y + r.height / 2;
+      return a.rects.some(box => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height);
+    }));
+  const matches = edits.filter(({anchor}) =>
+    anchor?.quote && anchor.page === selected.page &&
+    normalize(anchor.quote) === quote && covers(anchor, selected) && covers(selected, anchor));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+const issueNames = {
+  amount: "Số tiền", date: "Ngày tháng", text: "Nội dung", missing: "Thiếu trang", extra: "Thừa trang",
+  order: "Sai thứ tự", unreadable: "Không đọc được", signature: "Chữ ký hoặc dấu", uncertain: "Chưa đọc chắc chắn",
+  wrong: "Sai bộ hoặc sai phiên bản", rotation: "Trang bị xoay",
+} satisfies Record<ContractComparisonIssue["kind"], string>;
+
+// Một dòng mới có cả chữ và tiền chỉ cần kiểm tra một lần. Không gộp các vị trí khác nhau
+// hoặc các nhận xét không có tọa độ (thiếu trang, sai bộ, sai thứ tự…).
+export function pageReviewItems(issues: ContractComparisonIssue[]) {
+  const items = new Map<string | number, ContractComparisonIssue & {label:string}>();
+  issues.forEach((issue, i) => {
+    const {printRect, scanRect, clause, before, after, kind} = issue;
+    const key = (printRect || scanRect) && kind !== "signature"
+      ? JSON.stringify([printRect, scanRect, clause, before, after]) : i;
+    const entry = items.get(key);
+    if (entry) entry.label += ", " + issueNames[kind].toLocaleLowerCase("vi");
+    else items.set(key, {...issue, label:issueNames[kind]});
+  });
+  return [...items.values()];
+}
 
 // Người kiêm nhiệm có thể góp ý ở nhiều lượt. Màu bám theo vai trò tại lúc góp ý.
 export function commentTone(comment: Pick<ContractComment, "roleCode">) {

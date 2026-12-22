@@ -19,7 +19,7 @@ export class ContractReviewError extends Error {}
 // Với Word, thao tác trình còn kiểm tra tệp PDF đã kết xuất và phiên lưu đã đóng.
 export function contractSubmissionIssue(h: { ten: string; tep_lam_viec_id: number | null }) {
   if (!h.ten.trim()) return "Cần có tên hợp đồng trước khi trình.";
-  if (!h.tep_lam_viec_id) return "Cần có bản PDF. Tải PDF lên hoặc chọn Word để ERP tạo bản PDF.";
+  if (!h.tep_lam_viec_id) return "Chọn tệp Word hoặc PDF để trình duyệt.";
   return null;
 }
 
@@ -73,20 +73,6 @@ function hasContractGrant(companyId: number, action: ContractAction): Prisma.tai
       },
     },
   };
-}
-
-// Đếm tài khoản khác đang bật, kể cả tài khoản quản trị không gắn nhân sự.
-// Không trả tên hoặc thông tin người có quyền đọc toàn công ty về trình duyệt.
-export function otherCompanyReaders(tx: Tx, companyId: number, authorId: number) {
-  return tx.tai_khoan.count({
-    where: {
-      company_id: companyId,
-      cho_phep_dang_nhap: true,
-      id: { not: authorId },
-      OR: [{ employee_id: null }, { nhan_su: { tinh_trang_lam_viec: { not: "LEFT" } } }],
-      ...hasContractGrant(companyId, "READ_ALL"),
-    },
-  });
 }
 
 export async function recipientsByGrant(
@@ -311,17 +297,20 @@ const khdtSteps = [
   { step: "CHO_DUYET_KHDT", role: "DUYET_KHDT", grant: "KHDT_APPROVE" },
   { step: "CHO_DUYET_BQLDA", role: "DUYET_BQLDA", grant: "BQLDA_APPROVE" },
 ] as const;
-type InternalSource = Source & { department_id: number; dot_xu_ly: number };
+type InternalSource = Source & { department_id: number; dot_xu_ly: number; luong_duyet_noi_bo: string | null };
+
+export async function isKhdtDepartment(tx: Tx, companyId: number, departmentId: number) {
+  return Boolean(await tx.phong_ban.findUnique({
+    where: { id: departmentId, company_id: companyId, ma_phong_ban: "KHDT" },
+    select: { id: true },
+  }));
+}
 
 // Khóa lộ trình theo lượt nội bộ đầu tiên. Đổi mã phòng hay chuyển công tác
 // không được đổi luồng giữa các đợt bổ sung, kể cả hồ sơ cũ duyệt theo HR.
 export async function usesKhdtApproval(tx: Tx, h: InternalSource) {
   if (!h.dot_xu_ly) {
-    const unit = await tx.phong_ban.findUniqueOrThrow({
-      where: { id: h.department_id, company_id: h.company_id },
-      select: { ma_phong_ban: true },
-    });
-    return unit.ma_phong_ban === "KHDT";
+    return h.luong_duyet_noi_bo === "QUA_BQLDA" && isKhdtDepartment(tx, h.company_id, h.department_id);
   }
   return Boolean(await tx.luot_xu_ly_hop_dong.findFirst({
     where: {
@@ -345,7 +334,7 @@ export async function internalApprovalPath(tx: Tx, h: InternalSource) {
     const recipients = await recipientsByGrant(tx, h.company_id, [grant]);
     const auto = role === "DUYET_KHDT" && unit.nguoi_phu_trach_id === h.nhan_su_lap_id &&
       recipients.some(r => r.account === h.tai_khoan_lap_id && r.employee === h.nhan_su_lap_id);
-    const name = auto ? "Người lập" : recipients.length ? recipients.length + " tài khoản đủ quyền" : "Chưa có người nhận";
+    const name = auto ? "Người lập" : recipients.length ? "Nhóm tiếp nhận" : "Chưa có người nhận";
     return { step, role, auto, name, recipients, shared: true };
   }));
 }

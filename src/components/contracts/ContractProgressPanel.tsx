@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Clock3, History, Layers, Maximize2, Minimize2, Undo2, Workflow } from "lucide-react";
+import { Ban, Check, Clock3, History, Layers, Maximize2, Minimize2, Undo2, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { versionLabel, type ContractDetailData } from "@/lib/contract";
+import { contractVersionName, type ContractDetailData } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { ContractProgressDiagram } from "./ContractProgressDiagram";
 import { ReviewTurns } from "./ContractNegotiation";
@@ -17,20 +17,17 @@ type Props = {
   children: ReactNode;
 };
 
-function ProgressHeader({ data, viewingVersion, progress, expanded }: Omit<Props, "children"> & {
-  progress: ContractProgress;
-  expanded: boolean;
-}) {
+function ExpandedProgressHeader({ data, progress }: { data: ContractDetailData; progress: ContractProgress }) {
   const { current, returnedBy, reason } = progress;
   const returned = data.status === "BO_SUNG";
-  const Icon = returned ? Undo2 : Clock3;
-  const version = data.version ? versionLabel(data.version) + " · Đợt " + data.round
-    : data.workingFile ? versionLabel(0) + " · Bản nháp" : "Bản nháp";
+  const Icon = returned ? Undo2 : current.state === "done" ? Check : current.state === "cancelled" ? Ban : Clock3;
+  const version = data.version ? contractVersionName(data) + " · Đợt " + data.round
+    : data.workingFile ? "Bản soạn thảo · Chưa trình" : "Bản nháp";
   return <div className="space-y-2.5 px-3 py-3 @min-[25rem]:px-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="flex items-center gap-1.5 text-sm font-semibold tabular-nums">
-        <Layers aria-hidden className="size-4 text-muted-foreground" />
-        {expanded && <span>{data.code} ·</span>} {version}
+        <Layers aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span>{data.code} · {version}</span>
       </h3>
       <ul aria-label="Chú thích sơ đồ" className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-positive-mark" />Đã xong</li>
@@ -38,17 +35,15 @@ function ProgressHeader({ data, viewingVersion, progress, expanded }: Omit<Props
         <li className="flex items-center gap-1.5"><span className="size-2 rounded-full border border-dashed border-current" />Dự kiến</li>
       </ul>
     </div>
-    {viewingVersion > 0 && viewingVersion !== data.version && <p className="text-xs text-muted-foreground">
-      Đang đọc {versionLabel(viewingVersion)}. Sơ đồ hiển thị tiến độ hiện tại của hồ sơ trên {versionLabel(data.version)}.
-    </p>}
-    {data.phase4 && (data.status === "THAM_DINH_LAI" || (!expanded && data.status !== "THUONG_THAO"))
+    {data.phase4 && data.status === "THAM_DINH_LAI"
       ? <div className="space-y-2 rounded-lg border p-2.5">
         <ReviewTurns phase={data.phase4} />
-        {data.status === "THAM_DINH_LAI" && data.phase4.turns.some(t => t.role === "KE_TOAN_TRUONG" && t.state === "pending") &&
+        {data.phase4.turns.some(t => t.role === "KE_TOAN_TRUONG" && t.state === "pending") &&
           <p className="border-t pt-2 text-xs text-muted-foreground">Trưởng phòng Kế toán duyệt sau Kế toán trưởng.</p>}
       </div>
       : data.status !== "THUONG_THAO" && <div className={cn("flex gap-2 rounded-lg p-2.5 text-sm",
-      returned ? "bg-warning/10 text-warning-ink" : "bg-status-progress-soft text-transfer-ink")}>
+      current.state === "done" ? "bg-status-complete-soft text-positive-ink" : current.state === "cancelled" ? "bg-negative/10 text-negative-ink"
+      : returned || data.status === "CHO_XAC_NHAN_LAI" ? "bg-warning/10 text-warning-ink" : "bg-status-progress-soft text-transfer-ink")}>
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0 space-y-1">
         <p className="font-medium">{[current.label, current.detail].filter(Boolean).join(" · ")}</p>
@@ -80,8 +75,13 @@ function ProgressViews({ data, viewingVersion, children, expanded, action }: Pro
       </TabsList>
       {(expanded || view === "diagram") && action}
     </div>
-    <TabsContent value="diagram" className="min-h-0 min-w-0 overflow-y-auto">
-      <ProgressHeader data={data} viewingVersion={viewingVersion} progress={progress} expanded={expanded} />
+    <TabsContent value="diagram" className={cn("min-h-0 min-w-0 overflow-y-auto", !expanded && "pt-3")}>
+      {expanded && <ExpandedProgressHeader data={data} progress={progress} />}
+      {viewingVersion !== data.version && <p className="px-3 pb-3 text-xs text-muted-foreground @min-[25rem]:px-4">
+        Đang xem {viewingVersion ? contractVersionName(data, viewingVersion).toLowerCase()
+          : data.phase4?.stage === "external" ? "bản sau thương thảo chưa trình" : "bản bổ sung chưa trình"}.
+        Sơ đồ hiển thị tiến độ của bản đã trình gần nhất.
+      </p>}
       <ContractProgressDiagram progress={progress} expanded={expanded} />
     </TabsContent>
     <TabsContent value="timeline" className="min-h-0 min-w-0 overflow-y-auto p-4">{children}</TabsContent>

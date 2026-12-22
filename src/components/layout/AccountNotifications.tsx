@@ -104,7 +104,9 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
     if (open) return;
     const isWorkflow = latest.source === "workflow";
     const latestLabel = latest.actionLabel ?? latest.summary ?? (isWorkflow ? "Hồ sơ quy trình vừa cập nhật" : "Công việc vừa cập nhật");
-    const openLabel = count > 1 ? "Xem thông báo" : isWorkflow || latest.source === "contract" || latest.source === "paymentRequest" ? "Mở hồ sơ" : "Mở công việc";
+    const openLabel = count > 1 ? "Xem thông báo"
+      : latest.source === "contract" && latest.reportId ? "Xem báo cáo sai khác"
+      : isWorkflow || latest.source === "contract" || latest.source === "paymentRequest" ? "Mở hồ sơ" : "Mở công việc";
     let handled = false;
     toast(count === 1 ? latestLabel : `${count} thông báo mới`, {
       id: toastId,
@@ -284,7 +286,7 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
         )}
         <ul className="divide-y">
           {data?.rows.map((n) => (
-            <li key={`${n.source}:${n.targetId}`} className="relative flex min-h-14 items-center gap-1 py-2">
+            <li key={n.id} className="relative flex min-h-14 items-center gap-1 py-2">
               <div className="min-w-0 flex-1">
                 {n.title ? (
                   <Link
@@ -305,6 +307,7 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
                     }}
                   >
                     {n.title}
+                    {n.source === "contract" && n.reportId && <span className="sr-only"> · {n.summary}</span>}
                   </Link>
                 ) : (
                   <p className="text-sm text-muted-foreground">Bạn không còn quyền xem {n.source === "workflow" ? "hồ sơ này" : "công việc này"}.</p>
@@ -318,7 +321,9 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
                   </time>
                 </div>
               </div>
-              {n.unreadCount > 0 && (
+              {n.unreadCount > 0 && (n.source === "contract" && n.reportId ? (
+                <span className="mx-4 size-2 shrink-0 rounded-full bg-primary"><span className="sr-only">Chưa đọc</span></span>
+              ) : (
                 <Button
                   size="icon" variant="ghost" className="group relative size-10 shrink-0 text-primary"
                   disabled={pending} aria-label="Đánh dấu đã đọc" title="Đánh dấu đã đọc"
@@ -328,7 +333,7 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
                   <span aria-hidden="true" className="size-2 rounded-full bg-primary group-hover:hidden group-focus-visible:hidden" />
                   <Check aria-hidden="true" className="hidden group-hover:block group-focus-visible:block" />
                 </Button>
-              )}
+              ))}
             </li>
           ))}
         </ul>

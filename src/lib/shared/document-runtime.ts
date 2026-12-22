@@ -20,7 +20,11 @@ import { validateOfficeZip } from "./office-zip";
 import { parseWordXml, wordNamespaces } from "./word-qr";
 
 export type PdfInfo = { pages: number; fields: { name: string; type: string; value?: string | boolean | string[]; options?: string[] }[] };
-type OfficePrintOptions = { allowFooterPageNumber?: boolean | "complex"; allowExcelPrintSettings?: boolean };
+type OfficePrintOptions = {
+  allowFooterPageNumber?: boolean | "complex";
+  allowExcelPrintSettings?: boolean;
+  exportBookmarkDestinations?: boolean;
+};
 export type DocumentWorkerResult = { bytes?: Uint8Array; extension?: string; note?: string; pdf?: PdfInfo; textPages?: string[]; pdfPage?: { page: number; totalPages: number; text: string; image: Uint8Array; needsVision: boolean }; error?: string };
 export async function runDocumentWorker(name: string, input: unknown, sources: { bytes: Buffer }[] = []): Promise<DocumentWorkerResult> {
   let fontBytes: Buffer | undefined;
@@ -125,7 +129,10 @@ export async function convertOfficeToPdf(bytes: Buffer, kind: "docx"|"xlsx", opt
     const profile=path.join(folder,"profile"),user=path.join(profile,"user"),out=path.join(folder,"out");await mkdir(user,{recursive:true});await mkdir(out);
     await writeFile(path.join(user,"registrymodifications.xcu"),'<?xml version="1.0"?><oor:items xmlns:oor="http://openoffice.org/2001/registry"><item oor:path="/org.openoffice.Office.Common/Security/Scripting"><prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop></item><item oor:path="/org.openoffice.Office.Writer/Content/Update"><prop oor:name="Link" oor:op="fuse"><value>2</value></prop></item></oor:items>',{mode:0o600});
     const source=path.join(folder,`source.${kind}`);await writeFile(source,bytes,{mode:0o600});
-    const args=[`-env:UserInstallation=${pathToFileURL(profile).href}`,"--headless","--nologo","--nodefault","--norestore","--convert-to",kind==="docx"?"pdf:writer_pdf_Export":"pdf:calc_pdf_Export","--outdir",out,source];
+    const filter = kind === "xlsx" ? "pdf:calc_pdf_Export" : options?.exportBookmarkDestinations
+      ? 'pdf:writer_pdf_Export:{"ExportBookmarksToPDFDestination":{"type":"boolean","value":"true"}}'
+      : "pdf:writer_pdf_Export";
+    const args=[`-env:UserInstallation=${pathToFileURL(profile).href}`,"--headless","--nologo","--nodefault","--norestore","--convert-to",filter,"--outdir",out,source];
     // Không chuyển biến môi trường chứa khóa ERP sang LibreOffice. Trên macOS còn chặn kết nối mạng.
     const env={NODE_ENV: process.env.NODE_ENV ?? "production",PATH:"/usr/bin:/bin",HOME:folder,TMPDIR:folder,LANG:"en_US.UTF-8"};
     if(process.platform==="darwin")await exec("/usr/bin/sandbox-exec",["-p","(version 1)(allow default)(deny network-outbound (remote ip \"*:*\"))",executable,...args],{env,timeout:DOCUMENT_LIMITS.workers.officeTimeoutMs,killSignal:"SIGKILL",maxBuffer:DOCUMENT_LIMITS.workers.officeBufferBytes});

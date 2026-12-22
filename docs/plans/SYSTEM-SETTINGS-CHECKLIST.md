@@ -1,6 +1,6 @@
 # Cài đặt hệ thống
 
-Cập nhật **18/12/2026**. Đã triển khai. Rule: [SYSTEM-SETTINGS-RULES](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
+Cập nhật **22/12/2026**. Đã triển khai tổng quan quản trị và cài đặt AI. [Hạn và nhắc việc](#han-va-nhac-viec) đang đề xuất. [Quy tắc cài đặt](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
 
 Mục lục: [A. Đặc tả yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật) · [Thiết kế DB cần giữ](#thiết-kế-db-cần-giữ) · [Kiểm chứng](#kiểm-chứng).
 
@@ -34,7 +34,31 @@ flowchart LR
 
 Quyền quản trị kết nối độc lập quyền dùng chat và tài sản/vị trí; không mở chat cho mọi người quản trị AI. Đợt chuyển tiếp giữ quyền quản trị kết nối cho đúng tài khoản pilot đã được người phụ trách yêu cầu dùng; kiểm tra role chỉ gán tài khoản đó trước khi cấp riêng, có audit. Migration/seed chỉ thêm catalog, không cấp hàng loạt.
 
+<a id="han-va-nhac-viec"></a>
+
+### Hạn và nhắc việc
+
+**Đề xuất, chưa duyệt triển khai.** Mỗi công ty có một nơi quản lý thời hạn và nhắc việc. Người được phân quyền chọn phân hệ, chỉnh các mốc phù hợp và xem thử ngày giờ trên một tình huống cụ thể trước khi lưu. Chỉ hiện các phần đã hỗ trợ và được phép quản lý. Đổi thời điểm nhắc không đổi hạn hoàn thành.
+
+| Nguồn | Ai xác định hạn | Ví dụ nhắc theo nghiệp vụ |
+| --- | --- | --- |
+| [Hợp đồng · HĐ-21](CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) | Từng bước tính từ bàn giao thực tế theo thời lượng đã cấu hình | Nhắc các vai trò còn chờ, dừng nhắc đợt đã trả sửa |
+| [Phiếu giao việc · CV18](TASK-MANAGEMENT-CHECKLIST.md#nhắc-hạn-và-thông-báo-trên-điện-thoại) | Người giao nhập ngày giờ nếu cần | Tính lùi từ hạn đã nhập. Không có hạn thì vẫn báo giao việc |
+| [Việc kế hoạch năm](ANNUAL-PLANNING-CHECKLIST.md#a6-các-phiên-bản-tiếp-theo) | Hạng mục có thể có ngày hạn hoặc chỉ có tháng thực hiện | Có ngày hạn thì qua ngày đó mới xét trễ. Chỉ có tháng thì có thể nhắc tiến độ theo kỳ, không tự đặt ngày trễ |
+| Duyệt đề xuất sau này | Từng mẫu xác định bước nào có hạn, thời điểm tính và người phụ trách | Ví dụ ngừng nhắc người duyệt khi đã trả bổ sung, tính lượt mới khi trình lại |
+
+**NV01.** Dùng chung quy tắc cuối tuần theo đơn vị khi nghiệp vụ cần tính ngày làm việc. Giữ [phạm vi lịch hiện tại](TASK-MANAGEMENT-CHECKLIST.md#quy-tac-cuoi-tuan). **NV02.** Mỗi mốc chỉ báo một lần cho đúng người, mở đúng phiếu hoặc lượt xử lý. **NV03.** Khi đổi hạn, giao lại, hoàn thành hoặc mở lại, chỉ nhắc theo dữ liệu còn hiệu lực. Tin nhắc không tự chuyển bước, đổi hạn hay cấp quyền.
+
+Tham khảo [Camunda](https://docs.camunda.io/docs/components/modeler/bpmn/user-tasks/#scheduling) về tách mốc theo dõi và hạn hoàn thành, [Jira Service Management](https://support.atlassian.com/jira-service-management-cloud/docs/set-up-sla-conditions/) về điều kiện bắt đầu, tạm dừng và kết thúc. Các mốc cụ thể do Sao Đỏ quyết định. Có thể bổ sung bản tóm tắt đầu ngày cho từng người sau khi có dữ liệu hạn, chỉ đọc tên việc, trạng thái và hạn theo quyền. Dùng quy tắc để tính hạn và phát nhắc.
+
 ## B. Thiết kế kỹ thuật
+
+### Phối hợp nhắc việc giữa các phân hệ
+
+- [x] Đã đối chiếu HĐ-21, CV18, hạn theo ngày của hạng mục năm, [Bàn làm việc](../../src/lib/dashboard-inbox.ts) và [chuông theo tài khoản](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ). Hiện chưa có bộ lập lịch nhắc hạn dùng chung.
+- [ ] **NV01** · Chốt quyền sửa từng nhóm và phạm vi áp dụng thay đổi. Thử Hợp đồng trước, đối chứng với hạn nhập tay của phiếu. Kiểm tra cùng giờ thứ Sáu, hai lịch thứ Bảy và việc chỉ có ngày hoặc tháng. Chưa cần công cụ tự tạo công thức.
+- [ ] **NV02** · Phân hệ nguồn xác định lượt, hạn, mốc nhắc, người nhận, trạng thái còn hiệu lực và liên kết. Phần chung dùng lịch theo đơn vị, hẹn giờ, chạy bù và gửi qua chuông hiện có. Kiểm tra lại công ty, quyền và lượt trước khi phát. Thử chạy đồng thời, mất quyền, kiêm nhiệm và chạy bù sau hạn.
+- [ ] **NV03** · Khi nguồn thay đổi, chỉ tính lại các mốc bị ảnh hưởng theo quy tắc từng phân hệ. Thử đổi hạn sát giờ gửi, trả sửa, đổi người, đóng rồi mở lại. Tránh nhắc hai lần cho cùng một hạng mục năm khi mở qua Công việc.
 
 ### Dashboard quản trị
 
@@ -45,6 +69,8 @@ Quyền quản trị kết nối độc lập quyền dùng chat và tài sản/
 - [x] Quản trị AI có đường vào trực tiếp, dùng các tab theo quyền hiện hành. Trang tổng quan, tìm kiếm và tra quyền dùng giao diện ERP, không gọi AI.
 
 ### Thiết kế DB cần giữ
+
+**Hạn và nhắc việc, chưa đổi DB.** Đề xuất giữ hạn và lịch sử tại nguồn. Tách cấu hình theo công ty và nghiệp vụ khỏi dấu đã gửi theo lượt, mốc và tài khoản. Trạng thái đã đọc không thay thế dấu đã gửi. Chờ chốt nơi lưu và cách chạy tác vụ khi triển khai.
 
 Đợt chuyển trang không thêm bảng/cột; đợt nhiều key mở rộng hai cột/index theo mục bên dưới. Dùng `ket_noi_ai` và kho bí mật theo [thiết kế AI](../THIET-KE-QUAN-TRI-AI.md#kết-nối-pilot--16112026). Thêm catalog `AI / MANAGE_CONNECTIONS / ALL` qua migration, dùng RBAC hiện có. Các quyền AI chưa triển khai không đưa vào ma trận. Payload role cũ thiếu `aiActions` giữ grant AI; truyền mảng rỗng là thu hồi rõ ràng.
 
@@ -74,7 +100,7 @@ Theo yêu cầu người phụ trách: mặc định ô Model là danh sách tì
 
 ### Model theo tác vụ — triển khai 17/11/2026
 
-- [x] Giữ [hai mã tác vụ Hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng) để phân biệt nghiệp vụ và lịch sử. Không tự dùng khóa mặc định. Đối chiếu bản ký triển khai ở mốc 6.
+- [x] Giữ [hai mã tác vụ Hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng) để phân biệt nghiệp vụ và lịch sử. Không tự dùng khóa mặc định. [Đối chiếu bản ký](CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky) đã dùng kết nối này ở mốc 6, chờ thử với OpenAI thật.
 - [x] PC01 mốc 2.1. [Một Trợ lý Hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#trợ-lý-hợp-đồng) cho mỗi công ty. Nhập quy tắc trong một ô, thử bằng dữ liệu mẫu tại ERP và chọn rõ khi cấu hình cũ khác nhau. Xem [kiểm chứng HĐ-14](CONTRACT-MANAGEMENT-CHECKLIST.md#tiến-độ-và-kiểm-chứng).
 
 Đã có mã chọn kết nối/model cho GENERAL (tổng hợp), LOOKUP (chỉ đọc) và DRAFT (soạn hồ sơ/công việc). Người dùng chọn tác vụ trước khi gửi chat. Tác vụ chưa cấu hình kế thừa kết nối/model mặc định; model riêng có đơn giá tùy chọn, không tự xoay key khi lỗi. Dropdown tải từ đúng kết nối; có nhập thủ công. Chi tiết DB/ngân sách và tiến độ nghiệm thu quản lý tại [đợt quản trị API](AI-ASSISTANT-CHECKLIST.md#quản-trị-api-openai-mở-rộng--17112026), không duy trì checklist trùng.

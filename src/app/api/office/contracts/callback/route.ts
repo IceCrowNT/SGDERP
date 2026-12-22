@@ -1,7 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { editableContract, releaseContractOfficeLease, writeContractFile } from "@/lib/contract-files";
 import { contractOfficeFile, contractOfficeKey, readContractTicket } from "@/lib/contract-office";
-import { scheduleContractPreview } from "@/lib/contract-preview";
 import { db } from "@/lib/db";
 import { boundedOfficeBytes, officeResultUrl, verifyOfficeCallback } from "@/lib/shared/onlyoffice";
 
@@ -19,7 +18,7 @@ export async function POST(request: Request) {
     if (callback.status === 1) return Response.json({ error: 0 });
     if (callback.status === 4) {
       await db.$transaction(async tx => {
-        await editableContract(tx, user, contractId, true);
+        await editableContract(tx, user, contractId, true, "office");
         await releaseContractOfficeLease(contractId, fileId, lease);
       });
       return Response.json({ error: 0 });
@@ -37,11 +36,11 @@ export async function POST(request: Request) {
     const bytes = await boundedOfficeBytes(await fetch(officeResultUrl(callback.url), {
       redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000),
     }));
-    const saved = await writeContractFile(user, {
+    // Chỉ trả kết quả lưu thành công sau khi cả nháp, PDF và kết quả so sánh
+    // đã cùng ghi vào hồ sơ. Cửa sổ người lập có thể mở bản mới ngay lúc đó.
+    await writeContractFile(user, {
       contractId, requestId: lease, office: { fileId, mime: file.loai_mime }, bytes, name: file.ten_tep_goc,
     });
-    // Bản PDF mới đã được kiểm tra khi lưu. Chỉ Word cần kết xuất thêm bản xem.
-    if (fileType === "docx") scheduleContractPreview(user, contractId, saved.fileId);
     // Con trỏ đã chuyển sang tệp mới. Khóa tệp cũ không còn ảnh hưởng đến việc trình.
     await releaseContractOfficeLease(contractId, fileId, lease);
     revalidatePath("/contracts");

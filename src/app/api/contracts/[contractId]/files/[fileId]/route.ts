@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
-import { contractScopes } from "@/lib/contract-access";
+import { contractScopes, createdContracts } from "@/lib/contract-access";
+import { Prisma } from "@prisma/client";
 import { contractWordType, getContractFilePair, readContractBytes } from "@/lib/contract-files";
 import { db } from "@/lib/db";
 import { negotiationPdf, negotiationPdfVersion } from "@/lib/contract-negotiation-pdf";
@@ -23,13 +24,21 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
       // Các bản nháp đã thay và chưa từng trình không được công khai qua ID đoán được.
       const row = await tx.tep_hop_dong.findFirst({ where: {
         id: fileId, company_id: user.companyId, hop_dong_id: contractId, hop_dong: all,
-        OR: [{ danh_sach_ho_so_lam_viec: { some: { id: contractId } } },
+        OR: [{ danh_sach_ho_so_lam_viec: { some: { id: contractId } }, OR: [
+            { thay_doi_thuong_thao: { equals: Prisma.DbNull } },
+            { hop_dong: createdContracts(user) },
+          ] },
           { danh_sach_ban_nguon: { some: { hop_dong_id: contractId } } },
-          { danh_sach_ban_pdf: { some: { hop_dong_id: contractId } } }],
+          { danh_sach_ban_pdf: { some: { hop_dong_id: contractId } } },
+          { loai_tep: { in: ["KY_NHAY", "BAN_KY"] }, loai_mime: "application/pdf", phien_ban_da_duyet: {
+            hop_dong_id: contractId, company_id: user.companyId, danh_sach_luot_xu_ly: { some: {
+              buoc: "CHO_KY_NHAY", vai_tro: "NGUOI_LAP", trang_thai: "DA_XU_LY", quyet_dinh: "KY_NHAY",
+            } },
+          } }],
       } });
       const file = preview && row?.loai_mime === contractWordType
         ? (await getContractFilePair(tx, contractId, user.companyId, fileId)).pdf : row;
-      const versionId = file?.loai_mime === "application/pdf"
+      const versionId = file?.loai_mime === "application/pdf" && !["KY_NHAY", "BAN_KY"].includes(file.loai_tep)
         ? await negotiationPdfVersion(tx, user.companyId, contractId, file.id) : null;
       return { file, versionId };
     }, { isolationLevel: "RepeatableRead" });

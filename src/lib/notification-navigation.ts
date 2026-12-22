@@ -1,8 +1,10 @@
+import { contractReportPath } from "./contract-link";
 import { taskDetailHref } from "./task-navigation";
 import { annualReturnHref, dashboardReturnHref, recognizedReturnHref, safeReturnHref, workflowDetailHref } from "./return-navigation";
 
 type NoticeDestination =
-  | { source: "task" | "workflow" | "contract" | "paymentRequest"; targetId: number }
+  | { source: "task" | "workflow" | "paymentRequest"; targetId: number }
+  | { source: "contract"; targetId: number; reportId?: number | null }
   | { source: "plan" | "planItem"; targetId: number; planHref: string };
 
 // Chuông và khung chat cùng mở đúng hồ sơ đã được phép đọc.
@@ -12,7 +14,7 @@ export function noticeHref(notice: NoticeDestination, returnHref: string) {
     case "planItem":
       return annualNotificationHref(notice.planHref, returnHref);
     case "contract":
-      return `/contracts/${notice.targetId}`;
+      return notice.reportId ? contractReportPath(notice.targetId, notice.reportId) : `/contracts/${notice.targetId}`;
     case "paymentRequest":
       return `/accounting/requests/${notice.targetId}`;
     case "workflow":

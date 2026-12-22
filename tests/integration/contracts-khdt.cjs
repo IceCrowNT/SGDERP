@@ -6,10 +6,68 @@ const { getContractProgress } = require("../../src/components/contracts/contract
 
 module.exports = function registerKhdtTests({
   db, setup, appraisalSetup, ok, fails, ready, send, decide, detail, checkRecipients, checkNoAccess, checkInbox,
-  setRole, negotiate, upload,
+  setRole, negotiate, upload, saveDraft, loadContractRegister,
 }) {
   const setCode = (dept, code = "KHDT") =>
     db.phong_ban.update({ where: { id: dept.id }, data: { ma_phong_ban: code } });
+  const viaBoard = { approvalRoute: "QUA_BQLDA" };
+
+  test("KHĐT mặc định qua Trưởng phòng HR, Pháp chế và Kế toán, không gửi nhóm đặc thù", async () => {
+    const { dept, team, account, direct, head, legal, second, chief, accounting } = await appraisalSetup();
+    await setCode(dept);
+    const special = await account("Duyệt đặc thù", team, ["KHDT_APPROVE", "BQLDA_APPROVE"]);
+    const h = await ready(direct);
+    const { id } = h;
+    assert.equal(h.approvalRoute, "THONG_THUONG");
+    assert.deepEqual(h.approvalPath.map(s => s.stepCode), ["CHO_TRUONG_PHONG"]);
+    assert.equal(getContractProgress(h).khdt, undefined);
+    ok(await send(direct, h));
+    await checkRecipients(id, head);
+    await checkInbox(head, id, 1);
+    await checkNoAccess(special, id);
+    assert.equal((await detail(direct, id)).approvalRoute, undefined);
+    ok(await decide(head, await detail(head, id)));
+    await checkRecipients(id, legal, second);
+    ok(await decide(legal, await detail(legal, id)));
+    await checkRecipients(id, chief);
+    ok(await decide(chief, await detail(chief, id)));
+    await checkRecipients(id, accounting);
+    ok(await decide(accounting, await detail(accounting, id)));
+    assert.equal((await detail(direct, id)).status, "THUONG_THAO");
+    await checkNoAccess(special, id);
+    const own = await ready(head);
+    ok(await send(head, own));
+    await checkRecipients(own.id, legal, second);
+  });
+
+  test("KHĐT chọn và đổi luồng trên nháp, gửi lặp phải cùng luồng, phòng trực thuộc không được chọn", async () => {
+    const { dept, direct, author, head } = await setup();
+    await setCode(dept);
+    assert.equal((await loadContractRegister(direct.session, {})).canChooseApprovalRoute, true);
+    assert.equal((await loadContractRegister(author.session, {})).canChooseApprovalRoute, false);
+    fails(await saveDraft(author, viaBoard));
+    const child = await ready(author);
+    assert.equal(child.approvalRoute, undefined);
+    fails(await saveDraft(author, { id: child.id, revision: child.revision, ...viaBoard }));
+    fails(await saveDraft(direct, { approvalRoute: "KHDT" }));
+    const requestId = randomUUID();
+    const { id } = ok(await saveDraft(direct, { requestId }));
+    assert.equal(ok(await saveDraft(direct, { requestId, approvalRoute: "THONG_THUONG" })).id, id);
+    fails(await saveDraft(direct, { requestId, ...viaBoard }));
+    const update = async (extra) => {
+      const { revision } = await detail(direct, id);
+      ok(await saveDraft(direct, { id, revision, ...extra }));
+      return detail(direct, id);
+    };
+    const changed = await update(viaBoard);
+    assert.deepEqual(changed.approvalPath.map(s => s.stepCode), ["CHO_DUYET_KHDT", "CHO_DUYET_BQLDA"]);
+    assert.equal((await update({ partner: "Đối tác B" })).approvalRoute, "QUA_BQLDA");
+    const normal = await update({ approvalRoute: "THONG_THUONG" });
+    assert.equal(normal.approvalRoute, "THONG_THUONG");
+    assert.deepEqual(normal.approvalPath.map(s => s.stepCode), ["CHO_TRUONG_PHONG"]);
+    ok(await send(direct, await upload(direct, normal)));
+    await checkRecipients(id, head);
+  });
 
   test("KHĐT duyệt hai cấp theo quyền, chỉ một quyết định mỗi nhóm, đồng duyệt vẫn theo Trưởng phòng HR", async () => {
     const { dept, team, account, direct, head, legal, second, chief, accounting, reader } = await appraisalSetup();
@@ -18,9 +76,11 @@ module.exports = function registerKhdtTests({
     const other = await account("Dự phòng KHĐT", dept, ["KHDT_APPROVE"]);
     const board = await account("Ban QLDA", team, ["BQLDA_APPROVE"]);
     const spare = await account("Dự phòng Ban", dept, ["BQLDA_APPROVE"]);
-    const h = await ready(direct);
+    const h = await ready(direct, viaBoard);
     const { id } = h;
+    assert.equal(h.approvalRoute, "QUA_BQLDA");
     assert.deepEqual(h.approvalPath.map(s => s.role), ["Trưởng phòng KHĐT", "Ban QLDA"]);
+    assert.deepEqual(h.approvalPath.map(s => s.name), ["Quản lý KHĐT, Dự phòng KHĐT", "Ban QLDA, Dự phòng Ban"]);
     assert.deepEqual(getContractProgress(h).khdt.map(s => s.state), ["pending", "pending"]);
     await checkNoAccess(first, id);
     ok(await send(direct, h));
@@ -30,6 +90,7 @@ module.exports = function registerKhdtTests({
     await checkNoAccess(board, id);
     const current = await detail(first, id);
     assert.equal(current.status, "CHO_DUYET_KHDT");
+    assert.equal(current.approvalPath[0].name, "Nhóm tiếp nhận");
     assert.deepEqual(getContractProgress(current).khdt.map(s => s.state), ["active", "pending"]);
     assert.equal(current.commentRoleCode, "DUYET_KHDT");
     fails(await decide(reader, current));
@@ -54,7 +115,7 @@ module.exports = function registerKhdtTests({
     await checkRecipients(id, legal, second);
     for (const actor of [legal, chief]) ok(await decide(actor, await detail(actor, id)));
     const last = await detail(accounting, id);
-    // Một kết luận cấp 2 sai vai trò trên bản thử không được tính vào chốt mức 1.
+    // Một kết luận cấp 2 sai vai trò trên bản thử không được tính khi duyệt thẩm định.
     const where = { id: last.history.find(t => t.roleCode === "DUYET_BQLDA").id };
     await db.luot_xu_ly_hop_dong.update({ where, data: { vai_tro: "TRUONG_PHONG" } });
     assert.match((await decide(accounting, last)).error, /Chưa đủ kết luận/);
@@ -74,7 +135,7 @@ module.exports = function registerKhdtTests({
   test("KHĐT thiếu quyền không mất lượt, Ban QLDA trả bổ sung thì duyệt lại từ đầu trên bản mới", async () => {
     const { dept, team, account, direct } = await setup();
     await setCode(dept);
-    const h = await ready(direct);
+    const h = await ready(direct, viaBoard);
     const { id } = h;
     assert.match(h.submitBlockedReason, /Trưởng phòng KHĐT/);
     fails(await send(direct, h));
@@ -89,9 +150,15 @@ module.exports = function registerKhdtTests({
     fails(await decide(first, current));
     await setRole(first, true);
     ok(await decide(first, await detail(first, id)));
+    // Hồ sơ đã trình trước khi có cột lựa chọn chỉ còn lịch sử lượt để xác định luồng.
+    await db.hop_dong.update({ where: { id }, data: { luong_duyet_noi_bo: null } });
     ok(await decide(board, await detail(board, id), "return", "Sửa giá"));
     await checkRecipients(id, direct);
-    assert.deepEqual(getContractProgress(await detail(direct, id)).khdt.map(s => s.state), ["done", "returned"]);
+    const returned = await detail(direct, id);
+    assert.deepEqual(getContractProgress(returned).khdt.map(s => s.state), ["done", "returned"]);
+    assert.equal(returned.approvalRoute, undefined);
+    fails(await saveDraft(direct, { id, revision: returned.revision, approvalRoute: "THONG_THUONG" }));
+    ok(await saveDraft(direct, { id, revision: returned.revision, partner: "Đối tác B" }));
     await setCode(dept, "DA_DOI_MA");
     const changed = await upload(direct, await detail(direct, id), "PDF KHDT 2");
     ok(await send(direct, changed));
@@ -108,13 +175,13 @@ module.exports = function registerKhdtTests({
     await setCode(dept);
     const dual = await account("Kiêm hai quyền", dept, ["CREATE", "KHDT_APPROVE", "BQLDA_APPROVE"]);
     for (const actor of [head, dual]) {
-      const h = await ready(actor);
+      const h = await ready(actor, viaBoard);
       assert.equal(h.approvalPath[0].auto, false);
       ok(await send(actor, h));
       assert.equal((await detail(dual, h.id)).status, "CHO_DUYET_KHDT");
     }
     await setManager(dept, dual);
-    const auto = await ready(dual);
+    const auto = await ready(dual, viaBoard);
     assert.deepEqual(auto.approvalPath.map(s => s.auto), [true, false]);
     ok(await send(dual, auto));
     const current = await detail(dual, auto.id);

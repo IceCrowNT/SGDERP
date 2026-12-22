@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import type { ContractDraftInput, ContractSaveResult } from "@/lib/contract";
+import { isKhdtDepartment } from "@/lib/contract-approval";
 import { db } from "@/lib/db";
 import {
   checkContractTemplate, contractCreator, ContractFileError, editableContract, insertContractFile, newContractSource,
@@ -24,7 +25,7 @@ export async function saveContractDraft(input: ContractDraftInput, attachment?: 
   if (attachment !== undefined && v.id !== undefined)
     return {success:false, error:"Hãy thay tệp từ hồ sơ hợp đồng đã lưu."};
   const day = (date?:string) => date === undefined ? undefined : date ? new Date(date+"T00:00:00Z") : null;
-  const data = {
+  const fields = {
     ten:v.title, so_hop_dong:v.number || null, loai_hop_dong:v.type || null, ten_doi_tac:v.partner || null,
     ma_so_thue_doi_tac:v.taxCode || null, gia_tri:v.amount ? new Prisma.Decimal(v.amount) : null, tien_te:v.currency || null,
     ngay_ky:day(v.signedOn), ngay_hieu_luc:day(v.validFrom), ngay_het_han:day(v.validTo),
@@ -40,6 +41,17 @@ export async function saveContractDraft(input: ContractDraftInput, attachment?: 
         await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${user.userId} AND company_id=${user.companyId} FOR NO KEY UPDATE`;
       }
       const actor = edit?.actor ?? await contractCreator(tx, user);
+      const row = edit?.row;
+      if (v.approvalRoute !== undefined && row && (row.trang_thai !== "NHAP" || row.dot_xu_ly !== 0))
+        throw new DraftConflict("Hồ sơ đã trình, không thể đổi luồng duyệt nội bộ.");
+      const canChoose = (!row || v.approvalRoute !== undefined) &&
+        await isKhdtDepartment(tx, user.companyId, row?.department_id ?? actor.departmentId);
+      if (v.approvalRoute !== undefined && !canChoose)
+        throw new DraftConflict("Chỉ hồ sơ của phòng KHĐT được chọn luồng duyệt nội bộ.");
+      const data = {
+        ...fields,
+        luong_duyet_noi_bo: canChoose ? v.approvalRoute ?? "THONG_THUONG" : row?.luong_duyet_noi_bo ?? null,
+      };
       if (source?.template) await checkContractTemplate(tx, actor, source.template, source.sha256, true);
       const owner = {company_id:user.companyId, tai_khoan_lap_id:user.userId, nhan_su_lap_id:actor.employeeId};
       const select = {id:true, ma:true, phien_ban_ghi:true};
@@ -55,7 +67,7 @@ export async function saveContractDraft(input: ContractDraftInput, attachment?: 
       } else {
         const existing = await tx.hop_dong.findFirst({
           where:{...owner, ma_yeu_cau:v.requestId},
-          select:{id:true, tep_lam_viec_id:true, ten:true, so_hop_dong:true, loai_hop_dong:true, ten_doi_tac:true,
+          select:{id:true, tep_lam_viec_id:true, ten:true, so_hop_dong:true, loai_hop_dong:true, luong_duyet_noi_bo:true, ten_doi_tac:true,
             ma_so_thue_doi_tac:true, gia_tri:true, tien_te:true,ngay_ky:true,ngay_hieu_luc:true,ngay_het_han:true},
         });
         if (existing) {

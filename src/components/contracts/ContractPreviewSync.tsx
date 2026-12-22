@@ -49,7 +49,7 @@ export function useContractPreview({id, workingFile, canEdit: editable, canNegot
       if (failures >= 3 || elapsed > 2 * contractPreviewLeaseMs + contractPreviewQuietMs) {
         setUpdate({key,status:"error",error:failures
           ? "Chưa kiểm tra được PDF. Hãy kiểm tra kết nối và quyền truy cập."
-          : "ERP chưa nhận được bản PDF mới. Vui lòng thử lại."});
+          : "Chưa có bản PDF mới. Vui lòng thử lại."});
         return;
       }
       // Nếu máy chủ dừng giữa chừng, chỉ gửi lại yêu cầu khi khóa cũ đã hết hạn.

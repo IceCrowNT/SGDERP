@@ -1,8 +1,58 @@
+import type { ContractComparison } from "./contract-compare-types";
+
+export const contractWordAnchorError = "Chưa xác định được đoạn tương ứng trong Word.";
 export const contractWordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-// Số kỹ thuật 0 dành cho nháp chưa trình. Không đổi khóa hoặc đánh lại số bản đã lưu.
+// Mã đối chiếu nội bộ. Tên trên hồ sơ phụ thuộc vào mốc xử lý của từng bản.
 export function versionLabel(technical: number) {
   return `V${Math.max(0, technical - 1)}`;
+}
+
+type VersionContext = {
+  version: number;
+  levelOneVersion: number | null;
+  history: readonly { version: number; outcomeCode: string }[];
+  phase4?: Pick<ContractPhase4, "stage">;
+};
+
+function numberedName(name: string, occurrence: number) {
+  return occurrence > 1 ? name + " lần " + occurrence : name;
+}
+
+// Các lần bổ sung trước khi duyệt thẩm định vẫn là soạn thảo. Khi không cần sửa,
+// cùng tệp có thể là bản soạn thảo lúc trình và bản hoàn thành khi đem đi thương thảo.
+export function contractVersionName(data: VersionContext, version = data.version, stepCode?: string) {
+  const first = data.levelOneVersion;
+  if (!version) {
+    if (data.phase4?.stage === "external") return "Bản sau thương thảo";
+    return "Bản soạn thảo";
+  }
+  const draft = numberedName("Bản soạn thảo", version);
+  if (!first || version < first) return draft;
+  if (version === first && stepCode && ![
+    "THUONG_THAO", "THAM_DINH_LAI", "DUYET_DONG_THOI", "CHO_KY_NHAY",
+    "CHO_BAN_QUET", "CHO_LUU_TRU", "CHO_XAC_NHAN_LAI",
+  ].includes(stepCode)) return draft;
+
+  // CHOT_THUONG_THAO ghi trên bản nguồn, bản kế tiếp mới chứa toàn bộ chỉnh sửa.
+  // Gửi thẩm định lại cùng tệp chỉ tăng đợt, không sinh thêm bản sau thương thảo.
+  const completed = new Set<number>();
+  let usedFirst = false;
+  for (const turn of data.history) {
+    if (turn.version === first && ["XAC_NHAN_ON_DINH", "GUI_THAM_DINH_LAI"].includes(turn.outcomeCode))
+      usedFirst = true;
+    if (turn.outcomeCode === "CHOT_THUONG_THAO" && turn.version >= first && turn.version < version)
+      completed.add(turn.version + 1);
+  }
+  const awaitingChanges = data.phase4?.stage === "decide" || data.phase4?.stage === "seal";
+  if (version === first)
+    return usedFirst || (data.version === first && !awaitingChanges) ? "Bản hoàn thành thẩm định" : draft;
+  if (completed.has(version)) return numberedName("Bản hoàn thành thẩm định", completed.size + Number(usedFirst));
+  return numberedName("Bản sau thương thảo", version - first - completed.size);
+}
+
+export function reviewFileName(code: string, round: number, supplement: boolean) {
+  return code + (supplement ? "-bo-sung-dot-" : "-hoan-thanh-tham-dinh-dot-") + round;
 }
 
 export const contractPreviewQuietMs = 5_000;
@@ -57,6 +107,8 @@ export type ContractRow = {
   pending: boolean;
   assignees: string[];
 };
+export const contractApprovalRoutes = ["THONG_THUONG", "QUA_BQLDA"] as const;
+export type ContractApprovalRoute = typeof contractApprovalRoutes[number];
 export type ContractRegisterData = {
   rows: ContractRow[];
   query: ContractQuery;
@@ -64,7 +116,7 @@ export type ContractRegisterData = {
   total: number;
   pageSize: number;
   canCreate: boolean;
-  otherReaderCount: number;
+  canChooseApprovalRoute: boolean;
   createBlockedReason: string | null;
   readAll: boolean;
 };
@@ -73,8 +125,26 @@ export type ContractAnchor = {
   quote?:string;
   rects:{x:number;y:number;width:number;height:number}[];
 };
+export type NegotiationEdit = {
+  id:string;
+  anchor:ContractAnchor & {quote:string};
+  replacement:string;
+  reason:string;
+  // Vị trí trên bản đã dàn trang. Vắng trên các nháp cũ chưa có dấu mốc.
+  bookmark?:string;
+  after?:ContractAnchor[];
+  context?:{prefix:string; suffix:string};
+};
+export type NegotiationChanges = {
+  baseVersion:number;
+  edits:NegotiationEdit[];
+  // Chỉ đối chiếu Word toàn văn mới có thể hoàn tất mà không có mục nào.
+  source?:"word";
+  status?:"ready"|"partial"|"unavailable";
+};
 export type ContractComment = {
   id:number;version:number;parentId:number|null;author:string;body:string;createdAt:string;
+  updatedAt?:string;
   roleCode?:string;
   role?:string;
   anchor:ContractAnchor|null;
@@ -82,6 +152,7 @@ export type ContractComment = {
     replacement:string;
     role:string;
     status:"open"|"accepted"|"agreed"|"kept";
+    canEdit?:boolean;
     mandatory?:boolean;
     canConfirm?:boolean;
     canUndo:boolean;
@@ -124,8 +195,42 @@ export type ContractPhase4 = {
     state: "pending" | "approved" | "auto" | "returned" | "cancelled";
   }[];
 };
+export type ContractArchive = {
+  canUpload: boolean;
+  canAssign: boolean;
+  canCompare: boolean;
+  canDecide: boolean;
+  canCancel: boolean;
+  candidates: { accountId: number; employeeId: number; name: string }[];
+  assignedTo: string | null;
+  scan: { id: number; name: string; size: number; createdAt: string; uploadedBy: string } | null;
+  report: ContractComparison | null;
+  reportId: number | null;
+  reports: { id: number; name: string; createdAt: string }[];
+  readOnly: boolean;
+  reason: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  error: string | null;
+};
+
+export function archiveReasonRequired(report: ContractComparison) {
+  return report.hasDifferences || report.pages.some(page => page.issues.some(issue => issue.kind === "uncertain"));
+}
+
 export type ContractDetailData = ContractRow & {
+  approvalRoute?: ContractApprovalRoute;
+  archive?: ContractArchive;
   phase4?: ContractPhase4;
+  signing?: {
+    canSign: boolean;
+    blockedReason: string | null;
+    recipientCount: number;
+    attachmentCount: number;
+    signedBy: string | null;
+    signedAt: string | null;
+    files: { id: number; name: string; size: number; versionId: number }[];
+  };
   taxCode: string;
   signedOn: string;
   validFrom: string;
@@ -136,6 +241,8 @@ export type ContractDetailData = ContractRow & {
   revision: number;
   canEdit: boolean;
   canNegotiate: boolean;
+  canEditNegotiationWord?: boolean;
+  negotiationDraft?: NegotiationChanges;
   canReview: boolean;
   canAssign: boolean;
   canRecall: boolean;
@@ -143,7 +250,6 @@ export type ContractDetailData = ContractRow & {
   nextRecipientCount: number;
   levelOneVersion: number | null;
   legalRecipientCount: number;
-  otherReaderCount: number;
   canComment: boolean;
   commentRoleCode?: string;
   mandatoryChanges?: number;
@@ -157,11 +263,13 @@ export type ContractDetailData = ContractRow & {
   fileCount: number;
   commentCount: number;
   versions: {id:number;version:number; author:string; createdAt:string; summary:string;
+    negotiationChanges?:NegotiationChanges;
     sourceId:number;pdfId:number;name:string;mime:string;size:number;snapshot:Record<string,string>}[];
   history: {id:number; step:string; stepCode:string; role:string; roleCode?:string; scope?:ContractScope|null; actor:string; recipient:string; outcome:string; outcomeCode:string; reason:string; version:number; round:number; createdAt:string; endedAt:string|null}[];
 };
 export type ContractDraftInput = {
   requestId: string;
+  approvalRoute?: ContractApprovalRoute;
   signedOn?: string;
   validFrom?: string;
   validTo?: string;
@@ -175,7 +283,7 @@ export type ContractDraftInput = {
   amount: string;
   currency: string;
 };
-export type ContractSaveResult = {success:true; id:number; pdfId?:number} | {success:false; error:string; fieldErrors?:Record<string,string[]|undefined>; choice?:ContractWordChoice; canAgreeManually?:boolean};
+export type ContractSaveResult = {success:true; id:number; pdfId?:number; revision?:number} | {success:false; error:string; fieldErrors?:Record<string,string[]|undefined>; choice?:ContractWordChoice; canAgreeManually?:boolean};
 
 export function registerHref(query: ContractQuery) {
   const params = new URLSearchParams();

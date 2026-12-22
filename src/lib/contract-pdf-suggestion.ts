@@ -242,6 +242,22 @@ function project(streams: Stream[], page: PDFPage, runs: { unicode: string; widt
   return glyphs;
 }
 
+// Cùng phép chiếu cho lần xác minh vùng chọn Word và lần đọc PDF sau dàn trang.
+export async function projectPdfPage(pdf: Awaited<ReturnType<typeof openPdf>>, page: PDFPageProxy) {
+  check(!page.rotate);
+  const ops = await page.getOperatorList({ annotationMode: pdf.AnnotationMode.DISABLE });
+  const glyphs: PositionedGlyph[] = [];
+  for (const [i, op] of ops.fnArray.entries()) {
+    if (op !== pdf.OPS.showText) continue;
+    for (const glyph of ops.argsArray[i][0]) {
+      if (typeof glyph === "number") continue;
+      check(glyph?.unicode && Number.isFinite(glyph.width) && glyphs.length < DOCUMENT_LIMITS.pdf.pageChars);
+      glyphs.push({ char: String(glyph.unicode), width: Number(glyph.width), x: 0, y: 0, size: 0, scale: 0 });
+    }
+  }
+  return position(page, glyphs);
+}
+
 // Ghép lớp chữ mà trình duyệt cho bôi đen với mã chữ trong luồng gốc.
 // PDF.js có thể tự thêm khoảng trắng tại khoảng cách lớn hoặc xuống dòng.
 export async function position<G extends PositionedGlyph>(page: PDFPageProxy, glyphs: G[]) {

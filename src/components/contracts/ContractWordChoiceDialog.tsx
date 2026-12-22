@@ -9,7 +9,7 @@ import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
-import { versionLabel, type ContractWordChoice } from "@/lib/contract";
+import type { ContractWordChoice } from "@/lib/contract";
 
 export type WordPosition = {commentId: number; offset: number};
 export type PendingChoice = {
@@ -55,7 +55,7 @@ export function ContractWordChoiceDialog({pending, busy, stale, onClose, onManua
           if (!busy && !stale) onConfirm([...positions, {commentId, offset:Number(offset)}]);
         })}>
           <FormField control={form.control} name="offset" render={({field}) => <FormItem className="min-w-0">
-            <FormLabel id={label} required>{fullNumber ? "Đối chiếu số gốc và số thay thế" : "Vị trí trong bản trình " + versionLabel(pending.version)}</FormLabel>
+            <FormLabel id={label} required>{fullNumber ? "Đối chiếu số gốc và số thay thế" : "Vị trí trong bản đã trình"}</FormLabel>
             <FormControl>
               <RadioGroup.Root className="grid min-w-0 gap-2" value={field.value} onValueChange={field.onChange}
                 aria-labelledby={label} aria-required disabled={busy || stale} onBlur={field.onBlur}>

@@ -81,6 +81,8 @@ Khi nhận bất kỳ yêu cầu nào, AI Agent BẮT BUỘC tra cứu bảng đ
 
 15. <a id="mau-bao-cao-sao-do"></a>**Mẫu báo cáo Word của Tập đoàn Sao Đỏ.** Dùng phần đầu trang đầu tiên theo [mẫu báo cáo cục bộ](outputs/mau-bieu-sao-do-20261216/Mau-bao-cao-Sao-Do.dotx). Bên trái đặt logo, tên **TẬP ĐOÀN SAO ĐỎ** và tên đơn vị in nghiêng. Bên phải căn giữa quốc hiệu **CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM**, tiêu ngữ **Độc lập - Tự do - Hạnh phúc** và đường kẻ ngắn bên dưới. Tên Tập đoàn và quốc hiệu in đậm cỡ 13, tên đơn vị cỡ 12, tiêu ngữ in đậm cỡ 12,5. Điều chỉnh đơn vị, ngày lập, trạng thái dự thảo và phần ký theo từng báo cáo.
 
+16. <a id="quyet-dinh-rang-buoc-nghiep-vu"></a>**Người dùng quyết định ràng buộc nghiệp vụ và bước xác nhận.** Triển khai theo luồng, vai trò và quyền đã chốt. Không tự thêm điều kiện chặn, ngoại lệ, bước duyệt hoặc yêu cầu xác nhận. Ví dụ, khi trưởng phòng đủ vai trò và quyền theo luồng đã chốt, không tự cấm duyệt chỉ vì chính họ lập hồ sơ. Nếu thấy cần ràng buộc mới, nêu tình huống, lợi ích và tác động để người dùng quyết định. Chỉ áp dụng phần bổ sung khi người dùng đồng ý rõ ràng. Tiếp tục các phần đã được giao và giữ các kiểm tra quyền, bảo mật, tính toàn vẹn dữ liệu cùng các quy tắc đã được phê duyệt.
+
 ### Quy trình duyệt ba rule kỹ thuật chung
 
 1. **Đề xuất trước khi sửa:** Đọc hiện trạng và chuẩn bị nội dung cụ thể. Câu trả lời cuối của lượt đề xuất phải liệt kê từng file/mục bị ảnh hưởng, đầy đủ nội dung cũ → mới của phần sửa, nguyên văn phần thêm hoặc xóa, lý do, phân tích tác động và các thay đổi mã nguồn/DB/tài liệu liên quan nếu có. Không chỉ nói “đã/cần cập nhật rule” hoặc bắt người dùng tự mở diff mới hiểu.

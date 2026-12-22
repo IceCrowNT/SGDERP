@@ -2,11 +2,10 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  Archive, Check, ChevronDown, Circle, Clock3, FileCheck2, FilePenLine,
+  Archive, Ban, Check, ChevronDown, Circle, Clock3, FileCheck2, FilePenLine,
   Handshake, LockKeyhole, PenLine, Repeat2, Undo2, Users, type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { versionLabel } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import type { ContractProgress, ProgressNode, ProgressState } from "./contract-progress";
 
@@ -15,6 +14,7 @@ const marks = {
   active: { label: "Đang xử lý", icon: Clock3, tone: "bg-status-progress-soft text-transfer-ink", box: "border-status-progress-ink bg-status-progress-soft/65 text-transfer-ink ring-3 ring-status-progress-ink/10" },
   pending: { label: "Dự kiến", icon: Circle, tone: "text-current", box: "border-dashed border-muted-foreground/60 text-muted-foreground" },
   returned: { label: "Trả bổ sung", icon: Undo2, tone: "bg-warning/10 text-warning-ink", box: "border-warning-ink/65 bg-warning/5 text-warning-ink" },
+  cancelled: { label: "Đã hủy", icon: Ban, tone: "text-negative-ink", box: "border-negative/50 bg-negative/5 text-negative-ink" },
 } as const;
 const nodeClass = "flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border bg-card px-1 py-2.5 text-center font-semibold text-balance [overflow-wrap:anywhere]";
 const labelClass = "w-fit self-center justify-self-center px-1 py-0.5 text-center text-xs font-medium text-muted-foreground";
@@ -141,7 +141,7 @@ function Branch({ progress: p, expanded }: Props) {
 
 export function ContractProgressDiagram({ progress: p, expanded }: Props) {
   const [open, setOpen] = useState(false);
-  const paired = expanded ? "gap-1 @min-[42rem]:flex-row" : undefined;
+  const paired = expanded ? "gap-1 @min-[42rem]:flex-row" : p.digital.state === "done" ? "gap-1 py-1" : undefined;
   return <div className="@container min-w-0">
     <div role="group" aria-label="Sơ đồ tiến độ hợp đồng"
       className="relative isolate border-t bg-muted/30 bg-[radial-gradient(var(--color-border)_0.8px,transparent_0.9px)] bg-size-[16px_16px] px-[3%] py-5 text-xs @min-[25rem]:px-[4.2%] @min-[25rem]:text-[13px]">
@@ -164,16 +164,16 @@ export function ContractProgressDiagram({ progress: p, expanded }: Props) {
       <div data-step="lock" className={cn("mx-auto mt-8 mb-6 flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold",
         p.locked ? "border-positive-mark/50 bg-status-complete-soft text-status-complete-ink" : cn("bg-card", marks.pending.box))}>
         <LockKeyhole aria-hidden className="size-3.5" />
-        {p.lockedVersion ? "Đã chốt mức 1 · " + versionLabel(p.lockedVersion) : "Chốt mức 1"}
+        {p.locked ? "Đã duyệt thẩm định" : "Duyệt thẩm định"}
       </div>
       <Branch progress={p} expanded={expanded} />
       <div className={cn("grid", expanded
         ? "grid-cols-[24%_34%_24%] items-center gap-x-[9%] @min-[42rem]:mx-auto @min-[42rem]:w-[84%] @min-[42rem]:grid-cols-[25%_30%_25%] @min-[42rem]:gap-x-[10%]"
-        : "grid-cols-3 gap-x-[6.5%]")}>
+        : cn("grid-cols-3 gap-x-[6.5%]", p.digital.state === "done" && "items-center"))}>
         <Step id="sign" node={p.sign} icon={PenLine} details={expanded} />
         <div className="grid gap-y-3">
-          <Step id="paper" node={p.paper} icon={FilePenLine} className={paired} />
-          {expanded && <Step id="digital" node={p.digital} icon={FileCheck2} className={paired} />}
+          <Step id="paper" node={p.paper} icon={FilePenLine} details={expanded} className={paired} />
+          {(expanded || p.digital.state === "done") && <Step id="digital" node={p.digital} icon={FileCheck2} className={paired} />}
         </div>
         <Step id="archive" node={expanded && p.archive.state === "pending" ? {...p.archive, label: "Đối chiếu và lưu trữ"} : p.archive}
           icon={Archive} details={expanded} />
@@ -257,8 +257,6 @@ function connections(boxes: Record<string, Box>, width: number, p: ContractProgr
     link([[repeat.right, repeat.y], [right, repeat.y], [right, negotiation.y], [negotiation.right+1, negotiation.y]], "loop");
     link([[approval.x, approval.bottom], [approval.x, all.top]], allApproved, false);
     down(all, sign, allApproved);
-    across(sign, paper);
-    across(paper, archive);
   } else {
     const x = negotiation.right - 20;
     link([[x, negotiation.top], [x, yes.y], [yes.left, yes.y]], "loop", false);
@@ -287,12 +285,17 @@ function connections(boxes: Record<string, Box>, width: number, p: ContractProgr
     }
     link([[all.x, join], [all.x, all.top]], allApproved, false);
     down(all, sign, allApproved, all.bottom + 9);
+  }
+  if (digital) {
     const fork = (sign.right + paper.left) / 2;
     const merge = (archive.left + paper.right) / 2;
     for (const channel of [paper, digital]) {
-      link([[sign.right, sign.y], [fork, sign.y], [fork, channel.y], [channel.left-1, channel.y]]);
-      link([[channel.right, channel.y], [merge, channel.y], [merge, archive.y], [archive.left-1, archive.y]]);
+      link([[sign.right, sign.y], [fork, sign.y], [fork, channel.y], [channel.left-1, channel.y]], passed(p.sign));
+      link([[channel.right, channel.y], [merge, channel.y], [merge, archive.y], [archive.left-1, archive.y]], passed(p.archive));
     }
+  } else {
+    across(sign, paper, passed(p.sign));
+    across(paper, archive);
   }
   return edges;
 }

@@ -3,8 +3,8 @@ import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
 import { readAccountSession } from "@/lib/account-session";
 import type { SessionUser } from "@/lib/auth";
-import { contractOfficeLease, editableContract, getContractSource, startContractOfficeLease } from "@/lib/contract-files";
-import { officeCapabilityKey, OfficeError } from "@/lib/shared/onlyoffice";
+import { assertNegotiationSource, contractOfficeLease, editableContract, getContractSource, startContractOfficeLease } from "@/lib/contract-files";
+import { officeCapabilityKey, officeEnvironment, OfficeError } from "@/lib/shared/onlyoffice";
 
 const id = z.number().int().positive().max(2147483647);
 const ids = z.object({ contractId: id, fileId: id });
@@ -14,16 +14,26 @@ const claims = officeCheck.extend({ companyId: id, userId: id, employeeId: id, v
 type Claims = z.infer<typeof claims>;
 type Purpose = "source" | "callback";
 export const contractOfficeKey = (data: Claims) => "pc01-" + data.lease;
+// Không dùng lại vé của phiên soạn thảo cũ dù tệp đầu tiên cũng là bản đem đi thương thảo.
+const issuer = "sdg-contract-negotiation";
+
+export function contractOfficeConfigured() {
+  try {
+    officeEnvironment();
+    officeCapabilityKey();
+    return true;
+  } catch { return false; }
+}
 
 // Vé nguồn chỉ dùng để đọc đúng tệp. Vé ghi cần thêm chữ ký của dịch vụ Office.
 export async function contractTicket(data: Claims, purpose: Purpose) {
-  return new SignJWT(claims.parse(data)).setProtectedHeader({ alg: "HS256" }).setIssuer("sdg-contract")
+  return new SignJWT(claims.parse(data)).setProtectedHeader({ alg: "HS256" }).setIssuer(issuer)
     .setAudience(purpose).setIssuedAt().setExpirationTime("8h").sign(officeCapabilityKey());
 }
 
 export async function readContractTicket(req: Request, purpose: Purpose) {
   const ticket = new URL(req.url).searchParams.get("ticket") ?? "";
-  const { payload } = await jwtVerify(ticket, officeCapabilityKey(), { issuer: "sdg-contract", audience: purpose, algorithms: ["HS256"] });
+  const { payload } = await jwtVerify(ticket, officeCapabilityKey(), { issuer, audience: purpose, algorithms: ["HS256"] });
   const data = claims.strip().parse(payload);
   const user = await readAccountSession(data.userId);
   if (!user || user.companyId !== data.companyId || user.employeeId !== data.employeeId
@@ -38,13 +48,13 @@ export async function contractOfficeFile(
 ) {
   const { contractId, fileId } = input;
   const starting = "revision" in input;
-  const { row } = await editableContract(tx, user, contractId, starting, "office");
+  const { row, stage } = await editableContract(tx, user, contractId, starting, "office");
   if (row.tep_lam_viec_id !== fileId || (starting && row.phien_ban_ghi !== input.revision))
     throw new OfficeError("Tệp đã thay đổi. Hãy mở lại hồ sơ.");
-  // Chỉ sửa bản làm việc. PDF kết xuất từ Word chỉ dùng để đọc và trình duyệt.
+  // Mở, đọc nguồn và nhận bản lưu đều kiểm tra lại người lập, tệp và đúng lượt.
   const file = await getContractSource(tx, contractId, user.companyId, fileId);
-  const fileType = file.loai_mime === "application/pdf" ? "pdf" : "docx";
+  assertNegotiationSource(file, stage, true);
   const lease = starting ? await startContractOfficeLease(contractId, fileId) : await contractOfficeLease(contractId, fileId);
   if (!lease || (!starting && input.lease !== lease)) throw new OfficeError("Phiên chỉnh sửa đã đóng.");
-  return { file, fileType, lease };
+  return { file, fileType: "docx" as const, lease };
 }

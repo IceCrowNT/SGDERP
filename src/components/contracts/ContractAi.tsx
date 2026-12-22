@@ -10,6 +10,7 @@ export function ContractAi({ contract, fileId, autoOpen, onOpen }: Props) {
   return <ContractDraftDialog
     key={fileId}
     source={{ fileId, autoOpen, onOpen }}
+    initialApprovalRoute={contract.approvalRoute}
     draft={{ id, revision, title, number, type, partner, taxCode, amount, currency, signedOn, validFrom, validTo }}
     backHref={contract.backHref} />;
 }

@@ -1,6 +1,6 @@
 # Kế hoạch SDG ERP — đọc nhanh
 
-Cập nhật **19/12/2026**. [Ưu tiên chuyển từ 1Office sang SDG ERP](DIGITAL-TRANSFORMATION-CHECKLIST.md#ưu-tiên-tiếp-theo) theo thứ tự **Hợp đồng → Duyệt đề xuất → các nghiệp vụ còn lại theo nhu cầu**. Ngày áp dụng từng nghiệp vụ còn chờ xác nhận.
+Cập nhật **21/12/2026**. [Ưu tiên chuyển từ 1Office sang SDG ERP](DIGITAL-TRANSFORMATION-CHECKLIST.md#ưu-tiên-tiếp-theo) theo thứ tự **Hợp đồng → Duyệt đề xuất → các nghiệp vụ còn lại theo nhu cầu**. Ngày áp dụng từng nghiệp vụ còn chờ xác nhận.
 
 Khi tạo/cập nhật plan, đọc [Quy chuẩn lập và cập nhật plan](#quy-chuẩn-lập-và-cập-nhật-plan) bên dưới.
 
@@ -13,7 +13,7 @@ Giao diện nhân sự, tài khoản, phòng ban, profile, workflow, nhật ký 
 | [Kiến trúc thông tin & điều hướng](INFORMATION-ARCHITECTURE-CHECKLIST.md) | Đã triển khai/kiểm chứng menu chung, các thẻ hạng mục và lọc loại gọn; giữ shadcn/ui, tham chiếu Carbon/Fiori | Đã áp dụng khung/menu chung 18/11; dùng thử và rà mẫu trang riêng theo tác vụ |
 | [Khách hàng, Tài chính, Dự án](DEPARTMENT-DEMO-CHECKLIST.md) | Tài chính hiện trên menu. Khách hàng và Dự án tạm ẩn, còn bản mẫu qua liên kết cũ | Chốt nhu cầu dùng chung trước khi mở lại |
 | [Hồ sơ đề nghị kế toán](ACCOUNTING-REQUESTS-CHECKLIST.md) | 32 SOP; ĐNTT có bảng kê từ chứng từ, rà soát phiếu và chứng từ trên web, duyệt theo sáu vai trò và in bộ PDF sau duyệt | Cấp quyền thí điểm, nghiệm thu hóa đơn thật và chốt thực chi. |
-| [Hợp đồng PC01](CONTRACT-MANAGEMENT-CHECKLIST.md) · [Lộ trình](../LO-TRINH-HOP-DONG-PC01.md) | Đã triển khai đến [mốc 4.4](../LO-TRINH-HOP-DONG-PC01.md#giai-doan-4-4) trên local. Hai cấp duyệt riêng cho KHĐT, phiên bản từ V0, khóa nguồn, xác nhận tất cả chỉnh sửa và xuất [PDF thương thảo có QR](CONTRACT-MANAGEMENT-CHECKLIST.md#qr-thuong-thao), đồng duyệt đủ 4/4 chuyển sang Chờ ký nháy. Trợ lý đã thử bằng phản hồi mô phỏng. | Cấp [hai quyền KHĐT và Ban QLDA](CONTRACT-MANAGEMENT-CHECKLIST.md#tham-dinh-khdt) và rà quyền đọc toàn bộ. [Mốc 5](../LO-TRINH-HOP-DONG-PC01.md#giai-doan-5) ký nháy, QR và trình ký. |
+| [Hợp đồng PC01](CONTRACT-MANAGEMENT-CHECKLIST.md) · [Lộ trình](../LO-TRINH-HOP-DONG-PC01.md) | Đã triển khai đến [mốc 6](../LO-TRINH-HOP-DONG-PC01.md#giai-doan-6) trên local. Ký nháy, [đối chiếu bản quét, thông báo sai khác và duyệt lưu hoặc hủy](CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky). Đã thử OCR trên mẫu, OpenAI mô phỏng. | Rà quyền lưu trữ, nhập bản quét, đọc toàn bộ và [hai quyền KHĐT, Ban QLDA](CONTRACT-MANAGEMENT-CHECKLIST.md#tham-dinh-khdt). Thử giấy thật, QR và kết nối OpenAI. |
 | [Nhân sự/phòng ban](HR-CHECKLIST.md) | Có tổng quan `/hr` với tình trạng/phân bố nhân sự; đã có CRUD, tài khoản riêng, head kiêm nhiệm, tự khóa khi nghỉ việc; danh bạ theo phòng, hồ sơ bên phải, bảng phân trang, gán vị trí và giới tính tùy chọn | Chọn head thực tế, chốt phạm vi xem dữ liệu |
 | [Ngày công và đơn xin nghỉ](HR-ATTENDANCE-CHECKLIST.md) | Đã lưu nhu cầu 09/12/2026, chưa triển khai; phần mở rộng của Nhân sự | Chốt nguồn/lịch công, loại nghỉ và tác động công, thẩm quyền duyệt/chốt kỳ |
 | [Điều phối Công việc và Quy trình](TASK-WORKFLOW-COORDINATION-CHECKLIST.md) | Plan tổng chờ đánh giá, gồm hỗ trợ, chỉ đạo và đề xuất cần duyệt | Thử ticket độc lập, chốt bảng thẩm quyền rồi mới thử bàn giao từ hồ sơ sang việc |
@@ -147,6 +147,8 @@ Nội dung đề xuất thêm nguyên văn:
 
 ## Rà soát tài liệu
 
+- [x] Ghi nhận [quyền quyết định ràng buộc nghiệp vụ và bước xác nhận](../../AGENTS.md#quyet-dinh-rang-buoc-nghiep-vu) của người dùng trong nguyên tắc chung của dự án.
+- [x] Bổ sung quy tắc viết gợi ý dùng chung đã được duyệt vào [mục 2 của rule Frontend](../../.agents/rules/FRONTEND-RULES.md#2-trình-bày-trực-quan). Áp dụng khi thiết kế và rà soát giao diện các phân hệ.
 - [x] Ngày 20/11: chuẩn hóa quy chuẩn thành **A. Đặc tả yêu cầu / B. Thiết kế kỹ thuật** theo yêu cầu; tạo [plan công việc](TASK-MANAGEMENT-CHECKLIST.md) và rule phân hệ, đăng ký router. DB ở B, tiêu chí nghiệm thu A đối chiếu kiểm thử B; không tự viết lại toàn bộ plan cũ hoặc sửa ba rule kỹ thuật chung. Kết quả kiểm tra tài liệu theo B.7 của plan công việc.
 - [x] Bổ sung 9 [nguyên tắc UX ưu tiên](../../.agents/rules/FRONTEND-RULES.md#8-nguyên-tắc-ux-ưu-tiên) vào rule Frontend theo đề xuất đã duyệt; quy chuẩn lập plan yêu cầu nêu tác vụ, điểm vướng và kiểm chứng UX tại A/B. Giữ nguyên các chuẩn kỹ thuật hiện có; cập nhật tài liệu chưa đồng nghĩa toàn bộ giao diện đã đáp ứng. Đã kiểm tra 52 liên kết/anchor và `git diff --check`; rule Frontend có 9.079 ký tự, dưới giới hạn 12.000. Không đổi mã nguồn/DB, không chạy lại kiểm thử ứng dụng cho thay đổi tài liệu này.
 - [x] Đối chiếu toàn bộ plan với code và DB local ngày 11/11: ghi phạm vi sở hữu, phần chưa triển khai và các chỗ chưa tương ứng một tính năng tại bảng trên; sửa những mô tả hiện trạng lỗi thời đã xác minh. Không chạy lại bộ E2E toàn hệ thống hoặc thay DB/quyền trong lần đọc.

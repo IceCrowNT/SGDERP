@@ -248,7 +248,7 @@ export function useContractReading(form: UseFormReturn<ContractDraftInput>, savi
   function panel(source: Source) {
     return <section className="space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
       {loading && <p role="status" className="flex items-center gap-2">
-        <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />{status === "reading" ? "ERP đang đọc văn bản…" : "Phiên 1 đang đọc thông tin chung và các bên…"}
+        <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />{status === "reading" ? "Đang đọc văn bản…" : "Phiên 1 đang đọc thông tin chung và các bên…"}
       </p>}
       {error && <p role="alert" className="text-negative-ink">{error}</p>}
       {result && <>
