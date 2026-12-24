@@ -2,7 +2,7 @@
 
 ## Hợp đồng PC01
 
-Schema `hop_dong` có tám bảng, 125 cột, gồm [liên kết phụ lục phát sinh](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#liên-kết-cha-và-phụ-lục) và [cấu hình, hạn từng bước và các lần nhắc](THIET-KE-HAN-VA-NHAC-VIEC-HD21.md). [Từ điển từng trường, khóa liên kết, trạng thái và sơ đồ](THIET-KE-HOP-DONG.md) · [Kế hoạch và kiểm chứng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ).
+Schema `hop_dong` có tám bảng, 126 cột, gồm [liên kết phụ lục phát sinh](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#liên-kết-cha-và-phụ-lục) và [cấu hình, hạn từng bước và các lần nhắc](THIET-KE-HAN-VA-NHAC-VIEC-HD21.md). [Từ điển từng trường, khóa liên kết, trạng thái và sơ đồ](THIET-KE-HOP-DONG.md) · [Kế hoạch và kiểm chứng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ).
 
 ## Kế toán
 

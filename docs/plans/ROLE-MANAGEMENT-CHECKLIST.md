@@ -1,6 +1,6 @@
 # Kế hoạch quản lý vai trò và phân quyền
 
-Cập nhật ngày **22/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ.
+Cập nhật ngày **24/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ. **Tạm hoãn** [đề xuất quản lý danh sách vai trò lớn](#tra-vai-tro).
 
 Rule nghiệp vụ: [ROLE-MANAGEMENT-RULES](../../.agents/rules/ROLE-MANAGEMENT-RULES.md).
 
@@ -110,6 +110,24 @@ erDiagram
 Mỗi vai trò thuộc một công ty; hệ thống kiểm tra tài khoản và vai trò phải cùng công ty. Nhật ký hoạt động được dùng lại để ghi người thao tác và dữ liệu trước–sau, không thêm bảng nhật ký riêng cho phân quyền.
 
 ### Trạng thái và việc cần quyết định
+
+<a id="tra-vai-tro"></a>
+
+**Quản lý danh sách vai trò lớn · Đã lưu đề xuất, chưa duyệt triển khai.** Giữ nguyên trang `/roles` hiện tại. Khi có nhiều vai trò chỉ cấp một hoặc hai thao tác, quản trị viên thường biết việc cần giao nhưng khó nhớ tên vai trò.
+
+- **Danh sách vai trò** dùng bảng gọn, lọc theo 9 nhóm quyền hiện có, vai trò liên phân hệ, vai trò chưa gán hoặc vai trò hệ thống. Giữ trang cấu hình quyền riêng.
+- **Gán vai trò** đặt danh sách tìm chọn bên trái, các vai trò đã chọn và quyền thay đổi bên phải. Trên điện thoại dùng một cột với nút mở phần đã chọn.
+- Có thể tổ chức vai trò theo mục đích sử dụng gồm nền tảng, nghiệp vụ và bổ sung. Đây là gợi ý quản trị. Giữ mô hình một tài khoản có nhiều vai trò, chưa cần thêm quan hệ cha–con hoặc tự cấp quyền theo phòng ban.
+
+| Tiêu chí | Thao tác cần kiểm chứng |
+| --- | --- |
+| VT-01 · Tìm vai trò | Lọc phân hệ, tìm không dấu theo tên, mã hoặc quyền. Chọn một quyền cụ thể thì chỉ hiện vai trò cấp quyền đó, ưu tiên ít quyền kèm theo. Vai trò có nhiều phân hệ xuất hiện ở từng bộ lọc phù hợp và chỉ tính một lần trong tổng. |
+| VT-02 · Gán vai trò | Chọn đúng tài khoản bằng họ tên và tên đăng nhập. Đổi bộ lọc vẫn giữ lựa chọn. Trước khi lưu thấy quyền tăng, mất và quyền vẫn do vai trò khác cấp. Phân biệt quyền trong ma trận với điều kiện xử lý từng hồ sơ. |
+| VT-03 · Giảm trùng lặp | Khi tạo vai trò, đề xuất chỉ ra vai trò đã có cùng tập quyền để quản trị viên cân nhắc dùng lại. Không tự gộp, chặn tạo hoặc gán quyền. |
+
+Tham khảo [SAP IAM Information System](https://help.sap.com/docs/SAP_S4HANA_CLOUD/53e36b5493804bcdb3f6f14de8b487dd/82d17cfdb0f3464b9735e4ded705f71f.html) về tra cứu quan hệ giữa quyền truy cập, vai trò và người dùng, [Azure RBAC](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-assignments-portal) về lọc vai trò khi gán và [IBM Carbon](https://carbondesignsystem.com/components/data-table/usage/) về bảng có tìm kiếm và lọc. Thứ tự ưu tiên theo quyền đi kèm là đề xuất cho Sao Đỏ.
+
+Ưu tiên tra trực tiếp trong ma trận. [Trợ lý AI](AI-ASSISTANT-CHECKLIST.md) đã tìm được vai trò theo tên hoặc mã. Sau này có thể thêm tra cứu quyền theo cách diễn đạt của quản trị viên, trả về lựa chọn và quyền đi kèm để đối chiếu. Chưa đưa vào bản đầu.
 
 **Trang cấu hình vai trò.** Danh sách tóm tắt theo phân hệ. Tạo, sửa và xem trên trang riêng trong `/roles`. [Mẫu trang chỉnh sửa của SAP Fiori](https://www.sap.com/design-system/fiori-design-web/v1-154/page-types/floorplans/object-page)
 
@@ -246,6 +264,15 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 ### Giao diện và khả năng sử dụng
 
+**Mẫu cục bộ cho [đề xuất quản lý danh sách vai trò lớn](#tra-vai-tro)** · [27 vai trò](../../outputs/roles-proposal-20261224/index.html) · [250 vai trò](../../outputs/roles-proposal-20261224/250.html)
+
+- [x] VT-01–02. Dựng mẫu riêng tại `outputs/roles-proposal-20261224/` bằng dữ liệu giả lập. Trên Chrome đã kiểm tra tìm không dấu, phân trang, mở quyền chi tiết, giữ lựa chọn khi lọc, hoàn tác và lưu thử trong bộ nhớ. Đã kiểm tra 320–1380 px, giao diện sáng và tối. Thử danh sách 250 vai trò tìm thấy 3 vai trò cấp quyền Thẩm định pháp chế. Kết quả chỉ kiểm chứng giao diện mẫu.
+- [ ] Nếu được duyệt, dùng lại [nhóm quyền](../../src/components/roles/permission-groups.ts) và [dữ liệu vai trò](../../src/actions/role.ts). Kiểm tra mức quyền bao hàm, quyền cần đi kèm, quyền ngoài ma trận, thứ tự vai trò chính và người chỉ được xem. Giữ kiểm tra quyền và ghi lịch sử hiện hành. Chưa cần thay đổi DB hay tạo thông báo mới.
+- [ ] Đo thời gian và lượng dữ liệu của `getRoles()` trước khi quyết định tách truy vấn vai trò, tài khoản và phân trang phía máy chủ. Hiện máy chủ trả cả hai danh sách.
+- [ ] VT-03. So sánh đầy đủ phạm vi và quyền ngoài ma trận trước khi kết luận hai vai trò trùng nhau. Chức năng này chưa có trong mẫu.
+
+**Giao diện đang chạy**
+
 - Danh sách vai trò dùng thẻ, tên các phân hệ được cấp và số tài khoản thực tế; người quản lý sửa được ma trận quyền DEFAULT tại đây.
 - Xóa vai trò tùy chỉnh hiển thị các tài khoản đang sử dụng và có lối sang đổi vai trò; chỉ cho xác nhận khi đã hết gán.
 - Ô chọn nhân sự khi tạo hoặc sửa tài khoản hỗ trợ tìm không dấu, lưu đúng ID và không nhận chữ nhập tự do.
@@ -256,7 +283,10 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 #### Đã hoàn thành
 
-- [x] Nhóm Hợp đồng tại `/roles` có 11 quyền độc lập, gồm hai ô duyệt nội bộ theo [HĐ-17](CONTRACT-MANAGEMENT-CHECKLIST.md#tham-dinh-khdt). Phần mô tả nêu rõ hai quyền này dùng khi KHĐT chọn [Qua Ban QLDA](CONTRACT-MANAGEMENT-CHECKLIST.md#chon-luong-khdt). [Migration](../../prisma/migrations/20261219090000_pc01_khdt/migration.sql) chỉ thêm vào danh mục quyền, quản trị viên tự chọn vai trò nhận từng quyền. Đã kiểm tra [ma trận](../../tests/unit/role-permissions.test.ts), 5/5 [ca phân quyền trên DB riêng](../../tests/integration/contracts-roles.test.cjs) và [lượt duyệt KHĐT](../../tests/integration/contracts-khdt.cjs), gồm thu hồi trên phiên đang mở và giữ quyền khi lưu biểu mẫu cũ. Quyền [Cài đặt hạn xử lý hợp đồng](SYSTEM-SETTINGS-CHECKLIST.md#han-va-nhac-viec) độc lập với quyền xử lý. Chỉ thêm vào danh mục, không tự gán.
+<a id="quan-ly-hop-dong"></a>
+
+- [x] **Quản lý hợp đồng.** Đã tạo riêng vai trò HD_QUAN_LY trên DB cục bộ của công ty Sao Đỏ, chỉ cấp CONTRACT.MANAGE, chưa gán tài khoản. [Quyền theo hồ sơ](../../.agents/rules/CONTRACT-MANAGEMENT-RULES.md#quyền-đọc-hợp-đồng) dùng chung với sổ và chi tiết. Đạt 5 ca quản lý vai trò và 8 ca phạm vi trên PostgreSQL thử có dữ liệu nền HR.VIEW.
+- [x] Nhóm Hợp đồng tại `/roles` có 12 quyền độc lập, gồm [Quản lý hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#quyền-đọc-từng-hợp-đồng) và hai ô duyệt nội bộ theo [HĐ-17](CONTRACT-MANAGEMENT-CHECKLIST.md#tham-dinh-khdt). Phần mô tả nêu rõ hai quyền này dùng khi KHĐT chọn [Qua Ban QLDA](CONTRACT-MANAGEMENT-CHECKLIST.md#chon-luong-khdt). [Migration](../../prisma/migrations/20261219090000_pc01_khdt/migration.sql) chỉ thêm vào danh mục quyền, quản trị viên tự chọn vai trò nhận từng quyền. Đã kiểm tra [ma trận](../../tests/unit/role-permissions.test.ts), 5/5 [ca phân quyền trên DB riêng](../../tests/integration/contracts-roles.test.cjs) và [lượt duyệt KHĐT](../../tests/integration/contracts-khdt.cjs), gồm thu hồi trên phiên đang mở và giữ quyền khi lưu biểu mẫu cũ. Quyền [Cài đặt hạn xử lý hợp đồng](SYSTEM-SETTINGS-CHECKLIST.md#han-va-nhac-viec) độc lập với quyền xử lý. Chỉ thêm vào danh mục, không tự gán.
 
 - [x] Từ thẻ AI có thể rà trước trạng thái đăng nhập, danh sách vai trò của một tài khoản hoặc một mức quyền của vai trò. Công việc, Quy trình, Kế hoạch năm và AI hỗ trợ cấp/gỡ từng quyền thao tác. Kiểm tra quyền hiện hành, phiên bản, quản trị viên cuối và ghi audit trong nghiệp vụ hiện có. Chrome trên DB thử đã xác nhận khóa tài khoản từ dashboard và hiển thị cùng biên nhận trước và sau khi tải lại.
 

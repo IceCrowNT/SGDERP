@@ -22,7 +22,7 @@ test("quyền Công việc chỉ nhận đúng phân hệ, phạm vi và cần q
 });
 
 test("PC01 giữ từng quyền độc lập, chỉ nhận đúng phân hệ và phạm vi", () => {
-  const actions = ["CREATE", "READ_ALL", "KHDT_APPROVE", "BQLDA_APPROVE", "LEGAL_REVIEW", "LEGAL_ASSIGN", "CHIEF_APPROVE",
+  const actions = ["CREATE", "READ_ALL", "MANAGE", "KHDT_APPROVE", "BQLDA_APPROVE", "LEGAL_REVIEW", "LEGAL_ASSIGN", "CHIEF_APPROVE",
     "ACCOUNTING_APPROVE", "UPLOAD_SCAN", "ARCHIVE", "MANAGE_DEADLINES"];
   assert.deepEqual(CONTRACT_ACTIONS, actions);
   const grant = (hanh_dong: string) => ({
@@ -43,9 +43,9 @@ test("PC01 giữ từng quyền độc lập, chỉ nhận đúng phân hệ và
   assert.equal(canAssignRoleGrants(reader, [{ quyen: grant("READ_ALL") }]), true);
   assert.equal(canAssignRoleGrants(reader, [{ quyen: grant("ARCHIVE") }]), false);
   assert.equal(canAssignRoleGrants(reader, [{ quyen: grant("CREATE") }]), false);
-  assert.deepEqual(contractActions([grant("MANAGE"), grant("VIEW")]), []);
+  assert.deepEqual(contractActions([grant("MANAGE"), grant("VIEW")]), ["MANAGE"]);
   assert.deepEqual(permissionLevels([grant("MANAGE"), grant("READ_ALL")]), {});
-  assert.equal(isEditableGrant(grant("MANAGE")), false);
+  assert.equal(canAssignRoleGrants(reader, [{ quyen: grant("MANAGE") }]), false);
 });
 
 test("PC01 phân biệt biểu mẫu cũ, thu hồi và cấp mới trong ma trận", () => {
@@ -64,7 +64,7 @@ test("PC01 phân biệt biểu mẫu cũ, thu hồi và cấp mới trong ma tr�
   assert.deepEqual(assignedGroups(all), ["Hợp đồng"]);
   assert.equal(permissionChanges(legacy, all).filter(change => change.increase).length, CONTRACT_ACTIONS.length);
   assert.equal(permissionChanges(all, remove).filter(change => !change.increase).length, CONTRACT_ACTIONS.length);
-  for (const invalid of [["MANAGE"], ["VIEW_ALL"], ["CREATE", "CREATE"]]) {
+  for (const invalid of [["UPDATE"], ["VIEW_ALL"], ["CREATE", "CREATE"]]) {
     assert.equal(RoleSchema.safeParse({ ...draft, contractActions: invalid }).success, false);
   }
   assert.equal(RoleSchema.safeParse({ ...draft, permissions: { ...draft.permissions, CONTRACT: "MANAGE" } }).success, false);

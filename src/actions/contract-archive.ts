@@ -6,13 +6,15 @@ import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { getSession } from "@/lib/auth";
-import { archiveReasonRequired, type ContractSaveResult, type ContractStatus } from "@/lib/contract";
+import type { ContractSaveResult, ContractStatus } from "@/lib/contract";
 import { contractScopes } from "@/lib/contract-access";
 import { ContractReviewError, recipientsByGrant } from "@/lib/contract-approval";
 import {
   archiveFiles, archiveSteps, archiveTurns, encodeReport, invalidReport, readReport, reportKey,
   type ArchiveFiles,
 } from "@/lib/contract-archive";
+import { registerUpdate } from "@/lib/contract-register";
+import { trackComparison } from "@/lib/contract-compare-marker";
 import { compareContractPdfs } from "@/lib/contract-compare";
 import { ContractCompareError } from "@/lib/contract-compare-types";
 import { ContractFileError, readContractBytes, validateNewContractFile, withStoredFiles } from "@/lib/contract-files";
@@ -28,14 +30,14 @@ type Tx = Prisma.TransactionClient;
 type CompareInput = z.infer<typeof contractCompareSchema>;
 type ArchiveInput = z.infer<typeof contractArchiveSchema>;
 type ScanInput = Omit<z.infer<typeof contractScanSchema>, "file">;
-type Saved = { duplicate: boolean; pdfId?: number; revision?: number };
+type Saved = { usedAi?: boolean; duplicate: boolean; pdfId?: number; revision?: number };
 const stale = "Hồ sơ, lượt nhận hoặc bản quét đã thay đổi. Hãy mở lại hợp đồng.";
 const denied = "Bạn không còn quyền xử lý bước này của hợp đồng.";
 const fail = (message: string): never => { throw new ContractReviewError(message); };
 
 async function run<T extends ScanInput>(
   parsed: z.SafeParseReturnType<unknown, T>, handle: (actor: Actor, input: T) => Promise<Saved>,
-): Promise<ContractSaveResult> {
+): Promise<ContractSaveResult & { usedAi?: boolean }> {
   if (!parsed.success) return {
     success: false, error: "Kiểm tra lại thông tin nhận và lưu bản ký.",
     fieldErrors: parsed.error.flatten().fieldErrors,
@@ -43,11 +45,11 @@ async function run<T extends ScanInput>(
   const session = await getSession();
   if (!session?.employeeId || !session.isActiveEmployee) return { success: false, error: denied };
   try {
-    const { pdfId, revision } = await handle({ ...session, employeeId: session.employeeId }, parsed.data);
+    const { pdfId, revision, usedAi } = await handle({ ...session, employeeId: session.employeeId }, parsed.data);
     revalidatePath("/contracts");
     revalidatePath("/contracts/" + parsed.data.id);
     revalidatePath("/");
-    return { success: true, id: parsed.data.id, pdfId, revision };
+    return { success: true, id: parsed.data.id, pdfId, revision, ...(usedAi !== undefined && { usedAi }) };
   } catch (e) {
     if (e instanceof ContractReviewError || e instanceof ContractFileError || e instanceof ContractCompareError)
       return { success: false, error: e.message };
@@ -192,7 +194,19 @@ async function compare(user: Actor, data: CompareInput) {
     if (!s.duplicate && !isDeepStrictEqual(s.files, before.files)) return fail(stale);
     return s;
   };
+  const tracker = trackComparison(user, data);
+  try {
+    const saved = await compareAndSave(user, data, before, check, tracker);
+    return { ...saved, usedAi: tracker.ai };
+  } finally {
+    await tracker.close();
+  }
+}
+
+async function compareAndSave(user: Actor, data: CompareInput, before: Active,
+  check: (tx: Tx) => Promise<Active | {duplicate: true}>, tracker: ReturnType<typeof trackComparison>) {
   const comparison = await compareContractPdfs({
+    progress: tracker.update,
     user, contractId: data.id, versionId: data.versionId, requestId: data.requestId,
     ...await readBundle(before.files),
     checkSource: async tx => { if ((await check(tx)).duplicate) fail(stale); },
@@ -219,6 +233,7 @@ async function compare(user: Actor, data: CompareInput) {
     });
     throw error;
   });
+  tracker.update({stage:"save", ai:tracker.ai});
   // Yêu cầu AI có thể kéo dài. Kiểm tra lại cả dữ liệu trong kho trước khi ghi.
   await readBundle(before.files);
   return withStoredFiles(async store => {
@@ -247,7 +262,7 @@ async function compare(user: Actor, data: CompareInput) {
   });
 }
 
-export async function compareContractScan(input: CompareInput): Promise<ContractSaveResult> {
+export async function compareContractScan(input: CompareInput): Promise<ContractSaveResult & { usedAi?: boolean }> {
   return run(contractCompareSchema.safeParse(input), compare);
 }
 
@@ -287,10 +302,8 @@ async function decide(user: Actor, data: ArchiveInput) {
     const { decision, reason } = data;
     if (step === "CHO_BAN_QUET" || (decision === "hold" && step !== "CHO_LUU_TRU") ||
         (decision === "cancel" && step !== "CHO_XAC_NHAN_LAI")) return fail(stale);
-    if (decision === "archive") {
-      if (report.blocked) return fail("Chưa đủ trang đọc được và đúng bộ. Hãy nhập lại bản quét.");
-      if (archiveReasonRequired(report) && !reason) return fail("Ghi kết quả kiểm tra trước khi lưu bản có cảnh báo.");
-    }
+    if (decision === "archive" && report.blocked) return fail("Chưa đủ trang đọc được và đúng bộ. Hãy nhập lại bản quét.");
+    const update = decision === "archive" ? await registerUpdate(tx,h,user,data) : undefined;
     const result = outcome(user, codes[decision], data.requestId, reason);
     await tx.luot_xu_ly_hop_dong.update({
       where: { ...round, id: mine.id, trang_thai: mine.trang_thai }, data: result,
@@ -309,7 +322,7 @@ async function decide(user: Actor, data: ArchiveInput) {
         where: { id: h.id, company_id: h.company_id, phien_ban_ghi: data.revision },
         data: { phien_ban_ghi: { increment: 1 }, ...(decision === "archive" ? {
           trang_thai: "HOAN_THANH", tep_luu_tru_id: data.scanId, hoan_thanh_luc: result.ket_thuc_luc,
-          noi_luu_ban_giay: data.location || null,
+          ...update?.data,
         } : { trang_thai: "DA_HUY" }) },
       });
       await syncPendingNotices(tx, h, [], []);
@@ -319,7 +332,8 @@ async function decide(user: Actor, data: ArchiveInput) {
     await audit(tx, user, h, codes[decision], message, {
       versionId: data.versionId, round: h.dot_xu_ly, reportId: data.reportId, scanId: data.scanId,
       prints: s.files.prints.map(f => f.id), differences: report.hasDifferences,
-      received: decision === "archive", employeeId: user.employeeId, turnId: mine.id,
+      ...(decision === "archive" && data.locationId && { locationId: data.locationId }),
+      ...(update && {fields:update.keys}), received: decision === "archive", employeeId: user.employeeId, turnId: mine.id,
     });
     return { duplicate: false };
   });

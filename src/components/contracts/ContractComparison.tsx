@@ -67,12 +67,14 @@ export function ContractComparison({id, prints, scan, report}: Props) {
   const summary = changes ? changes + " điểm cần kiểm tra" : "Chưa thấy sai khác trong phần đọc được";
   const before = issue && (issue.before || issue.after) ? issue.before || "Không có trích đoạn tương ứng." : undefined;
   const after = issue && (issue.before || issue.after) ? issue.after || "Không có trích đoạn tương ứng." : undefined;
-  const label = issue ? [issue.label, issue.clause].filter(Boolean).join(" · ") : "Chưa thấy sai khác";
+  const matched = report.pages.some(p => p.issues.some(i => i.kind === "missing" || i.kind === "extra"))
+    ? "Đã ghép trang · Chưa so nội dung" : "Chưa thấy sai khác";
+  const label = issue ? [issue.label, issue.clause].filter(Boolean).join(" · ") : matched;
   // Trừ khoảng ghim của trình đọc và đệm đáy AppContent. Nút về đầu trang không làm tăng khoảng cuộn.
   return <section ref={workspace} aria-label="Báo cáo đối chiếu"
     className="grid min-w-0 gap-3 text-sm [--reader-top:4.5rem] scroll-mt-[var(--reader-top)] @min-[65rem]:mb-0 @min-[65rem]:h-[max(25rem,100dvh-var(--reader-top)-1.5rem)] @min-[65rem]:grid-cols-[16rem_minmax(0,1fr)] @min-[65rem]:grid-rows-[minmax(0,1fr)]">
     <Card className="hidden min-h-0 min-w-0 gap-0 overflow-hidden py-0 shadow-none @min-[65rem]:flex">
-      <h2 className="px-3 pt-3 font-semibold">Đối chiếu từng trang</h2>
+      <h2 className="px-3 pt-3 font-semibold">Kết quả theo trang</h2>
       <p className="px-3 pt-1 pb-2 text-muted-foreground">{summary}</p>
       <div className="relative min-h-0 flex-1 space-y-1 overflow-y-auto border-t p-1.5" ref={list}>
         {rows.map(({page, label, issue}, i) => <Button key={i} type="button" aria-pressed={selected === i}
@@ -80,7 +82,7 @@ export function ContractComparison({id, prints, scan, report}: Props) {
           onClick={() => select(i)} className="h-auto min-h-10 w-full flex-col items-start gap-1 px-2.5 py-2 text-left whitespace-normal">
           <span className="font-semibold">{label}</span>
           <span className={cn("text-xs", issue && issue.kind !== "signature" ? "text-warning-ink" : "font-normal text-muted-foreground")}>
-            {issue ? issue.label : "Chưa thấy sai khác"}{page.priority && " · AI ưu tiên"}
+            {issue ? issue.label : matched}{page.priority && " · AI ưu tiên"}
           </span>
           {issue?.clause && <span className="line-clamp-2 text-xs font-normal">{issue.clause}</span>}
         </Button>)}
@@ -88,11 +90,11 @@ export function ContractComparison({id, prints, scan, report}: Props) {
     </Card>
     <Card className="min-h-0 min-w-0 gap-0 overflow-hidden py-0 shadow-none">
       <div className="mx-2 mt-2 space-y-1 @min-[65rem]:hidden">
-        <h2 className="font-semibold">Đối chiếu · {summary}</h2>
+        <h2 className="font-semibold">Kết quả theo trang · {summary}</h2>
         <SearchableSelect value={String(selected)} label="Chọn mục đối chiếu" searchPlaceholder="Tìm trang, điều khoản…"
           onValueChange={value => select(Number(value))} options={rows.map(({page, issue, label}, i) => ({
             value:String(i), label:label + (page.priority ? " · AI ưu tiên" : ""),
-            description:issue ? [issue.label,issue.clause].filter(Boolean).join(" · ") : "Chưa thấy sai khác",
+            description:issue ? [issue.label,issue.clause].filter(Boolean).join(" · ") : matched,
           }))} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 border-b px-2 py-1">

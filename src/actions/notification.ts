@@ -60,7 +60,7 @@ function contractNotice(
     title: h.ma + " · " + h.ten, reportId: report?.id ?? null,
   };
   if (h.trang_thai === "DA_DUNG")
-    return { ...base, actionLabel: null, summary: "Người lập đã dừng hồ sơ hợp đồng." };
+    return { ...base, actionLabel: null, summary: "Hồ sơ hợp đồng đã dừng." };
   if (report) {
     const label = submittedVersionName(h, report.phien_ban_da_duyet?.so_phien_ban);
     return { ...base, actionLabel: null, summary: `Bản quét có sai khác · ${label} · Báo cáo #${report.id} (chỉ xem)` };

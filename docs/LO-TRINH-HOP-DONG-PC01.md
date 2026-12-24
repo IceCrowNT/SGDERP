@@ -17,13 +17,13 @@
 | [4.3](#giai-doan-4-3) | Phiên bản, đối chiếu Word tải lên hoặc sửa trong ERP sau thương thảo, chọn luồng duyệt KHĐT | ✅ Đã triển khai trên ERP local |
 | [4.4](#giai-doan-4-4) | Tự chốt sau thẩm định, tải Word đã gộp và tải PDF có QR theo nhu cầu | ✅ Đã triển khai trên ERP local |
 | [5](#giai-doan-5) | Ký nháy, QR và trình ký | ✅ Đã triển khai trên ERP local |
-| [6](#giai-doan-6) | Số hóa, AI đối chiếu và lưu trữ | ✅ Đã triển khai trên ERP local · Chờ thử giấy và OpenAI thật |
+| [6](#giai-doan-6) | Số hóa, AI đối chiếu và lưu trữ | ✅ Đã chạy đối chiếu ảnh với OpenAI trên bản sao HĐ-18 · Chờ thử trọn luồng lưu trữ |
 
 **Phạm vi kiểm chứng.** Sáu giai đoạn đã có trên bản thử. Còn thử OpenAI thật, rà quyền vận hành và kiểm tra trọn luồng in, ký, quét giấy thực tế. [Kiểm tra lại các lượt bàn giao](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#kiem-tra-luong-pc01) đạt 24/24 ca qua các lần chạy.
 
 **[HĐ-21](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) · Đã có cài đặt hạn từng bước.** Lượt mới dùng mặc định 1 ngày duyệt, 2 ngày thẩm định hoặc thời lượng riêng đã lưu. Tin giao việc hiện hạn của người nhận. [Chuông ERP](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) nhắc trước hạn và quá hạn, mỗi mốc một lần cho người còn lượt.
 
-- [x] [HĐ-23](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#dung-ho-so) · Cất và làm tiếp nháp chưa trình. Dừng hồ sơ đã trình trước ký nháy. Tra cứu lại bằng bộ lọc trạng thái.
+- [x] [HĐ-23](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#dung-ho-so) · Cất và làm tiếp nháp chưa trình. Người lập và quản lý hợp đồng cùng được dừng hồ sơ đã trình trước ký nháy. Tra cứu lại bằng bộ lọc trạng thái.
 - [x] [HĐ-25](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#xoa-y-kien) · Xóa và hoàn tác ý kiến, ghi chú hoặc đề xuất của chính mình khi còn lượt.
 - **Bảng và bố cục phức tạp.** Tải Word về máy, chỉnh sửa rồi tải lại theo quyền của bước. ERP tiếp tục đối chiếu nội dung sau khi nộp.
 
@@ -40,7 +40,7 @@
 ### 1.2. Phân quyền
 
 - [x] Bổ sung nhóm Hợp đồng tại Vai trò và phân quyền.
-- [x] Cho phép cấp riêng quyền lập, đọc toàn bộ, thẩm định Pháp chế, giao việc thẩm định, duyệt Kế toán trưởng, duyệt Trưởng phòng Kế toán, nhập bản quét và lưu trữ.
+- [x] Cho phép cấp riêng quyền lập, đọc toàn bộ, quản lý hợp đồng, thẩm định Pháp chế, giao việc thẩm định, duyệt Kế toán trưởng, duyệt Trưởng phòng Kế toán, nhập bản quét và lưu trữ.
 - [x] Kiểm tra phạm vi từng hồ sơ theo người lập, người tham gia, người đang đến lượt và công ty hiện tại.
 
 ### 1.3. Sổ hợp đồng
@@ -166,10 +166,11 @@
 
 ## Giai đoạn 6 — Số hóa, đối chiếu và lưu trữ
 
-- [x] Kế toán phụ trách lưu trữ hoặc người được phân công nhập bản quét. ERP đối chiếu với bộ đã ký nháy theo từng trang. OpenAI dùng mã dòng và loại cảnh báo để ưu tiên trang cần xem.
+- [x] Kế toán phụ trách lưu trữ hoặc người được phân công nhập bản quét. ERP ghép trang với bộ đã ký nháy, hiển thị tiến độ theo nhóm AI và trả kết quả theo trang. Trợ lý Hợp đồng so [từng cặp vùng ảnh](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky) bằng các phiên OpenAI độc lập. Giữ riêng cảnh báo QR, ký nháy và vùng chưa rõ.
 - [x] Hiển thị hai bản cạnh nhau, chỉ rõ điều khoản, số tiền, ngày tháng khác nhau, trang thiếu và vùng không đọc được.
 - [x] Khi phát hiện sai khác, gửi thông báo chỉ xem cho Pháp chế và hai cấp Kế toán. Các bên trao đổi trực tiếp với người phụ trách lưu trữ.
-- [x] Kế toán phụ trách lưu trữ quyết định lưu, chờ xác nhận lại hoặc hủy. Giữ hồ sơ, tệp, báo cáo và lịch sử cả khi hủy.
+- [x] Kế toán phụ trách lưu trữ quyết định lưu, chờ xác nhận lại hoặc hủy. Khi lưu, chỉ cần tích xác nhận đã nhận đủ bản giấy đã ký. Nơi lưu và ghi chú đều tùy chọn. Giữ hồ sơ, tệp, báo cáo và lịch sử cả khi hủy.
+- [x] Bổ sung dữ liệu sổ khi lưu trữ từ gợi ý có nguồn trên bản quét hoặc nhập tay. Sau khi hoàn thành, người lập còn quyền lập, người có quyền lưu trữ trong phạm vi hồ sơ hoặc người quản lý hợp đồng cùng công ty có thể [cập nhật thông tin](../src/components/contracts/ContractRegisterEditDialog.tsx) và xem lịch sử mà vẫn giữ nguyên bộ đã ký.
 
 - [ ] **Lần dùng thử 5** — Rà quyền lưu trữ, thử trọn quy trình với máy quét và giấy thực tế, bộ giấy khớp và có thay đổi, kết nối OpenAI thật. Xem [cách dùng và giới hạn](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky).
 

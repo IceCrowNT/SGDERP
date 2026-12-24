@@ -69,7 +69,7 @@ function align(left: PageLine[], right: PageLine[]) {
 
 const dates = /\d{1,4}\s*[-./]\s*\d{1,2}\s*[-./]\s*\d{1,4}(?!\d)|(?:ngày\s*)?\d{1,2}\s*tháng\s*\d{1,2}\s*năm\s*\d{4}|\d+\s*(?:ngày|tuần|tháng|năm)(?!\p{L})/giu;
 const money = /\d[\d., ]{0,30}\s*(?:tỷ|tỉ|triệu|nghìn|ngàn)?\s*(?:VNĐ|VND|USD|EUR|đồng|đ|₫|%)(?!\p{L})|\d{1,3}(?:[., ]\d{3})+(?!\d)/giu;
-function kinds(a: string, b: string) {
+export function kinds(a: string, b: string) {
   const changes: Kind[] = [];
   const compare = (pattern: RegExp) => {
     const values = (text: string) => text.match(pattern)?.map(key).join("|");
@@ -117,11 +117,17 @@ function compareLines(a: Body, b: Body, issues: Issue[]) {
   }
 }
 
+export function comparePageText(print: ReadPage, scan: ReadPage) {
+  const issues: Issue[] = [];
+  compareLines(splitPage(print), splitPage(scan), issues);
+  return issues;
+}
+
 function unreadable(body: Body) {
   return !body.lines.some(l => /[\p{L}\d]/u.test(l.text) && l.confidence >= 40);
 }
 
-function inspect(print: Source, scan: ReadPage, a: Body, b: Body, expected: string | null, issues: Issue[]) {
+function inspect(print: Source, scan: ReadPage, a: Body, b: Body, expected: string | null, issues: Issue[], includeText: boolean) {
   if ((scan.qr && expected && scan.qr !== expected) || (print.qr && expected && print.qr !== expected)) {
     issues.push(issue("wrong", "Mã QR hợp đồng", "Bộ đã ký nháy", "Mã dẫn tới hồ sơ, phiên bản hoặc tệp khác."));
   } else if (expected && !scan.qr) {
@@ -141,7 +147,7 @@ function inspect(print: Source, scan: ReadPage, a: Body, b: Body, expected: stri
     issues.push(issue("wrong", "Chưa xác định được hai trang cùng nội dung",
       short(a.lines[0].text), short(b.lines[0].text)));
   }
-  compareLines(a, b, issues);
+  if (includeText) compareLines(a, b, issues);
   const caption = (body: Body) => body.footer.map(l => l.text).join(" ");
   if (caption(a) !== caption(b)) {
     const version = (body: Body) => body.footer[0]?.text.match(/V\s*(\d+)$/iu)?.[1]
@@ -157,7 +163,7 @@ function inspect(print: Source, scan: ReadPage, a: Body, b: Body, expected: stri
   });
 }
 
-export function comparePages(originals: Source[], scans: ReadPage[], contractId?: number, versionId?: number) {
+export function comparePages(originals: Source[], scans: ReadPage[], contractId?: number, versionId?: number, includeText = true) {
   const prints = originals.map(splitPage), images = scans.map(splitPage);
   const content = (body: Body) => body.lines.map(l => l.text).join("\n");
   const printedText = prints.map(content), scannedText = images.map(content);
@@ -192,7 +198,7 @@ export function comparePages(originals: Source[], scans: ReadPage[], contractId?
       if (scannedText[j] && printedText[i] !== scannedText[j] && printedText.includes(scannedText[j]) &&
           scannedText.some((text, index) => index !== j && text === scannedText[j]))
         issues.push(issue("wrong", "Trang quét bị lặp", "Kiểm tra lại trang gốc.", "Nội dung trùng trang khác trong cùng bộ."));
-      inspect(print, scans[j], prints[i], images[j], expected[i], issues);
+      inspect(print, scans[j], prints[i], images[j], expected[i], issues, includeText);
     }
     return { printId: print.id, printPage: print.page, scanPage: j === undefined ? null : scans[j].page, issues, priority: false };
   });

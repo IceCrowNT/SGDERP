@@ -6,8 +6,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { PDFDocument } = require("pdf-lib");
 const { readContractBytes } = require("../../src/lib/contract-files.ts");
-const { loadContractDetail } = require("../../src/lib/contract-queries.ts");
+const { loadContractDetail, loadContractRegister } = require("../../src/lib/contract-queries.ts");
 const { uploadContractScan, compareContractScan, decideContractArchive } = require("../../src/actions/contract-archive.ts");
+const { getContractRegisterEdit, updateContractRegister } = require("../../src/actions/contract-register.ts");
+const { GET: progress } = require("../../src/app/api/contracts/[contractId]/compare-progress/route.ts");
 const { storeAiSecret } = require("../../src/lib/ai-secret-store.ts");
 const { getAccountNotifications } = require("../../src/actions/notification.ts");
 
@@ -31,10 +33,15 @@ module.exports = function registerArchiveTests({
       calls.push(options.body);
       const body = JSON.parse(options.body);
       assert.equal(body.text.format.name, "contract_compare");
+      assert.ok(body.text.format.schema.properties.pairs.items.required.includes("fields"));
       assert.equal(body.store, false);
+      const content = body.input[0].content;
+      const pairs = content.filter(c => c.type === "input_text").map((_, i) => ({ pair: i + 1, readConfidence: 99, issues: [], fields: [] }));
+      assert.ok(pairs.length > 0);
+      assert.equal(content.filter(c => c.type === "input_image").length, pairs.length * 2);
       if (ctx.onCall) await ctx.onCall();
       return Response.json({ id: "resp_pc01", status: "completed", usage: { input_tokens: 12, output_tokens: 7 },
-        output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ priority: [] }) }] }] });
+        output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ pairs }) }] }] });
     };
     const company_id = ctx.author.session.companyId;
     const connection = await db.ket_noi_ai.create({ data: {
@@ -109,9 +116,34 @@ module.exports = function registerArchiveTests({
     fails(await compare(reader, submitted));
     fails(await compare(delegate, submitted, { scanId: first.pdfId + 1 }));
     const comparisonId = randomUUID();
+    const readProgress = actor => actor.as(() => progress(
+      new Request(`http://app.test/api/contracts/${id}/compare-progress?scanId=${first.pdfId}&requestId=${comparisonId}`),
+      { params: Promise.resolve({contractId: String(id)}) }));
+    ctx.onCall = async () => {
+      for (let i = 0; i < 50; i++) {
+        const response = await readProgress(delegate);
+        if (response.ok && response.status !== 204) {
+          const value = await response.json();
+          if (value.stage === "ai") {
+            assert.ok(value.total > 0 && value.pages.length > 0);
+            assert.deepEqual(Object.keys(value).sort(), ["completed", "kinds", "pages", "stage", "total"]);
+            assert.match(response.headers.get("cache-control"), /no-store/);
+            assert.equal((await readProgress(clerk)).status, 204);
+            assert.equal((await readProgress(reader)).status, 404);
+            return;
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.fail("Chưa đọc được tiến độ AI");
+    };
+    assert.equal(ok(await compare(delegate, submitted, { requestId: comparisonId })).usedAi, true);
+    ctx.onCall = null;
+    assert.equal((await readProgress(delegate)).status, 204);
+    const firstCalls = ctx.calls.length;
+    assert.ok(firstCalls > 0);
     ok(await compare(delegate, submitted, { requestId: comparisonId }));
-    ok(await compare(delegate, submitted, { requestId: comparisonId }));
-    assert.equal(ctx.calls.length, 1);
+    assert.equal(ctx.calls.length, firstCalls);
     const reviewed = await current();
     assert.equal(reviewed.status, "CHO_LUU_TRU");
     assert.equal(reviewed.archive.report.pages.length, 2);
@@ -197,6 +229,109 @@ module.exports = function registerArchiveTests({
     fails(await decide(clerk, held, "archive", { reason: "Mở lại" }));
   });
 
+  test("Lưu trữ PC01 · chọn vị trí cùng công ty và lưu khi có cảnh báo mà không cần lý do", async t => {
+    const { clerk, author, current, prints, id } = await setup(t);
+    const createPlace = (name, parent_id = null, active = true) => db.vi_tri.create({ data: {
+      company_id: clerk.session.companyId, ten_vi_tri: name, parent_id, dang_su_dung: active,
+      loai_vi_tri: parent_id ? "KHU_VUC" : "PHONG",
+    } });
+    const room = await createPlace("Phòng Kế toán");
+    const cabinet = await createPlace("Tủ giấy", room.id);
+    const closed = await createPlace("Phòng cũ", null, false);
+    ok(await upload(clerk, await current(), await bundle(prints, true)));
+    ok(await compare(clerk, await current()));
+    const ready = await current();
+    assert.equal(ready.archive.report.hasDifferences, true);
+    assert.deepEqual(ready.archive.locations.map(l => l.label), ["Phòng Kế toán", "Phòng Kế toán / Tủ giấy"]);
+    assert.deepEqual((await detail(author, id)).archive.locations, []);
+    fails(await decide(clerk, ready, "archive", { locationId: closed.id }));
+    fails(await decide(clerk, ready, "archive", { locationId: 2147483647 }));
+    ok(await decide(clerk, ready, "archive", { locationId: cabinet.id }));
+    await db.vi_tri.update({ where: {id: cabinet.id}, data: {ten_vi_tri: "Tủ mới"} });
+    const done = await current();
+    assert.equal(done.archiveLocation, "Phòng Kế toán / Tủ giấy");
+    assert.equal(done.archive.reason, null);
+    assert.deepEqual(done.archive.locations, []);
+  });
+
+  test("Lưu trữ PC01 · bổ sung sổ, sửa sau lưu theo quyền, bảo toàn tệp và phiên bản", async t => {
+    const { clerk, author, delegate, head, reader, current, prints, id, team, account } = await setup(t);
+    const manager = await account("Quản lý",team,["MANAGE"]);
+    assert.equal((await detail(manager,id)).lifecycle,undefined);
+    const edit = actor => actor.as(() => getContractRegisterEdit(id));
+    const change = (actor, input) => actor.as(() => updateContractRegister(input));
+    ok(await upload(clerk, await current(), await bundle(prints)));
+    ok(await compare(clerk, await current()));
+    const ready = await current();
+    fails(await edit(manager));
+    fails(await decide(manager, ready, "archive"));
+    fails(await edit(clerk));
+    fails(await edit(author));
+    fails(await decide(author, ready, "archive"));
+    const fields = {title:ready.title, type:"Mua bán", number:"TEST-2026", partner:"Đơn vị kiểm thử", taxCode:"0123456789",
+      amount:"123456789012345678",currency:"VND",signedOn:"2026-12-23",validFrom:"2026-12-24",validTo:"2027-12-24"};
+    fails(await decide(clerk, ready, "archive", { fields:{...fields,validTo:"2025-12-24"} }));
+    assert.equal((await current()).revision,ready.revision);
+    ok(await decide(clerk, ready, "archive", { fields }));
+    const saved = await current();
+    assert.equal(saved.canEditRegister,true);
+    assert.equal(saved.amount,fields.amount);
+    assert.equal(saved.registerHistory.length,1);
+    assert.equal((await detail(author,id)).canEditRegister,true);
+    for (const actor of [author,clerk,head,reader,manager]) {
+      const list = await loadContractRegister(actor.session,{q:saved.code});
+      assert.equal(list.rows.find(row => row.id === id).canEditRegister,actor === author || actor === clerk || actor === manager);
+    }
+    const record = ok(await edit(clerk));
+    assert.deepEqual(ok(await edit(manager)).fields,fields);
+    assert.deepEqual(ok(await edit(author)).fields,fields);
+    assert.deepEqual(record.fields,fields);
+    assert.equal(record.scanId,ready.archive.scan.id);
+    const input = {id,revision:record.revision, fields:{...fields,amount:"23000000",title:"Tên cập nhật"}, location:"Tủ 3"};
+    for (const actor of [delegate,head,reader]) {
+      fails(await edit(actor));
+      fails(await change(actor,input));
+    }
+    await setRole(manager,false);
+    fails(await change(manager,input));
+    await setRole(manager,true);
+    await setRole(author,false);
+    fails(await edit(author));
+    fails(await change(author,input));
+    await setRole(author,true);
+    fails(await change(clerk,{...input,scanId:1}));
+    fails(await change(clerk,{...input,locationId:2147483647}));
+    const results = await Promise.all([change(author,input),change(clerk,input)]);
+    assert.equal(results.filter(r => r.success).length,1);
+    const after = await current();
+    assert.equal(after.status,"HOAN_THANH");
+    assert.equal(after.archiveLocation,"Tủ 3");
+    assert.equal(after.title,input.fields.title);
+    assert.equal(after.registerHistory.length,2);
+    assert.deepEqual(after.registerHistory[0].changes.find(c => c.field === "amount"),
+      {field:"amount",before:fields.amount,after:input.fields.amount});
+    assert.equal(after.completedAt,saved.completedAt);
+    assert.deepEqual(after.versions,saved.versions);
+    assert.equal(after.archive.scan.id,record.scanId);
+    assert.equal(after.archive.reportId,ready.archive.reportId);
+    ok(await change(clerk,{...input,revision:after.revision}));
+    assert.equal((await current()).revision,after.revision);
+    ok(await change(author,{...input,revision:after.revision,fields:{...input.fields,amount:"24000000"}}));
+    const final = await current();
+    assert.equal(final.registerHistory[0].actor,author.session.fullName);
+    assert.equal(final.amount,"24000000");
+    assert.deepEqual(final.versions,saved.versions);
+    assert.equal(final.archive.scan.id,record.scanId);
+    ok(await change(manager,{...input,revision:final.revision,fields:{...input.fields,amount:"25000000"}}));
+    const updated = await current();
+    assert.equal(updated.registerHistory[0].actor,manager.session.fullName);
+    assert.equal(updated.amount,"25000000");
+    assert.deepEqual(updated.versions,saved.versions);
+    assert.equal(updated.archive.scan.id,record.scanId);
+    const log = await db.nhat_ky_hoat_dong.findFirstOrThrow({where:{hanh_dong:"CAP_NHAT_THONG_TIN",doi_tuong_id:String(id)}});
+    assert.doesNotMatch(JSON.stringify(log),/23000000|Tên cập nhật|Tủ 3/);
+  });
+
   test("Lưu trữ PC01 · AI lỗi, thay tệp khi đối chiếu, xác nhận sai khác sau trao đổi", async t => {
     const ctx = await setup(t);
     const { clerk, current, prints, id } = ctx;
@@ -221,16 +356,18 @@ module.exports = function registerArchiveTests({
     assert.equal(ready.archive.reports.length, 1);
     assert.equal(ready.archive.report.hasDifferences, true);
     assert.equal(ready.archive.report.blocked, false);
-    fails(await decide(clerk, ready, "archive"));
+    fails(await decide(clerk, ready, "archive", { received: false }));
+    fails(await decide(clerk, ready, "hold", { reason: "" }));
     ok(await decide(clerk, ready, "hold", { reason: "Kiểm tra lại" }));
     const held = await current();
     await setRole(clerk, false);
     fails(await decide(clerk, held, "archive", { reason: "Đồng ý" }));
     await setRole(clerk, true);
-    const outcomes = await Promise.all([1, 2].map(() => decide(clerk, held, "archive", { reason: "Đã trao đổi" })));
+    const outcomes = await Promise.all([1, 2].map(() => decide(clerk, held, "archive")));
     assert.equal(outcomes.filter(o => o.success).length, 1);
     assert.equal((await current()).status, "HOAN_THANH");
-    assert.equal((await current()).archive.reason, "Đã trao đổi");
+    assert.equal((await current()).archive.reason, null);
+    assert.equal((await current()).archiveLocation, "");
     assert.equal(await db.thong_bao_cong_viec.count({where:{hop_dong_id:id, da_doc_luc:null}}), 3);
   });
 };

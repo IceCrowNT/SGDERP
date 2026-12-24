@@ -1,3 +1,4 @@
+import type { CompareProgressSink } from "./contract-compare-progress";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { createCanvas, type Canvas } from "@napi-rs/canvas";
@@ -12,6 +13,8 @@ import { DOCUMENT_LIMITS } from "./shared/document-limits";
 export type PageLine = { text: string; rect: ContractRect; confidence: number };
 export type ReadPage = {
   page: number;
+  // Chỉ có trong lần so ảnh trên máy chủ. Không ghi vào báo cáo.
+  image?: Buffer;
   lines: PageLine[];
   qr: string | null;
   rotated: boolean;
@@ -171,9 +174,10 @@ async function readImage(worker: Worker, canvas: Canvas) {
   }
 }
 
-export async function readComparisonPages(prints: ContractPrint[], scan: Buffer, deadline: number) {
+export async function readComparisonPages(prints: ContractPrint[], scan: Buffer, deadline: number, keepImages = false, progress?: CompareProgressSink) {
+  let remainingBytes = keepImages ? 8 * files.maxBytes : 0;
   let worker: Worker | undefined;
-  async function read(bytes: Buffer, remaining: number) {
+  async function read(bytes: Buffer, remaining: number, file: number) {
     if (!bytes.length || bytes.length > files.maxBytes) throw new ContractCompareError("Dung lượng PDF không hợp lệ.");
     const { doc, task, OPS } = await openPdf(bytes);
     try {
@@ -182,6 +186,7 @@ export async function readComparisonPages(prints: ContractPrint[], scan: Buffer,
       const result: ReadPage[] = [];
       for (let page = 1; page <= doc.numPages; page++) {
         if (Date.now() >= deadline) throw new ContractCompareError("Quá thời gian đối chiếu. Hãy kiểm tra lại bộ PDF.");
+        progress?.({ stage: "read", source: file ? "print" : "scan", file, page, total: doc.numPages });
         const proxy = await doc.getPage(page);
         const view = proxy.getViewport({ scale: 1 });
         if (!Number.isFinite(view.width + view.height) || Math.min(view.width, view.height) <= 0)
@@ -201,7 +206,26 @@ export async function readComparisonPages(prints: ContractPrint[], scan: Buffer,
         const ocr = fullImage || !native.some(l => l.rect.y < 0.8 || l.rect.x < 0.3) ||
           native.some(l => !visible(l.rect, canvas, pixels));
         const lines = rows(ocr ? await readImage(worker ??= await openOcr(), canvas) : native);
-        result.push({ page, lines, ...codes, landscape: view.width > view.height, ocr,
+        // Giữ ảnh sau khi đã xóa QR đọc được. Với QR mờ, che góc
+        // dành cho mã hợp đồng và mã nhân sự, tránh cắt vào dòng chữ.
+        let image: Buffer | undefined;
+        if (remainingBytes > 0) {
+          const ctx = canvas.getContext("2d");
+          const bottom = lines.filter(l => l.rect.y + l.rect.height > 0.835);
+          const left = codes.qr ? 0 : 0.13;
+          const right = bottom.some(l => /người lập ký nháy/iu.test(l.text)) ? 0.9 : 1;
+          if (bottom.every(l => l.rect.x >= left && l.rect.x + l.rect.width <= right)) {
+            ctx.fillStyle = "white";
+            ctx.fillRect(0, canvas.height * 0.835, canvas.width * left, canvas.height);
+            ctx.fillRect(canvas.width * right, canvas.height * 0.835, canvas.width, canvas.height);
+            const bytes = ocr ? canvas.toBuffer("image/jpeg", 98) : canvas.toBuffer("image/png");
+            if (bytes.length <= remainingBytes) {
+              image = bytes;
+              remainingBytes -= bytes.length;
+            }
+          }
+        }
+        result.push({ page, lines, ...codes, ...(image && { image }), landscape: view.width > view.height, ocr,
           direction: ocr ? undefined : direction, ink: inkArea(canvas, pixels) });
         proxy.cleanup();
       }
@@ -212,12 +236,12 @@ export async function readComparisonPages(prints: ContractPrint[], scan: Buffer,
   }
   try {
     const originals: (ReadPage & { id: number })[] = [];
-    for (const print of prints) {
-      const pages = await read(print.bytes, pdf.maxPages - originals.length);
+    for (const [index, print] of prints.entries()) {
+      const pages = await read(print.bytes, pdf.maxPages - originals.length, index + 1);
       originals.push(...pages.map(page => ({ ...page, id: print.id })));
     }
     if (!originals.length) throw new ContractCompareError("Chưa có bản ký nháy để đối chiếu.");
-    return { originals, scans: await read(scan, pdf.maxPages) };
+    return { originals, scans: await read(scan, pdf.maxPages, 0) };
   } finally {
     await worker?.terminate();
   }

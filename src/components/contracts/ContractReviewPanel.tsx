@@ -10,6 +10,7 @@ import { contractVersionName, contractWordType, type ContractComment, type Contr
 import { contractReportPath } from "@/lib/contract-link";
 import { cn } from "@/lib/utils";
 import { AssessmentProgress } from "./ContractAssessment";
+import { ContractRegisterEditDialog } from "./ContractRegisterEditDialog";
 import { ContractDraftDialog } from "./ContractDraftDialog";
 import { ContractSuggestionDiff, suggestionLabel } from "./ContractInlineSuggestion";
 import type { CommentFocus } from "./ContractPdf";
@@ -90,6 +91,18 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
   </div>;
 }
 
+const registerLabels = {
+  title:"Tên hợp đồng", number:"Số hợp đồng", type:"Loại hợp đồng", partner:"Đối tác", taxCode:"Mã số thuế",
+  amount:"Giá trị", currency:"Tiền tệ", signedOn:"Ngày ký", validFrom:"Ngày hiệu lực", validTo:"Ngày hết hạn",
+  location:"Nơi lưu bản giấy",
+};
+
+function registerValue(field:keyof typeof registerLabels, value:string) {
+  if (!value) return "Chưa có";
+  if (field === "amount") return formatAmount(value);
+  return ["signedOn","validFrom","validTo"].includes(field) ? formatContractDate(value) : value;
+}
+
 function Information({ data, version, versionOptions, onSelectVersion, printId, onPrintFile, attachments, canLeaveSuggestion }: Props) {
   const initialDraft = data.status === "NHAP" || data.status === "DA_CAT";
   const parent = data.appendixParent;
@@ -97,7 +110,8 @@ function Information({ data, version, versionOptions, onSelectVersion, printId, 
   const submitted = data.versions.find(v => v.version === version);
   const reports = data.archive?.reports ?? [];
   const snapshot = submitted?.snapshot;
-  const fields = snapshot && Object.keys(snapshot).length ? snapshot : data;
+  const onRegister = data.status === "HOAN_THANH" && (data.archive?.scan ? printId === data.archive.scan.id : version === data.version);
+  const fields = !onRegister && snapshot && Object.keys(snapshot).length ? snapshot : data;
   const when = (value: string) => value && formatContractDate(value);
   return <div className="@container text-sm">
     <h2 className={initialDraft ? "sr-only" : "mb-4 font-semibold"}>
@@ -133,8 +147,19 @@ function Information({ data, version, versionOptions, onSelectVersion, printId, 
       {data.completedAt && <Field label="Duyệt lưu lúc" value={formatContractDate(data.completedAt, true)} />}
       {data.archiveLocation && <Field label="Nơi lưu bản giấy" value={data.archiveLocation} />}
     </dl>
+    {onRegister && data.canEditRegister && <div className="mt-3"><ContractRegisterEditDialog id={data.id} /></div>}
+    {onRegister && !!data.registerHistory?.length && <details className="mt-3 border-t pt-2">
+      <summary className="cursor-pointer py-2 font-medium text-transfer-ink">Lịch sử cập nhật sổ ({data.registerHistory.length})</summary>
+      {data.registerHistory.map(({actor,at,changes},index) => <div key={at+index} className="space-y-1 border-b py-2 [overflow-wrap:anywhere]">
+        <p className="font-medium">{actor} <time className="text-xs text-muted-foreground" dateTime={at}>{formatContractDate(at,true)}</time></p>
+        {changes.map(({field,before,after}) => <div key={field}>
+          <span className="font-medium">{registerLabels[field]}</span>{" · "}
+          <del className="text-muted-foreground">{registerValue(field,before)}</del>{" → "}{registerValue(field,after)}
+        </div>)}
+      </div>)}
+    </details>}
     <p className="mt-4 text-xs text-muted-foreground">
-      {submitted ? "Tạo phiên bản " + formatContractDate(submitted.createdAt, true) : "Cập nhật " + formatContractDate(data.updatedAt, true)}
+      {!onRegister && submitted ? "Tạo phiên bản " + formatContractDate(submitted.createdAt, true) : "Cập nhật " + formatContractDate(data.updatedAt, true)}
     </p>
     {data.canCreateAppendix && <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
       <h2 className="flex items-center gap-2 font-semibold">

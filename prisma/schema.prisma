@@ -1694,6 +1694,7 @@ model hop_dong {
   ngay_ky                 DateTime? @db.Date
   ngay_hieu_luc           DateTime? @db.Date
   ngay_het_han            DateTime? @db.Date
+  lich_su_thong_tin       Json      @default("[]")
   noi_luu_ban_giay        String?   @db.VarChar(500)
   tep_luu_tru_id          Int?
   hoan_thanh_luc          DateTime? @db.Timestamptz(3)

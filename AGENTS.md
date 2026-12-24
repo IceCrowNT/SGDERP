@@ -79,6 +79,8 @@ Khi nhận bất kỳ yêu cầu nào, AI Agent BẮT BUỘC tra cứu bảng đ
 
 12. <a id="de-xuat-ai-cho-moi-tinh-nang"></a>**Chủ động đề xuất chỗ AI có thể hỗ trợ trong mọi tính năng.** Mỗi khi phân tích, đề xuất, lập hoặc rà soát kế hoạch cho một tính năng, kể cả khi người dùng chưa hỏi về AI, hãy xem bước nào có thể tận dụng kết nối và công cụ AI sẵn có trong SGDERP. Khi có lợi ích cụ thể, chủ động báo cho người dùng ai sẽ dùng, ở bước nào, AI đọc gì và trả lại gì, phần nào dùng được ngay, phần nào cần bổ sung và có đáng đưa vào MVP hay để sau. Khi lập hoặc cập nhật plan, ghi đề xuất ở phân hệ sở hữu. Cân nhắc cách xử lý bằng quy tắc khi đơn giản và chính xác hơn. Việc đọc dữ liệu và xác nhận thay đổi tuân theo [rule Trợ lý AI](.agents/rules/AI-ASSISTANT-RULES.md) và quyền của phân hệ. Áp dụng mục 2.8 để phân biệt đề xuất với yêu cầu triển khai.
 
+    - **Không đề xuất AI local** (mô hình AI chạy trên máy cá nhân hoặc máy chủ nội bộ) cho bất kỳ phân hệ nào của SGDERP cho đến khi người dùng xác nhận thay đổi quyết định này.
+
 13. <a id="simple-is-the-best"></a>**MVP — Simple is the best.** Chọn luồng ít bước nhất đáp ứng được công việc thực tế. Ưu tiên dữ liệu, giao diện và công cụ đã có. Chỉ thêm bảng, cấu hình hoặc bước xử lý khi có nhu cầu cụ thể trong bản dùng thử. Kiểm chứng với người dùng trước khi mở rộng.
 
 14. <a id="phong-chu-bieu-mau"></a>**Phông chữ biểu mẫu.** Khi tạo hoặc chỉnh sửa biểu mẫu nghiệp vụ của SDG để in hoặc xuất tệp, dùng **Times New Roman** cho toàn bộ văn bản, kể cả tiêu đề, bảng, khung chữ ký, đầu trang và chân trang. Đặt cùng phông trong kiểu chữ mặc định của mẫu để nội dung điền thêm cũng dùng Times New Roman.

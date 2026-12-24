@@ -4,6 +4,7 @@ import type { ContractArchive } from "./contract";
 import { ContractReviewError, recipientsByGrant } from "./contract-approval";
 import { ContractComparisonSchema, type ContractComparison } from "./contract-compare-types";
 import { readContractBytes } from "./contract-files";
+import { isLocationBranchActive, locationPath } from "./location-tree";
 import type { Round } from "./contract-turns";
 import { officeUploadId } from "./shared/onlyoffice";
 
@@ -66,6 +67,20 @@ export async function archiveTurns(tx: Tx, round: Round, step: string, pending: 
   return { clerks, clerk, delegate, uploader: clerk ?? (delegate && pending.has(delegate.id) ? delegate : undefined) };
 }
 
+export async function archiveLocations(tx: Tx, companyId: number) {
+  const rows = await tx.vi_tri.findMany({
+    where: { company_id: companyId },
+    select: { id: true, parent_id: true, ten_vi_tri: true, ma_vi_tri: true, dang_su_dung: true },
+    orderBy: { ten_vi_tri: "asc" },
+  });
+  return rows.filter(row => isLocationBranchActive(row.id, rows)).map(row => {
+    const path = locationPath(row.id, rows);
+    // Giữ tên và mã nếu đường dẫn vượt sức chứa của trường lưu bản giấy.
+    const label = path.length <= 500 ? path : row.ten_vi_tri + " (" + row.ma_vi_tri + ")";
+    return { id: row.id, label, description: row.ma_vi_tri };
+  });
+}
+
 export async function archiveView(
   tx: Tx, round: Round, step: string, pending: ReadonlySet<number>, reportId?: number,
 ): Promise<ContractArchive | undefined> {
@@ -91,6 +106,7 @@ export async function archiveView(
     try { comparison = await readReport(files); }
     catch { error = invalidReport; }
   }
+  const canDecide = !!turns.clerk && !!comparison && step !== "CHO_BAN_QUET";
   const canAssign = !!turns.clerk && step !== "CHO_XAC_NHAN_LAI" && (!comparison || comparison.blocked);
   const candidates: ContractArchive["candidates"] = [];
   if (canAssign) {
@@ -108,7 +124,7 @@ export async function archiveView(
   }
   return {
     canUpload: !!turns.uploader, canAssign, canCompare: !!turns.uploader && !!scan && !report,
-    canDecide: !!turns.clerk && !!comparison && step !== "CHO_BAN_QUET",
+    canDecide, locations: canDecide && !comparison?.blocked ? await archiveLocations(tx, round.company_id) : [],
     canCancel: !!turns.clerk && !!comparison && step === "CHO_XAC_NHAN_LAI",
     candidates, assignedTo: turns.delegate?.nhan_su_nhan.ho_ten ?? null, readOnly,
     scan: scan ? { id: scan.id, name: scan.ten_tep_goc, size: scan.kich_thuoc,

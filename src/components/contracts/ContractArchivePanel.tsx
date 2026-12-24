@@ -1,17 +1,15 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Archive, Ban, Clock3, FileUp, Files, GitCompareArrows, Loader2, Printer, RefreshCw, RotateCcw, UserRoundPlus } from "lucide-react";
-import { toast } from "sonner";
-import { compareContractScan } from "@/actions/contract-archive";
+import { Archive, Ban, Clock3, FileUp, Files, GitCompareArrows, Printer, RefreshCw, RotateCcw, UserRoundPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { archiveReasonRequired, contractVersionName, type ContractArchive, type ContractDetailData } from "@/lib/contract";
-import { createRequestId } from "@/lib/request-id";
+import { archiveHasWarnings, contractVersionName, type ContractArchive, type ContractDetailData } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { ContractArchiveDialog, type ArchiveAction } from "./ContractArchiveDialog";
 import { detailHref, formatContractDate } from "./contract-view";
+import type { useScanComparison } from "./useScanComparison";
 
 type Props = {
+  comparison: ReturnType<typeof useScanComparison>;
   data: ContractDetailData;
   archive: ContractArchive;
   printId?: number;
@@ -22,12 +20,9 @@ type Props = {
   toggleReport: () => void;
 };
 
-export function ContractArchivePanel({data, archive, printId, fromQr, viewingOther, showingReport, toggleReport, goBack}: Props) {
-  const router = useRouter();
+export function ContractArchivePanel({comparison, data, archive, printId, fromQr, viewingOther, showingReport, toggleReport, goBack}: Props) {
+  const {failure} = comparison;
   const [action, setAction] = useState<ArchiveAction>();
-  const [running, setRunning] = useState(false);
-  const [failure, setFailure] = useState<{id:number;message:string}>();
-  const pending = useRef(false);
   const {scan, report, canAssign, canUpload, canCompare, canDecide, canCancel, assignedTo} = archive;
   const versionId = data.versions.find(item => item.version === data.version)?.id;
   const print = data.signing?.files.findIndex(f => f.id === printId) ?? -1;
@@ -35,41 +30,22 @@ export function ContractArchivePanel({data, archive, printId, fromQr, viewingOth
   const done = data.status === "HOAN_THANH";
   const cancelled = data.status === "DA_HUY";
   const closed = done || cancelled;
-  const warn = report && (report.blocked || archiveReasonRequired(report));
+  const warn = report && (report.blocked || archiveHasWarnings(report));
   const retry = scan && canCompare && !report;
-  const error = !running && !report && (failure && failure.id === scan?.id ? failure.message : archive.error);
+  const error = !report && (failure && failure.id === scan?.id ? failure.message : archive.error);
   const editable = !!versionId && !closed && !fromQr && !archive.readOnly;
   const signatory = data.signing?.signedBy || data.author;
   const heading = done ? "Kế toán đã lưu trữ" : cancelled ? "Đã hủy bộ hợp đồng"
-    : running ? "Đang đối chiếu từng trang…" : held ? "Kế toán đang kiểm tra lại"
+    : held ? "Kế toán đang kiểm tra lại"
     : report?.blocked ? "Cần quét lại bộ hợp đồng"
     : report?.hasDifferences ? "Phát hiện sai khác trên bản quét" : warn ? "Có nội dung chưa đọc chắc chắn"
     : report ? "Chưa thấy sai khác trong phần đọc được" : scan ? "Bản quét chưa có kết quả đối chiếu"
     : canUpload ? "Nhập bản quét sau khi nhận giấy đã ký" : "Đã chuyển bản số đến Kế toán";
 
-  async function compare(scanId:number, revision:number) {
-    if (!versionId || pending.current) return;
-    pending.current = true;
-    setRunning(true);
+  function compare(scanId:number, revision:number) {
+    if (!versionId) return;
     setAction(undefined);
-    setFailure(undefined);
-    try {
-      const result = await compareContractScan({id:data.id, revision, versionId, scanId, requestId:createRequestId()});
-      if (!result.success) {
-        setFailure({id:scanId, message:result.error});
-        toast.error(result.error);
-      } else {
-        toast.success("Đã đối chiếu bản quét.");
-      }
-    } catch {
-      const message = "Chưa nhận được kết quả đối chiếu. Hãy kiểm tra kết nối và thử lại.";
-      setFailure({id:scanId, message});
-      toast.error(message);
-    } finally {
-      pending.current = false;
-      setRunning(false);
-      router.refresh();
-    }
+    void comparison.compare(scanId, revision, versionId);
   }
 
   const staleView = viewingOther && !showingReport;
@@ -86,15 +62,14 @@ export function ContractArchivePanel({data, archive, printId, fromQr, viewingOth
         {!assignedTo && <p>In hợp đồng{data.signing?.attachmentCount ? " và " + data.signing.attachmentCount + " tệp đính kèm" : ""} để trình Tổng Giám đốc ký, sau đó chuyển bản giấy đến Kế toán.</p>}
       </>}
       {assignedTo && <p>Đã giao {assignedTo} nhập bản quét.</p>}
-      {!closed && !running && scan && (report?.blocked ?
+      {!closed && scan && (report?.blocked ?
         <p>Chưa thể lưu. Kiểm tra các trang bị cảnh báo rồi nhập lại toàn bộ bản quét.</p>
         : report ? <p>{canDecide ? "Kiểm tra bản giấy và trao đổi trực tiếp với các bên nếu cần trước khi quyết định." : "Kế toán quyết định lưu sau khi kiểm tra bản giấy."}</p>
         : <p>{scan.name} · {scan.uploadedBy}</p>)}
       {error && <p role="alert" className="text-warning-ink">{error}</p>}
     </div>
     <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:grow">
-      {running ? <Loader2 aria-hidden className="size-5 animate-spin text-transfer-ink" /> :
-        staleView ? <Button variant="outline" tone="info" className="min-h-10" onClick={goBack}>
+      {staleView ? <Button variant="outline" tone="info" className="min-h-10" onClick={goBack}>
           <RotateCcw aria-hidden />{done ? "Về bản quét đã lưu" : "Về bản trình ký"}
         </Button> : <>
           {!showingReport && print >= 0 && <Button asChild tone="info" variant={canUpload || report ? "outline" : "default"} className="min-h-10">

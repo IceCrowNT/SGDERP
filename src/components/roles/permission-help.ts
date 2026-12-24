@@ -46,8 +46,9 @@ export const moduleHelp = {
 } satisfies ModuleHelp;
 
 export const contractHelp: Record<ContractAction, string> = {
-  CREATE: "Lập hồ sơ cho công ty hiện tại. Tài khoản cần gắn với nhân sự đang làm việc và có phòng công tác.",
+  CREATE: "Lập hồ sơ, dừng hồ sơ của mình trước khi ký nháy và cập nhật thông tin sổ sau khi hoàn thành. Người lập cần đang làm việc và có phòng công tác.",
   READ_ALL: "Xem mọi hồ sơ trong công ty, kể cả hồ sơ chưa tham gia. Quyền này không cho phép sửa, duyệt hoặc lưu trữ.",
+  MANAGE: "Xem toàn bộ hợp đồng trong công ty, dừng hồ sơ đã trình trước khi ký nháy và cập nhật thông tin sổ sau khi hoàn thành.",
   KHDT_APPROVE: "Nhận lượt đầu khi phòng KHĐT chọn Qua Ban QLDA. Duyệt để chuyển đến Ban QLDA hoặc trả người lập bổ sung.",
   BQLDA_APPROVE: "Nhận lượt thứ hai khi phòng KHĐT chọn Qua Ban QLDA. Duyệt để chuyển đến Pháp chế hoặc trả người lập bổ sung.",
   LEGAL_REVIEW: "Thẩm định hồ sơ được giao đích danh. Để nhận cả lượt chung của Pháp chế, cần thêm quyền Giao việc thẩm định.",
@@ -56,7 +57,7 @@ export const contractHelp: Record<ContractAction, string> = {
   ACCOUNTING_APPROVE: "Xử lý lượt Trưởng phòng Kế toán sau Kế toán trưởng và tham gia duyệt cuối khi được giao.",
   UPLOAD_SCAN: "Nhập bản quét đã ký cho hồ sơ được phân công. Cần quyền Quản lý lưu trữ hợp đồng để quyết định lưu hoặc hủy.",
   MANAGE_DEADLINES: "Đặt số ngày xử lý từng bước cho lượt hợp đồng mới của công ty. Quyền đọc và duyệt hồ sơ được cấp riêng.",
-  ARCHIVE: "Đối chiếu, yêu cầu kiểm tra lại, xác nhận lưu hoặc hủy hồ sơ được giao cho Văn thư.",
+  ARCHIVE: "Đối chiếu, yêu cầu kiểm tra lại, xác nhận lưu hoặc hủy hồ sơ được giao cho Văn thư. Cập nhật thông tin sổ sau khi hoàn thành trong phạm vi được xem.",
 };
 
 export const workflowHelp: Record<WorkflowAction, string> = {

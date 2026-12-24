@@ -11,12 +11,7 @@ const text = (max: number) => z.string().trim().max(max, `Tối đa ${max} ký t
 const optionalDay = z.union([z.literal(""), z.string().date("Ngày không hợp lệ.")
   .refine(v => !v.startsWith("0000"), "Năm không hợp lệ.")]).optional();
 
-export const contractDraftSchema = z.object({
-  requestId: z.string().uuid(),
-  approvalRoute: z.enum(contractApprovalRoutes).optional(),
-  id: id.optional(),
-  parentId: id.optional(),
-  revision: id.optional(),
+const registerShape = {
   title: text(255).refine(Boolean, "Vui lòng nhập tên."),
   type: text(100),
   number: text(100),
@@ -27,17 +22,38 @@ export const contractDraftSchema = z.object({
   validTo: optionalDay,
   amount: z.string().trim().regex(/^(?:\d{1,18}(?:\.\d{1,2})?)?$/, "Nhập giá trị không âm, tối đa 18 chữ số và 2 chữ số thập phân."),
   currency: z.string().trim().toUpperCase().regex(/^(?:[A-Z]{3})?$/, "Dùng mã tiền tệ gồm 3 chữ cái."),
-}).strict().superRefine((v, ctx) => {
+};
+
+const registerObject = z.object(registerShape);
+function validateRegister(v: z.infer<typeof registerObject>, ctx: z.RefinementCtx) {
   if (v.validFrom && v.validTo && v.validTo < v.validFrom)
     ctx.addIssue({code: "custom", path: ["validTo"], message: "Ngày hết hạn phải từ ngày hiệu lực trở đi."});
-  if ((v.id === undefined) !== (v.revision === undefined))
-    ctx.addIssue({code: "custom", path: ["revision"], message: "Hãy mở lại bản nháp mới nhất."});
-  if (v.id !== undefined && v.parentId !== undefined)
-    ctx.addIssue({code: "custom", path: ["parentId"], message: "Chỉ gắn hợp đồng gốc khi lập phụ lục."});
   if (v.amount && !v.currency)
     ctx.addIssue({code: "custom", path: ["currency"], message: "Chọn tiền tệ khi nhập giá trị."});
   if (v.currency === "VND" && /\.\d*[1-9]/.test(v.amount))
     ctx.addIssue({code: "custom", path: ["amount"], message: "Giá trị VND phải là số nguyên đồng."});
+}
+
+export const contractRegisterFieldsSchema = registerObject.extend({
+  title:text(255), signedOn:optionalDay.unwrap(), validFrom:optionalDay.unwrap(), validTo:optionalDay.unwrap(),
+}).strict().superRefine(validateRegister);
+export const contractRegisterEditSchema = z.object({
+  id, revision:id, fields:contractRegisterFieldsSchema, locationId:id.optional(), location:text(500).optional(),
+}).strict();
+
+export const contractDraftSchema = z.object({
+  requestId: z.string().uuid(),
+  approvalRoute: z.enum(contractApprovalRoutes).optional(),
+  id: id.optional(),
+  parentId: id.optional(),
+  revision: id.optional(),
+  ...registerShape,
+}).strict().superRefine((v, ctx) => {
+  validateRegister(v, ctx);
+  if ((v.id === undefined) !== (v.revision === undefined))
+    ctx.addIssue({code: "custom", path: ["revision"], message: "Hãy mở lại bản nháp mới nhất."});
+  if (v.id !== undefined && v.parentId !== undefined)
+    ctx.addIssue({code: "custom", path: ["parentId"], message: "Chỉ gắn hợp đồng gốc khi lập phụ lục."});
 });
 
 const revision = { id, revision: id };
@@ -62,8 +78,8 @@ export const contractArchiveSchema = z.discriminatedUnion("decision", [
   z.object({ ...archiveInput, decision: z.literal("assign"), accountId: id, employeeId: id }).strict(),
   z.object({ ...decisionInput, decision: z.literal("hold"), reason: archiveReason }).strict(),
   z.object({ ...decisionInput, decision: z.literal("cancel"), reason: archiveReason }).strict(),
-  z.object({ ...decisionInput, decision: z.literal("archive"), received: z.literal(true),
-    location: text(255).optional(), reason: text(1000).optional() }).strict(),
+  z.object({ ...decisionInput, decision: z.literal("archive"), received: z.literal(true), fields:contractRegisterFieldsSchema.optional(),
+    locationId: id.optional(), location: text(255).optional(), reason: text(1000).optional() }).strict(),
 ]);
 const negotiation = { ...revision, requestId: z.string().uuid(), note: text(3000).optional() };
 export const contractNegotiationSchema = z.discriminatedUnion("decision", [

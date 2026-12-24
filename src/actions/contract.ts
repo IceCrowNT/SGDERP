@@ -12,6 +12,7 @@ import {
   withPreparedContractFile, type PreparedContractFile,
 } from "@/lib/contract-files";
 import { contractActions } from "@/lib/role-catalog";
+import { registerColumns } from "@/lib/contract-register";
 import { contractDraftSchema } from "@/lib/validations/contract";
 
 class DraftConflict extends Error {}
@@ -26,12 +27,7 @@ export async function saveContractDraft(input: ContractDraftInput, attachment?: 
   const v = parsed.data;
   if (attachment !== undefined && v.id !== undefined)
     return {success:false, error:"Hãy thay tệp từ hồ sơ hợp đồng đã lưu."};
-  const day = (date?:string) => date === undefined ? undefined : date ? new Date(date+"T00:00:00Z") : null;
-  const fields = {
-    ten:v.title, so_hop_dong:v.number || null, loai_hop_dong:v.type || null, ten_doi_tac:v.partner || null,
-    ma_so_thue_doi_tac:v.taxCode || null, gia_tri:v.amount ? new Prisma.Decimal(v.amount) : null, tien_te:v.currency || null,
-    ngay_ky:day(v.signedOn), ngay_hieu_luc:day(v.validFrom), ngay_het_han:day(v.validTo),
-  };
+  const fields = registerColumns(v);
   let id: number;
   try {
     const source = attachment === undefined ? undefined : await newContractSource(user, attachment, "save");

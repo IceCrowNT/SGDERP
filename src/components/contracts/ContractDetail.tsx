@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from "@/components/ui/select";
-import { archiveReasonRequired, CONTRACT_STATUS, contractVersionName, contractWordAnchorError, contractWordType, reviewFileName, type ContractAnchor, type ContractComment, type ContractDetailData, type NegotiationEdit } from "@/lib/contract";
+import { archiveHasWarnings, CONTRACT_STATUS, contractVersionName, contractWordAnchorError, contractWordType, reviewFileName, type ContractAnchor, type ContractComment, type ContractDetailData, type NegotiationEdit } from "@/lib/contract";
 import { contractVersionPath } from "@/lib/contract-link";
 import { returnLabel } from "@/lib/return-navigation";
 import { contractSuggestionText } from "@/lib/validations/contract";
@@ -23,6 +23,7 @@ import { ContractApprovalBar } from "./ContractApprovalBar";
 import { assessmentStep } from "./ContractAssessment";
 import { ContractAi } from "./ContractAi";
 import { ContractArchivePanel } from "./ContractArchivePanel";
+import { useScanComparison } from "./useScanComparison";
 import { ContractComparison } from "./ContractComparison";
 import { ContractDraftDialog } from "./ContractDraftDialog";
 import { ContractFilePicker } from "./ContractFilePicker";
@@ -85,6 +86,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const prints = data.signing?.files ?? [];
   const mainPrintId = prints[0]?.id;
   const {scan, report, reportId} = data.archive ?? {};
+  const comparison = useScanComparison(id);
   const defaultFileId = data.status === "HOAN_THANH" && scan ? scan.id : mainPrintId;
   const [selected, setSelected] = useState<Selection>({version: qrVersion ?? currentVersion, printId: qrVersion ? qrPrintId : defaultFileId});
   const version = selected.version || currentVersion;
@@ -549,7 +551,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
         onNote={note => { if (canLeaveSuggestion()) locate(note); }} />
     : <ContractNegotiationChanges {...changeProps} title={changeTitle} {...changes}
         edits={changes?.edits ?? (editingNegotiation ? [] : undefined)} />);
-  const currentStep = <CurrentStep data={stepData}
+  const currentStep = !comparison.panel && <CurrentStep comparison={comparison} data={stepData}
     tools={{editing:editingNegotiation, onStart:canStart ? openNegotiationEditor : undefined, onDraftSaved:showSavedDraft,
       onDiscard:() => { if (canLeaveSuggestion()) setDiscard({revision}); }}}
     busy={busy} exporting={working && confirming} onExport={exportPdf}
@@ -602,7 +604,8 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
         </div>
       </header>
 
-      {showingReport && report && scan ?
+      {comparison.panel}
+      {!comparison.panel && showingReport && report && scan ?
         <>
           {currentStep}
           <ContractComparison key={reportId} id={id} scan={scan} report={report} prints={prints} />
@@ -769,8 +772,8 @@ type StepProps = Props & {
 
 type ExportProps = {busy: boolean; exporting: boolean; onExport: () => void; exportError?: string};
 
-function CurrentStep({data, tools, latest, previousQr, viewingOther, onAction, goBack, printId, fromQr, showingReport, toggleReport, ...exportProps}:
-  StepProps & ExportProps & {tools:NegotiationTools; latest:boolean; previousQr?: number; printId?: number; fromQr: boolean; showingReport:boolean; toggleReport:()=>void}) {
+function CurrentStep({comparison, data, tools, latest, previousQr, viewingOther, onAction, goBack, printId, fromQr, showingReport, toggleReport, ...exportProps}:
+  StepProps & ExportProps & {comparison:ReturnType<typeof useScanComparison>; tools:NegotiationTools; latest:boolean; previousQr?: number; printId?: number; fromQr: boolean; showingReport:boolean; toggleReport:()=>void}) {
   const inactive = inactiveContractStep(data);
   if (inactive) {
     const shelved = data.status === "DA_CAT";
@@ -792,7 +795,7 @@ function CurrentStep({data, tools, latest, previousQr, viewingOther, onAction, g
     </section>;
   }
   const returned = data.status === "BO_SUNG" || data.phase4?.required || data.status === "CHO_XAC_NHAN_LAI" ||
-    (data.status === "CHO_LUU_TRU" && data.archive?.report && (data.archive.report.blocked || archiveReasonRequired(data.archive.report)));
+    (data.status === "CHO_LUU_TRU" && data.archive?.report && (data.archive.report.blocked || archiveHasWarnings(data.archive.report)));
   const current = data.status === "HOAN_THANH" && data.archive?.scan ? "bản quét đã lưu"
     : data.signing?.files.length ? "bản trình ký" : data.hasSupplementFile ? "bản bổ sung"
     : data.canNegotiate && data.phase4?.stage === "external" ? "bản sau thương thảo" : reviewDocumentName(data).replace(/^Bản/, "bản");
@@ -802,7 +805,7 @@ function CurrentStep({data, tools, latest, previousQr, viewingOther, onAction, g
       <Button variant="outline" tone="info" className="h-auto min-h-10 max-w-full whitespace-normal" disabled={exportProps.busy} onClick={goBack}>
         <RotateCcw aria-hidden />Về {current}
       </Button>
-    </> : data.archive ? <ContractArchivePanel data={data} archive={data.archive} printId={printId}
+    </> : data.archive ? <ContractArchivePanel comparison={comparison} data={data} archive={data.archive} printId={printId}
       fromQr={fromQr} showingReport={showingReport} toggleReport={toggleReport} viewingOther={viewingOther} goBack={goBack} />
       : data.signing ? <ContractSigning data={data} signing={data.signing} printId={printId} fromQr={fromQr}
       viewingOther={viewingOther} busy={exportProps.busy} goBack={goBack} onAction={onAction} />

@@ -98,7 +98,13 @@ export type ContractQuery = {
   to: string;
   page: number;
 };
+export const contractRegisterKeys = ["title","type","number","partner","taxCode","amount","currency","signedOn","validFrom","validTo"] as const;
+export type ContractRegisterFields = Record<typeof contractRegisterKeys[number], string>;
+export type ContractRegisterHistory = {
+  actor:string; at:string; changes:{field:keyof ContractRegisterFields | "location";before:string;after:string}[];
+};
 export type ContractRow = {
+  canEditRegister?: boolean;
   id: number;
   code: string;
   title: string;
@@ -233,6 +239,7 @@ export type ContractPhase4 = {
   }[];
 };
 export type ContractArchive = {
+  locations?: { id: number; label: string; description?: string }[];
   canUpload: boolean;
   canAssign: boolean;
   canCompare: boolean;
@@ -251,7 +258,7 @@ export type ContractArchive = {
   error: string | null;
 };
 
-export function archiveReasonRequired(report: ContractComparison) {
+export function archiveHasWarnings(report: ContractComparison) {
   return report.hasDifferences || report.pages.some(page => page.issues.some(issue => issue.kind === "uncertain"));
 }
 
@@ -272,6 +279,7 @@ export type ContractAttachment = {
 };
 
 export type ContractDetailData = ContractRow & {
+  registerHistory?: ContractRegisterHistory[];
   appendixParent?: Pick<ContractRow, "id" | "code" | "title" | "number">;
   canChooseApprovalRoute?: boolean;
   attachments?: ContractAttachment[];

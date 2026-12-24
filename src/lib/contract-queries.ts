@@ -1,3 +1,4 @@
+import { registerHistory } from "./contract-register";
 import type { Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { contractSubmissionIssue, internalApprovalPath, isKhdtDepartment, missingInternalRecipient, ContractReviewError, internalReview, expertReview, legalAssignmentState, nextExpertStep, legalRecipients, managerLabels, recipientsByGrant, reviewRole } from "@/lib/contract-approval";
@@ -9,7 +10,7 @@ import { mandatoryChange, negotiationStage } from "@/lib/contract-suggestions";
 import { db } from "@/lib/db";
 import { legalWordViews } from "@/lib/contract-legal-state";
 import { hasContractBusinessGrant } from "@/lib/role-catalog";
-import { canCreateAppendix, contractScopes, lifecycleAction } from "@/lib/contract-access";
+import { canCreateAppendix, canEditContractRegister, contractScopes, lifecycleAction } from "@/lib/contract-access";
 import { attachmentPreview, attachmentTurn } from "@/lib/contract-attachments";
 import { archiveSteps, archiveView } from "@/lib/contract-archive";
 import { usesTurnDecision, negotiationView, reviewScope } from "@/lib/contract-negotiation";
@@ -19,7 +20,7 @@ import { contractBackHref, isWordComparison, negotiationChanges, parseContractQu
 const pageSize = 20;
 const selectRow = {
   id: true, ma: true, ten: true, so_hop_dong: true, ten_doi_tac: true, loai_hop_dong: true,
-  parent_id: true, ma_so_thue_doi_tac: true,
+  parent_id: true, ma_so_thue_doi_tac: true, tep_luu_tru_id: true,
   trang_thai: true, so_phien_ban_hien_tai: true, dot_xu_ly: true, gia_tri: true, tien_te: true,
   created_at: true, updated_at: true,
   nhan_su_lap_id: true, tai_khoan_lap_id: true, phien_ban_ghi: true,
@@ -52,6 +53,7 @@ function toRow(h: Row, pending: boolean, user: SessionUser): ContractRow {
   const assignees = turns.map(l => l.trang_thai === "CHO_NHOM" ? "Nhóm " + roles[l.vai_tro] : l.nhan_su_nhan.ho_ten);
   return {
     id: h.id, code: h.ma, title: h.ten, number: h.so_hop_dong ?? "", partner: h.ten_doi_tac ?? "",
+    canEditRegister: canEditContractRegister(user, h),
     isAppendix: h.parent_id !== null, canCreateAppendix: allowAppendix,
     taxCode: allowAppendix ? h.ma_so_thue_doi_tac ?? "" : undefined,
     type: h.loai_hop_dong ?? "", currency: h.tien_te ?? "", amount: h.gia_tri?.toFixed() ?? "",
@@ -109,7 +111,7 @@ export async function loadContractRegister(user: SessionUser, params: ContractPa
 }
 
 const roles: Record<string,string> = {
-  NGUOI_LAP:"Người lập", ...managerLabels,
+  NGUOI_LAP:"Người lập", QUAN_LY_HOP_DONG:"Quản lý hợp đồng", ...managerLabels,
   PHAP_CHE:"Pháp chế", KE_TOAN_TRUONG:"Kế toán trưởng", TRUONG_PHONG_KE_TOAN:"Trưởng phòng Kế toán",
   VAN_THU:"Kế toán", NHAP_BAN_QUET:"Nhập bản quét", KE_TOAN:"Kế toán",
 };
@@ -134,7 +136,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       where: { id, AND: [scopes.all] },
       select: {
         ...selectRow, company_id:true, department_id:true, luong_duyet_noi_bo:true, tep_lam_viec_id:true, ngay_ky:true, ngay_hieu_luc:true, ngay_het_han:true,
-        noi_luu_ban_giay:true, hoan_thanh_luc:true,
+        noi_luu_ban_giay:true, hoan_thanh_luc:true, lich_su_thong_tin:true,
         _count: {select: {danh_sach_tep:{where:{go_luc:null,loai_tep:{not:"PDF_TAI_LIEU_KEM"}}}}},
         danh_sach_tep: {
           where: {loai_tep:"TAI_LIEU_KEM", go_luc:null}, orderBy: {id:"desc"},
@@ -377,6 +379,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       workingFile:showFile && file ? {id:file.id,pdfId:authorPdf?.id,name:file.ten_tep_goc,mime:file.loai_mime,size:file.kich_thuoc,pdfStatus} : null,
       comments:visibleComments,
       taxCode:h.ma_so_thue_doi_tac ?? "", signedOn:day(h.ngay_ky), validFrom:day(h.ngay_hieu_luc), validTo:day(h.ngay_het_han),
+      registerHistory: h.trang_thai === "HOAN_THANH" ? registerHistory(h) : undefined,
       archiveLocation:h.noi_luu_ban_giay ?? "", completedAt:h.hoan_thanh_luc?.toISOString() ?? null,
       revision:h.phien_ban_ghi, round:h.dot_xu_ly, backHref:contractBackHref(back),
       fileCount:h._count.danh_sach_tep, commentCount:visibleComments.filter(c => !c.deleted).length,

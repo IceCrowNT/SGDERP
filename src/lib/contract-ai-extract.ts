@@ -1,9 +1,10 @@
+import { contractRegisterKeys } from "./contract";
 import { z } from "zod";
 import { readContractPrices, totalValue } from "./contract-ai-amounts";
 import { readContractDates } from "./contract-ai-dates";
 import { CONTRACT_AI_GUIDES } from "./validations/ai-governance";
 
-export const CONTRACT_AI_FIELDS = ["title", "type", "number", "partner", "taxCode", "amount", "currency", "signedOn", "validFrom", "validTo"] as const;
+export const CONTRACT_AI_FIELDS = contractRegisterKeys;
 export type ContractAiField = typeof CONTRACT_AI_FIELDS[number];
 export type ContractEvidence = { value: string; location: string; quote: string };
 export type ContractReference = ContractEvidence & { label: string; currency?: string; period?: string };

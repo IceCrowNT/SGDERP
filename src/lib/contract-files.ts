@@ -25,6 +25,8 @@ export const contractFileLimit = DOCUMENT_LIMITS.files.maxBytes;
 const root = () => path.resolve(process.env.CONTRACT_STORAGE_DIR || "var/contract-files");
 const diskPath = (key: string) => path.join(root(), z.string().uuid().parse(key));
 export const contractPreviewMarker = (key: string) => diskPath(key) + ".preview";
+export const contractProgressPath = (requestId: string, company: number, user: number, contract: number, scan: number) =>
+  diskPath(requestId) + `.compare.${company}.${user}.${contract}.${scan}`;
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 type FileDigest = Pick<tep_hop_dong, "khoa_luu_tru" | "sha256" | "kich_thuoc">;
 type StoreFile = (bytes: Buffer) => Promise<FileDigest>;

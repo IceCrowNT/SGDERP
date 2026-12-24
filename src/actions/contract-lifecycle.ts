@@ -5,11 +5,13 @@ import type { hop_dong, Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { getSession } from "@/lib/auth";
-import { createdContracts, lifecycleAction } from "@/lib/contract-access";
-import { assertContractOfficeClosed, contractCreator, ContractFileError } from "@/lib/contract-files";
+import { isLifecycleCreator, lifecycleAction } from "@/lib/contract-access";
+import { assertContractOfficeClosed, ContractFileError } from "@/lib/contract-files";
 import { audit, key, outcome, setStep, type Actor } from "@/lib/contract-turns";
 import type { ContractSaveResult } from "@/lib/contract";
 import { db } from "@/lib/db";
+import { currentAccountActor } from "@/lib/rbac-server";
+import { contractActions } from "@/lib/role-catalog";
 import { contractLifecycleSchema } from "@/lib/validations/contract";
 
 const stale = "Hồ sơ hoặc quyền xử lý đã thay đổi. Hãy tải lại trang.";
@@ -24,20 +26,21 @@ async function stopContract(tx: Prisma.TransactionClient, user: Actor, h: hop_do
   });
   const round = { ...key(h), dot_xu_ly: h.dot_xu_ly, phien_ban_id: version.id };
   const ended = new Date();
+  const creator = isLifecycleCreator(user, h);
   // Đóng các nhánh còn chờ. Người chưa tham gia trong nhóm không được cấp quyền đọc lịch sử.
   await tx.luot_xu_ly_hop_dong.updateMany({
     where: { ...key(h), trang_thai: "CHO_NHOM", ket_thuc_luc: null },
-    data: { trang_thai: "DONG_NHOM", ket_thuc_luc: ended, ly_do: "Người lập đã dừng hồ sơ." },
+    data: { trang_thai: "DONG_NHOM", ket_thuc_luc: ended, ly_do: "Hồ sơ đã dừng." },
   });
   const closed = await tx.luot_xu_ly_hop_dong.updateManyAndReturn({
     where: { ...key(h), trang_thai: "CHO_XU_LY", ket_thuc_luc: null },
     data: { trang_thai: "DA_HUY", ket_thuc_luc: ended, quyet_dinh: "KET_THUC_LUOT" },
     select: { tai_khoan_nhan_id: true, buoc: true, dot_xu_ly: true, phien_ban_id: true },
   });
-  // Một quyết định của người lập, không ghi phiếu đồng ý thay cho bất cứ người duyệt nào.
+  // Dừng hồ sơ không phải phiếu đồng ý thay cho người duyệt.
   await tx.luot_xu_ly_hop_dong.create({
     data: {
-      ...round, buoc: "DA_DUNG", vai_tro: "NGUOI_LAP", tai_khoan_giao_id: user.userId,
+      ...round, buoc: "DA_DUNG", vai_tro: creator ? "NGUOI_LAP" : "QUAN_LY_HOP_DONG", tai_khoan_giao_id: user.userId,
       tai_khoan_nhan_id: user.userId, nhan_su_nhan_id: user.employeeId,
       ...outcome(user, "DUNG_HO_SO", randomUUID(), reason), ket_thuc_luc: ended, created_at: ended,
     },
@@ -53,7 +56,8 @@ async function stopContract(tx: Prisma.TransactionClient, user: Actor, h: hop_do
 
 export async function changeContractLifecycle(input: Request): Promise<ContractSaveResult> {
   const session = await getSession();
-  if (!session?.contractActions?.includes("CREATE")) return { success: false, error: stale };
+  if (!session?.employeeId || !session.contractActions?.some(a => a === "CREATE" || a === "MANAGE"))
+    return { success: false, error: stale };
   const parsed = contractLifecycleSchema.safeParse(input);
   if (!parsed.success) return {
     success: false, error: "Kiểm tra lại thao tác và lý do dừng.", fieldErrors: parsed.error.flatten().fieldErrors,
@@ -63,12 +67,14 @@ export async function changeContractLifecycle(input: Request): Promise<ContractS
     await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${session.userId} AND company_id=${session.companyId} FOR NO KEY UPDATE`;
       await tx.$queryRaw`SELECT id FROM hop_dong.hop_dong WHERE id=${id} AND company_id=${session.companyId} FOR UPDATE`;
-      const user = await contractCreator(tx, session);
-      const h = await tx.hop_dong.findFirst({ where: { id, ...createdContracts(user), phien_ban_ghi: revision } });
+      const actor = await currentAccountActor(tx, session);
+      if (!actor.employeeId || actor.employeeId !== session.employeeId) throw new ContractFileError(stale);
+      const user = { ...session, ...actor, employeeId: actor.employeeId, contractActions: contractActions(actor.grants) };
+      const h = await tx.hop_dong.findFirst({ where: { id, company_id: user.companyId, phien_ban_ghi: revision } });
       if (!h || lifecycleAction(user, h) !== action) throw new ContractFileError(stale);
       if (action === "stop") {
         await stopContract(tx, user, h, reason);
-        await audit(tx, user, h, "DUNG_HO_SO", "Người lập dừng hồ sơ trước ký nháy.", {
+        await audit(tx, user, h, "DUNG_HO_SO", "Dừng hồ sơ trước ký nháy.", {
           from: h.trang_thai, round: h.dot_xu_ly, version: h.so_phien_ban_hien_tai,
         });
       } else {

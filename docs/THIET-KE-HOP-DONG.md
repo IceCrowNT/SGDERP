@@ -1,8 +1,8 @@
 # PC01 · Từ điển dữ liệu hợp đồng
 
-**Cơ sở dữ liệu đến giai đoạn 6 · 23/12/2026** · [Kế hoạch PC01](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Sơ đồ tuần tự](#so-do-tuan-tu) · [Sơ đồ liên kết](#quan-hệ-giữa-các-bảng)
+**Cơ sở dữ liệu đến giai đoạn 6 · 24/12/2026** · [Kế hoạch PC01](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Sơ đồ tuần tự](#so-do-tuan-tu) · [Sơ đồ liên kết](#quan-hệ-giữa-các-bảng)
 
-ERP local có tám bảng với **125 cột** sau khi thêm [liên kết phụ lục](../prisma/migrations/20261223013508_pc01_lien_ket_phu_luc/migration.sql), [mốc và lần nhắc](../prisma/migrations/20261222100200_pc01_nhac_han/migration.sql), [hạn theo bước](../prisma/migrations/20261222040548_pc01_han_tung_buoc/migration.sql), [tài liệu kèm theo](../prisma/migrations/20261222033956_pc01_tai_lieu_kem/migration.sql), [bản Word theo lượt Pháp chế](../prisma/migrations/20261222031126_pc01_ban_phap_che/migration.sql), [luồng duyệt nội bộ](../prisma/migrations/20261222012830_pc01_luong_duyet_noi_bo/migration.sql) và [danh sách thay đổi sau thương thảo](../prisma/migrations/20261221084409_pc01_sua_sau_thuong_thao/migration.sql) vào [thiết kế PC01](../prisma/migrations/20261217180000_hop_dong_pc01/migration.sql). [Hai cấp duyệt riêng của KHĐT](../prisma/migrations/20261219090000_pc01_khdt/migration.sql) và việc chốt bản đi thương thảo dùng lại năm bảng nghiệp vụ ban đầu. Các bước tiếp theo nằm trong [lộ trình PC01](LO-TRINH-HOP-DONG-PC01.md).
+ERP local có tám bảng với **126 cột** sau khi thêm [lịch sử cập nhật sổ](../prisma/migrations/20261224120000_pc01_lich_su_thong_tin/migration.sql), [liên kết phụ lục](../prisma/migrations/20261223013508_pc01_lien_ket_phu_luc/migration.sql), [mốc và lần nhắc](../prisma/migrations/20261222100200_pc01_nhac_han/migration.sql), [hạn theo bước](../prisma/migrations/20261222040548_pc01_han_tung_buoc/migration.sql), [tài liệu kèm theo](../prisma/migrations/20261222033956_pc01_tai_lieu_kem/migration.sql), [bản Word theo lượt Pháp chế](../prisma/migrations/20261222031126_pc01_ban_phap_che/migration.sql), [luồng duyệt nội bộ](../prisma/migrations/20261222012830_pc01_luong_duyet_noi_bo/migration.sql) và [danh sách thay đổi sau thương thảo](../prisma/migrations/20261221084409_pc01_sua_sau_thuong_thao/migration.sql) vào [thiết kế PC01](../prisma/migrations/20261217180000_hop_dong_pc01/migration.sql). [Hai cấp duyệt riêng của KHĐT](../prisma/migrations/20261219090000_pc01_khdt/migration.sql) và việc chốt bản đi thương thảo dùng lại năm bảng nghiệp vụ ban đầu. Các bước tiếp theo nằm trong [lộ trình PC01](LO-TRINH-HOP-DONG-PC01.md).
 
 [Giai đoạn 2](../prisma/migrations/20261218083000_pc01_thong_bao_va_ai/migration.sql) giữ 89 cột. Ngoài schema này, `cong_viec.thong_bao_cong_viec.hop_dong_id` liên kết hồ sơ trong cùng công ty, duy nhất theo hồ sơ và tài khoản nhận cho lượt chờ. [Mốc 6](../prisma/migrations/20261220090000_pc01_thong_bao_doi_chieu/migration.sql) thêm `bao_cao_doi_chieu_id` có thể trống, FK theo công ty, hợp đồng và tệp. Thông báo chỉ xem duy nhất theo từng báo cáo và tài khoản, độc lập với lượt chờ. Lượt mới thay thông báo chờ cũ, lịch sử vẫn ở `luot_xu_ly_hop_dong`. Hai mã tác vụ của Hợp đồng dùng cấu hình và nhật ký AI sẵn có. Khi lưu [cấu hình chung](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng), ERP cập nhật đồng thời hai dòng tác vụ, gồm cả cột `ai.cau_hinh_tac_vu_ai.huong_dan`.
 
@@ -10,7 +10,7 @@ Khi trình, so SHA-256 tệp nguồn với bản vừa trình. Nếu giống, gi
 
 | Bảng trong schema `hop_dong` | Số cột | Một dòng biểu diễn |
 | --- | ---: | --- |
-| [`hop_dong`](#ho-so) | 30 | Hồ sơ hợp đồng gốc hoặc phụ lục phát sinh. |
+| [`hop_dong`](#ho-so) | 31 | Hồ sơ hợp đồng gốc hoặc phụ lục phát sinh. |
 | [`tep_hop_dong`](#tep) | 19 | Một dòng mô tả một tệp trong kho riêng của ERP. |
 | [`phien_ban_hop_dong`](#phien-ban) | 11 | Mỗi dòng giữ nội dung và thông tin của một bản đã trình. |
 | [`luot_xu_ly_hop_dong`](#luot-xu-ly) | 22 | Một lượt cá nhân hoặc một ứng viên trong nhóm cùng xử lý một vai trò. |
@@ -54,6 +54,7 @@ Một hồ sơ từ lúc lưu nháp đến khi lưu chính thức hoặc hủy. 
 | `ngay_ky` | `date` | Không | — | Ngày ký trên hợp đồng chính thức. |
 | `ngay_hieu_luc` | `date` | Không | — | Ngày hợp đồng bắt đầu có hiệu lực. |
 | `ngay_het_han` | `date` | Không | — | Ngày hết hiệu lực nếu có thời hạn xác định. |
+| `lich_su_thong_tin` | `jsonb` | Có | — | Mặc định `[]`. Mỗi lần thay đổi thông tin sổ lưu người thực hiện, thời điểm, trường và giá trị trước/sau. |
 | `noi_luu_ban_giay` | `varchar(500)` | Không | — | Vị trí lưu bản giấy, ví dụ tủ, ngăn và số hộp. |
 | `tep_luu_tru_id` | `int` | Không | `FK → tep_hop_dong.id` | Tệp Văn thư duyệt lưu chính thức sau đối chiếu. |
 | `hoan_thanh_luc` | `timestamptz(3)` | Không | — | Thời điểm duyệt lưu trữ thành công. |
@@ -256,7 +257,7 @@ erDiagram
 ### Quyền đọc theo loại lượt
 
 - Dùng chỉ mục `(company_id, tai_khoan_nhan_id, nhan_su_nhan_id, hop_dong_id)` để tìm lượt của đúng tài khoản và nhân sự. Khi tài khoản đổi chủ, lịch sử vẫn thuộc cặp cũ. Mỗi lần mở hồ sơ, bản scan, báo cáo AI hoặc liên kết từ chuông đều kiểm tra lại căn cứ đọc.
-- Người lập, người được giao đích danh, người ghi ý kiến, người kết luận và người chủ động giao việc được đọc toàn bộ lịch sử và các bản sau của hồ sơ trong cùng công ty. Các lượt cá nhân `CHO_XU_LY`, `DA_XU_LY`, `DA_CHUYEN_GIAO` và `DA_HUY` giữ căn cứ tham gia. Quyền **Đọc toàn bộ hợp đồng** áp dụng riêng trong phạm vi công ty.
+- Người lập, người được giao đích danh, người ghi ý kiến, người kết luận và người chủ động giao việc được đọc toàn bộ lịch sử và các bản sau của hồ sơ trong cùng công ty. Các lượt cá nhân `CHO_XU_LY`, `DA_XU_LY`, `DA_CHUYEN_GIAO` và `DA_HUY` giữ căn cứ tham gia. Quyền **Đọc toàn bộ hợp đồng** và **Quản lý hợp đồng** cùng mở phạm vi xem toàn công ty theo [quy tắc PC01](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md#quyền-đọc-hợp-đồng).
 - Với Pháp chế, từng cấp Kế toán và Văn thư, `CHO_NHOM` chỉ cho đọc tạm khi nhóm còn mở và cặp tài khoản, nhân sự vẫn có quyền của lượt đó. Pháp chế cần cả hai quyền để nhận chung. Chỉ mở xem không tính là tham gia. Ý kiến đã ghi trên hồ sơ xác lập việc tham gia theo `tai_khoan_tao_id` và `nhan_su_tao_id`. Ứng viên chưa hành động luôn chuyển thành `DONG_NHOM` khi đóng nhóm, kể cả lúc hủy. Khi ấy chỉ được đọc tiếp nếu có căn cứ độc lập. [Ví dụ phân công](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#ví-dụ-liên-kết-người-tham-gia-với-hợp-đồng)
 
 ### Đối chiếu và giới hạn của năm bảng

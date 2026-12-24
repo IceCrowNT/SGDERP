@@ -47,6 +47,37 @@ module.exports = ({ db, setup, appraisalSetup, ok, fails, ready, send, detail, c
     ok(await send(author, restored));
   });
 
+  test("HĐ-23 · Quản lý dừng hồ sơ cùng công ty, giữ quyền nháp và duyệt riêng", async () => {
+    const { author, lead, reader, account, team } = await setup();
+    const manager = await account("Quản lý", team, ["MANAGE"]);
+    const other = await setup();
+    const foreign = await other.account("Khác", other.team, ["MANAGE"]);
+    const draft = await ready(author);
+    assert.equal((await detail(manager,draft.id)).lifecycle, undefined);
+    fails(await change(manager,draft,"shelve"));
+    ok(await send(author,draft));
+    const active = await detail(manager,draft.id);
+    assert.equal(active.lifecycle,"stop");
+    assert.equal((await list(manager)).rows[0].lifecycle,"stop");
+    assert.equal(active.canReview,false);
+    fails(await decide(manager,active));
+    fails(await change(reader,active,"stop"));
+    await checkNoAccess(foreign,draft.id);
+    fails(await change(foreign,active,"stop"));
+    await setRole(manager,false);
+    fails(await change(manager,active,"stop"));
+    await setRole(manager,true);
+    ok(await change(manager,active,"stop","Dừng hồ sơ treo"));
+    const stopped = await detail(author,draft.id);
+    assert.equal(stopped.status,"DA_DUNG");
+    assert.equal(stopped.history[0].actor,manager.session.fullName);
+    assert.equal(stopped.history[0].role,"Quản lý hợp đồng");
+    assert.equal(stopped.history[0].reason,"Dừng hồ sơ treo");
+    assert.equal((await list(manager)).total,0);
+    assert.equal((await messages(lead)).rows[0].summary,"Hồ sơ hợp đồng đã dừng.");
+    assert.equal(await db.han_xu_ly_hop_dong.count({where:{hop_dong_id:draft.id,ket_thuc_luc:null}}),0);
+  });
+
   test("HĐ-23 · Dừng khi chờ duyệt, giữ tệp, ý kiến và lịch sử, thay chuông công việc bằng kết quả", async () => {
     const { author, lead, reader } = await setup();
     const draft = await ready(author);
@@ -125,6 +156,23 @@ module.exports = ({ db, setup, appraisalSetup, ok, fails, ready, send, detail, c
     assert.equal((await messages(ctx.author)).total,0);
     assert.equal((await detail(ctx.author,h.id)).status,"DA_DUNG");
     fails(await negotiate(ctx.author,h));
+  });
+
+  test("HĐ-23 · Quản lý và người lập cùng được dừng khi đã đủ 4/4 và đang chờ ký nháy", async () => {
+    const ctx = await appraisalSetup();
+    const manager = await ctx.account("Quản lý",ctx.team,["MANAGE"]);
+    const h = await toNegotiation(ctx);
+    ok(await negotiate(ctx.author,h));
+    for (const [actor,role] of finalActors(ctx)) ok(await vote(actor,await detail(actor,h.id),role));
+    const pending = await detail(manager,h.id);
+    assert.equal(pending.status,"CHO_KY_NHAY");
+    assert.equal(pending.lifecycle,"stop");
+    assert.equal((await detail(ctx.author,h.id)).lifecycle,"stop");
+    ok(await change(manager,pending,"stop"));
+    const stopped = await detail(ctx.author,h.id);
+    assert.equal(stopped.status,"DA_DUNG");
+    assert.equal(stopped.history.filter(t => t.stepCode==="DUYET_DONG_THOI" && t.outcomeCode==="DONG_Y").length,4);
+    assert.equal((await messages(ctx.author,true)).total,0);
   });
 
   test("HĐ-23 · Dừng tại 3/4, phiếu cũ không thể chuyển sang ký nháy", async () => {

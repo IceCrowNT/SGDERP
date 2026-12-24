@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { contractRegisterKeys } from "./contract";
 import { DOCUMENT_LIMITS } from "./shared/document-limits";
 
 export class ContractCompareError extends Error {}
@@ -41,7 +42,13 @@ export function comparisonFlags(pages: ContractComparisonPage[]) {
   };
 }
 
+export const registerSuggestion = z.object({
+  field:z.enum(contractRegisterKeys), value:z.string().min(1).max(255),
+  page:pageNo.unwrap(), quote:z.string().min(1).max(400), auto:z.boolean(),
+}).strict();
+export type RegisterSuggestion = z.infer<typeof registerSuggestion>;
 export const ContractComparisonSchema = z.object({
+  suggestions: z.array(registerSuggestion).max(contractRegisterKeys.length).optional(),
   pages: z.array(page).min(1).max(2 * DOCUMENT_LIMITS.pdf.maxPages),
   hasDifferences: z.boolean(),
   blocked: z.boolean(),

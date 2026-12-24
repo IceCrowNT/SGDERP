@@ -7,23 +7,41 @@ import type { ContractRow } from "./contract";
 
 type Scope = Prisma.hop_dongWhereInput;
 
+// Dùng sau khi lọc phạm vi đọc. Quyền sửa sổ không cấp quyền duyệt lưu.
+export function canEditContractRegister(user: SessionUser, h: {
+  trang_thai: string; tep_luu_tru_id: number | null; tai_khoan_lap_id: number; nhan_su_lap_id: number;
+}) {
+  if (h.trang_thai !== "HOAN_THANH" || !h.tep_luu_tru_id || !user.isActiveEmployee || !user.employeeId) return false;
+  if (user.contractActions?.includes("ARCHIVE") || user.contractActions?.includes("MANAGE")) return true;
+  return h.tai_khoan_lap_id === user.userId && h.nhan_su_lap_id === user.employeeId &&
+    user.contractActions?.includes("CREATE") === true;
+}
+
 // Chỉ gọi với hồ sơ đã lọc theo phạm vi đọc của người lập phụ lục.
 export function canCreateAppendix(user: SessionUser, h: { parent_id: number | null; trang_thai: string }) {
   return h.parent_id === null && h.trang_thai === "HOAN_THANH" &&
     !!(user.isActiveEmployee && user.employeeId && user.departmentId && user.contractActions?.includes("CREATE"));
 }
 
+export function isLifecycleCreator(user: SessionUser, h: { tai_khoan_lap_id: number; nhan_su_lap_id: number }) {
+  return !!user.departmentId && user.contractActions?.includes("CREATE") === true &&
+    h.tai_khoan_lap_id === user.userId && h.nhan_su_lap_id === user.employeeId;
+}
+
 // Dùng chung khi lập danh sách, xem chi tiết và trước khi ghi dưới khóa hồ sơ.
 export function lifecycleAction(user: SessionUser, h: {
   tai_khoan_lap_id: number; nhan_su_lap_id: number; trang_thai: string; dot_xu_ly: number;
 }): ContractRow["lifecycle"] {
-  if (!user.isActiveEmployee || !user.departmentId || !user.contractActions?.includes("CREATE") ||
-      h.tai_khoan_lap_id !== user.userId || h.nhan_su_lap_id !== user.employeeId) return;
+  if (!user.isActiveEmployee || !user.employeeId) return;
+  const creator = isLifecycleCreator(user, h);
+  // Cất và mở lại nháp riêng chỉ dành cho người lập. Hai bên dùng chung mốc dừng.
   if (!h.dot_xu_ly) {
+    if (!creator) return;
     if (h.trang_thai === "NHAP") return "shelve";
     if (h.trang_thai === "DA_CAT") return "resume";
     return;
   }
+  if (!creator && !user.contractActions?.includes("MANAGE")) return;
   if (["CHO_TRUONG_BO_PHAN", "CHO_TRUONG_PHONG", "CHO_DUYET_KHDT", "CHO_DUYET_BQLDA",
     "BO_SUNG", "THAM_DINH_PHAP_CHE", "KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN",
     "THUONG_THAO", "THAM_DINH_LAI", "DUYET_DONG_THOI", "CHO_KY_NHAY"].includes(h.trang_thai))
@@ -136,7 +154,7 @@ export async function contractScopes(tx: Prisma.TransactionClient, user: Session
   const pendingTurnIds = new Set(allowed.map(item => item.id));
   const scanIds = new Set(allowed.filter(item => item.vai_tro === "NHAP_BAN_QUET").map(item => item.hop_dong_id));
   const pending: Scope = { company_id: user.companyId, id: { in: [...pendingIds] } };
-  const readAll = user.contractActions?.includes("READ_ALL") === true;
+  const readAll = user.contractActions?.some(action => action === "READ_ALL" || action === "MANAGE") === true;
   const all: Scope = readAll ? { company_id: user.companyId } :
     { company_id: user.companyId, OR: [participatedContracts(user), pending] };
   return { all, pending, mine: createdContracts(user), readAll, pendingIds, pendingTurnIds, scanIds, deadlines, reminders };

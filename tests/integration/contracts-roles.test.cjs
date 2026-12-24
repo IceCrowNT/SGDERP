@@ -146,7 +146,7 @@ test("Từ chối cập nhật khác công ty, phiên bản cũ hoặc quyền k
   const edit = form({ id, version, contractActions: ["ARCHIVE"] });
   assert.equal((await foreign.admin.save(edit)).success, false);
   assert.equal((await admin.save({ ...edit, version: "2000-01-01T00:00:00.000Z" })).success, false);
-  assert.equal((await admin.save({ ...edit, contractActions: ["MANAGE"] })).success, false);
+  assert.equal((await admin.save({ ...edit, contractActions: ["UPDATE"] })).success, false);
   assert.deepEqual((await current()).contractActions, ["UPLOAD_SCAN"]);
   assert.equal((await audit()).length, 1);
   assert.equal((await foreign.audit()).length, 0);
