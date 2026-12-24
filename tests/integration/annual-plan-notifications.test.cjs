@@ -71,7 +71,7 @@ async function createWorkflowNotice(manager, worker) {
   return record.id;
 }
 
-test("annual-plan bell follows approval, groups four sources, and enforces the recipient's current rights", async () => {
+test("annual-plan bell follows approval, groups four sources, and enforces the recipient's current rights", async (t) => {
   const company = await db.cong_ty.create({ data: { ten_cong_ty: "Annual bell " + randomUUID() } });
   const dep = await db.phong_ban.create({ data: { company_id: company.id, ma_phong_ban: "IT", ten_phong_ban: "Phòng thử" } });
   const grant = (module, ...actions) => actions.map(action => [module, action]);
@@ -90,7 +90,7 @@ test("annual-plan bell follows approval, groups four sources, and enforces the r
     return annual(actor, { kind, planId, planVersion: plan.version, ...fields });
   };
   const { itemId } = await planCommand(manager, "createItem", {
-    parentId: null, itemKind: "CONG_VIEC", title: "Khảo sát hiện trạng", assigneeId: worker.employee_id,
+    parentId: null, itemKind: "CONG_VIEC", title: "Khảo sát hiện trạng", due: "2027-01-05", assigneeId: worker.employee_id,
   });
   const changeItem = async (actor, kind, fields) => {
     const item = await db.muc_ke_hoach.findUniqueOrThrow({ where: { id: itemId } });
@@ -122,6 +122,15 @@ test("annual-plan bell follows approval, groups four sources, and enforces the r
   assert.equal(assigned.latest.source, "planItem");
   assert.equal(assigned.latest.planHref, "/plans/" + planId + "?item=" + itemId);
   assert.equal((await inbox(worker, true)).rows[0].actionLabel, "Cập nhật việc kế hoạch");
+  const midnight = Date.parse("2027-01-06T00:00:00+07:00");
+  const clock = t.mock.method(Date, "now", () => midnight - 1);
+  assert.equal((await inbox(worker, "new")).total, 1);
+  assert.equal((await inbox(worker, "upcoming")).total, 0);
+  assert.equal((await inbox(worker, "overdue")).total, 0);
+  clock.mock.mockImplementation(() => midnight);
+  assert.equal((await inbox(worker, "overdue")).total, 1);
+  assert.equal((await inbox(worker, "new")).total, 0);
+  clock.mock.restore();
   const approved = await inbox(manager);
   assert.equal(approved.total, 1);
   assert.equal(approved.rows[0].loai, "KE_HOACH_DA_DUYET");

@@ -17,7 +17,7 @@ const id = z.number().int().positive().max(2147483647);
 const positive = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(id);
 const common = { contractId: positive, revision: positive, requestId: z.string().uuid() };
 const uploadSchema = z.union([
-  z.object({ ...common, purpose: z.literal("negotiated").optional(), file: z.instanceof(File).refine(f => f.size > 0 && f.size <= contractFileLimit) }).strict(),
+  z.object({ ...common, purpose: z.literal("negotiated").optional(), overwrite:z.literal("true").optional(), file: z.instanceof(File).refine(f => f.size > 0 && f.size <= contractFileLimit) }).strict(),
   z.object({ ...common, templateId: positive,
     templateRevision: z.string().regex(/^\d{1,10}$/).transform(Number).pipe(id.or(z.literal(0))) }).strict(),
 ]);
@@ -91,7 +91,7 @@ export async function importContractFile(form: FormData) {
       if (source.bytes.equals(issued))
         source = { name: version.tep_nguon.ten_tep_goc, bytes: await readContractBytes(version.tep_nguon) };
     }
-    const result = await writeContractFile(user, { contractId, revision, requestId, template, purpose, ...source });
+    const result = await writeContractFile(user, { contractId, revision, requestId, template, purpose, overwrite: "overwrite" in value.data && value.data.overwrite === "true", ...source });
     revalidatePath("/contracts");
     revalidatePath(`/contracts/${contractId}`);
     return { success: true as const, ...result };

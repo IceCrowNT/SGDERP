@@ -1,3 +1,4 @@
+import { contractWordPreview } from "./contract-word-preview";
 import { XMLSerializer, type Document, type Element } from "@xmldom/xmldom";
 import JSZip from "jszip";
 import { contractWordAnchorError, type ContractWordChoice } from "./contract";
@@ -345,7 +346,7 @@ function alignSelection(body: WordBody, page: string, start: number, end: number
 // Lúc mở ô nhập chỉ cần trả lại đúng chữ đã chọn, thêm Enter ở ranh
 // giới thật. Lúc ghi vẫn định vị lại từ hai tệp gốc của phiên bản.
 export async function wordSelectionText(bytes: Buffer, preview: Buffer, anchor: StoredAnchor) {
-  await validateEditableOffice(bytes, "docx", false, { allowFooterPageNumber: "complex" });
+  await validateEditableOffice(await contractWordPreview(bytes), "docx", false, { allowFooterPageNumber: "complex" });
   const doc = await readWordPart(await JSZip.loadAsync(bytes), main);
   const body = project(doc, { ids: new Set(), names: new Set() });
   const pdf = await openPdf(preview);
@@ -602,7 +603,7 @@ export function applyReviewedWordSuggestions(
 async function applyWord(bytes: Buffer, changes: Change[], review?: Review): Promise<Buffer> {
   try {
     if (!changes.length || bytes.length > DOCUMENT_LIMITS.files.maxBytes) throw Error();
-    await validateEditableOffice(bytes, "docx", false, { allowFooterPageNumber: "complex" });
+    await validateEditableOffice(await contractWordPreview(bytes), "docx", false, { allowFooterPageNumber: "complex" });
     const zip = await JSZip.loadAsync(bytes);
     const doc = await readWordPart(zip, main);
     if (["ins", "del", "moveFrom", "moveTo", "vanish"].some(name => doc.getElementsByTagNameNS(word, name).length))

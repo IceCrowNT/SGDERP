@@ -1,6 +1,6 @@
 # Kế hoạch quy trình và duyệt công việc
 
-Cập nhật **15/12/2026**. Phân hệ ở **0% nghiệm thu vận hành**. Quản trị hệ thống thiết kế và phát hành mẫu. Nhân viên dùng mẫu đã phát hành và xử lý bước được giao. [Danh mục mẫu](#danh-mục-mẫu-quy-trình) · [Trình thiết kế](#trình-thiết-kế-sơ-đồ-mẫu) · [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md).
+Cập nhật **23/12/2026**. Phân hệ ở **0% nghiệm thu vận hành**. Quản trị hệ thống thiết kế và phát hành mẫu. Nhân viên dùng mẫu đã phát hành và xử lý bước được giao. [Danh mục mẫu](#danh-mục-mẫu-quy-trình) · [Trình thiết kế](#trình-thiết-kế-sơ-đồ-mẫu) · [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md).
 
 Vai trò các cấp, bảng thẩm quyền cần chốt và điểm bàn giao sang Công việc xem tại [plan tổng Công việc và Quy trình](TASK-WORKFLOW-COORDINATION-CHECKLIST.md).
 
@@ -155,6 +155,41 @@ Ngày 01/12/2026, Sao Đỏ chốt dùng người được giao theo mẫu làm 
 
 Chưa gồm tệp đính kèm, biểu mẫu động, điều kiện, hạn mức tiền, ủy quyền hoặc nhắc việc/email trong động cơ tuần tự hiện tại. Vùng kéo thả hỗ trợ mô phỏng ở bước thiết kế. Không tạo hai nơi phê duyệt chính thức cho cùng hồ sơ với 1Office.
 
+## Phân công khi chuyển bước
+
+### A. Đặc tả yêu cầu
+
+**Đã triển khai local, chưa nghiệm thu vận hành.** Dùng bước Thực hiện hoặc Phê duyệt với lựa chọn **Do bước trước chỉ định**. Số ô chọn tùy thuộc các bước thực sự sắp mở trên đường đã chọn. Giữ tên và nhân sự của từng bước riêng biệt.
+
+```mermaid
+flowchart TD
+    A[Người tạo gửi đề xuất] --> B[Trưởng phòng duyệt]
+    B -->|Một phòng| C[Chọn người cho một bước]
+    B -->|Hai phòng| D{Tách song song}
+    D --> E[Phòng thứ nhất]
+    D --> F[Phòng thứ hai]
+    E --> G{Chờ tất cả}
+    F --> G
+    G --> H[Tổng giám đốc ký QR]
+    C --> H
+```
+
+| Tình huống | Kết quả mong đợi |
+| --- | --- |
+| Chọn luồng hai phòng | Trưởng phòng chọn người cho từng nhánh ngay khi duyệt. Mỗi người nhận thông báo và xử lý độc lập. |
+| Một nhánh đã gắn sẵn người | Chỉ chọn người cho nhánh còn lại. Không nhập nhân sự cho đường không chọn. |
+| Chọn thiếu hoặc người nhận đã đổi phòng, mất quyền | Giữ nguyên bước hiện tại, chưa ký, chưa giao và chưa báo tin cho bất kỳ nhánh nào của lần chuyển này. |
+| Gửi hồ sơ, quay lại bước cũ hoặc qua điểm hợp | Người gửi, người xử lý lượt mới hoặc người hoàn tất nhánh cuối chọn đúng các bước đích cần giao. |
+
+### B. Thiết kế kỹ thuật
+
+- [x] **Thiết kế DB cần giữ.** [Migration](../../prisma/migrations/20261223143000_giao_nguoi_khi_chuyen_buoc/migration.sql) thêm `PREVIOUS_ACTOR` vào kiểu của `buoc_mau_quy_trinh.cach_chon_nguoi`. Giữ `nguoi_chi_dinh_id` trống. Mỗi bước dùng FK người nhận hiện có ở `buoc_xu_ly_quy_trinh`. Lịch sử giao lưu người thao tác, mã khối, người nhận và phòng của lượt này. Không thêm bảng hay sửa hồ sơ cũ.
+- [x] Máy chủ giới hạn danh bạ theo quyền chuyển bước và loại bước đích. Trong giao dịch, kiểm tra lại người thực hiện, phiên bản và từng đích theo đường chạy thật. Chỉ chấp nhận đủ một lựa chọn cho mỗi khối cần giao. Lỗi hủy toàn giao dịch. Dùng lại sự kiện giao bước, quyền đọc, chuông và tệp hiện có. Tham khảo [Camunda – User tasks](https://docs.camunda.io/docs/components/modeler/bpmn/user-tasks/) và [Parallel gateway](https://docs.camunda.io/docs/components/modeler/bpmn/parallel-gateways/). Người xử lý chọn theo phòng là quy ước Sao Đỏ.
+- [x] Sao lưu local, khôi phục vào PostgreSQL riêng và thử migration trước khi áp dụng local. Prisma đối chiếu không chênh lệch. Giữ nguyên 14 mẫu, 82 bước mẫu và 9 hồ sơ. Đã tạo lại Prisma Client và khởi động lại web, Studio.
+- [x] Đạt 44 kiểm thử đơn vị và 26 kiểm thử tích hợp trên PostgreSQL riêng, gồm kiểm tra quyền, phòng ban, nhánh gán sẵn, trả lại, giao sau điểm hợp, lịch sử, QR và thông báo. Chat hỗ trợ soạn mẫu và hướng dẫn mở hồ sơ nếu cần chọn người.
+- [x] TypeScript toàn dự án, ESLint các tệp thay đổi và hai ca Chrome đạt. Đã kiểm tra bốn cách phân công, mẫu cũ, chọn nhánh, đổi phòng và giao hai nhánh trên màn hình rộng và điện thoại giả lập. Khi chạy đồng thời nhiều kiểm thử local, có lần truy vấn làm mới chuông báo hết thời gian. Việc tạo thông báo từng nhánh đã được kiểm tra ở DB riêng.
+- [ ] AI có thể hỗ trợ tổng hợp ý kiến cho người ký sau khi thử luồng chính. Việc chỉ định nhân sự do người xử lý quyết định.
+
 ## Nhánh song song và chờ đủ nhánh — triển khai 30/11/2026
 
 ### A. Đặc tả yêu cầu
@@ -270,14 +305,19 @@ Tiêu đề, nội dung chung, người gửi, phòng và trạng thái tiếp t
 
 | Tiêu chí | Hành vi cần đạt |
 | --- | --- |
-| M1 · Tìm mẫu | Mỗi mã xuất hiện một lần trên máy tính và điện thoại. Tìm theo tên hoặc mã. Khi một mã có cả bản phát hành và nháp, cả hai bộ lọc tương ứng đều tìm được mã đó. |
+| M1 · Tìm mẫu | Mỗi mã xuất hiện một lần trên máy tính và điện thoại. Mặc định **Đang dùng và nháp**. Mã chỉ còn các phiên bản đã ngừng dùng nằm trong **Đã ngừng dùng** và **Tất cả trạng thái**. Tìm theo tên hoặc mã. Khi một mã có cả bản phát hành và nháp, cả hai bộ lọc tương ứng đều tìm được mã đó. |
 | M2 · Quản lý phiên bản | Quản trị đủ quyền có thể tạo mẫu. Mở một mã để chọn phiên bản, xem sơ đồ, sửa hoặc phát hành bản nháp đã chọn. **Ngừng dùng** nằm trong menu của bản đang phát hành và cần xác nhận. |
 | M3 · Lập hồ sơ | Người có quyền tạo hồ sơ chọn **Dùng mẫu** trên dòng đang phát hành để mở phiếu với đúng phiên bản. Người chỉ xem có thể đọc sơ đồ trong phạm vi được cấp. Liên kết đến một phiên bản mở đúng sơ đồ nếu người dùng có quyền xem. |
 | M4 · Phòng chủ quản | Quản trị mẫu chọn một phòng trong công ty hoặc để trống. Bản sao kế thừa lựa chọn. Trưởng phòng có thể gắn mẫu đã phát hành vào hạng mục khi kế hoạch còn nháp. |
+| M5 · Xóa vĩnh viễn | Quản trị mẫu mở menu của phiên bản chưa có hồ sơ và chưa liên kết hạng mục kế hoạch năm, kiểm tra tên, mã và số phiên bản rồi xác nhận. Áp dụng cho cả nháp, đang phát hành và đã ngừng dùng. Mỗi lần chỉ xóa đúng một phiên bản. |
 
 ### B. Thiết kế kỹ thuật
 
 - [x] Dùng mã để nhóm danh sách và ID phiên bản cho từng thao tác, kể cả mở bản nháp vừa lưu hoặc vừa sao chép. Máy chủ lọc dữ liệu theo công ty và quyền. **Dùng mẫu** dành cho tài khoản có quyền tạo hồ sơ, gắn nhân sự đang làm việc và có phòng ban. [Thiết kế quy trình](../THIET-KE-QUY-TRINH.md)
+- [x] M5 · Máy chủ kiểm lại quyền quản trị mẫu, công ty, phiên bản và liên kết khi xóa, ghi nhật ký trong cùng giao dịch. Thao tác quản lý mẫu không phát thông báo xử lý hồ sơ. Không dùng AI để quyết định điều kiện xóa.
+- [x] **Thiết kế DB cần giữ.** [Migration xóa phiên bản chưa dùng](../../prisma/migrations/20261223103000_xoa_phien_ban_quy_trinh_chua_dung/migration.sql) chỉ xóa theo mẫu đối với bước mẫu. Giữ khóa ngoại chặn xóa khi có hồ sơ ở bất kỳ trạng thái nào hoặc hạng mục kế hoạch tham chiếu. Trigger vẫn chặn sửa nội dung và xóa trực tiếp bước mẫu đã phát hành. [PostgreSQL – Foreign Keys](https://www.postgresql.org/docs/17/ddl-constraints.html#DDL-CONSTRAINTS-FK)
+- [x] M5 · Đã sao lưu, khôi phục và thử trên PostgreSQL riêng. [10 ca tích hợp](../../tests/integration/workflow-parallel.test.cjs) đạt, gồm xóa đúng phiên bản, kiểm tra quyền, dữ liệu cũ, liên kết phát sinh sau khi tải danh sách và nhật ký. DB local sau cập nhật giữ 14 phiên bản, 82 bước mẫu và 9 hồ sơ. Prisma đối chiếu không có chênh lệch.
+- [x] M1–M3 và M5 · Cả ba ca Chrome danh mục đạt. Đã kiểm tra bộ lọc mặc định, mở liên kết đã ngừng dùng, hủy thao tác, xóa từng trạng thái và ẩn lệnh xóa khi có hồ sơ. Đã kiểm tra hộp xác nhận trên [máy tính](../../outputs/workflow-delete-ui-20261223/final/workflow-danh-mục-ẩn-mẫu-đ-db618-phiên-bản-không-có-liên-kết-system-chrome/xoa-phien-ban.png) và [điện thoại](../../outputs/workflow-delete-ui-20261223/final/workflow-danh-mục-ẩn-mẫu-đ-db618-phiên-bản-không-có-liên-kết-system-chrome/xoa-phien-ban-mobile.png). Đạt 42 kiểm thử đơn vị Quy trình, TypeScript và ESLint phần sửa.
 - [x] M4 · Đã kiểm tra với PostgreSQL việc gán, bỏ gán, giữ phòng khi lưu qua luồng cũ, sao chép phiên bản và từ chối chọn phòng khác công ty. Trên Chrome, quản trị viên đã chọn HCNS, thêm tháng đề nghị cấp ở khối Bắt đầu và lưu bản nháp thành công. [Chọn phòng chủ quản](../../outputs/annual-workflow-binding-qa/thiet-ke-phong-chu-quan.png) · [Thêm tháng trên phiếu](../../outputs/annual-workflow-binding-qa/thiet-ke-thang-de-nghi-cap.png) · [Thiết kế DB và kiểm chứng bên kế hoạch](ANNUAL-PLANNING-CHECKLIST.md#b2-thiết-kế-db-cần-giữ)
 - [x] M1–M3 đạt trong hai ca Playwright dành cho danh mục. Bốn phiên bản cùng mã, kể cả bản đổi tên, hiển thị trên một dòng. Đã kiểm tra tìm tiếng Việt không dấu, lọc, mở liên kết đúng phiên bản, chọn đúng nháp và lập hồ sơ lưu đúng ID bản phát hành v2. Trang vừa màn hình rộng 320 và 390 px. Tài khoản chỉ xem có đúng thao tác được cấp. Quản trị viên sao chép phiên bản, hủy hoặc xác nhận ngừng dùng đúng bản đã chọn. Các luồng tạo mẫu, phát hành, gửi hồ sơ, duyệt, hoàn tất và đặt taxi cũng đã chạy đạt. [Kiểm thử Quy trình](../../tests/e2e/workflow.spec.ts)
 
@@ -384,10 +424,10 @@ Mẫu mua sắm tham khảo cách tách duyệt nhu cầu khỏi phát hành đ�
 
 | Người dùng | Luồng thao tác tại /workflows | Dữ liệu và quyền |
 | --- | --- | --- |
-| Quản trị hệ thống | Tạo mẫu hoặc sửa nháp → kéo các khối Bắt đầu, Thực hiện, Phê duyệt, Điều kiện, Kết thúc → nối khối, cấu hình người xử lý, hướng dẫn và đầu ra → kiểm tra và mô phỏng | Cần WORKFLOW MANAGE, ACCOUNTS MANAGE và ROLES MANAGE trên cùng tài khoản. Kiểm tra lại quyền trong giao dịch lưu, sao chép, phát hành và ngừng dùng. |
+| Quản trị hệ thống | Tạo mẫu hoặc sửa nháp → kéo các khối Bắt đầu, Thực hiện, Phê duyệt, Điều kiện, Kết thúc → nối khối, cấu hình người xử lý, hướng dẫn và đầu ra → kiểm tra và mô phỏng | Cần WORKFLOW MANAGE, ACCOUNTS MANAGE và ROLES MANAGE trên cùng tài khoản. Kiểm tra lại quyền trong giao dịch lưu, sao chép, phát hành, ngừng dùng và xóa phiên bản. |
 | Nhân viên | Chọn mẫu đã phát hành → tạo hồ sơ → thực hiện bước đến lượt | Quyền gửi, duyệt và thực hiện vẫn theo người được giao. Mẫu tuần tự cũ mở được trên vùng vẽ. |
 
-- [x] Bản thiết kế đầy đủ xuất/nhập tệp JSON, gồm vị trí, cấu hình, đầu ra dự kiến và đường nối. Mô phỏng cho người thiết kế chọn kết quả tại mỗi bước. Bước Thực hiện và Phê duyệt dùng ba [cách phân công](../../.agents/rules/WORKFLOW-RULES.md). Khi mở nháp hoặc nhập JSON cũ có kiểu “Nhân sự trên phiếu”, bước đó chuyển thành “Nhân sự cụ thể” và cần chọn lại người từ danh bạ trước khi phát hành. Đã kiểm tra trên Chrome với cả nháp lưu trong ERP và tệp JSON cũ có tên trùng danh bạ. Quy trình thử nghiệm chạy trọn luồng từ gửi đơn, quản lý duyệt đến nhân sự được chọn hoàn tất.
+- [x] Bản thiết kế đầy đủ xuất/nhập tệp JSON, gồm vị trí, cấu hình, đầu ra dự kiến và đường nối. Mô phỏng cho người thiết kế chọn kết quả tại mỗi bước. Bước Thực hiện và Phê duyệt dùng bốn [cách phân công](../../.agents/rules/WORKFLOW-RULES.md). Khi mở nháp hoặc nhập JSON cũ có kiểu “Nhân sự trên phiếu”, bước đó chuyển thành “Nhân sự cụ thể” và cần chọn lại người từ danh bạ trước khi phát hành. Đã kiểm tra trên Chrome với cả nháp lưu trong ERP và tệp JSON cũ có tên trùng danh bạ. Quy trình thử nghiệm chạy trọn luồng từ gửi đơn, quản lý duyệt đến nhân sự được chọn hoàn tất.
 - [x] Soạn nháp trong vùng vẽ toàn màn hình, kéo khối và đường nối, sửa tên, hướng dẫn, phân công và đầu ra của bước đang chọn. Lưu, mở lại, sao chép phiên bản và xuất/nhập nguyên sơ đồ.
 - [x] Khi phát hành, kiểm tra cấu trúc, người được chỉ định và các kiểu bước hệ thống có thể chạy. Mẫu có đường quay lại được phát hành nếu vẫn có đường tới kết thúc. Hồ sơ đi theo ID cạnh đã chọn. Lịch sử ghi từng lượt kể cả khi quay lại cùng một bước.
 - [x] Migration `20261127170000_so_do_mau_quy_trinh` đã áp dụng trên DB `sdg_erp` sau khi sao lưu, khôi phục thử trên PostgreSQL 17 và thử migration. Số mẫu, hồ sơ, bước chạy và sự kiện đều bằng 0 trước và sau migration. Prisma kiểm tra schema khớp.
@@ -416,7 +456,7 @@ Mẫu mua sắm tham khảo cách tách duyệt nhu cầu khỏi phát hành đ�
 
 - Ví dụ thử ở Sao Đỏ: trong đề xuất mua sắm, nhánh Pháp chế gọi mẫu **Thẩm định hợp đồng**. Kế toán tiếp tục kiểm tra ngân sách. Khi thẩm định đạt, nhánh Pháp chế đến **Chờ tất cả**. Khi đủ các nhánh mới mở bước giám đốc duyệt.
 - Người thiết kế chọn mẫu đích đã phát hành cùng công ty và nối đường đi theo kết quả. Nếu việc gọi phụ thuộc quyết định của một người, nối lựa chọn của bước Phê duyệt hoặc Thực hiện vào khối gọi. Hồ sơ cha hiện trạng thái chờ, mã hồ sơ con và kết quả. Việc mở nội dung con tuân theo quyền xem riêng.
-- Hồ sơ con dùng người tạo đơn và phòng nguồn của cha làm căn cứ cho ba cách phân công hiện có. Mẫu con phải phù hợp với người khởi tạo đó. Mỗi bước con kiểm tra phân công và quyền của người xử lý như hồ sơ thông thường.
+- Hồ sơ con dùng người tạo đơn và phòng nguồn của cha làm căn cứ cho các cách phân công hiện có. Mẫu con phải phù hợp với người khởi tạo đó. Mỗi bước con kiểm tra phân công và quyền của người xử lý như hồ sơ thông thường.
 - Con hoàn thành thì nhánh cha tiếp tục. Trả bổ sung trong con giữ nhánh cha chờ. Con bị từ chối hoặc bị hủy thì đi theo đường xử lý tương ứng đã cấu hình, hoặc dừng để điều phối nếu thiếu đường. Khi hủy cha cần cho người điều phối thấy các hồ sơ con còn chạy để xác nhận phạm vi hủy theo quyền.
 
 ### B. Thiết kế kỹ thuật

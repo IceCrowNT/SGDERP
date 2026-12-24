@@ -11,12 +11,7 @@ import { readAiConnection } from "@/lib/ai-connection";
 import { AiError, auditData, callAiProvider, modelText, reserveAiRequest } from "@/lib/ai-model-call";
 import { AiConnectionError } from "@/lib/validations/ai-settings";
 import { contractAiGuides } from "@/lib/validations/ai-governance";
-import {
-  applyContractClauses, contractClauseBody, prepareContractClauses, type ContractClauseReport,
-} from "@/lib/contract-ai-clauses";
-import {
-  applyContractHeader, contractHeaderBody, prepareContractHeader,
-} from "@/lib/contract-ai-header";
+import { contractReader, type ClauseStep } from "@/lib/contract-ai-clauses";
 import {
   applyContractReview, extractContractText,
   type ContractReading,
@@ -33,10 +28,9 @@ const readInput = z.object({
   aiRequestId: z.string().uuid().optional(),
 }).strict();
 
-type Review = { reading: ContractReading; reviewed: boolean; notice?: string; clauses?: Promise<ClauseResult> };
+type Review = { reading: ContractReading; reviewed: boolean; notice?: string; clauses?: Promise<ClauseStep> };
 type ReadResult = Review & { success: true; aiAvailable: boolean } |
   { success: false; error: string };
-type ClauseResult = { success: true; report: ContractClauseReport } | { success: false; error: string };
 type NewReadResult = Review & { success: true; sha256: string } |
   { success: false; error: string };
 
@@ -67,7 +61,7 @@ async function beginReading(session: SessionUser, requestId: string, checkSource
     await checkSource(tx);
     await reserveAiRequest(tx, session, requestId);
   });
-  return { session, requestId, job, connection, checkSource };
+  return { session, requestId, job, connection, checkSource, deadline: Date.now() + AI_LIMITS.request.turnTimeoutMs };
 }
 type ReadingRun = Awaited<ReturnType<typeof beginReading>>;
 
@@ -75,7 +69,9 @@ async function finishReading({ session, requestId, job }: ReadingRun, mode: "fir
   await db.nhat_ky_hoat_dong.create({ data: auditData(session, requestId, "AI_DONE", { job, mode }) }).catch(() => undefined);
 }
 
-async function ask<T>(run: ReadingRun, step: 1 | 2, body: string, verify: (data: unknown) => T) {
+async function ask<T>(run: ReadingRun, step: number, body: string, verify: (data: unknown) => T) {
+  if (step > AI_LIMITS.request.maxSteps || Date.now() >= run.deadline)
+    throw new AiError("Đã đến giới hạn lượt đọc hoặc thời gian. Hãy đối chiếu phần còn lại trong tệp.");
   if (Buffer.byteLength(body) > AI_LIMITS.request.contextBytes) throw new AiError("Nội dung vượt giới hạn của lượt đọc AI.");
   const response = await callAiProvider({ ...run, step, body });
   if (response.status !== "completed") throw new AiError("AI chưa hoàn tất. Giữ nguyên thông tin đang nhập.");
@@ -89,20 +85,28 @@ async function ask<T>(run: ReadingRun, step: 1 | 2, body: string, verify: (data:
   }
 }
 
-async function readClauses(run: ReadingRun, fragments: string[], format: "pdf" | "docx", mode: "first" | "review"): Promise<ClauseResult> {
+async function readClauses(run: ReadingRun, reader: ReturnType<typeof contractReader>, mode: "first" | "review", step = 2): Promise<ClauseStep> {
+  let continuing = false;
   try {
-    const { model, instructions, conflict } = run.connection;
+    const { model, conflict } = run.connection;
     if (conflict) return { success: false, error: "Cần quản trị viên chọn cấu hình chung cho Trợ lý Hợp đồng trước khi rà soát điều khoản." };
-    // Tạo dữ liệu riêng từ cùng nguồn, không nối hội thoại hoặc đưa tên/MST và
-    // kết quả nhận diện của lần gọi đầu vào yêu cầu rà soát điều khoản.
-    const plan = prepareContractClauses(fragments, format, instructions);
-    const report = await ask(run, 2, contractClauseBody(model, plan), data => applyContractClauses(plan, data));
-    return { success: true, report };
+    const before = Object.keys(reader.header().fields).length;
+    for (let next = reader.next(model); next; next = reader.next(model)) {
+      await ask(run, step++, next.body, next.accept);
+      if (reader.hasRemaining()) {
+        const interim = reader.header();
+        if (Object.keys(interim.fields).length > before) {
+          continuing = true;
+          return { interim, next: readClauses(run, reader, mode, step) };
+        }
+      }
+    }
+    return { success: true, report: reader.finish() };
   } catch (err) {
     return { success: false, error: err instanceof AiError || err instanceof AiConnectionError || err instanceof ContractFileError
-      ? err.message : "Chưa rà soát được điều khoản. Bạn vẫn có thể đối chiếu văn bản và nhập tay." };
+      ? err.message : "Chưa rà soát được hết điều khoản. Hãy đối chiếu văn bản gốc." };
   } finally {
-    await finishReading(run, mode);
+    if (!continuing) await finishReading(run, mode);
   }
 }
 
@@ -113,31 +117,25 @@ function localReading(fragments: string[], format: "pdf" | "docx", company: Comp
   return applyContractReview(extractContractText(fragments, format, company), guides, { review: [], useCandidate: false });
 }
 
-// Hai phiên cùng đọc nguồn ban đầu. Phiên 2 tiếp tục khi phiên 1 không có
-// kết quả, nhưng phải dừng nếu tệp, quyền hoặc cấu hình không còn hợp lệ.
+// Trả phần mở đầu ngay. Lỗi ở bất kỳ lượt nào đều dừng trước khi gửi thêm văn bản.
 async function readWithAI(run: ReadingRun, fragments: string[], format: "pdf" | "docx",
   company: Company, mode: "first" | "review"): Promise<Review> {
-  let reading: ContractReading = { fields: {}, warnings: [] };
-  let notice: string | undefined;
   try {
-    const { model, guides } = run.connection;
-    const plan = prepareContractHeader(fragments, format, company);
-    reading = await ask(run, 1, contractHeaderBody(model, plan, guides),
-      data => applyContractHeader(plan, guides, data));
+    const reader = contractReader(fragments, format, company, run.connection.instructions);
+    const first = reader.next(run.connection.model);
+    if (!first) throw new AiError("Không có văn bản để đọc ngoài khu vực ký. Hãy kiểm tra lại tệp.");
+    await ask(run, 1, first.body, first.accept);
+    const reading = reader.header();
+    return { reading, reviewed: true, clauses: readClauses(run, reader, mode) };
   } catch (err) {
-    try {
-      if (err instanceof ContractFileError || err instanceof AiConnectionError) throw err;
-      await run.checkSource(db);
-      if ((await readAiConnection(run.session.companyId, run.job)).stamp !== run.connection.stamp)
-        throw new AiError("Cấu hình AI đã thay đổi. Hãy đọc lại theo cấu hình mới.");
-      notice = err instanceof AiError ? err.message : "Chưa đọc được thông tin chung. Bạn có thể nhập tay.";
-    } catch (cause) {
-      await finishReading(run, mode);
-      throw cause;
-    }
+    await finishReading(run, mode);
+    if (err instanceof ContractFileError || err instanceof AiConnectionError) throw err;
+    await run.checkSource(db);
+    if ((await readAiConnection(run.session.companyId, run.job)).stamp !== run.connection.stamp)
+      throw new AiError("Cấu hình AI đã thay đổi. Hãy đọc lại theo cấu hình mới.");
+    const notice = err instanceof AiError ? err.message : "Chưa đọc được thông tin chung. Bạn có thể nhập tay.";
+    return { reading: { fields: {}, warnings: [] }, reviewed: false, notice };
   }
-  // React chuyển thông tin chung về trước, không phải lưu tạm hoặc tải tệp lần hai.
-  return { reading, reviewed: !notice, notice, clauses: readClauses(run, fragments, format, mode) };
 }
 
 export async function readNewContractDraft(form: FormData): Promise<NewReadResult> {

@@ -2,7 +2,37 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parallelDiagram } from "../helpers/workflow-parallel";
 import { advanceParallelPreview, analyzeParallelGroups, type ParallelPreview } from "../../src/lib/workflow-parallel";
-import { diagramPublicationIssues } from "../../src/lib/workflow-diagram";
+import { completesParallelJoin, diagramPublicationIssues, nextAssignmentTargets, readWorkflowDiagram } from "../../src/lib/workflow-diagram";
+import { WorkflowCommandSchema } from "../../src/lib/validations/workflow";
+
+test("only prompt for immediate dynamic destinations of the chosen edge, including the last arrival", () => {
+  const graph = parallelDiagram();
+  for (const node of graph.nodes) if (["C", "C2", "E", "F"].includes(node.id)) node.assignment = "PREVIOUS_ACTOR";
+  assert.deepEqual(diagramPublicationIssues(graph), []);
+  assert.deepEqual(readWorkflowDiagram(graph), graph);
+  const targets = (edge: string, last = false) => nextAssignmentTargets(graph, edge, last).map(n => n.id);
+  assert.deepEqual(targets("B-split"), ["C", "E"]);
+  assert.deepEqual(targets("C-C2"), ["C2"]);
+  assert.deepEqual(targets("C2-C"), ["C"]);
+  assert.deepEqual(targets("F-end"), []);
+  assert.deepEqual(targets("D-join"), []);
+  assert.deepEqual(targets("D-join", true), ["F"]);
+  const round = { closed: false, branches: [{ id: 1, arrived: true }, { id: 2, arrived: false }] };
+  assert.equal(completesParallelJoin([round], 1), false);
+  assert.equal(completesParallelJoin([round], 2), true);
+  assert.equal(completesParallelJoin([{ ...round, closed: true }], 2), false);
+  graph.nodes.find(n => n.id === "C")!.employeeId = 3;
+  assert.match(diagramPublicationIssues(graph).join(" "), /để người ở bước trước/);
+});
+
+test("assignment payload is limited to unique node IDs on submit and follow-edge", () => {
+  const pick = { nodeId: "C", employeeId: 2, departmentId: 5 };
+  const command = { id: 1, version: "v", reason: "", command: "SUBMIT", nextAssignments: [pick] };
+  assert.ok(WorkflowCommandSchema.safeParse(command).success);
+  assert.ok(!WorkflowCommandSchema.safeParse({ ...command, command: "CANCEL", reason: "Hủy" }).success);
+  for (const nextAssignments of [[pick, pick], [{ ...pick, employeeId: -1 }], [{ ...pick, departmentId: undefined }]])
+    assert.ok(!WorkflowCommandSchema.safeParse({ ...command, nextAssignments }).success);
+});
 
 test("structured split/join publishes, branch return loops are valid", () => {
   const graph = parallelDiagram();

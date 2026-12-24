@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getContractProgress } from "../../src/components/contracts/contract-progress";
-import type { ContractDetailData, ContractPhase4, ContractScope } from "../../src/lib/contract";
+import { changeRequest, getContractProgress, inactiveContractStep, nextReassessmentRole } from "../../src/components/contracts/contract-progress";
+import { finalRoleLabels, type ContractDetailData, type ContractPhase4, type ContractScope } from "../../src/lib/contract";
 
 type Turn = ContractDetailData["history"][number];
 const timestamp = "2026-12-18T08:04:00.000Z";
@@ -24,6 +24,25 @@ test("Nháp không có số bản, mốc chốt hoặc người duyệt giả đ
   assert.equal(progress.locked, false);
   assert.equal(progress.approvedCount, 0);
   assert.equal(progress.negotiation.state, "pending");
+});
+
+test("HĐ-23 · Chỉ nháp đã cất và hồ sơ đã dừng chuyển sang lịch sử, không lẫn hủy khi lưu trữ", () => {
+  assert.deepEqual(inactiveContractStep({status: "DA_CAT", history: []}), {title: "Bản nháp đã cất"});
+  for (const status of ["NHAP", "BO_SUNG", "DUYET_DONG_THOI", "DA_HUY", "HOAN_THANH"] as const) {
+    assert.equal(inactiveContractStep({status, history: []}), undefined);
+  }
+});
+
+test("HĐ-23 · Khi dừng ở 3/4, chỉ hiển thị người dừng, thời điểm và lý do của quyết định dừng", () => {
+  const history = [
+    turn("DUYET_DONG_THOI", "KET_THUC_LUOT", {actor: "", recipient: "Kế toán trưởng"}),
+    turn("DA_DUNG", "DUNG_HO_SO", {actor: "Người lập", reason: "Đối tác rút đề nghị"}),
+    ...["TRUONG_PHONG", "PHAP_CHE", "TRUONG_PHONG_KE_TOAN"].map(roleCode =>
+      turn("DUYET_DONG_THOI", "DONG_Y", {roleCode})),
+  ];
+  assert.deepEqual(inactiveContractStep({status: "DA_DUNG", history}), {
+    title: "Hồ sơ đã dừng", actor: "Người lập", time: timestamp, reason: "Đối tác rút đề nghị",
+  });
 });
 
 test("Duyệt bộ phận chưa kết thúc duyệt nội bộ. Tự duyệt đúng cấp phòng kết thúc duyệt nội bộ", () => {
@@ -100,6 +119,26 @@ const negotiated = { ...base, status: "THUONG_THAO" as const, levelOneVersion: 1
 const reassessed = (roleCode: string, scope: ContractScope, overrides: Partial<Turn> = {}) =>
   turn("THAM_DINH_LAI", "DONG_Y", { roleCode, scope, ...overrides });
 
+test("Thẩm định lại hiển thị đúng cấp đang xử lý và người nhận tiếp theo của từng phạm vi", () => {
+  const routes = {
+    CA_HAI: ["PHAP_CHE", "KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN"],
+    PHAP_CHE: ["PHAP_CHE"],
+    KE_TOAN: ["KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN"],
+  } as const;
+  for (const scope of Object.keys(routes) as ContractScope[]) {
+    const roles = routes[scope];
+    for (const [i, current] of roles.entries()) {
+      const turns: ContractPhase4["turns"] = roles.slice(0, i + 1).map((role, id) => ({
+        role, id, label: finalRoleLabels[role], name: "Người nhận", mine: id === i, state: id === i ? "pending" : "approved",
+      }));
+      const phase = { ...phase4, scope, turns };
+      const progress = getContractProgress({ ...negotiated, status: "THAM_DINH_LAI", phase4: phase });
+      assert.equal(progress.repeat.detail, finalRoleLabels[current]);
+      assert.equal(nextReassessmentRole(phase, turns[i]), i + 1 < roles.length ? finalRoleLabels[roles[i + 1]] : undefined);
+    }
+  }
+});
+
 test("Thương thảo V2 vẫn hiển thị người duyệt và ba kết luận của đúng đợt duyệt thẩm định trên V1", () => {
   const lock = { version: 1, round: 2 };
   const history = [
@@ -165,6 +204,18 @@ test("Duyệt đồng thời đếm tự duyệt và hai phiếu Kế toán riê
     ["done", "done", "active", "pending"]);
 });
 
+test("Chốt Word sau khi Pháp chế yêu cầu sửa vẫn hiển thị lý do trong cùng đợt", () => {
+  const history = [
+    turn("THUONG_THAO", "CHOT_THUONG_THAO"),
+    turn("THAM_DINH_LAI", "YEU_CAU_SUA", { roleCode: "PHAP_CHE", reason: "Kiểm tra mức phạt" }),
+    turn("DUYET_DONG_THOI", "YEU_CAU_SUA", { round: 3, reason: "Yêu cầu cũ" }),
+  ];
+  const sealed = { ...negotiated, version: 3, phase4: { ...phase4, required: true }, history };
+  assert.equal(changeRequest(sealed)?.reason, "Kiểm tra mức phạt");
+  assert.equal(getContractProgress(sealed).repeat.state, "returned");
+  assert.equal(changeRequest({ ...sealed, round: 5 }), undefined);
+});
+
 test("Trả sửa ở 3/4 quay về thương thảo, không dùng lại kết quả thẩm định hay phiếu đã duyệt", () => {
   const history = [
     turn("THUONG_THAO", "CHO_XU_LY", { actor: "", endedAt: null, recipient: base.author }),
@@ -177,7 +228,7 @@ test("Trả sửa ở 3/4 quay về thương thảo, không dùng lại kết qu
   assert.equal(back.mustReassess, true);
   assert.equal(back.repeat.state, "pending");
   assert.equal(back.approval.state, "returned");
-  assert.equal(back.approval.detail, "Yêu cầu sửa");
+  assert.equal(back.approval.detail, "Từ chối");
   assert.ok(back.finalRoles.every(role => role.state === "pending"));
   assert.equal(back.sign.state, "pending");
   const next = getContractProgress({ ...negotiated, round: 5, status: "THAM_DINH_LAI", history,

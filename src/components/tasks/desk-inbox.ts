@@ -1,12 +1,9 @@
 import type { AnnualResult, AnnualWorkList, AnnualWorkRow } from "@/lib/annual-plan";
 import type { DashboardInbox } from "@/lib/dashboard-inbox";
+import type { PersonalDesk } from "@/actions/personal-desk";
 
 type PlanEntry = { kind: "plan"; item: AnnualWorkRow };
-export type DeskInbox = Omit<DashboardInbox, "rows"> & {
-  rows: Array<DashboardInbox["rows"][number] | PlanEntry>;
-  annualTotal: number;
-  annualError?: string;
-};
+export type DeskInbox = PersonalDesk;
 
 // The source lists have independent ordering and page sizes. Keep each source in
 // its original order and let the last ticket/workflow page share space with plans.

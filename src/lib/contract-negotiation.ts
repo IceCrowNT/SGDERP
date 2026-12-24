@@ -7,7 +7,9 @@ import {
   type ContractRecipient,
 } from "./contract-approval";
 import {
+  expertRoles,
   finalRoleLabels,
+  rolesInScope,
   type ContractPhase4,
   type ContractReviewRole,
   type ContractScope,
@@ -24,19 +26,15 @@ type Dossier = {
   so_phien_ban_hien_tai: number;
 };
 type Expert = Exclude<ContractReviewRole, "TRUONG_PHONG">;
-export const expertRoles = ["PHAP_CHE", "KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN"] as const;
 export const finalRoles = ["TRUONG_PHONG", ...expertRoles] as const;
 const grants = {
   PHAP_CHE: "LEGAL_REVIEW",
   KE_TOAN_TRUONG: "CHIEF_APPROVE",
   TRUONG_PHONG_KE_TOAN: "ACCOUNTING_APPROVE",
 } as const;
-export const inParallelReview = (step: string) => step === "THAM_DINH_LAI" || step === "DUYET_DONG_THOI";
+export const usesTurnDecision = (step: string) => step === "THAM_DINH_LAI" || step === "DUYET_DONG_THOI";
 export function reviewScope(value: string | null) {
   return value === "PHAP_CHE" || value === "KE_TOAN" || value === "CA_HAI" ? value : null;
-}
-export function rolesInScope(scope: ContractScope): Expert[] {
-  return expertRoles.filter((role) => (role === "PHAP_CHE" ? scope !== "KE_TOAN" : scope !== "PHAP_CHE"));
 }
 
 type NamedRecipient = ContractRecipient & { role: ContractReviewRole; name: string; auto: boolean };
@@ -120,7 +118,7 @@ export async function needsReassessment(tx: Tx, h: Dossier) {
   }));
 }
 
-export const parallelVoteFields = {
+export const roundVoteFields = {
   vai_tro: true,
   pham_vi_tham_dinh_lai: true,
   trang_thai: true,
@@ -131,9 +129,9 @@ export const parallelVoteFields = {
   nhan_su_thuc_hien_id: true,
 } satisfies Prisma.luot_xu_ly_hop_dongSelect;
 
-export function assertParallelVotes(
+export function assertRoundVotes(
   h: Dossier,
-  turns: Prisma.luot_xu_ly_hop_dongGetPayload<{ select: typeof parallelVoteFields }>[],
+  turns: Prisma.luot_xu_ly_hop_dongGetPayload<{ select: typeof roundVoteFields }>[],
   scope: ContractScope | null,
 ) {
   // Không cộng số người hoặc dùng lại kết luận của đợt khác, kể cả trên cùng một tệp.
@@ -191,7 +189,7 @@ export async function negotiationView(
       hop_dong_id: h.id,
       phien_ban_id: versionId,
       dot_xu_ly: h.dot_xu_ly,
-      buoc: inParallelReview(h.trang_thai) ? h.trang_thai : "DUYET_DONG_THOI",
+      buoc: usesTurnDecision(h.trang_thai) ? h.trang_thai : "DUYET_DONG_THOI",
       trang_thai: { in: ["CHO_XU_LY", "CHO_NHOM", "DA_XU_LY", "DA_HUY"] },
     },
     select: {

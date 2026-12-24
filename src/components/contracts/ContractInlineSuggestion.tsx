@@ -261,7 +261,7 @@ function SuggestionForm({anchor, wordSource, loadingQuote, original, negotiation
       {form.formState.errors.root?.anchor && <p role="alert" className="text-warning-ink">{form.formState.errors.root.anchor.message}</p>}
       <FormField control={form.control} name="replacement" render={({field}) => <FormItem className="gap-1">
         <FormLabel required>Nội dung thay thế</FormLabel>
-        {!original && !negotiating && <p className="text-xs text-muted-foreground">Khi người lập xác nhận, nội dung này sẽ thay đoạn đã chọn.</p>}
+        {!original && !negotiating && <p className="text-xs text-muted-foreground">Khi chốt bản, nội dung này sẽ thay đoạn đã chọn.</p>}
         <FormControl><Textarea {...field} readOnly={pending} maxLength={3000} rows={3} aria-required
           className="max-h-56 bg-background font-serif md:text-lg" /></FormControl>
         <FormMessage />

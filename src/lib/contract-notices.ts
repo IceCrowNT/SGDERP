@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { SessionUser } from "./auth";
 import { ContractReviewError } from "./contract-approval";
-import { expertRoles } from "./contract-negotiation";
+import { expertRoles } from "./contract";
 
 const approvedExpert = {
   buoc: "DUYET_DONG_THOI",

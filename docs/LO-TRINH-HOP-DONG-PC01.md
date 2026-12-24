@@ -1,6 +1,6 @@
 # Lộ trình triển khai Hợp đồng PC01
 
-**Sao Đỏ Group · 22/12/2026** · [Kế hoạch chi tiết](plans/CONTRACT-MANAGEMENT-CHECKLIST.md) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Thiết kế dữ liệu](THIET-KE-HOP-DONG.md)
+**Sao Đỏ Group · 23/12/2026** · [Kế hoạch chi tiết](plans/CONTRACT-MANAGEMENT-CHECKLIST.md) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Thiết kế dữ liệu](THIET-KE-HOP-DONG.md)
 
 ## Tổng quan lộ trình
 
@@ -9,19 +9,23 @@
 | 0 | Thiết kế nghiệp vụ, dữ liệu, giao diện và kế hoạch | ✅ Đã có thiết kế |
 | [1](#giai-doan-1) | Cơ sở dữ liệu, phân quyền và sổ hợp đồng | ✅ Đã triển khai trên ERP local |
 | [2](#giai-doan-2) | Soạn thảo, AI đọc hợp đồng và duyệt nội bộ | ✅ Đã triển khai trên ERP local |
-| [2.1](#giai-doan-2-1) | Hoàn thiện khởi tạo hợp đồng và thống nhất một Trợ lý Hợp đồng | Đã có hai phiên đọc theo ngữ cảnh · Chờ thử với OpenAI thật |
+| [2.1](#giai-doan-2-1) | Hoàn thiện khởi tạo hợp đồng và thống nhất một Trợ lý Hợp đồng | Đã có luồng đọc tuần tự · Chờ thử với OpenAI thật |
 | [3](#giai-doan-3) | Thẩm định Pháp chế và Kế toán | ✅ Đã triển khai trên ERP local |
 | [4](#giai-doan-4) | Thương thảo và phê duyệt đồng thời | ✅ Đã triển khai trên ERP local |
 | [4.1](#giai-doan-4-1) | Lưu Word trước, tạo PDF nền và đối chiếu thay đổi ngay tại đoạn | ✅ Đã triển khai trên ERP local |
 | [4.2](#giai-doan-4-2) | So sánh câu trước và sau, gộp và tách nhiều đoạn Word từ bản xem PDF | ✅ Đã triển khai trên ERP local |
 | [4.3](#giai-doan-4-3) | Phiên bản, đối chiếu Word tải lên hoặc sửa trong ERP sau thương thảo, chọn luồng duyệt KHĐT | ✅ Đã triển khai trên ERP local |
-| [4.4](#giai-doan-4-4) | Khóa tệp từ khi lưu, xác nhận toàn bộ chỉnh sửa và xuất PDF thương thảo có QR | ✅ Đã triển khai trên ERP local |
+| [4.4](#giai-doan-4-4) | Tự chốt sau thẩm định, tải Word đã gộp và tải PDF có QR theo nhu cầu | ✅ Đã triển khai trên ERP local |
 | [5](#giai-doan-5) | Ký nháy, QR và trình ký | ✅ Đã triển khai trên ERP local |
 | [6](#giai-doan-6) | Số hóa, AI đối chiếu và lưu trữ | ✅ Đã triển khai trên ERP local · Chờ thử giấy và OpenAI thật |
 
 **Phạm vi kiểm chứng.** Sáu giai đoạn đã có trên bản thử. Còn thử OpenAI thật, rà quyền vận hành và kiểm tra trọn luồng in, ký, quét giấy thực tế. [Kiểm tra lại các lượt bàn giao](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#kiem-tra-luong-pc01) đạt 24/24 ca qua các lần chạy.
 
-**Mốc tiếp theo đang nghiên cứu.** [Hạn xử lý và nhắc việc HĐ-21](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) tính từ lúc bàn giao thực tế, mặc định 2 ngày thẩm định và 1 ngày duyệt. Hiện chuông báo khi giao việc, chưa nhắc hạn tự động.
+**[HĐ-21](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) · Đã có cài đặt hạn từng bước.** Lượt mới dùng mặc định 1 ngày duyệt, 2 ngày thẩm định hoặc thời lượng riêng đã lưu. Tin giao việc hiện hạn của người nhận. [Chuông ERP](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) nhắc trước hạn và quá hạn, mỗi mốc một lần cho người còn lượt.
+
+- [x] [HĐ-23](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#dung-ho-so) · Cất và làm tiếp nháp chưa trình. Dừng hồ sơ đã trình trước ký nháy. Tra cứu lại bằng bộ lọc trạng thái.
+- [x] [HĐ-25](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#xoa-y-kien) · Xóa và hoàn tác ý kiến, ghi chú hoặc đề xuất của chính mình khi còn lượt.
+- **Bảng và bố cục phức tạp.** Tải Word về máy, chỉnh sửa rồi tải lại theo quyền của bước. ERP tiếp tục đối chiếu nội dung sau khi nộp.
 
 <a id="giai-doan-1"></a>
 
@@ -29,7 +33,7 @@
 
 ### 1.1. Cơ sở dữ liệu
 
-- [x] Tạo nhóm dữ liệu `hop_dong` gồm năm bảng, 91 trường cho hồ sơ, tệp, phiên bản, lượt xử lý và ý kiến.
+- [x] Nhóm dữ liệu `hop_dong` gồm [tám bảng](THIET-KE-HOP-DONG.md) cho hồ sơ, tệp, phiên bản, lượt xử lý, ý kiến, cấu hình hạn, hạn và lần nhắc.
 - [x] Liên kết đúng công ty, phòng ban, nhân sự và tài khoản. Kiểm tra khóa, chỉ mục và ràng buộc giữa các bảng.
 - [x] Sao lưu, khôi phục thử, chạy migration trên bản sao và đối chiếu dữ liệu trước khi áp dụng.
 
@@ -62,7 +66,7 @@
 
 ### Khởi tạo và quản lý văn bản
 
-- [x] Chọn mẫu từ Tài liệu hoặc tải Word/PDF. Gợi ý có nguồn, khi nhờ AI rà soát sẽ dùng hai phiên ở mốc 2.1, người lập kiểm tra và sửa.
+- [x] Chọn mẫu từ Tài liệu hoặc tải Word/PDF. Gợi ý có nguồn, khi nhờ AI rà soát sẽ dùng luồng đọc tuần tự ở mốc 2.1, người lập kiểm tra và sửa.
 - [x] Kiểm tra tệp trước khi lưu. Sau khi lưu, người lập cập nhật thông tin hồ sơ và trình bản soạn thảo. Tệp nguồn được khóa.
 - [x] Đánh dấu, bình luận và trả lời theo đoạn. Giữ ý kiến đúng phiên bản khi thay đổi văn bản.
 
@@ -84,18 +88,20 @@
 ## Giai đoạn 2.1 — Hoàn thiện khởi tạo hợp đồng
 
 - [x] Đọc Word có số trang tự động ở chân trang. Phân biệt lỗi đọc tệp và lỗi kết xuất PDF.
-- [x] Nhận Word/PDF hoặc mẫu Tài liệu ngay khi lập mới, gọi OpenAI hai lần và cho xem nguồn. Đổi hoặc gỡ tệp vẫn giữ dữ liệu đang có. Người lập chọn thay từng ô từ gợi ý mới.
-- [x] **Phiên 1** · OpenAI đọc phần thông tin chung và các bên để điền hồ sơ, kể cả khi ERP chưa tìm được trường nào.
-- [x] **Phiên 2** · OpenAI đọc nội dung điều khoản đã che định danh để phân loại số tiền, ngày tháng và trả các điểm cần kiểm tra kèm căn cứ. Xem [phạm vi và tiêu chí kiểm chứng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng).
-- [ ] Kiểm chứng hai phiên với phản hồi OpenAI thật trên các mẫu có bố cục khác nhau.
+- [x] [Tài liệu kèm theo](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#tai-lieu-kem-theo) cho phép thêm tài liệu tham khảo vào hồ sơ, xem nhanh, tải bản mới và gỡ tệp của mình trong lượt hiện tại.
+- [x] Nhận Word/PDF hoặc mẫu Tài liệu ngay khi lập mới, gọi OpenAI theo từng phần và cho xem nguồn. Đổi hoặc gỡ tệp vẫn giữ dữ liệu đang có. Người lập chọn thay từng ô từ gợi ý mới.
+- [x] OpenAI đọc phần mở đầu, nhận diện các bên và định danh mới kèm nguồn.
+- [x] Đọc tuần tự các nhóm điều khoản sau khi thay định danh đã biết. Xem [phương án C](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng).
+- [ ] Kiểm chứng luồng đọc tuần tự với phản hồi OpenAI thật trên các mẫu có bố cục khác nhau.
 - [x] Dùng một Trợ lý Hợp đồng cho cả đọc và đối chiếu. [Nhập quy tắc và thử trước khi lưu](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#trợ-lý-hợp-đồng) tại [Quản trị AI → Theo tác vụ](http://localhost:4000/settings/ai). Đối chiếu bản ký vẫn ở giai đoạn 6.
 
-**Dùng thử hai phiên** — Nam mở [Sổ hợp đồng](http://localhost:4000/contracts), bấm **Lập hợp đồng** và chọn tệp. Bấm **Nguồn** để kiểm tra thông tin đã điền. Mở **Rà soát điều khoản** để xem các đoạn cần lưu ý trước khi lưu nháp. Khi hủy, sổ không phát sinh hồ sơ. [Ảnh lập hợp đồng](../outputs/pc01-2-1/ra-soat.png) · [Ảnh thử quy tắc](../outputs/pc01-2-1/huong-dan.png).
+**Dùng thử luồng đọc tuần tự** — Nam mở [Sổ hợp đồng](http://localhost:4000/contracts), bấm **Lập hợp đồng** và chọn tệp. Bấm **Nguồn** để kiểm tra thông tin đã điền. Mở **Rà soát điều khoản** để xem các đoạn cần lưu ý trước khi lưu nháp. Khi hủy, sổ không phát sinh hồ sơ. [Ảnh lập hợp đồng](../outputs/pc01-2-1/ra-soat.png) · [Ảnh thử quy tắc](../outputs/pc01-2-1/huong-dan.png).
 
 <a id="giai-doan-3"></a>
 
 ## Giai đoạn 3 — Thẩm định lần đầu
 
+- [x] [Pháp chế tải Word để sửa trên máy](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#lam-viec-word-phap-che) với Track Changes bật sẵn ở lần đầu và mỗi lần thẩm định lại có Pháp chế. Khi nộp lại, ERP giữ tệp nộp, tự chấp nhận toàn bộ dấu sửa trên bản sao, hiển thị khác biệt và cho ghi ý kiến tiếp trên nháp. Khi giao rồi thu hồi, người nộp có thể xem lại tệp ở **Lượt trước**. Khi Pháp chế kết luận, ERP bàn giao bản đã xử lý.
 - [x] Pháp chế tự kết luận hoặc giao đích danh. Người đã giao được thu hồi hoặc giao lại khi lượt còn mở và đủ quyền.
 - [x] Ghi nhận ý kiến và người kết luận. Kế toán trưởng duyệt trước Trưởng phòng Kế toán. Hai cấp chỉ nhận theo quyền. Nếu kiêm nhiệm, người đó phải duyệt hai lần riêng.
 - [x] Người thẩm định được [sửa lại câu và lý do](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#đề-xuất-sửa-ngay-cạnh-điều-khoản) của chính mình trong lượt đang mở. Khi xuất bản chỉ áp dụng câu cuối đã lưu tại vị trí gốc. Có thể xem các cụm trùng và quay về mà không đổi vùng sửa.
@@ -107,11 +113,11 @@
 
 ## Giai đoạn 4 — Thương thảo và duyệt cuối
 
-- [x] Người lập xác nhận toàn bộ chỉnh sửa để chốt bản đi thương thảo nếu có sửa đổi. Nếu giữ bản hiện hành, chọn **Chuyển duyệt đồng thời**. Khi lưu thay đổi trực tiếp hoặc tải lên tệp khác, nút này đổi thành **Gửi thẩm định lại** cho Pháp chế, Kế toán hoặc cả hai. Hai bên chạy song song, Kế toán trưởng duyệt trước Trưởng phòng Kế toán. Đủ kết luận thì về thương thảo.
+- [x] ERP tự chốt bản đi thương thảo khi cấp cuối đồng ý. Nếu giữ bản hiện hành, chọn **Chuyển duyệt đồng thời**. Khi lưu thay đổi trực tiếp hoặc tải lên tệp khác, nút này đổi thành **Gửi thẩm định lại** cho Pháp chế, Kế toán hoặc cả hai. Nếu chọn cả hai, xử lý tuần tự Pháp chế → Kế toán trưởng → Trưởng phòng Kế toán. Đủ kết luận thì về thương thảo.
 - [x] Khi nội dung ổn định, mở cùng đợt cho Trưởng phòng người lập, người kết luận Pháp chế, Kế toán trưởng và Trưởng phòng Kế toán. Người kiêm hai cấp Kế toán xác nhận hai phiếu riêng.
-- [x] Theo dõi đủ 4/4 trước khi chuyển sang **Chờ ký nháy**. Yêu cầu sửa dừng đợt và trả về thương thảo để thẩm định lại kể cả khi chưa tải tệp khác. Đợt mới tính lại các phiếu.
+- [x] Ở bước đồng duyệt, tài liệu chỉ đọc. Mỗi vai trò chỉ **Duyệt** hoặc **Từ chối**. Đủ 4/4 mới chuyển sang **Chờ ký nháy**. Một phiếu từ chối có lý do sẽ dừng đợt và trả về thương thảo để thẩm định lại kể cả khi chưa tải tệp khác. Đợt mới tính lại các phiếu.
 
-**Lần dùng thử 3** — [Mở Sổ hợp đồng](http://localhost:4000/contracts), chọn hồ sơ đang thương thảo. Thử yêu cầu sửa ở 3/4, gửi cả hai bên thẩm định lại và mở đợt duyệt mới. Kiểm tra chỉ chuyển sang Chờ ký nháy khi đủ 4/4 trên cùng bản trong đợt mới. [Kết quả kiểm thử](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#tien-do-giai-doan-4).
+**Lần dùng thử 3** — [Mở Sổ hợp đồng](http://localhost:4000/contracts), chọn hồ sơ đang thương thảo. Thử từ chối ở 3/4, gửi cả hai bên thẩm định lại, thử nộp Word tại Pháp chế và kiểm tra từng cấp Kế toán nhận đúng bản sạch trước khi mở đợt duyệt mới. Kiểm tra chỉ chuyển sang Chờ ký nháy khi đủ 4/4 trên cùng bản trong đợt mới. [Kết quả kiểm thử](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#tien-do-giai-doan-4).
 
 <a id="giai-doan-4-1"></a>
 
@@ -135,14 +141,14 @@
 
 - [x] Bắt đầu từ bản soạn thảo. Trình lại văn bản đã sửa tăng số phiên bản nội bộ. Giải trình giữ nguyên văn bản chỉ tăng đợt.
 - [x] Dùng **Bản hoàn thành thẩm định** để thương thảo. Nháp sửa trực tiếp trên ERP hoặc tệp mới tải lên là **Bản sau thương thảo**. Giữ nguồn và ý kiến của từng phiên bản.
-- [x] Giữ nguyên thì đồng duyệt. Có thay đổi thì chọn **Sửa trên ERP**, **Sửa Word** hoặc **Tải tệp lên** và gửi thẩm định lại theo phạm vi đã chọn. Tệp Word tải lên và bản lưu từ ONLYOFFICE được [so sánh với bản Word chốt cùng lượt](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#vi-tri-thuong-thao). Thẻ **Thay đổi** chỉ để đối chiếu và tìm đoạn mới sau khi dàn trang. Người thẩm định bôi đen trực tiếp trên bản sau thương thảo để góp ý và theo dõi trao đổi trong **Ý kiến**. [Ví dụ hai lần trả bổ sung và cách xử lý PDF](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#phien-ban-nghiep-vu).
+- [x] Giữ nguyên thì đồng duyệt. Có thay đổi thì chọn **Sửa trên ERP**, **Sửa Word** hoặc **Tải tệp lên** và gửi thẩm định lại theo phạm vi đã chọn. Tệp Word tải lên và bản lưu từ ONLYOFFICE được [so sánh với bản Word chốt cùng lượt](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#vi-tri-thuong-thao). Thẻ **Thay đổi** nhóm các chỉnh sửa Word và ERP theo người và lượt xử lý để đối chiếu và tìm đúng đoạn trên từng bản. Người thẩm định bôi đen trực tiếp trên bản sau thương thảo để góp ý và theo dõi trao đổi trong **Ý kiến**. [Ví dụ hai lần trả bổ sung và cách xử lý PDF](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#phien-ban-nghiep-vu).
 
 <a id="giai-doan-4-4"></a>
 
-## Giai đoạn 4.4 — Xác nhận chỉnh sửa và xuất PDF
+## Giai đoạn 4.4 — Tự chốt bản hoàn thành thẩm định
 
 - [x] Khóa nguồn từ lần lưu đầu. Người duyệt và thẩm định bôi chữ, ghi nội dung thay thế. Lời bình vẫn là trao đổi.
-- [x] Sau thẩm định, người lập bấm **Xác nhận chỉnh sửa và xuất PDF**. ERP áp dụng tất cả, tạo một bản mới và tải PDF. Nếu không có chỉnh sửa thì dùng bản hiện tại.
+- [x] Tải Word gộp chỉnh sửa theo yêu cầu. Cấp cuối đồng ý thì ERP tự chốt cả hai vòng, dùng lại bản không đổi. Người lập sửa Word sau thương thảo trên ERP, tải lên có xác nhận ghi đè nháp của lượt mình, rồi gửi thẩm định lại. [Chi tiết](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#xac-nhan-pdf).
 - [x] Giữ nguyên tệp có chữ ký, tạo bản thương thảo riêng khi tách được dấu ký an toàn. Dừng toàn bộ khi có xung đột hoặc không đủ căn cứ. [Kiểm chứng trên bản sao HĐ-8](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#xac-nhan-pdf).
 - [x] Xem hoặc tải PDF đi thương thảo có QR ở góc trái dưới từng trang. Quét mã mở đúng phiên bản và tệp theo quyền, kể cả khi hồ sơ đã sang bản mới. [Quy tắc tra cứu](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#qr-thuong-thao).
 
@@ -167,14 +173,25 @@
 
 - [ ] **Lần dùng thử 5** — Rà quyền lưu trữ, thử trọn quy trình với máy quét và giấy thực tế, bộ giấy khớp và có thay đổi, kết nối OpenAI thật. Xem [cách dùng và giới hạn](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky).
 
+## Việc cần nghiệm thu trước khi vận hành
+
+| Phạm vi | Cách kiểm tra |
+| --- | --- |
+| HĐ-26 · Word | Cho Pháp chế và Kế toán thử hợp đồng dài có ảnh, bảng và ngắt trang. So bản do ERP gộp với bản Accept All trong Word. |
+| HĐ-01, HĐ-12, HĐ-13 · Đọc và đối chiếu | Thử OpenAI thật với mẫu được phép dùng. In, ký, quét và đối chiếu cả bộ khớp lẫn bộ có sai khác. |
+| HĐ-08 đến HĐ-10 · Quyền và bàn giao | Rà người nhận, quyền xem giữa các phòng, thẩm định lại nhiều vòng, đồng duyệt 4/4 và lưu trữ theo phân công thực tế. |
+| HĐ-21, HĐ-23 · Nhắc hạn và dừng hồ sơ | Thử nhắc đúng giờ trên máy chủ dùng chung, dừng sát lúc duyệt hoặc ký và kiểm tra chuông của người nhận. |
+| Hiệu năng và kết nối | Đo thời gian mở tệp, lưu và xuất PDF. Kiểm tra mất kết nối, giữ vị trí đang đọc khi chuyển bước và rà cảnh báo bảo mật trước vận hành. |
+
 ## Hướng mở rộng sau bản thử
 
 | Hạng mục | Ưu tiên đề xuất |
 | --- | --- |
-| [Phụ lục hợp đồng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#phụ-lục-hợp-đồng) theo PC01, liên kết về hợp đồng cha sau lưu trữ | Sau khi hoàn thiện luồng lưu trữ |
+| [Phụ lục hợp đồng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#phụ-lục-hợp-đồng) theo PC01 | Đã lập được phụ lục từ Sổ hợp đồng và thẻ Thông tin của hợp đồng gốc. Tiếp theo là hiển thị danh sách phụ lục đã duyệt lưu khi tra cứu hợp đồng gốc. |
 | [Kiểm tra bố cục bảng khi chuyển Word sang PDF](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#kiem-tra-bo-cuc) | Để sau khi hoàn thành PC01, kể cả giai đoạn 6 |
-| Tóm tắt tác động của các thay đổi sau thương thảo bằng AI | Cao |
-| Thêm hàng trong bảng từ vùng bôi đen trên ERP và đối chiếu PDF tải lại | Để sau |
+| HĐ-26, bước 6 · Tóm tắt thay đổi Word và phân tích tác động đến tiền, thời hạn, nghĩa vụ và các điều khoản liên quan | Cao · Chưa triển khai |
+| [HĐ-20 · Nhập lại bản đã ký nháy ERP](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#nhap-ban-da-ky-nhay) | Chờ quyết định cách xử lý sau khi đủ 4/4 |
+| Đối chiếu PDF tải lại | Để sau |
 | AI hỗ trợ Pháp chế và Kế toán rà soát điều khoản theo quy định nội bộ | Cao |
 | Hỗ trợ soạn hợp đồng, tóm tắt nghĩa vụ và thời hạn | Trung bình |
 | Số hóa hàng loạt hợp đồng cũ đã ký | Trung bình |

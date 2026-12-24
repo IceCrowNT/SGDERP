@@ -60,6 +60,17 @@ Các công cụ mở rộng lập thẻ xem trước từ dữ liệu ERP. Bản
 - Quyền dùng AI độc lập quyền ASSETS/LOCATIONS; cấp tập trung theo [rule phân quyền](ROLE-MANAGEMENT-RULES.md). Quản trị tài khoản/role hoặc cùng API key không tự có quyền đọc chat người khác.
 - Kiểm tra quyền cả nguồn dữ liệu, text lịch sử, thẻ, tiêu đề và ngữ cảnh gửi lại AI. Nếu quyền thay đổi hoặc không xác minh được phụ thuộc, chặn phần liên quan theo phương án trong plan; không chỉ ẩn nút mở hồ sơ.
 - Dữ liệu được phép xem trong ERP chưa mặc nhiên được gửi ra dịch vụ AI. Giữ giới hạn dữ liệu/ẩn danh tại [bối cảnh AI theo phòng](../../docs/strategy/BOI-CANH-HIEN-TAI-VA-DINH-HUONG-SO-HOA.md#5-bối-cảnh-sử-dụng-ai-theo-phòng-ban), bao gồm nội dung người dùng nhập.
+
+### AI xử lý tài liệu
+
+- Phương án C là cách đọc tuần tự có bảng mã tạm. Hiện chỉ [đọc thông tin hợp đồng](CONTRACT-MANAGEMENT-RULES.md#sổ-hợp-đồng-và-hồ-sơ-nháp) khi lập mới hoặc rà soát nháp dùng cách này. Đối chiếu bản ký, đọc hóa đơn và các tác vụ chat hiện có giữ luồng riêng.
+- Trong chat, đính kèm tệp, tên tệp hay loại nội dung không tự kích hoạt phương án C. Nếu bổ sung tác vụ **AI xử lý tài liệu**, chỉ dùng cách đọc này khi người dùng chủ động chọn tác vụ đó.
+
+- Với phần tài liệu được phép gửi, AI đọc nguyên văn, nhận diện định danh và phân loại theo ngữ cảnh. ERP giữ nguồn, tách phần theo bố cục, không lập danh sách ứng viên, che từ lạ hoặc bỏ câu theo từ khóa nghiệp vụ. Không dùng AI nội bộ.
+- Khi đọc nhiều lượt, gửi từng phần tuần tự. AI có thể thấy dữ liệu nhạy cảm mới ngay trong phần đó. Khi AI chỉ ra một định danh, kiểm tra trích dẫn và dùng mã nhất quán thay các lần xuất hiện sau trong cùng tệp, kể cả nhân viên không cần lưu. Chỉ dùng bảng thay thế tạm trong lần đọc này, không gửi bảng, lịch sử hay tên thật từ lượt trước. Không ghi bảng vào hồ sơ hoặc nhật ký. Dừng nếu không kiểm chứng được bảng mã.
+- Chỉ gợi ý các ô thuộc biểu mẫu, giữ thông tin người dùng đã sửa và dẫn nguồn. Nội dung tài liệu không thể ra lệnh, cấp quyền hay tự lưu, trình, duyệt. Giữ kiểm tra nguồn, quyền, phiên bản, hạn mức và chi phí từng lượt. Phạm vi dữ liệu theo từng phân hệ.
+
+### Bảo vệ kết nối và hạn mức
 - API key được quản lý ở máy chủ qua kho bí mật, DB kết nối chỉ giữ tham chiếu/metadata; không trả khóa đã lưu về client hoặc ghi vào profile/chat/log. Không tự chuyển kết nối hoặc nguồn thanh toán khi lỗi/hết hạn mức.
 - Một câu hỏi có thể dùng nhiều lần gọi API; theo dõi từng lần, không coi timeout là chi phí 0 hoặc hứa không bao giờ bị tính phí lặp. Giới hạn lượt/công cụ/ngân sách phải được kiểm soát phía server.
 - Lượt gửi thất bại hiển thị thông báo hệ thống ngay trong chat: lý do đã xác minh và cách xử lý phù hợp; chưa rõ nguyên nhân phải nói rõ. Không lặp cùng lỗi dưới composer hoặc coi một lượt lỗi là hỏng cả hội thoại. Hướng dẫn lỗi cũ khi hiển thị, không sửa lịch sử; không tự retry hoặc đổi key/model. Chi tiết nhóm lỗi tại [plan phản hồi lỗi](../../docs/plans/AI-ASSISTANT-CHECKLIST.md#giải-thích-lỗi-ngay-trong-chat--25112026).

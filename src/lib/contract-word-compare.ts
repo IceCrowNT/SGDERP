@@ -1,3 +1,4 @@
+import { contractWordPreview } from "./contract-word-preview";
 import type { Element } from "@xmldom/xmldom";
 import JSZip from "jszip";
 import { DOCUMENT_LIMITS } from "./shared/document-limits";
@@ -38,7 +39,7 @@ function content(node: Element): string {
 
 async function project(bytes: Buffer): Promise<Body> {
   if (bytes.length > DOCUMENT_LIMITS.files.maxBytes) throw Error("Tệp Word quá lớn để đối chiếu.");
-  await validateEditableOffice(bytes, "docx", false, { allowFooterPageNumber: "complex" });
+  await validateEditableOffice(await contractWordPreview(bytes), "docx", false, { allowFooterPageNumber: "complex" });
   const xml = await readWordPart(await JSZip.loadAsync(bytes), "word/document.xml");
   const body = xml.getElementsByTagNameNS(word, "body")[0];
   if (!body || body.parentElement !== xml.documentElement || tag(xml.documentElement) !== "document")

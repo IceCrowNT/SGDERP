@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { signAccount } from "../helpers/account-fixture";
+import { parallelDiagram } from "../helpers/workflow-parallel";
 import { diagramFromSteps, diagramSchema } from "../../src/lib/workflow-diagram";
 import designs from "../../src/lib/workflow-samples.json";
 const db = new PrismaClient();
@@ -243,6 +244,8 @@ test.afterAll(async () => {
       await tx.buoc_xu_ly_quy_trinh.deleteMany({
         where: { company_id: { in: [company, foreignCompany] } },
       });
+      await tx.nhanh_song_song.deleteMany({ where: { company_id: company } });
+      await tx.luot_song_song.deleteMany({ where: { company_id: company } });
       await tx.ho_so_quy_trinh.deleteMany({
         where: { company_id: { in: [company, foreignCompany] } },
       });
@@ -579,7 +582,7 @@ test("biểu mẫu văn bản lưu dở, kiểm tra khi nộp và giữ kết qu
   }
 });
 
-test("chọn một trong ba cách phân công khi mở nháp và nhập thiết kế từng ghi tên nhân sự", async ({ page }) => {
+test("chọn một trong bốn cách phân công khi mở nháp và nhập thiết kế từng ghi tên nhân sự", async ({ page }) => {
   const diagram = diagramFromSteps([{
     name: "Bàn giao thiết bị", instructions: "", kind: "TASK", assignment: "SPECIFIC_EMPLOYEE", employeeId: null,
   }]);
@@ -605,13 +608,16 @@ test("chọn một trong ba cách phân công khi mở nháp và nhập thiết 
   await expect(person).toHaveText("Chọn nhân sự");
   await expect(page.getByRole("textbox", { name: /Trường nhân sự trên phiếu/ })).toHaveCount(0);
   await assignment.click();
-  await expect(page.getByRole("option")).toHaveText(["Người tạo đơn", "Quản lý người tạo đơn", "Nhân sự cụ thể"]);
+  await expect(page.getByRole("option")).toHaveText(["Người tạo đơn", "Quản lý người tạo đơn", "Nhân sự cụ thể", "Do bước trước chỉ định"]);
   await page.getByRole("option", { name: "Người tạo đơn", exact: true }).click();
   await expect(person).toHaveCount(0);
   await page.getByRole("button", { name: "Kiểm tra", exact: true }).click();
   await expect(page.getByText("Sơ đồ hợp lệ.", { exact: true })).toBeVisible();
   await choose(page, "Người xử lý", "Quản lý người tạo đơn");
   await expect(person).toHaveCount(0);
+  await choose(page, "Người xử lý", "Do bước trước chỉ định");
+  await expect(person).toHaveCount(0);
+  await expect(page.getByText(/người xử lý bước trước chọn phòng ban/)).toBeVisible();
   await choose(page, "Người xử lý", "Nhân sự cụ thể");
   await choose(page, "Nhân sự cụ thể", "IT thử nghiệm");
   await expect(person).toContainText("IT thử nghiệm");
@@ -762,7 +768,7 @@ test("tạo mẫu qua UI, phát hành, gửi → head duyệt → IT hoàn tất
   await expect(bell).toHaveAccessibleName("Thông báo, 1 chưa đọc");
   await bell.click();
   const inbox = page.getByRole("dialog", { name: "Thông báo", exact: true });
-  await inbox.getByRole("button", { name: "Cần bạn xử lý" }).click();
+  await inbox.getByRole("button", { name: "Việc mới" }).click();
   const row = inbox.getByRole("listitem").filter({ hasText: "Máy tính không khởi động" });
   const notice = row.getByRole("link", { name: "Máy tính không khởi động" });
   await expect(notice).toHaveAttribute("href", `/workflows/${id}`);
@@ -821,8 +827,8 @@ test("tạo mẫu qua UI, phát hành, gửi → head duyệt → IT hoàn tất
   await page.goto("/workflows");
   await bell.click();
   await expect(row).toContainText("Hoàn tất quy trình");
-  await inbox.getByRole("button", { name: "Cần bạn xử lý" }).click();
-  await expect(inbox.getByText("Chưa có thông báo nào cần bạn xử lý.")).toBeVisible();
+  await inbox.getByRole("button", { name: "Việc mới" }).click();
+  await expect(inbox.getByText("Chưa có việc mới.")).toBeVisible();
   await page.keyboard.press("Escape");
   // Existing serialized forms and published templates without a graph keep their sequential contracts.
   await as(page, manager);
@@ -1591,7 +1597,7 @@ test("danh mục gộp phiên bản, mở đúng nháp và dùng đúng bản ph
   const detail = page.locator(`#workflow-template-${versions[2].id}`);
   await expect(detail).toContainText("Nội dung riêng của v3");
   await expect(detail.getByRole("button", { name: "Phát hành v3" })).toBeEnabled();
-  await expect(page.getByRole("combobox", { name: "Lọc trạng thái" })).toHaveText("Tất cả trạng thái");
+  await expect(page.getByRole("combobox", { name: "Lọc trạng thái" })).toHaveText("Đang dùng và nháp");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("danh-muc-mau-mobile.png") });
   await page.setViewportSize({ width: 320, height: 680 });
@@ -1660,4 +1666,158 @@ test("danh mục giới hạn thao tác theo quyền và xác nhận đúng phi�
     where: { company_id: company, ma: live.ma }, orderBy: { phien_ban: "asc" }, select: { trang_thai: true },
   });
   expect(versions.map(version => version.trang_thai)).toEqual(["RETIRED", "DRAFT"]);
+});
+
+test("danh mục ẩn mẫu đã ngừng dùng và chỉ xóa phiên bản không có liên kết", async ({ page }) => {
+  const navigation = { waitUntil: "domcontentloaded" } as const;
+  const common = { company_id: company, tai_khoan_tao_id: manager.id };
+  const name = "Đề nghị cấp văn phòng phẩm";
+  const code = "CATALOG_VPP";
+  const [live, draft, retired, unused] = await Promise.all([
+    db.mau_quy_trinh.create({ data: { ...common, ma: code, ten: name, trang_thai: "PUBLISHED" } }),
+    db.mau_quy_trinh.create({ data: { ...common, ma: code, ten: name, phien_ban: 2, trang_thai: "DRAFT" } }),
+    db.mau_quy_trinh.create({ data: { ...common, ma: "CATALOG_CU", ten: "Dịch vụ đã ngừng", trang_thai: "RETIRED" } }),
+    db.mau_quy_trinh.create({ data: { ...common, ma: "CATALOG_THU", ten: "Mẫu phát hành thử", trang_thai: "PUBLISHED" } }),
+  ]);
+  await db.ho_so_quy_trinh.create({ data: {
+    company_id: company, mau_quy_trinh_id: live.id, tieu_de: "Đề nghị cấp giấy", noi_dung: "",
+    tai_khoan_tao_id: requester.id, nguoi_gui_id: requester.employee_id!, phong_nguoi_gui_id: department,
+  } });
+  const status = page.getByRole("combobox", { name: "Lọc trạng thái" });
+  const row = (title: string) => page.getByRole("button", { name: title, exact: true });
+  const menu = page.getByRole("button", { name: /Thao tác với phiên bản/ });
+  const remove = page.getByRole("menuitem", { name: "Xóa vĩnh viễn" });
+  const confirm = page.getByRole("dialog");
+  const deleteVersion = async () => {
+    await confirm.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page).toHaveURL(/\/workflows\?tab=templates/);
+    await expect(page.getByText(/không còn trong danh sách bạn được xem/)).toHaveCount(0);
+  };
+  await as(page, manager);
+  await page.goto(`/workflows?template=${draft.id}`, navigation);
+  await expect(status).toHaveText("Đang dùng và nháp");
+  await expect(row(name)).toHaveCount(1);
+  await expect(row(retired.ten)).toHaveCount(0);
+  await menu.click();
+  await remove.click();
+  await expect(confirm.getByRole("heading")).toContainText(`Xóa vĩnh viễn ${name} · v2`);
+  await expect(confirm).toContainText(code);
+  await expect(confirm.getByRole("button", { name: "Quay lại" })).toBeFocused();
+  await page.screenshot({ path: test.info().outputPath("xoa-phien-ban.png") });
+  await confirm.getByRole("button", { name: "Quay lại" }).click();
+  await expect(confirm).toHaveCount(0);
+  await menu.click();
+  await remove.click();
+  await deleteVersion();
+  expect(await db.mau_quy_trinh.findUnique({ where: { id: draft.id } })).toBeNull();
+  await expect(page.getByRole("row").filter({ has: row(name) })).not.toContainText("bản nháp");
+  await row(name).click();
+  await expect(page.locator(`#workflow-template-${live.id}`)).toBeVisible();
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "Ngừng dùng" })).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await choose(page, "Lọc trạng thái", "Tất cả trạng thái");
+  await expect(page).toHaveURL(/status=ALL/);
+  await expect(row(retired.ten)).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => localStorage.setItem("theme", "dark"));
+  await page.goto(`/workflows?template=${retired.id}`, navigation);
+  await expect(status).toHaveText("Đã ngừng dùng");
+  await expect(page.locator(`#workflow-template-${retired.id}`)).toBeVisible();
+  await menu.click();
+  await remove.click();
+  await expect(confirm).toContainText(retired.ten);
+  expect(await confirm.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("xoa-phien-ban-mobile.png") });
+  await deleteVersion();
+  expect(await db.mau_quy_trinh.findUnique({ where: { id: retired.id } })).toBeNull();
+  await expect(status).toHaveText("Đang dùng và nháp");
+  await row(unused.ten).click();
+  await menu.click();
+  await remove.click();
+  await deleteVersion();
+  await expect(row(unused.ten)).toHaveCount(0);
+  expect(await db.mau_quy_trinh.findUnique({ where: { id: unused.id } })).toBeNull();
+});
+
+test("giao người khi chuyển bước theo đúng nhánh đã chọn", async ({ page }) => {
+  test.setTimeout(180000);
+  const reviewer = await account("REVIEWER", ["VIEW", "APPROVE"], (await person("Nguyễn An", company, otherDepartment)).id);
+  const diagram = parallelDiagram({ C2: head.employee_id! });
+  diagram.nodes = diagram.nodes.filter(node => node.id !== "E");
+  diagram.edges = diagram.edges.filter(edge => edge.from !== "E" && edge.to !== "E");
+  for (const node of diagram.nodes) {
+    if (["B", "C", "D"].includes(node.id)) node.assignment = "PREVIOUS_ACTOR";
+    if (["B", "D"].includes(node.id)) node.kind = "APPROVAL";
+    if (node.id === "B") node.name = "Duyệt đề xuất";
+    if (["C", "D"].includes(node.id)) node.name = "Thẩm định";
+  }
+  diagram.edges.find(e => e.id === "B-split")!.label = "Xin ý kiến hai phòng";
+  diagram.edges.find(e => e.id === "split-C")!.label = "Kỹ thuật";
+  diagram.edges.find(e => e.id === "split-D")!.label = "Tài chính";
+  diagram.edges.push({ id: "direct", from: "B", to: "F", label: "Chuyển thẳng" });
+  const template = await db.mau_quy_trinh.create({ data: {
+    company_id: company, tai_khoan_tao_id: manager.id, ma: "GIAO_BUOC", ten: "Giao thẩm định", so_do: diagram,
+  } });
+  const navigation = { waitUntil: "domcontentloaded" } as const;
+  await as(page, manager);
+  await page.goto(`/workflows?template=${template.id}`, navigation);
+  await page.locator(`#workflow-template-${template.id}`).getByRole("button", { name: "Phát hành v1" }).click();
+  await page.getByRole("button", { name: "Xác nhận", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const record = await db.ho_so_quy_trinh.create({ data: {
+    company_id: company, mau_quy_trinh_id: template.id, tieu_de: "Đề xuất đầu tư", noi_dung: "",
+    tai_khoan_tao_id: requester.id, nguoi_gui_id: requester.employee_id!, phong_nguoi_gui_id: department,
+  } });
+  const url = `/workflows/${record.id}`;
+  const confirmation = page.getByRole("region", { name: "Xác nhận thao tác" });
+  const assignments = confirmation.getByRole("region", { name: "Phân công bước tiếp theo" });
+  await as(page, requester);
+  await page.goto(url, navigation);
+  await page.getByRole("button", { name: "Gửi hồ sơ", exact: true }).click();
+  await expect(confirmation.getByRole("button", { name: "Gửi hồ sơ" })).toBeDisabled();
+  await choose(page, "Phòng ban", "Phòng thử nghiệm");
+  await choose(page, "Người xử lý", "Trưởng phòng thử nghiệm");
+  await confirmation.getByRole("button", { name: "Gửi hồ sơ" }).click();
+  await expect(confirmation).toHaveCount(0);
+  await as(page, head);
+  await page.goto(url, navigation);
+  await page.getByRole("button", { name: "Chuyển thẳng", exact: true }).click();
+  await expect(assignments).toHaveCount(0);
+  await confirmation.getByRole("button", { name: "Quay lại" }).click();
+  await page.getByRole("button", { name: "Xin ý kiến hai phòng", exact: true }).click();
+  const submit = confirmation.getByRole("button", { name: "Xin ý kiến hai phòng" });
+  const select = async (branch: string, label: string, value: string) => {
+    await assignments.getByRole("group", { name: new RegExp(branch) }).getByRole("combobox", { name: label }).click();
+    await page.getByRole("option", { name: value }).click();
+  };
+  await expect(assignments.getByRole("group")).toHaveCount(2);
+  await select("Kỹ thuật", "Phòng ban", "Phòng thử nghiệm");
+  await select("Kỹ thuật", "Người xử lý", "IT thử nghiệm");
+  await expect(submit).toBeDisabled();
+  await select("Tài chính", "Phòng ban", "Phòng thử nghiệm");
+  await select("Tài chính", "Người xử lý", "Trưởng phòng thử nghiệm");
+  await expect(submit).toBeEnabled();
+  await select("Tài chính", "Phòng ban", "Phòng mới");
+  await expect(submit).toBeDisabled();
+  await select("Tài chính", "Người xử lý", "Nguyễn An");
+  await expect(submit).toBeEnabled();
+  const hideDevBadge = "nextjs-portal { display: none }";
+  await assignments.screenshot({ path: test.info().outputPath("phan-cong-song-song.png"), style: hideDevBadge });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => document.documentElement.classList.add("dark"));
+  await expect(assignments).toContainText("Đã phân công 2/2");
+  expect(await assignments.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await assignments.screenshot({ path: test.info().outputPath("phan-cong-mobile.png"), style: hideDevBadge });
+  await submit.click();
+  await expect(confirmation).toHaveCount(0);
+  const pending = await db.buoc_xu_ly_quy_trinh.findMany({
+    where: { ho_so_quy_trinh_id: record.id, trang_thai: "PENDING" }, include: { buoc_mau: true },
+  });
+  expect(pending).toHaveLength(2);
+  expect(pending.find(step => step.buoc_mau.loai_buoc === "TASK")?.nguoi_duoc_giao_id).toBe(it.employee_id);
+  expect(pending.find(step => step.buoc_mau.loai_buoc === "APPROVAL")?.nguoi_duoc_giao_id).toBe(reviewer.employee_id);
 });

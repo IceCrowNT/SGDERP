@@ -2,7 +2,7 @@ import { isPositiveId } from "./shared/navigation";
 
 const workflowTabs = ["mine", "inbox", "all", "templates", "documents"] as const;
 type WorkflowTab = (typeof workflowTabs)[number];
-const catalogStatuses = ["ALL", "PUBLISHED", "DRAFT", "RETIRED"] as const;
+const catalogStatuses = ["ACTIVE", "ALL", "PUBLISHED", "DRAFT", "RETIRED"] as const;
 export type WorkflowCatalogFilter = { query: string; status: (typeof catalogStatuses)[number] };
 
 export function workflowWorkspaceState(params: Pick<URLSearchParams, "get">) {
@@ -12,7 +12,7 @@ export function workflowWorkspaceState(params: Pick<URLSearchParams, "get">) {
     ? Number(template) : undefined;
   const catalog = tab === "templates" || templateId ? {
     query: params.get("q") ?? "",
-    status: catalogStatuses.find(status => status === params.get("status")) ?? "ALL",
+    status: catalogStatuses.find(status => status === params.get("status")) ?? "ACTIVE",
   } satisfies WorkflowCatalogFilter : undefined;
   return { tab, templateId, catalog };
 }
@@ -26,7 +26,7 @@ export function workflowWorkspaceHref(tab?: WorkflowTab, templateId?: number, ca
   }
   if (catalog && (tab === "templates" || params.has("template"))) {
     if (catalog.query) params.set("q", catalog.query);
-    if (catalog.status !== "ALL") params.set("status", catalog.status);
+    if (catalog.status !== "ACTIVE") params.set("status", catalog.status);
   }
   return params.size ? `/workflows?${params}` : "/workflows";
 }

@@ -46,7 +46,9 @@ export function PaymentRequestLayout({ current, deskHref, received = false, prog
 }) {
   return <section className="@container w-full min-w-0 space-y-2.5">
     <nav aria-label="Đường dẫn" className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm">
-      <Link className="inline-flex min-h-10 items-center text-muted-foreground hover:underline sm:min-h-9" href={deskHref ?? "/demo/ke-toan"}>{deskHref ? "Hộp việc của tôi" : "Tài chính"}</Link>
+      <Link className="inline-flex min-h-10 items-center text-muted-foreground hover:underline sm:min-h-9" href={deskHref ?? "/demo/ke-toan"}>
+        {deskHref ? (deskHref.startsWith("/?desk=work") ? "Hộp việc của tôi" : "Bàn làm việc") : "Tài chính"}
+      </Link>
       <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       {current ? <>
         <Link className="inline-flex min-h-10 items-center text-muted-foreground hover:underline sm:min-h-9" href={received ? paymentRequestsPath + "?view=received" : paymentRequestsPath}>Đề nghị thanh toán</Link>

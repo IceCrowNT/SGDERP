@@ -1,13 +1,13 @@
 import { Check, CircleCheck, Clock3, FileDown, Handshake, Loader2, PencilLine, Repeat2, RotateCcw, Send, Trash2, Undo2 } from "lucide-react";
-import { contractVersionName, contractWordType, type ContractDetailData, type ContractPhase4, type NegotiationEdit } from "@/lib/contract";
+import { contractWordType, finalRoleLabels, rolesInScope, type ContractDetailData, type ContractPhase4, type NegotiationEdit } from "@/lib/contract";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { ContractAction } from "./ContractActionDialog";
-import { ContractFilePicker } from "./ContractFilePicker";
 import { ContractOffice } from "./ContractOffice";
 import { ContractSuggestionDiff } from "./ContractInlineSuggestion";
 import { approved, changeRequest, negotiationLabel, scopeLabels } from "./contract-progress";
+import { reviewDocumentName } from "./contract-view";
 
 export type NegotiationTools = {
   editing: boolean;
@@ -38,7 +38,7 @@ export function ContractNegotiation({data, phase, tools, viewingOther, goBack, o
   const fileDraft = !data.negotiationDraft || data.negotiationDraft.source === "word";
   const mustCheck = phase.required || external;
   const author = data.canNegotiate ? "Bạn" : data.author;
-  const version = contractVersionName(data).toLowerCase();
+  const version = reviewDocumentName(data).replace(/^Bản/, "bản");
   const request = changeRequest(data);
   const mine = phase.turns.filter(t => data.canReview && t.mine && t.state === "pending");
   const delegate = checking && (data.canAssign || data.canRecall);
@@ -66,12 +66,14 @@ export function ContractNegotiation({data, phase, tools, viewingOther, goBack, o
         <h2 className={cn("text-base font-semibold text-pretty", complete ? "text-positive-ink" : request ? "text-warning-ink" : "text-transfer-ink")}>
           {heading}
         </h2>
-        {request && <p className="whitespace-pre-line @max-[55rem]:max-h-24 @max-[55rem]:overflow-y-auto"><strong>{request.role} · {request.actor || request.recipient}</strong> yêu cầu sửa. {request.reason}</p>}
+        {request && <p className="whitespace-pre-line @max-[55rem]:max-h-24 @max-[55rem]:overflow-y-auto"><strong>{request.role} · {request.actor || request.recipient}</strong> {request.stepCode === "DUYET_DONG_THOI" ? "đã từ chối" : "yêu cầu sửa"}. {request.reason}</p>}
         {negotiating && <>
           {(confirming || external || phase.required) && !data.canNegotiate && <p>Người lập · {data.author}</p>}
-          {confirming && data.canNegotiate && !!data.mandatoryChanges && <p>{data.mandatoryChanges} chỉnh sửa cần xác nhận</p>}
+          {confirming && data.canNegotiate && (data.legalWord?.draft
+            ? <p>Bản Pháp chế{data.mandatoryChanges ? " và các chỉnh sửa đã ghi" : ""} cần xác nhận</p>
+            : !!data.mandatoryChanges && <p>{data.mandatoryChanges} chỉnh sửa cần xác nhận</p>)}
           {!confirming && !external && data.canNegotiate && <p>{phase.required
-            ? "Cần thẩm định lại kể cả khi giữ nguyên văn bản."
+            ? "Gửi bản này cho các phòng cần thẩm định lại."
             : "Giữ nguyên nội dung thì chuyển duyệt đồng thời."}</p>}
           {data.canNegotiate && phase.stage === "ready" && !mustCheck && phase.finalIssue && <p className="text-warning-ink">{phase.finalIssue}</p>}
           {data.canNegotiate && data.submitBlockedReason && <p className="text-warning-ink">{data.submitBlockedReason}</p>}
@@ -101,8 +103,6 @@ export function ContractNegotiation({data, phase, tools, viewingOther, goBack, o
       {fileDraft && data.canEditNegotiationWord && data.workingFile?.mime === contractWordType &&
         <ContractOffice contractId={data.id} fileId={data.workingFile.id} revision={data.revision}
           mime={data.workingFile.mime} disabled={busy} onSaved={tools.onDraftSaved} />}
-      {fileDraft && <ContractFilePicker contractId={data.id} revision={data.revision} replacing negotiatedVersion={data.version}
-        disabled={busy} onImported={tools.onDraftSaved} />}
       {external && <Button variant="ghost" tone="danger" disabled={busy} onClick={tools.onDiscard}>
         <Trash2 aria-hidden />Bỏ bản nháp
       </Button>}
@@ -118,8 +118,17 @@ export function ContractNegotiation({data, phase, tools, viewingOther, goBack, o
 }
 
 export function ReviewTurns({phase, preview = false}: {phase: ContractPhase4; preview?: boolean}) {
+  const roles = !preview && phase.scope ? rolesInScope(phase.scope) : phase.turns.map(turn => turn.role);
   return <ul className="divide-y text-sm">
-    {phase.turns.map(turn => {
+    {roles.map(role => {
+      const turn = phase.turns.find(item => item.role === role);
+      if (!turn) return <li key={role} className="flex min-w-0 items-center gap-2 py-1.5 text-muted-foreground last:pb-0">
+        <span aria-hidden className="size-5 shrink-0 rounded-full border border-dashed border-current" />
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2">
+          <span>{finalRoleLabels[role]}</span>
+          <span className="text-xs">Chưa đến lượt</span>
+        </div>
+      </li>;
       const done = approved(turn);
       const Icon = done ? Check : Clock3;
       const label = turn.state === "auto" ? (preview ? "Sẽ tự duyệt" : "Tự duyệt")

@@ -1,14 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getVisibleMenuGroups, matchesRoute, getPageContext } from "../../src/components/layout/Sidebar";
-import { annualNotificationHref, notificationReturnHref } from "../../src/lib/notification-navigation";
-import { annualReturnHref, returnLabel } from "../../src/lib/return-navigation";
+import { getVisibleMenuGroups, matchesRoute, getPageContext, menuGroups } from "../../src/components/layout/Sidebar";
+import { workIcons } from "../../src/components/layout/NavigationIcon";
+import type { DeskInbox } from "../../src/components/tasks/desk-inbox";
+import { annualNotificationHref, noticeHref, notificationReturnHref } from "../../src/lib/notification-navigation";
+import { annualReturnHref, dashboardOrigin, dashboardReturnHref, isDashboardTab, recognizedReturnHref, returnLabel } from "../../src/lib/return-navigation";
+import { contractBackHref } from "../../src/lib/validations/contract";
 import { systemAccess } from "../../src/lib/system-access";
 import type { SessionUser } from "../../src/lib/auth";
 
 const base: SessionUser = { userId: 1, username: "test", fullName: "Test", employeeCode: "", companyId: 1, roleCodes: [], permissions: {} };
 const paths = (session: SessionUser) => getVisibleMenuGroups(session).flatMap(g => g.items.map(i => i.href));
 const permissionGatedPaths = (session: SessionUser) => paths(session).filter(path => !path.startsWith("/demo/") && !["/accounting/requests", "/accounting/suppliers"].includes(path));
+
+test("each inbox source uses the icon and tone of its own menu entry", () => {
+  const destinations = {
+    task: "/tasks", workflow: "/workflows", contract: "/contracts", payment: "/accounting/requests", plan: "/plans",
+  } satisfies Record<DeskInbox["rows"][number]["kind"], string>;
+  for (const kind of Object.keys(destinations) as (keyof typeof destinations)[]) {
+    const href = destinations[kind];
+    const group = menuGroups.find(g => g.items.some(item => item.href === href));
+    assert.ok(group, href);
+    assert.equal(workIcons[kind].icon, group.items.find(item => item.href === href)?.icon, href);
+    assert.equal(workIcons[kind].tone, group.tone, href);
+  }
+});
 
 test("finance is visible while the customer and project prototypes keep their direct links", () => {
   const groups = getVisibleMenuGroups(base).map(group => [group.title, group.items.map(item => item.href)]);
@@ -79,9 +95,43 @@ test("annual item back links restore the originating work view and pagination", 
   }
 });
 
+test("sáu thẻ Bàn làm việc giữ hội thoại và lọc Hộp việc độc lập với Đến lượt tôi", () => {
+  for (const tab of ["ai", "work", "overview", "inbox", "calendar", "quick"]) {
+    assert.ok(isDashboardTab(tab));
+    const params = new URLSearchParams({ desk: tab, view: "sent", inboxView: "approve", page: "2", aiChat: "new", aiWork: "8", other: "no" });
+    const expected = `/?desk=${tab}&view=sent${tab === "inbox" ? "&inboxView=approve" : ""}&page=2&aiChat=new&aiWork=8`;
+    assert.equal(dashboardReturnHref(tab, params), expected);
+    assert.equal(recognizedReturnHref("/?" + params), expected);
+    assert.equal(notificationReturnHref("/", params), expected);
+    assert.equal(returnLabel(expected), "Về Bàn làm việc");
+  }
+  for (const view of ["actionable", "approve", "following", "ended", "coordination", "draft"]) {
+    const href = "/?desk=inbox&inboxView=" + view;
+    assert.equal(dashboardOrigin(href), href);
+  }
+  assert.equal(dashboardOrigin("/?desk=inbox&inboxView=sent&next=other"), "/?desk=inbox");
+  for (const href of [null, "/?desk=unknown", "/tasks", "//example.org/?desk=overview", ["/?desk=calendar"]]) {
+    assert.equal(dashboardOrigin(href), null);
+    assert.equal(contractBackHref(href), "/contracts");
+  }
+  assert.equal(contractBackHref("/contracts?view=pending&unexpected=x"), "/contracts?view=pending");
+});
+
+test("mở liên tiếp thông báo từ thẻ cá nhân vẫn quay lại đúng góc nhìn", () => {
+  for (const back of ["/?desk=overview", "/?desk=inbox&inboxView=following", "/?desk=calendar", "/?desk=quick&aiChat=5"]) {
+    for (const source of ["task", "workflow", "paymentRequest", "contract"] as const) {
+      const detail = new URL(noticeHref({ source, targetId: 8 }, back), "https://erp.invalid");
+      assert.equal(notificationReturnHref(detail.pathname, detail.searchParams), back);
+    }
+    const report = new URL(noticeHref({ source: "contract", targetId: 8, reportId: 12 }, back), "https://erp.invalid");
+    assert.equal(report.searchParams.get("reportId"), "12");
+    assert.equal(contractBackHref(report.searchParams.get("back")), back);
+  }
+});
+
 test("opening a plan alert returns to its actual source and never links back to itself", () => {
   for (const source of [
-    "/?desk=work&view=following&page=3", "/?desk=ai&aiChat=27",
+    "/?desk=work&view=following&page=3", "/?desk=ai&aiChat=27", "/?desk=inbox&inboxView=approve", "/?desk=calendar",
     "/workflows?tab=documents", "/workflows?template=13&q=taxi&status=PUBLISHED",
     "/plans", "/plans?year=2026&view=blocked&q=HCNS", "/plans?year=2026&view=overdue&q=HCNS&planId=12",
     "/tasks", "/tasks?tab=requested&search=HCNS&page=2",
@@ -122,10 +172,10 @@ test("system overview is available only through an authorized child area", () =>
 
 test("system domains remain independent and password gate closes all of them", () => {
   assert.deepEqual(systemAccess({ ...base, permissions: { LOCATIONS: "VIEW" } }), {
-    accounts: false, roles: false, locations: true, audit: false, settings: false,
+    accounts: false, roles: false, locations: true, audit: false, settings: false, deadlines: false,
   });
   assert.deepEqual(systemAccess({ ...base, aiActions: ["VIEW_USAGE"] }), {
-    accounts: false, roles: false, locations: false, audit: false, settings: true,
+    accounts: false, roles: false, locations: false, audit: false, settings: true, deadlines: false,
   });
   assert.ok(Object.values(systemAccess({ ...base, mustChangePassword: true, permissions: { ROLES: "MANAGE", ACCOUNTS: "MANAGE" }, aiActions: ["MANAGE_CONNECTIONS"] })).every(v => !v));
 });

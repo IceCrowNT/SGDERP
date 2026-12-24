@@ -7,7 +7,7 @@ import { readContractDraft, readNewContractDraft } from "@/actions/contract-ai";
 import { Button } from "@/components/ui/button";
 import type { ContractAiField, ContractEvidence, ContractReading, ContractReference } from "@/lib/contract-ai-extract";
 import type { ContractDraftInput } from "@/lib/contract";
-import type { ContractClauseReport } from "@/lib/contract-ai-clauses";
+import type { ClauseResult, ClauseStep } from "@/lib/contract-ai-clauses";
 import { createRequestId } from "@/lib/request-id";
 import { contractSourceForm, contractUploadIssue, type ContractFileChoice } from "./ContractFilePicker";
 import { formatAmount } from "./contract-view";
@@ -34,9 +34,8 @@ export function SuggestedChange({ name, item, value, accept, disabled }: Evidenc
 
 export function ContractAiNotice({ automatic = false }: { automatic?: boolean }) {
   return <p className="text-xs leading-5 text-muted-foreground">
-    {automatic ? "Khi bật AI, chọn tệp sẽ gọi OpenAI hai lần" : "Rà soát sẽ gọi OpenAI hai lần"} và có thể tính phí.
-    Phiên 1 đọc thông tin chung, gồm tên và mã số thuế doanh nghiệp.
-    Phiên 2 đọc điều khoản sau khi ERP che các định danh tìm thấy và thay số tiền, ngày tháng bằng mã. Tệp gốc ở ERP.
+    {automatic ? "Khi bật AI, OpenAI tự đọc từng phần khi bạn chọn tệp." : "OpenAI sẽ rà soát từng phần của hợp đồng."} Mỗi lượt có thể tính phí.
+    OpenAI có thể thấy dữ liệu nhạy cảm khi xuất hiện lần đầu. Các lượt sau dùng mã thay cho thông tin đã nhận diện.
   </p>;
 }
 
@@ -54,7 +53,6 @@ type ReadStatus = "ready" | "reading" | "reviewing";
 type ReadingState = ContractReading & { aiAvailable: boolean; reviewed: boolean; notice?: string };
 type Source = { id: number; revision: number; fileId: number };
 type NewSource = { file: ContractFileChoice; sha256?: string };
-type ClauseResult = { success: true; report: ContractClauseReport } | { success: false; error: string };
 type ClauseState = "pending" | ClauseResult;
 
 export function ReadingSummary({ reading, clauses }: { reading: ReadingState; clauses?: ClauseState }) {
@@ -69,10 +67,10 @@ export function ReadingSummary({ reading, clauses }: { reading: ReadingState; cl
     </span>
     {!!references && <span> · {references} thông tin tham khảo</span>}
     {!!reading.warnings.length && <span className="text-warning-ink"> · {reading.warnings.length} điểm cần kiểm tra</span>}
-    {waiting && <span className="block text-transfer-ink">Phiên 2 đang đọc điều khoản, số tiền và ngày tháng…</span>}
+    {waiting && <span className="block text-transfer-ink">Đang rà soát các điều khoản…</span>}
     {report && !!report.checkedCount && <span className="text-transfer-ink"> · {report.findings.length} lưu ý về điều khoản</span>}
-    {reading.notice && <span className="block text-warning-ink">{clauses && "Phiên 1 · "}{reading.notice}</span>}
-    {clauses && !waiting && !clauses.success && <span className="block text-warning-ink">Phiên 2 chưa hoàn tất.</span>}
+    {reading.notice && <span className="block text-warning-ink">{reading.notice}</span>}
+    {clauses && !waiting && !clauses.success && <span className="block text-warning-ink">Chưa rà soát hết điều khoản.</span>}
   </>;
 }
 
@@ -123,18 +121,27 @@ export function useContractReading(form: UseFormReturn<ContractDraftInput>, savi
     }
   }
 
-  async function showReading(turn: number, first: ReadingState, second?: Promise<ClauseResult>) {
+  async function showReading(turn: number, first: ReadingState, remaining?: Promise<ClauseStep>) {
     if (turn === counter.current) {
       setStatus("ready");
       setResult(first);
       fill(first);
-      setClauses(second ? "pending" : undefined);
+      setClauses(remaining ? "pending" : undefined);
     }
-    if (!second) return;
+    if (!remaining) return;
     // Vẫn chờ lượt cũ kết thúc khi đổi tệp để không chạy hai lượt cùng tài khoản.
     let answer: ClauseResult;
     try {
-      answer = await second;
+      let step = await remaining;
+      while ("interim" in step) {
+        if (turn === counter.current) {
+          const current = { ...first, ...step.interim };
+          setResult(current);
+          fill(current);
+        }
+        step = await step.next;
+      }
+      answer = step;
     } catch {
       answer = { success: false, error: "Mất kết nối khi đọc điều khoản. Các ô đã điền vẫn được giữ lại." };
     }
@@ -248,7 +255,7 @@ export function useContractReading(form: UseFormReturn<ContractDraftInput>, savi
   function panel(source: Source) {
     return <section className="space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
       {loading && <p role="status" className="flex items-center gap-2">
-        <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />{status === "reading" ? "Đang đọc văn bản…" : "Phiên 1 đang đọc thông tin chung và các bên…"}
+        <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />{status === "reading" ? "Đang đọc văn bản…" : "Đang đọc thông tin chung và các bên…"}
       </p>}
       {error && <p role="alert" className="text-negative-ink">{error}</p>}
       {result && <>

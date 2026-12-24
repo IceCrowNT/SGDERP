@@ -5,19 +5,18 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { demoModules } from "@/lib/demo-modules"
+import { demoNavigationTones, NavigationIcon, type NavigationTone, workIcons } from "./NavigationIcon"
 import { canViewSystemOverview } from "@/lib/system-access"
 import { canManageAccounts } from "@/lib/account-access"
 import type { SessionUser } from "@/lib/auth"
 import { canTask } from "@/lib/support-task-permissions"
-import { canAdministerAi, canAnnualPlan } from "@/lib/role-catalog"
+import { canAdministerAi, canAnnualPlan, canManageDeadlines, hasContractBusinessGrant } from "@/lib/role-catalog"
 import {
   LayoutDashboard,
   Users,
   Building2,
-  ListTodo,
   FolderKanban,
-  FileSignature,
-  CalendarDays,
+  Bell,
   BookOpenCheck,
   ShieldCheck,
   History,
@@ -39,22 +38,6 @@ export interface SubMenuItem {
   icon: LucideIcon
   badge?: string
   requiredModule?: string
-}
-
-const navigationTones = {
-  neutral: "text-nav-neutral",
-  green: "text-nav-green",
-  violet: "text-nav-violet",
-  ochre: "text-nav-ochre",
-} as const
-
-type NavigationTone = keyof typeof navigationTones
-
-function NavigationIcon({ icon: Icon, tone, active, collapsed = false }: {
-  icon: LucideIcon; tone: NavigationTone; active: boolean; collapsed?: boolean
-}) {
-  return <Icon aria-hidden="true" strokeWidth={2} className={cn("shrink-0", collapsed ? "size-[22px]" : "size-5",
-    active ? "text-nav-selected" : navigationTones[tone])} />
 }
 
 export interface MenuGroup {
@@ -99,7 +82,7 @@ export const menuGroups: MenuGroup[] = [
   ...demoModules.map((module): MenuGroup => {
     const href = `/demo/${module.slug}`
     return {
-      tone: ({ "kinh-doanh": "violet", "ke-toan": "green", bql: "ochre" } as const)[module.slug],
+      tone: demoNavigationTones[module.slug],
       id: module.slug, showInMenu: module.showInMenu, title: module.title, href, icon: module.icon,
       items: [
         { label: `Tổng quan ${module.title}`, href, icon: LayoutDashboard, badge: module.slug === "ke-toan" ? undefined : "Mẫu" },
@@ -109,28 +92,27 @@ export const menuGroups: MenuGroup[] = [
     }
   }),
   {
-    id: "tasks", tone: "violet",
+    id: "tasks", ...workIcons.task,
     title: "Công việc",
     href: "/tasks/overview",
-    icon: ListTodo,
     defaultOpen: false,
     items: [
       { label: "Tổng quan công việc", href: "/tasks/overview", icon: LayoutDashboard },
-      { label: "Công việc của tôi", href: "/tasks", icon: ListTodo },
+      { label: "Công việc của tôi", href: "/tasks", icon: workIcons.task.icon },
       { label: "Việc phòng ban", href: "/tasks/department", icon: FolderKanban },
     ],
   },
   {
-    id: "annual-plans", tone: "ochre", title: "Kế hoạch năm", icon: CalendarDays,
-    items: [{ label: "Kế hoạch năm", href: "/plans", icon: CalendarDays }],
+    id: "annual-plans", title: "Kế hoạch năm", ...workIcons.plan,
+    items: [{ label: "Kế hoạch năm", href: "/plans", icon: workIcons.plan.icon }],
   },
   {
-    id: "contracts", tone: "green", title: "Hợp đồng", icon: FileSignature,
-    items: [{label: "Hợp đồng", href: "/contracts", icon: FileSignature}],
+    id: "contracts", title: "Hợp đồng", ...workIcons.contract,
+    items: [{label: "Hợp đồng", href: "/contracts", icon: workIcons.contract.icon}],
   },
   {
-    id: "workflow", tone: "violet", title: "Quy trình", icon: FolderKanban, requiredModule: "WORKFLOW", defaultOpen: true,
-    items: [{label: "Quy trình", href: "/workflows", icon: FolderKanban, badge: "Thử"}],
+    id: "workflow", title: "Quy trình", ...workIcons.workflow, requiredModule: "WORKFLOW", defaultOpen: true,
+    items: [{label: "Quy trình", href: "/workflows", icon: workIcons.workflow.icon, badge: "Thử"}],
   },
   {
     id: "system", tone: "neutral",
@@ -145,6 +127,7 @@ export const menuGroups: MenuGroup[] = [
       { label: "Vai trò và phân quyền", href: "/roles", icon: ShieldCheck, requiredModule: "ROLES" },
       { label: "Vị trí & không gian", href: "/locations", icon: MapPin, requiredModule: "LOCATIONS" },
       { label: "Quản trị AI", href: "/settings/ai", icon: Bot },
+      { label: "Cài đặt thông báo", href: "/settings/deadlines", icon: Bell },
       { label: "Nhật ký hoạt động", href: "/audit-logs", icon: History, requiredModule: "AUDIT" },
     ],
   },
@@ -155,12 +138,13 @@ export function getVisibleMenuGroups(session?: SessionUser | null) {
   const ticket = canTask(session?.taskActions)
   return menuGroups.filter(group => group.showInMenu !== false).map(group => ({ ...group, items: group.items.filter(item => {
     if (!session || session.mustChangePassword) return false;
-    if (group.id === "contracts") return Boolean(session.contractActions?.length || session.hasContractRecords);
+    if (group.id === "contracts") return Boolean(hasContractBusinessGrant(session) || session.hasContractRecords);
     if (group.id === "tasks") return ticket || plan;
     if (group.id === "annual-plans") return plan;
     if (item.href === "/system") return canViewSystemOverview(session);
     if (item.href === "/accounts") return canManageAccounts(session);
     if (item.href === "/settings/ai") return canAdministerAi(session);
+    if (item.href === "/settings/deadlines") return canManageDeadlines(session);
     const moduleCode = item.requiredModule ?? group.requiredModule;
     return !moduleCode || ["VIEW", "MANAGE"].includes(session?.permissions[moduleCode] ?? "");
   }) })).filter(group => group.items.length > 0);

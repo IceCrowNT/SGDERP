@@ -9,7 +9,7 @@ import { contractVersionName, type ContractDetailData } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { ContractProgressDiagram } from "./ContractProgressDiagram";
 import { ReviewTurns } from "./ContractNegotiation";
-import { getContractProgress, type ContractProgress } from "./contract-progress";
+import { getContractProgress, inactiveContractStep, type ContractProgress } from "./contract-progress";
 
 type Props = {
   data: ContractDetailData;
@@ -36,10 +36,8 @@ function ExpandedProgressHeader({ data, progress }: { data: ContractDetailData; 
       </ul>
     </div>
     {data.phase4 && data.status === "THAM_DINH_LAI"
-      ? <div className="space-y-2 rounded-lg border p-2.5">
+      ? <div className="rounded-lg border p-2.5">
         <ReviewTurns phase={data.phase4} />
-        {data.phase4.turns.some(t => t.role === "KE_TOAN_TRUONG" && t.state === "pending") &&
-          <p className="border-t pt-2 text-xs text-muted-foreground">Trưởng phòng Kế toán duyệt sau Kế toán trưởng.</p>}
       </div>
       : data.status !== "THUONG_THAO" && <div className={cn("flex gap-2 rounded-lg p-2.5 text-sm",
       current.state === "done" ? "bg-status-complete-soft text-positive-ink" : current.state === "cancelled" ? "bg-negative/10 text-negative-ink"
@@ -89,6 +87,7 @@ function ProgressViews({ data, viewingVersion, children, expanded, action }: Pro
 }
 
 export function ContractProgressPanel(props: Props) {
+  if (inactiveContractStep(props.data)) return <div className="min-h-0 overflow-y-auto p-4">{props.children}</div>;
   return <Dialog>
     <ProgressViews {...props} expanded={false} action={
       <DialogTrigger asChild>

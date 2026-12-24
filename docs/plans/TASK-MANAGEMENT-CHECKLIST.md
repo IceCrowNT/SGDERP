@@ -39,7 +39,7 @@ Phiếu mới nhập tay có hạng mục Khác, tính chất Khác và mức đ
 
 | Màn hình | Nội dung/thao tác chính |
 | --- | --- |
-| Thanh trên cùng của ERP | Chuông cạnh tài khoản gộp các cập nhật thành một mục cho mỗi việc. Dưới tiêu đề là hành động đang chờ người xem hoặc sự kiện gần nhất, kèm giờ/ngày ngắn gọn. Dấu chấm báo chưa đọc. Có bộ lọc **Cần bạn xử lý**. Mở một việc để xem hoặc đánh dấu đã đọc theo việc hay toàn bộ. Âm báo là tùy chọn. |
+| Thanh trên cùng của ERP | Chuông cạnh tài khoản gộp các cập nhật thành một mục cho mỗi việc. Dưới tiêu đề là hành động đang chờ người xem hoặc sự kiện gần nhất, kèm giờ/ngày ngắn gọn. Dấu chấm báo chưa đọc. Phiếu cần xử lý nằm trong [Việc mới hoặc Quá hạn](NOTIFICATION-MANAGEMENT-CHECKLIST.md#loc-chuong). Mở một việc để xem hoặc đánh dấu đã đọc theo việc hay toàn bộ. Âm báo là tùy chọn. |
 | Bàn làm việc → Trợ lý AI | Tra cứu theo tên, trạng thái hoặc việc đến lượt mình. Mở hồ sơ cạnh chat để xem lịch sử, nhận việc, gửi bằng chứng, báo xong hoặc nghiệm thu theo quyền. Chuông mở đúng việc trong tab này. |
 | Bàn làm việc → Đến lượt tôi | Lập phiếu giao việc và xem các việc cùng hồ sơ quy trình theo lượt xử lý, theo dõi hoặc kết quả. Việc kế hoạch đến lượt cập nhật cũng mở đúng hạng mục gốc từ đây. Bộ lọc điều phối dành cho người quản lý. |
 | Công việc → Tổng quan | Bấm tên phân hệ để mở các việc chờ nhận, chờ nghiệm thu và việc mình đang làm quá hạn. Mỗi ô mở đúng danh sách. Bảng **Việc cần chú ý** dẫn thẳng tới hồ sơ. Người điều phối có thêm số việc chờ phân công và biểu đồ theo nhân viên trong phòng phụ trách. |
@@ -134,7 +134,7 @@ Người dùng đã yêu cầu triển khai; áp dụng D1–D5 dưới đây. D
 
 #### Nhắc hạn và thông báo trên điện thoại
 
-Đề xuất CV18 dùng [Hạn và nhắc việc chung](SYSTEM-SETTINGS-CHECKLIST.md#han-va-nhac-viec). Công việc giữ hạn nhập tay và xác định ai đang có trách nhiệm xử lý. Việc từ kế hoạch năm dùng mốc của hạng mục gốc.
+Đề xuất CV18 dùng [cơ chế phát nhắc](NOTIFICATION-MANAGEMENT-CHECKLIST.md#phat-nhac) sau khi nghiệm thu Hợp đồng. Công việc giữ hạn nhập tay và xác định ai đang có trách nhiệm xử lý. Việc từ kế hoạch năm dùng mốc của hạng mục gốc.
 
 **Đề xuất, chưa duyệt, chưa triển khai.** Giữ thông báo giao việc hiện có. Thử trước với phiếu có hạn cụ thể đến giờ, phút. Cả hai lời nhắc đều mở đúng phiếu từ [chuông cá nhân](PROFILE-DASHBOARD-CHECKLIST.md). [Microsoft Planner](https://support.microsoft.com/en-us/planner/stay-updated-with-notifications-in-planner) cũng báo cho người được giao khi gần hoặc quá hạn. Các mốc dưới đây là đề xuất riêng cho Sao Đỏ, theo giờ Việt Nam.
 
@@ -495,7 +495,7 @@ Mỗi tài khoản nhận một thông báo cho mỗi sự kiện. Người vừ
 
 - **Cuối tuần cho CV18.** Dùng [phòng của người nhận hoặc phòng đích](../../src/lib/support-task-access.ts) và [cây đơn vị HR](../../src/lib/hr-overview.ts) để kiểm tra đơn vị có nằm trong nhánh Ban QLDA theo định danh cùng công ty. Khi đổi phòng, chuyển nhánh hoặc bàn giao, tính lại lời nhắc chưa gửi của phiếu và kiểm tra lại trước khi gửi. Không thêm dữ liệu lịch HR.
 - **CV18.** [Chuông](../../src/components/layout/use-notification-alerts.ts) kiểm tra mỗi 30 giây khi trang hiển thị. Đề xuất máy chủ lên lịch theo từng mốc tại A.5 và rà mỗi phút để bù lượt bị lỡ sau gián đoạn. [Điều kiện quá hạn](../../src/actions/support-task.ts) là giờ máy chủ vượt hạn và phiếu còn chờ nhận, đang làm hoặc cần bổ sung. Mốc hẹn là mục tiêu xử lý, [bộ hẹn giờ Node.js](https://nodejs.org/api/timers.html#settimeoutcallback-delay-args) có thể chạy muộn. Kiểm tra lại hạn, trạng thái, công ty, người nhận và quyền khi ghi. Chống lặp theo phiếu, hạn, loại nhắc và tài khoản, độc lập với phiên bản thao tác tại DB.5. Không tạo thao tác giả trong lịch sử. Khi chạy bù, loại mốc sớm nếu đã quá hạn.
-- **CV19.** Dùng [Web Push trên Next.js](https://nextjs.org/docs/app/guides/progressive-web-apps) qua HTTPS sau khi ghi chuông thành công. Trên [Chrome Android](https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=vi) người dùng mở trang ERP. Trên [iOS 16.4 trở lên](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) cần thêm ứng dụng web vào Màn hình chính rồi mở từ biểu tượng. Cả hai chỉ xin quyền khi người dùng bấm bật. Gỡ liên kết thiết bị khi đăng xuất, kiểm tra quyền trước khi gửi và mở. Giới hạn [thời gian lưu tin chờ gửi](https://datatracker.ietf.org/doc/html/rfc8030#section-5.2) theo hiệu lực lời nhắc. Thời điểm thiết bị hiển thị phụ thuộc kết nối và cài đặt hệ điều hành.
+- **CV19.** Đề xuất dùng [kênh thông báo trên thiết bị](NOTIFICATION-MANAGEMENT-CHECKLIST.md#thiet-bi) sau khi ghi chuông. Thử riêng thao tác mở một phiếu, gộp nhiều việc cùng mốc và ngừng gửi khi bàn giao hoặc đổi hạn.
 
 ### B.3. Trạng thái, thời gian và đồng thời
 

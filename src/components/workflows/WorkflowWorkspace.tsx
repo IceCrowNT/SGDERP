@@ -12,6 +12,7 @@ import { canWorkflow } from "@/lib/role-catalog";
 import { EmptyPanel } from "@/components/ui/feature-overview";
 import { workflowDetailHref } from "@/lib/return-navigation";
 import { workflowWorkspaceHref, workflowWorkspaceState } from "@/lib/workflow-navigation";
+import type { WorkflowTemplateCommand } from "@/lib/validations/workflow";
 import { Button } from "@/components/ui/button";
 import { WorkflowStatusBadge } from "./WorkflowStatusBadge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -21,6 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import { DraftDialogContent } from "./WorkflowForms";
 import { WorkflowTemplateDesigner } from "./WorkflowTemplateDesigner";
@@ -31,6 +33,24 @@ type Data = Extract<
   { success: true }
 >;
 type Template = Data["templates"][number];
+const templateCommands = {
+  PUBLISH: {
+    title: "Phát hành", tone: "positive",
+    description: "Phát hành sẽ khóa nội dung mẫu và thay phiên bản đang phát hành cùng mã. Hồ sơ đang xử lý vẫn giữ bản cũ.",
+  },
+  RETIRE: {
+    title: "Ngừng dùng", tone: "danger",
+    description: "Ngừng nhận hồ sơ mới. Hồ sơ đang xử lý tiếp tục bình thường.",
+  },
+  COPY: {
+    title: "Tạo phiên bản mới từ", tone: undefined,
+    description: "Tạo bản nháp mới từ mẫu này. Bản hiện tại vẫn được giữ nguyên.",
+  },
+  DELETE: {
+    title: "Xóa vĩnh viễn", tone: "danger",
+    description: "Bạn sẽ xóa riêng phiên bản này và không thể khôi phục. Các phiên bản khác vẫn được giữ nguyên.",
+  },
+} as const;
 const recordFilters = [
   { value: "mine", label: "Hồ sơ tôi gửi" },
   { value: "inbox", label: "Chờ tôi xử lý" },
@@ -52,8 +72,10 @@ export function WorkflowWorkspace({ data }: { data: Data }) {
   const [pending, start] = useTransition();
   const [confirmation, setConfirmation] = useState<{
     template: Template;
-    command: "PUBLISH" | "RETIRE" | "COPY";
+    command: WorkflowTemplateCommand;
   } | null>(null);
+  const commandInfo = confirmation && templateCommands[confirmation.command];
+  const deleting = confirmation?.command === "DELETE";
   const manage = canWorkflow(data.actions, "MANAGE");
   const { tab, templateId, catalog } = workflowWorkspaceState(search);
   const defaultTab = templateId || (data.canDesign && !data.templates.length) ? "templates" : "mine";
@@ -66,6 +88,22 @@ export function WorkflowWorkspace({ data }: { data: Data }) {
   const completedRecords = data.records.filter(record => record.status === "COMPLETED");
   const publishedTemplates = data.templates.filter(template => template.status === "PUBLISHED");
   const openTemplateVersion = (id: number) => router.replace(`/workflows?template=${id}#workflow-template-${id}`, { scroll: false });
+  const confirmTemplateCommand = () => start(async () => {
+    if (!confirmation) return;
+    const { template, command } = confirmation;
+    const result = await changeWorkflowTemplate({ id: template.id, version: template.version, command });
+    if (!result.success) {
+      toast.error(result.message);
+      return;
+    }
+    toast.success(result.message);
+    setConfirmation(null);
+    if (command === "COPY") return openTemplateVersion(result.id);
+    if (template.id === templateId && (command === "DELETE" || command === "RETIRE")) {
+      return router.replace(workflowWorkspaceHref("templates", undefined, catalog), { scroll: false });
+    }
+    router.refresh();
+  });
   const records = (mode: "mine" | "inbox" | "all") => {
     const inProgress = data.records.filter(record => record.status === "IN_PROGRESS");
     const inbox = inProgress.filter(record => data.employeeId !== null && record.assigneeIds.includes(data.employeeId));
@@ -195,7 +233,7 @@ export function WorkflowWorkspace({ data }: { data: Data }) {
             ready={ready}
             initialTemplateId={templateId}
             initialFilter={catalog}
-            onFilterChange={filters => window.history.replaceState(null, "", workflowWorkspaceHref("templates", templateId, filters))}
+            onFilterChange={(filters, linkedId) => window.history.replaceState(null, "", workflowWorkspaceHref("templates", linkedId, filters))}
             onCreateTemplate={() => setEditing(null)}
             onUseTemplate={(id, filters) => setDraft({ templateId: id, returnHref: workflowWorkspaceHref("templates", id, filters) })}
             onEdit={setEditing}
@@ -287,43 +325,22 @@ export function WorkflowWorkspace({ data }: { data: Data }) {
           if (!open && !pending) setConfirmation(null);
         }}
       >
-        <DialogContent className="w-[95vw] sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {confirmation?.command === "PUBLISH" ? "Phát hành" : confirmation?.command === "RETIRE" ? "Ngừng dùng" : "Tạo phiên bản mới từ"} {confirmation?.template.name} · v{confirmation?.template.revision}
+        <DialogContent className="max-h-[90dvh] w-[95vw] overflow-y-auto sm:max-w-lg">
+          <DialogHeader className="min-w-0 break-words">
+            <DialogTitle className="pr-6 leading-snug">
+              {commandInfo?.title} {confirmation?.template.name} · v{confirmation?.template.revision}
             </DialogTitle>
             <DialogDescription>
-              {confirmation?.command === "PUBLISH"
-                ? "Phát hành sẽ khóa nội dung mẫu và thay phiên bản đang phát hành cùng mã. Hồ sơ đang xử lý vẫn giữ bản cũ."
-                : confirmation?.command === "RETIRE"
-                  ? "Ngừng nhận hồ sơ mới. Hồ sơ đang xử lý tiếp tục bình thường."
-                  : "Tạo bản nháp mới từ mẫu này. Bản hiện tại vẫn được giữ nguyên."}
+              {deleting && <span className="mb-2 block font-medium text-foreground">Mã mẫu {confirmation.template.code}</span>}
+              {commandInfo?.description}
             </DialogDescription>
           </DialogHeader>
-          <Button
-            tone={confirmation?.command === "RETIRE" ? "danger" : confirmation?.command === "PUBLISH" ? "positive" : undefined}
-            disabled={pending}
-            onClick={() =>
-              start(async () => {
-                if (!confirmation) return;
-                const r = await changeWorkflowTemplate({
-                  id: confirmation.template.id,
-                  version: confirmation.template.version,
-                  command: confirmation.command,
-                });
-                if (!r.success) {
-                  toast.error(r.message);
-                  return;
-                }
-                toast.success(r.message);
-                setConfirmation(null);
-                if (confirmation.command === "COPY") openTemplateVersion(r.id);
-                else router.refresh();
-              })
-            }
-          >
-            {pending ? "Đang lưu…" : "Xác nhận"}
-          </Button>
+          <DialogFooter>
+            <Button variant="outline" size="lg" disabled={pending} onClick={() => setConfirmation(null)}>Quay lại</Button>
+            <Button tone={commandInfo?.tone} size="lg" disabled={pending} onClick={confirmTemplateCommand}>
+              {deleting ? (pending ? "Đang xóa…" : "Xóa vĩnh viễn") : (pending ? "Đang lưu…" : "Xác nhận")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

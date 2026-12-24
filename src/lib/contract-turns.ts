@@ -1,4 +1,5 @@
 import type { hop_dong, Prisma } from "@prisma/client";
+import { openDeadline, type DeadlineSource } from "./contract-deadlines-server";
 import type { SessionUser } from "./auth";
 import { contractVersionName, type ContractScope, type ContractStatus } from "./contract";
 import { ContractReviewError, expertReview, type ContractRecipient } from "./contract-approval";
@@ -11,8 +12,8 @@ export const key = (h: hop_dong): RecordKey => ({ company_id: h.company_id, hop_
 
 // Chuông và bản in chỉ cần các mốc tạo bản, không cần đọc nội dung hay ý kiến.
 export const versionTurnFields = {
-  where: { buoc: "THUONG_THAO", quyet_dinh: { in: ["CHOT_THUONG_THAO", "GUI_THAM_DINH_LAI", "XAC_NHAN_ON_DINH"] } },
-  select: { quyet_dinh: true, phien_ban: { select: { so_phien_ban: true } } },
+  where: { OR:[{buoc:"THUONG_THAO"},{buoc:"THAM_DINH_LAI",quyet_dinh:"DONG_Y"}] },
+  select: { buoc:true,dot_xu_ly:true,quyet_dinh: true, phien_ban: { select: { so_phien_ban: true } } },
   orderBy: { id: "asc" },
 } satisfies Prisma.luot_xu_ly_hop_dongFindManyArgs;
 
@@ -24,7 +25,7 @@ export function submittedVersionName(h: {
   return contractVersionName({
     version: h.so_phien_ban_hien_tai,
     levelOneVersion: h.phien_ban_chot_muc_1?.so_phien_ban ?? null,
-    history: h.danh_sach_luot_xu_ly.map(t => ({ version: t.phien_ban.so_phien_ban, outcomeCode: t.quyet_dinh ?? "" })),
+    history: h.danh_sach_luot_xu_ly.map(t => ({ stepCode:t.buoc,round:t.dot_xu_ly,version: t.phien_ban.so_phien_ban, outcomeCode: t.quyet_dinh ?? "" })),
   }, version);
 }
 
@@ -71,12 +72,18 @@ export async function openRole(
   recipients: ContractRecipient[],
   shared: boolean,
   scope?: ContractScope,
+  source?: DeadlineSource,
 ) {
   if (!recipients.length) throw new ContractReviewError("Chưa có người nhận lượt xử lý.");
+  const deadlineId = await openDeadline(tx, round, step, role, recipients[0].employee, source);
+  // Khi giao lại, ngày tạo mặc định của PostgreSQL là đầu giao dịch, có thể trước lúc chờ khóa.
+  const reassignedAt = source && "reuse" in source ? new Date() : undefined;
   await tx.luot_xu_ly_hop_dong.createMany({
     data: recipients.map((r) => ({
       ...round,
       buoc: step,
+      han_xu_ly_id: deadlineId,
+      created_at: reassignedAt,
       vai_tro: role,
       pham_vi_tham_dinh_lai: scope,
       tai_khoan_giao_id: user.userId,
@@ -85,6 +92,7 @@ export async function openRole(
       trang_thai: shared ? "CHO_NHOM" : "CHO_XU_LY",
     })),
   });
+  return deadlineId;
 }
 
 // Một chuông cho mỗi tài khoản, kể cả khi người nhận có hai phiếu.
@@ -108,6 +116,14 @@ export async function setStep(
       dot_xu_ly: round.dot_xu_ly,
       phien_ban_ghi: { increment: 1 },
     },
+  });
+  // Chỉ đóng hạn sau khi đã ghi đủ lượt thay thế và các phiếu còn chờ.
+  await tx.han_xu_ly_hop_dong.updateMany({
+    where: {
+      ...key(h), ket_thuc_luc: null,
+      danh_sach_luot: { none: { trang_thai: { in: ["CHO_NHOM", "CHO_XU_LY"] }, ket_thuc_luc: null } },
+    },
+    data: { ket_thuc_luc: new Date() },
   });
   await syncPendingNotices(tx, h, pending, newlyAssigned);
 }
@@ -137,8 +153,9 @@ export async function openStep(
   role: string,
   recipients: ContractRecipient[],
   shared = expertReview(step),
+  source?: DeadlineSource,
 ) {
-  await openRole(tx, user, round, step, role, recipients, shared);
+  await openRole(tx, user, round, step, role, recipients, shared, undefined, source);
   await setStep(
     tx,
     h,

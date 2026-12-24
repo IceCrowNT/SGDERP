@@ -1,11 +1,18 @@
 import { contractReportPath } from "./contract-link";
 import { taskDetailHref } from "./task-navigation";
-import { annualReturnHref, dashboardReturnHref, recognizedReturnHref, safeReturnHref, workflowDetailHref } from "./return-navigation";
+import { annualReturnHref, dashboardOrigin, dashboardReturnHref, isDashboardTab, recognizedReturnHref, safeReturnHref, workflowDetailHref } from "./return-navigation";
 
 type NoticeDestination =
   | { source: "task" | "workflow" | "paymentRequest"; targetId: number }
   | { source: "contract"; targetId: number; reportId?: number | null }
   | { source: "plan" | "planItem"; targetId: number; planHref: string };
+
+// Giữ nguyên liên kết trong chat và thẻ cũ. Bốn thẻ cá nhân cần mở lại đúng góc nhìn.
+function personalNoticeHref(target: string, returnHref: string, key: "back" | "returnTo") {
+  const origin = dashboardOrigin(returnHref);
+  if (!origin || origin.startsWith("/?desk=ai") || origin.startsWith("/?desk=work")) return target;
+  return target + (target.includes("?") ? "&" : "?") + new URLSearchParams({ [key]: origin });
+}
 
 // Chuông và khung chat cùng mở đúng hồ sơ đã được phép đọc.
 export function noticeHref(notice: NoticeDestination, returnHref: string) {
@@ -13,10 +20,12 @@ export function noticeHref(notice: NoticeDestination, returnHref: string) {
     case "plan":
     case "planItem":
       return annualNotificationHref(notice.planHref, returnHref);
-    case "contract":
-      return notice.reportId ? contractReportPath(notice.targetId, notice.reportId) : `/contracts/${notice.targetId}`;
+    case "contract": {
+      const target = notice.reportId ? contractReportPath(notice.targetId, notice.reportId) : `/contracts/${notice.targetId}`;
+      return personalNoticeHref(target, returnHref, "back");
+    }
     case "paymentRequest":
-      return `/accounting/requests/${notice.targetId}`;
+      return personalNoticeHref(`/accounting/requests/${notice.targetId}`, returnHref, "returnTo");
     case "workflow":
       return workflowDetailHref(notice.targetId, returnHref);
     case "task":
@@ -41,11 +50,16 @@ export function annualNotificationHref(target: string, returnHref: string) {
 export function notificationReturnHref(pathname: string, params: URLSearchParams) {
   if (pathname === "/") {
     const desk = params.get("desk");
-    return dashboardReturnHref(desk === "work" || (!desk && params.has("view")) ? "work" : "ai", params);
+    const fallback = !desk && params.has("view") ? "work" : "ai";
+    return dashboardReturnHref(isDashboardTab(desk) ? desk : fallback, params);
   }
   // Mở nhiều thông báo liên tiếp vẫn quay lại đúng danh sách ban đầu.
   if (/^\/tasks\/[1-9]\d*$/.test(pathname)) return safeReturnHref(params.get("returnTo") ?? undefined);
   if (/^\/workflows\/[1-9]\d*$/.test(pathname)) return safeReturnHref(params.get("returnTo") ?? undefined, "/workflows");
+  if (/^\/(contracts|accounting\/requests)\/[1-9]\d*$/.test(pathname)) {
+    const origin = dashboardOrigin(params.get(pathname.startsWith("/contracts/") ? "back" : "returnTo"));
+    if (origin) return origin;
+  }
   if (/^\/plans\/[1-9]\d*$/.test(pathname) && params.has("returnTo")) {
     const origin = annualReturnHref(params.get("returnTo"), Number(pathname.slice("/plans/".length)));
     if (origin) return origin;

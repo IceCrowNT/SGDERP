@@ -226,10 +226,10 @@ Mẫu DRAFT được sửa. Khi phát hành, tên/nội dung/các bước đóng
 | ten | VarChar(255) | Ví dụ “Xác nhận đề nghị” |
 | huong_dan | Text? | Người xử lý cần làm gì |
 | loai_buoc | Enum | APPROVAL / TASK |
-| cach_chon_nguoi | Enum | SPECIFIC_EMPLOYEE / REQUESTER_DEPARTMENT_HEAD / REQUESTER |
+| cach_chon_nguoi | Enum | SPECIFIC_EMPLOYEE / REQUESTER_DEPARTMENT_HEAD / REQUESTER / PREVIOUS_ACTOR |
 | nguoi_chi_dinh_id | Int? FK nhan_su | Chỉ có giá trị khi chọn người cụ thể |
 
-Unique `(mau_quy_trinh_id, thu_tu)`; check thu_tu > 0. CHECK bắt buộc nguoi_chi_dinh_id có giá trị khi SPECIFIC_EMPLOYEE và null khi chọn head. Phát hành phải có ít nhất một bước, số thứ tự liên tục, không sửa bước của mẫu đã phát hành. Người được chỉ định phải cùng công ty.
+Unique `(mau_quy_trinh_id, thu_tu)`; check thu_tu > 0. CHECK bắt buộc nguoi_chi_dinh_id có giá trị khi SPECIFIC_EMPLOYEE và null với các cách chọn khác. Xem [phân công khi chuyển bước](plans/WORKFLOW-CHECKLIST.md#phân-công-khi-chuyển-bước). Phát hành phải có ít nhất một bước, số thứ tự liên tục, không sửa bước của mẫu đã phát hành. Người được chỉ định phải cùng công ty.
 
 Không lưu tên người vào đây để JOIN. Head chưa được ghi thành người cố định trong mẫu; đây là quy tắc xác định người tại thời điểm bước bắt đầu.
 
@@ -302,7 +302,7 @@ nhat_ky_hoat_dong hiện có ghi thao tác quản trị mẫu/head. lich_su_quy_
 - Mỗi bảng mới có unique `(id, company_id)` để làm đích FK cùng công ty. Tham chiếu cong_ty và người/phòng/tài khoản/mẫu phải kiểm tra công ty ở cả server và FK kép.
 - `ho_so_quy_trinh` và `buoc_mau_quy_trinh` thêm unique `(id, mau_quy_trinh_id, company_id)`. buoc_xu_ly_quy_trinh dùng FK `(ho_so_quy_trinh_id, mau_quy_trinh_id, company_id)` và `(buoc_mau_quy_trinh_id, mau_quy_trinh_id, company_id)` đến hai bảng này để không ghép một bước mẫu khác vào hồ sơ.
 - buoc_xu_ly_quy_trinh thêm unique `(id, ho_so_quy_trinh_id, company_id)`. History dùng FK `(buoc_xu_ly_quy_trinh_id, ho_so_quy_trinh_id, company_id)` để một sự kiện không trỏ sang bước của hồ sơ khác. ho_so_truoc_id cùng công ty, không cho tự trỏ chính mình.
-- FK nghiệp vụ dùng `onDelete: Restrict`. Mẫu/người/tài khoản đã được dùng không xóa cứng qua workflow; dùng ngừng phát hành, nghỉ việc hoặc khóa tài khoản. Bản đầu cho phép hủy nháp thay cho xóa, giữ lịch sử đơn giản.
+- Hồ sơ và hạng mục kế hoạch năm giữ `onDelete: Restrict` tới phiên bản mẫu. Riêng các bước mẫu dùng `onDelete: Cascade` khi xóa phiên bản chưa dùng. [Danh mục mẫu quy trình](plans/WORKFLOW-CHECKLIST.md#danh-mục-mẫu-quy-trình) quy định điều kiện xóa. Giữ hồ sơ kể cả khi hủy nháp, nhân sự nghỉ việc hoặc tài khoản bị khóa.
 - Quy tắc nhiều hàng (mẫu đã phát hành bất biến, đủ bước, bước phù hợp loại, thứ tự chuyển) kiểm tra trong transaction; ghi rõ phần nào cần trigger khi soạn migration. Partial index/CHECK tạo bằng SQL migration và tài liệu hóa vì không thể hiện hết qua Prisma schema.
 - Không thêm khóa/head/role dựa vào suy đoán từ dữ liệu nguồn. Gán người thực tế là bước cấu hình cần xác nhận trước pilot.
 

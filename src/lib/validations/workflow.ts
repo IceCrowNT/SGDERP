@@ -50,9 +50,10 @@ export const WorkflowTemplateCommandSchema = z
   .object({
     id,
     version: z.string(),
-    command: z.enum(["PUBLISH", "RETIRE", "COPY"]),
+    command: z.enum(["PUBLISH", "RETIRE", "COPY", "DELETE"]),
   })
   .strict();
+export type WorkflowTemplateCommand = z.infer<typeof WorkflowTemplateCommandSchema>["command"];
 export const WorkflowFormAnswersSchema = z.record(
   workflowFormFieldKeySchema,
   z.string().trim().max(4000, "Mỗi câu trả lời dài tối đa 4.000 ký tự"),
@@ -81,6 +82,11 @@ export const WorkflowCommandSchema = z
     stepVersion: z.string().datetime().optional(),
     edgeId: z.string().min(1).max(100).optional(),
     qrSignatureConfirmed: z.literal(true).optional(),
+    nextAssignments: z.array(z.object({
+      nodeId: z.string().min(1).max(100),
+      employeeId: id.max(2147483647),
+      departmentId: id.max(2147483647).nullable(),
+    }).strict()).max(64).optional(),
     formAnswers: WorkflowFormAnswersSchema.optional(),
     command: z.enum([
       "SUBMIT",
@@ -97,6 +103,12 @@ export const WorkflowCommandSchema = z
   })
   .strict()
   .superRefine((v, ctx) => {
+    if (v.nextAssignments !== undefined) {
+      if (v.command !== "SUBMIT" && v.command !== "FOLLOW_EDGE")
+        ctx.addIssue({ code: "custom", path: ["nextAssignments"], message: "Chỉ phân công khi gửi hồ sơ hoặc chuyển bước." });
+      if (new Set(v.nextAssignments.map(a => a.nodeId)).size !== v.nextAssignments.length)
+        ctx.addIssue({ code: "custom", path: ["nextAssignments"], message: "Mỗi bước chỉ nhận một phân công." });
+    }
     if ((v.command === "FOLLOW_EDGE") !== (v.edgeId !== undefined))
       ctx.addIssue({ code: "custom", path: ["edgeId"], message: "Chọn đường đi của bước hiện tại." });
     if (v.qrSignatureConfirmed && v.command !== "FOLLOW_EDGE")

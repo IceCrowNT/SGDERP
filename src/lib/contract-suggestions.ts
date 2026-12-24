@@ -1,4 +1,5 @@
 import type { Prisma, hop_dong, tep_hop_dong } from "@prisma/client";
+import { activeLegalWord } from "./contract-legal-state";
 import type { z } from "zod";
 import { storedContractAnchorSchema } from "@/lib/validations/contract";
 import { contractWordType, type ContractPhase4 } from "@/lib/contract";
@@ -63,11 +64,13 @@ export function acceptedWordChanges(...args: Parameters<typeof acceptedFileChang
 // Chỉ nháp dựng từ chính các quyết định trong đợt mới được chốt mà không thẩm định lại.
 // Nháp sửa tay từ trước 4.3 cũng phải đi qua nhánh thẩm định lại.
 export function negotiationStage(
-  ...args: Parameters<typeof acceptedFileChanges>
+  ...args: [...Parameters<typeof acceptedFileChanges>, legalHandoff?: boolean]
 ): NonNullable<ContractPhase4["stage"]> {
-  const [source, draft, round, items] = args;
-  const changes = acceptedFileChanges(...args);
+  const [source, draft, round, items, legalHandoff] = args;
+  const changes = acceptedFileChanges(source, draft, round, items);
   if (!changes) return "external";
+  // Tương thích hồ sơ cũ có bản Pháp chế đã bàn giao nhưng chưa chốt.
+  if (legalHandoff) return "decide";
   if (items.some(({ anchor }) => {
     const proposal = anchor?.suggestion;
     if (!proposal) return false;
@@ -86,15 +89,21 @@ export async function readNegotiationStage(
   const version = await tx.phien_ban_hop_dong.findFirstOrThrow({
     where: { ...scope, so_phien_ban: h.so_phien_ban_hien_tai },
     select: {
-      tep_nguon: { select },
-      danh_sach_y_kien: { where: { parent_id: null }, select: { vi_tri: true, noi_dung: true } },
+      id:true, tep_pdf_id:true, tep_nguon: { select },
+      danh_sach_y_kien: {
+        where: { parent_id: null, trang_thai: { not: "DA_XOA" },
+          NOT: { luot_xu_ly: { is: { buoc:"THUONG_THAO" } } } },
+        select: { tep_id:true, vi_tri: true, noi_dung: true },
+      },
     },
   });
   const draft = await tx.tep_hop_dong.findFirstOrThrow({
     where: { ...scope, id: h.tep_lam_viec_id ?? -1 }, select,
   });
-  return negotiationStage(version.tep_nguon, draft, h.dot_xu_ly, version.danh_sach_y_kien.map(c => ({
+  const handed = await activeLegalWord(tx,h,version.id);
+  const comments = version.danh_sach_y_kien.filter(c => c.tep_id === (handed?.pdf.id ?? version.tep_pdf_id));
+  return negotiationStage(handed?.source ?? version.tep_nguon, draft, h.dot_xu_ly, comments.map(c => ({
     anchor: storedContractAnchorSchema.safeParse(c.vi_tri).data,
     replacement: c.noi_dung,
-  })));
+  })), !!handed);
 }

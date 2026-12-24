@@ -57,6 +57,153 @@ before(async () => {
 });
 after(() => db.$disconnect());
 
+test('previous actor assigns exactly the chosen branches, validates recipients atomically and chooses again on return', async () => {
+  const dynamic = structuredClone(graph);
+  for (const node of dynamic.nodes) {
+    if (['B', 'C', 'D', 'F'].includes(node.id)) Object.assign(node, { assignment: 'PREVIOUS_ACTOR', employeeId: null });
+    if (node.id === 'D') node.kind = 'APPROVAL';
+    if (node.id === 'B') node.qrSignature = true;
+  }
+  dynamic.edges.push({ id: 'B-F', from: 'B', to: 'F', label: 'Chuyển trực tiếp' });
+  const saved = ok(await as(manager, () => A.saveWorkflowTemplate({
+    code: 'ASSIGN_NEXT', name: 'Phân công theo nhánh', description: '', diagram: dynamic,
+  })));
+  const t = await db.mau_quy_trinh.findUniqueOrThrow({ where: { id: saved.id } });
+  ok(await as(manager, () => A.changeWorkflowTemplate({ id: t.id, version: t.updated_at.toISOString(), command: 'PUBLISH' })));
+  const { id } = ok(await as(requester, () => A.saveWorkflowDraft({ templateId: t.id, title: 'Phân công', content: 'Thử giao theo nhánh.' })));
+  const pick = (nodeId, actor) => ({ nodeId, employeeId: actor.employee_id, departmentId: department.id });
+  const submit = { id, command: 'SUBMIT', version: (await detail(id)).version, reason: '' };
+  const act = (actor, command) => as(actor, () => A.actOnWorkflow(command));
+  assert.deepEqual((await detail(id, requester)).assignmentOptions.map(n => n.nodeId), ['B']);
+  assert.deepEqual((await detail(id)).assignmentOptions, []);
+  const { executeAiWorkflowTool } = require('../../src/actions/ai-workflow.ts');
+  const chat = await as(requester, () => executeAiWorkflowTool('prepare_workflow_action', { id, command: 'SUBMIT' }));
+  assert.equal(chat.proposal, undefined);
+  assert.match(chat.output.error, /chọn phòng ban/);
+  assert.equal((await act(requester, submit)).success, false);
+  assert.equal((await detail(id)).status, 'DRAFT');
+  ok(await act(requester, { ...submit, nextAssignments: [pick('B', c)] }));
+  const before = await detail(id, c);
+  const candidates = Object.fromEntries(before.assignmentOptions.map(n => [n.nodeId, n.people.map(p => p.id)]));
+  assert.ok(candidates.C.includes(requester.employee_id));
+  assert.ok(!candidates.D.includes(requester.employee_id));
+  assert.ok(!candidates.C.includes(foreign.employee_id));
+  assert.equal(candidates.E, undefined);
+  assert.deepEqual((await detail(id, requester)).assignmentOptions, []);
+  const edge = { ...await payload(id, 'B', 'B-split'), qrSignatureConfirmed: true };
+  const viaChat = await as(c, () => executeAiWorkflowTool('prepare_workflow_action', {
+    id, command: edge.command, stepId: edge.stepId, edgeId: edge.edgeId,
+  }));
+  assert.match(viaChat.output.error, /chọn phòng ban/);
+  const notices = () => db.thong_bao_cong_viec.count({ where: { ho_so_quy_trinh_id: id } });
+  const initialNotices = await notices();
+  const valid = [pick('C', d), pick('D', c)];
+  for (const nextAssignments of [
+    [], [valid[0]], [valid[0], pick('D', requester)], [valid[0], pick('D', foreign)],
+    [valid[0], { ...valid[1], departmentId: null }], [...valid, pick('E', c)], [...valid, pick('F', d)],
+  ]) {
+    const failure = await act(c, { ...edge, nextAssignments });
+    assert.equal(failure.success, false);
+    assert.ok(failure.fieldErrors?.nextAssignments);
+  }
+  const unchanged = await detail(id, c);
+  assert.deepEqual(unchanged.history, before.history);
+  assert.deepEqual(unchanged.parallelRounds, []);
+  assert.equal(unchanged.version, before.version);
+  assert.equal(await notices(), initialNotices);
+  ok(await act(c, { ...edge, nextAssignments: [...valid].reverse() }));
+  const running = await detail(id);
+  assert.deepEqual(Object.fromEntries(openSteps(running).map(s => [s.nodeId, s.employeeId])),
+    { C: d.employee_id, D: c.employee_id, E: e.employee_id });
+  assert.equal(await notices(), initialNotices + 3);
+  assert.equal(running.history.filter(h => h.details?.qrSignature).length, 1);
+  assert.equal(running.history.find(h => h.details?.assignment === 'PREVIOUS_ACTOR' && h.details.nodeId === 'C').details.departmentId, department.id);
+  await move(id, d, 'C', 'C2');
+  const back = await payload(id, 'C2', 'C2-C');
+  assert.equal((await act(c, back)).success, false);
+  ok(await act(c, { ...back, nextAssignments: [pick('C', requester)] }));
+  assert.equal(openSteps(await detail(id)).find(s => s.nodeId === 'C').employeeId, requester.employee_id);
+  await move(id, requester, 'C', 'C2');
+  await move(id, c, 'C2', 'join');
+  const last = await payload(id, 'D', 'D-join');
+  assert.deepEqual((await detail(id, c)).assignmentOptions, []);
+  await move(id, e, 'E', 'join');
+  assert.equal((await act(c, last)).success, false);
+  assert.deepEqual((await detail(id, c)).assignmentOptions.map(n => n.nodeId), ['F']);
+  ok(await act(c, { ...last, nextAssignments: [pick('F', d)] }));
+  assert.deepEqual(openSteps(await detail(id)).map(s => s.employeeId), [d.employee_id]);
+  ok(await act(d, { ...await payload(id, 'F', 'F-B'), nextAssignments: [pick('B', c)] }));
+  const direct = { ...await payload(id, 'B', 'B-F'), qrSignatureConfirmed: true };
+  assert.equal((await act(c, { ...direct, nextAssignments: valid })).success, false);
+  ok(await act(c, { ...direct, nextAssignments: [pick('F', e)] }));
+  assert.deepEqual(openSteps(await detail(id)).map(s => s.employeeId), [e.employee_id]);
+  await move(id, e, 'F', 'end');
+  assert.equal((await detail(id)).status, 'COMPLETED');
+});
+
+test('delete only the selected unused revision, with permission, freshness, FK and audit checks', async () => {
+  const find = async (id, actor = manager) =>
+    ok(await as(actor, A.getWorkflowWorkspace)).templates.find(t => t.id === id);
+  const change = (t, command, actor = manager) => as(actor, () =>
+    A.changeWorkflowTemplate({ id: t.id, version: t.version, command }));
+  const { id } = ok(await as(manager, () => A.saveWorkflowTemplate({
+    code: 'REMOVE', name: 'Mẫu thử', description: '', diagram: graph, ownerDepartmentId: department.id,
+  })));
+  const draft = await find(id);
+  ok(await change(draft, 'PUBLISH'));
+  const published = await find(id);
+  assert.equal(published.canDelete, true);
+  assert.equal((await find(id, requester)).canDelete, false);
+  assert.equal((await change(published, 'DELETE', requester)).success, false);
+  assert.equal((await change(draft, 'DELETE')).success, false);
+  const step = published.steps[0];
+  await assert.rejects(db.buoc_mau_quy_trinh.delete({ where: { id: step.id } }), /bất biến/);
+  await assert.rejects(db.mau_quy_trinh.update({ where: { id }, data: { ten: 'Đổi tên' } }), /bất biến/);
+
+  const copy = ok(await change(published, 'COPY'));
+  ok(await change(await find(copy.id), 'DELETE'));
+  assert.equal(await find(copy.id), undefined);
+  assert.equal((await find(id)).steps.length, published.steps.length);
+  const second = ok(await change(published, 'COPY'));
+  ok(await change(await find(second.id), 'PUBLISH'));
+  const retired = await find(id);
+  assert.equal(retired.status, 'RETIRED');
+  ok(await change(retired, 'DELETE'));
+  ok(await change(await find(second.id), 'DELETE'));
+  const ids = [id, copy.id, second.id];
+  assert.equal(await db.mau_quy_trinh.count({ where: { id: { in: ids } } }), 0);
+  assert.equal(await db.buoc_mau_quy_trinh.count({ where: { mau_quy_trinh_id: { in: ids } } }), 0);
+  assert.equal(await db.nhat_ky_hoat_dong.count({ where: {
+    company_id: company.id, account_id: manager.id, phan_he: 'WORKFLOW',
+    hanh_dong: 'DELETE', doi_tuong_id: { in: ids.map(String) },
+  } }), 3);
+
+  for (const code of ['LINK_PLAN', 'LINK_RECORD']) {
+    const linked = ok(await as(manager, () => A.saveWorkflowTemplate({
+      code, name: 'Mẫu liên kết', description: '', diagram: graph, ownerDepartmentId: department.id,
+    })));
+    ok(await change(await find(linked.id), 'PUBLISH'));
+    const beforeLink = await find(linked.id);
+    assert.equal(beforeLink.canDelete, true);
+    if (code === 'LINK_PLAN') {
+      const plan = await db.ke_hoach_nam.create({ data: {
+        company_id: company.id, department_id: department.id, nam: 2027, tieu_de: 'Kế hoạch thử',
+      } });
+      await db.muc_ke_hoach.create({ data: {
+        company_id: company.id, ke_hoach_id: plan.id, loai: 'CONG_VIEC', tieu_de: 'Công việc thử', mau_quy_trinh_id: linked.id,
+      } });
+    } else {
+      ok(await as(requester, () => A.saveWorkflowDraft({ templateId: linked.id, title: 'Hồ sơ nháp', content: 'Thử liên kết' })));
+    }
+    assert.equal((await find(linked.id)).canDelete, false);
+    assert.equal((await change(beforeLink, 'DELETE')).success, false);
+    await assert.rejects(db.mau_quy_trinh.delete({ where: { id: linked.id } }), { code: 'P2003' });
+    ok(await change(beforeLink, 'RETIRE'));
+    assert.equal((await change(await find(linked.id), 'DELETE')).success, false);
+    assert.equal((await find(linked.id)).steps.length, beforeLink.steps.length);
+  }
+});
+
 test('four QR slots require the actual assigned accounts to confirm each visit', async () => {
   const signedGraph = structuredClone(graph);
   signedGraph.nodes = ['start', 'B', 'C2', 'D', 'F', 'end'].map(id => signedGraph.nodes.find(n => n.id === id));

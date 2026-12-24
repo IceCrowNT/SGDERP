@@ -144,6 +144,46 @@ test("PC01 · Báo cáo chỉ gửi một lần cho mỗi tài khoản đồng d
   assert.equal(await count(accountant), 0);
 });
 
+test("HĐ-15 · Các hồ sơ phụ lục cùng trỏ về một hợp đồng gốc đã duyệt lưu", async () => {
+  const a = await company();
+  const b = await company();
+  async function archive(h) {
+    const { file } = await submit(h, 1, "CHO_BAN_QUET");
+    return db.hop_dong.update({
+      where: { id: h.id },
+      data: { trang_thai: "HOAN_THANH", tep_luu_tru_id: file.id, hoan_thanh_luc: new Date() },
+    });
+  }
+
+  const original = await a.contract();
+  assert.equal(original.parent_id, null);
+  const invalidParent = /hợp đồng gốc đã hoàn thành trong cùng công ty/;
+  await assert.rejects(a.contract({ parent_id: original.id }), invalidParent);
+  const root = await archive(original);
+  await assert.rejects(b.contract({ parent_id: root.id }), invalidParent);
+  await assert.rejects(a.contract({ id: -1, parent_id: -1 }), invalidParent);
+
+  const [one, two] = await Promise.all(["PL-01", "PL-02"].map(so_hop_dong =>
+    a.contract({ parent_id: root.id, so_hop_dong })));
+  assert.notEqual(one.ma, two.ma);
+  await archive(one);
+  await assert.rejects(a.contract({ parent_id: one.id }), invalidParent);
+  const other = await archive(await a.contract());
+  for (const [id, parent_id] of [[one.id, other.id], [two.id, null], [root.id, one.id]]) {
+    await assert.rejects(db.hop_dong.update({ where: { id }, data: { parent_id } }), /Không thể đổi hợp đồng gốc/);
+  }
+
+  const { danh_sach_phu_luc, ...unchanged } = await db.hop_dong.findUniqueOrThrow({
+    where: { id: root.id },
+    include: { danh_sach_phu_luc: {
+      orderBy: { so_hop_dong: "asc" },
+      select: { id: true, hop_dong_goc: { select: { id: true } } },
+    } },
+  });
+  assert.deepEqual(unchanged, root);
+  assert.deepEqual(danh_sach_phu_luc, [one, two].map(h => ({ id: h.id, hop_dong_goc: { id: root.id } })));
+});
+
 test("PC01 · Cùng công ty, đúng tài khoản và đúng hồ sơ cho cả năm bảng", async () => {
   const a = await company();
   const b = await company();

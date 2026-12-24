@@ -2,14 +2,54 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ContractNegotiationChanges, InlineNegotiationChange } from "../../src/components/contracts/ContractNegotiationChanges";
-import type { NegotiationChanges, NegotiationEdit } from "../../src/lib/contract";
+import { ContractChangeHistory, ContractNegotiationChanges, InlineNegotiationChange } from "../../src/components/contracts/ContractNegotiationChanges";
+import { contractChangeGroups } from "../../src/components/contracts/contract-change-groups";
+import type { ContractComment, NegotiationChanges, NegotiationEdit } from "../../src/lib/contract";
 
 const rects = [{x:0.1, y:0.2, width:0.3, height:0.02}];
 const edit: NegotiationEdit = {
   id: "han", anchor: {page:1, quote:"15 ngày", rects}, replacement:"30 ngày", reason:"",
   after: [{page:3, quote:"30 ngày", rects}],
 };
+
+function changeHistory(): Parameters<typeof contractChangeGroups>[0] {
+  const first = "2026-12-20T01:00:00Z", second = "2026-12-21T01:00:00Z";
+  const note:ContractComment = {
+    id:1,author:"An",authorEmployeeId:3,role:"Pháp chế",turnId:7,round:1,version:1,pdfId:22,
+    createdAt:first,updatedAt:"2026-12-22T01:00:00Z",parentId:null,body:"",anchor:edit.anchor,
+    suggestion:{replacement:"45 ngày",role:"Pháp chế",status:"accepted",canUndo:false},
+  };
+  const draft = {sourceId:21,pdfId:22,name:"PC.docx",size:100,mime:"docx"};
+  return {
+    version:2,round:2,updatedAt:second,author:"Người lập",history:[],
+    versions:[{...draft,id:1,version:1,summary:"",snapshot:{},sourceId:11,pdfId:12,author:"Lan",createdAt:first,
+      legalWord:{history:{turnId:7,round:1,author:"An",createdAt:first},draft,
+        changes:{source:"word",baseVersion:1,edits:[edit,{...edit,id:"khac"}]}}},
+      {...draft,id:2,version:2,summary:"",snapshot:{},sourceId:31,pdfId:32,author:"Lan",createdAt:second,
+        negotiationChanges:{baseVersion:1,edits:[edit]}}],
+    comments:[note,{...note,id:2,turnId:8,round:2,version:2,pdfId:32,createdAt:"2026-12-21T02:00:00Z"},
+      {...note,id:3,deleted:true},{...note,id:4,parentId:1},{...note,id:5,suggestion:undefined}],
+  };
+}
+
+test("Cùng người khác lượt tách riêng, cùng lượt gộp Word và ERP, bỏ qua ý kiến thường, phản hồi và mục đã xóa", () => {
+  const groups = contractChangeGroups(changeHistory());
+  assert.deepEqual(groups.map(g => [g.key,g.origin?.version,g.notes.map(n => n.id)]),
+    [["turn-8",undefined,[2]],["submitted-2",2,[]],["turn-7",1,[1]]]);
+  const html = renderToStaticMarkup(createElement(ContractChangeHistory, {
+    groups,current:groups[2].origin?.changes,busy:false,original:false,onLocate:()=>{},onNote:()=>{},
+  }));
+  assert.match(html,/Pháp chế · An.*Đợt 2.*Pháp chế · An.*Đợt 1/);
+  assert.match(html,/Word · 2\s*\/\s*ERP · 1/);
+  assert.match(html,/Đã áp dụng.*45 ngày/);
+  assert.doesNotMatch(html,/Sửa lại|Trả lời|Ghi ý kiến|Xóa chỉnh sửa/);
+});
+
+test("Mở theo QR chỉ xem thay đổi đúng bản đã trình, không lẫn nháp Pháp chế cùng số bản", () => {
+  const data = changeHistory();
+  assert.deepEqual(contractChangeGroups(data,1),[]);
+  assert.deepEqual(contractChangeGroups(data,2).map(group => group.key),["turn-8","submitted-2"]);
+});
 
 function renderList(change: NegotiationEdit, original = false) {
   return renderToStaticMarkup(createElement(ContractNegotiationChanges, {
@@ -32,10 +72,21 @@ test("Đối chiếu chỉ hiển thị nội dung và điều hướng theo tra
   assert.equal(inline.match(/<button\b/g)?.length, 1);
 });
 
+test("Thu khung vẫn giữ thẻ được chọn, chỉ một thẻ mở chi tiết", () => {
+  const list = renderToStaticMarkup(createElement(ContractNegotiationChanges, {
+    edits:[edit, {...edit, id:"khac"}], busy:false, activeId:edit.id, original:false,
+    onLocate:() => {}, onCollapse:() => {},
+  }));
+  assert.match(list, /aria-pressed="true" aria-expanded="true"/);
+  assert.match(list, /aria-pressed="false" aria-expanded="false"/);
+  assert.match(renderList(edit), /aria-pressed="true" aria-expanded="false"/);
+});
+
 test("Thiếu vị trí mới vẫn xem được hai nội dung và bản gốc, không gợi ý ghi ý kiến", () => {
   const list = renderList({...edit, after:undefined});
   assert.match(list, /Chưa xác định được vị trí/);
   assert.match(list, /15 ngày.*30 ngày.*Xem bản gốc/);
+  assert.doesNotMatch(list, /aria-expanded/);
   assert.doesNotMatch(list, /Trang 1|góp ý|bôi đen/i);
 });
 

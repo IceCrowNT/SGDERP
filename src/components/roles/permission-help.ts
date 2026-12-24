@@ -55,6 +55,7 @@ export const contractHelp: Record<ContractAction, string> = {
   CHIEF_APPROVE: "Xử lý lượt Kế toán trưởng trước khi chuyển đến Trưởng phòng Kế toán và tham gia duyệt cuối khi được giao.",
   ACCOUNTING_APPROVE: "Xử lý lượt Trưởng phòng Kế toán sau Kế toán trưởng và tham gia duyệt cuối khi được giao.",
   UPLOAD_SCAN: "Nhập bản quét đã ký cho hồ sơ được phân công. Cần quyền Quản lý lưu trữ hợp đồng để quyết định lưu hoặc hủy.",
+  MANAGE_DEADLINES: "Đặt số ngày xử lý từng bước cho lượt hợp đồng mới của công ty. Quyền đọc và duyệt hồ sơ được cấp riêng.",
   ARCHIVE: "Đối chiếu, yêu cầu kiểm tra lại, xác nhận lưu hoặc hủy hồ sơ được giao cho Văn thư.",
 };
 

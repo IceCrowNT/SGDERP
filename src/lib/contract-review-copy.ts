@@ -1,54 +1,77 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { hop_dong, Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { contractWordAnchorError, reviewFileName } from "@/lib/contract";
+import { contractScopes } from "./contract-access";
 import { db } from "@/lib/db";
 import {
   assertContractOfficeClosed, ContractFileError, contractWordType, editableContract,
-  insertContractFile, readContractBytes, withPreparedContractFile, type PreparedContractFile,
+  getContractFilePair, insertContractFile, readContractBytes, withPreparedContractFile, type PreparedContractFile,
 } from "@/lib/contract-files";
 import { applyContractPdfSuggestions, ContractPdfSuggestionError } from "@/lib/contract-pdf-suggestion";
 import { applyReviewedWordSuggestions, ContractWordSuggestionError } from "@/lib/contract-word-suggestion";
 import type { WordParagraphs } from "@/lib/contract-negotiation-anchors";
+import { activeLegalWord } from "./contract-legal-state";
 import { mandatoryChange, negotiationStage, type StoredAnchor } from "@/lib/contract-suggestions";
 import { storedContractAnchorSchema } from "@/lib/validations/contract";
 
 type Tx = Prisma.TransactionClient;
 type RecordState = Pick<hop_dong, "company_id" | "id" | "so_phien_ban_hien_tai" | "dot_xu_ly" | "tep_lam_viec_id" | "trang_thai">;
-type ReviewRequest = { id: number; revision: number; step: "BO_SUNG" | "THUONG_THAO" };
+type ReviewRequest = { negotiate?:boolean; final?: {turnId?:number}; id: number; revision: number; step: "BO_SUNG" | "THUONG_THAO" };
 const changed = "Danh sách chỉnh sửa hoặc văn bản đã thay đổi. Hãy mở lại hợp đồng.";
 
 // Không nhận danh sách ID, câu thay thế hay vị trí do người lập gửi lên.
-async function reviewedContent(tx: Tx, h: RecordState) {
+export async function reviewedContent(tx: Tx, h: RecordState, editingTurnId?: number) {
   const scope = { company_id: h.company_id, hop_dong_id: h.id };
   const version = await tx.phien_ban_hop_dong.findFirstOrThrow({
     where: { ...scope, so_phien_ban: h.so_phien_ban_hien_tai },
     select: {
       id: true, tep_nguon: true, tep_pdf: true,
       danh_sach_y_kien: {
-        where: { parent_id: null }, orderBy: { id: "asc" },
-        select: { id: true, tep_id: true, vi_tri: true, noi_dung: true },
+        where: { parent_id: null, trang_thai: { not: "DA_XOA" } }, orderBy: { id: "asc" },
+        select: { id: true, tep_id: true, luot_xu_ly_id:true, vi_tri: true, noi_dung: true },
       },
     },
   });
-  const edits = version.danh_sach_y_kien.flatMap(c => {
+  // Việc cấp/đối chiếu Word luôn dùng mốc trước khi nộp. Chỉ kiểm tra
+  // đề xuất mới trên nháp riêng khi chính người xử lý đang viết ý kiến.
+  const handed = await activeLegalWord(tx,h,version.id,editingTurnId ? [editingTurnId] : []);
+  // Bản người lập vừa tải lên chưa có số phiên bản. Chỉ ghép các
+  // chỉnh sửa trên đúng PDF làm việc và trong chính lượt thương thảo.
+  const author = h.trang_thai === "THUONG_THAO" && editingTurnId && !handed && h.tep_lam_viec_id
+    ? await getContractFilePair(tx,h.id,h.company_id,h.tep_lam_viec_id) : undefined;
+  const pdf = author?.pdf ?? handed?.pdf ?? version.tep_pdf;
+  const all = version.danh_sach_y_kien.flatMap(c => {
+    if (author && c.luot_xu_ly_id !== editingTurnId) return [];
+    // Ghi chú của nháp đã thay, gỡ hoặc chuyển giao giữ nguyên trên PDF cũ.
+    if (c.tep_id !== version.tep_pdf.id && c.tep_id !== pdf.id) return [];
     if (!c.vi_tri || typeof c.vi_tri !== "object" || !("suggestion" in c.vi_tri)) return [];
     const parsed = storedContractAnchorSchema.safeParse(c.vi_tri);
     if (!parsed.success) throw new ContractFileError("Không đọc được vị trí chỉnh sửa #" + c.id + ". Chưa thay đổi văn bản.");
     if (!mandatoryChange(parsed.data, h.dot_xu_ly)) return [];
-    if (c.tep_id !== version.tep_pdf.id) throw new ContractFileError(changed);
-    return [{ id: c.id, anchor: parsed.data, replacement: c.noi_dung }];
+    return [{pdfId:c.tep_id, edit:{ id: c.id, anchor: parsed.data, replacement: c.noi_dung }}];
   });
-  return { versionId: version.id, source: version.tep_nguon, pdf: version.tep_pdf, edits };
+  // Bản cấp cho Pháp chế đã chứa toàn bộ sửa đổi của bản trình.
+  // Chỉ áp dụng tiếp những đề xuất neo trên PDF được bàn giao.
+  const edits = all.filter(e => e.pdfId === pdf.id).map(e => e.edit);
+  const included = handed && {before:version.tep_nguon.id,after:handed.issued.sourceId,
+    edits:all.filter(e => e.pdfId === version.tep_pdf.id).map(e => e.edit)};
+  return { versionId: version.id, source: author?.source ?? handed?.source ?? version.tep_nguon, pdf, edits, included };
 }
 
 type Content = Awaited<ReturnType<typeof reviewedContent>>;
 
+export function reviewStamp(content: Content) {
+  return createHash("sha256").update(JSON.stringify([
+    content.versionId, content.source.id, content.pdf.id, content.edits,
+  ])).digest("hex");
+}
+
 // Thử trên bản sao trong bộ nhớ khi người duyệt còn có thể sửa câu vừa nhập.
 // Nếu có người khác ghi thêm trong lúc thử, yêu cầu kiểm tra lại cả nhóm.
-export async function checkReviewEdit(h: RecordState, anchor: StoredAnchor, replacement: string, editId?: number) {
-  const current = await reviewedContent(db, h);
+export async function checkReviewEdit(h: RecordState, anchor: StoredAnchor, replacement: string, turnId:number, editId?: number) {
+  const current = await reviewedContent(db, h, turnId);
   // Khi sửa lại, thử câu mới trên đúng vùng cũ. Mọi chỉnh sửa khác vẫn tham gia kiểm tra chồng vùng.
   const edits = current.edits.slice();
   if (editId !== undefined) {
@@ -61,12 +84,11 @@ export async function checkReviewEdit(h: RecordState, anchor: StoredAnchor, repl
   await renderContractChanges({ ...current, edits }, "THUONG_THAO");
   return async (tx: Tx, row: RecordState) => {
     if (row.so_phien_ban_hien_tai !== h.so_phien_ban_hien_tai || row.dot_xu_ly !== h.dot_xu_ly ||
-        !isDeepStrictEqual(current, await reviewedContent(tx, row))) throw new ContractFileError(changed);
+        !isDeepStrictEqual(current, await reviewedContent(tx, row, turnId))) throw new ContractFileError(changed);
   };
 }
 
-async function reviewSource(tx: Tx, h: RecordState) {
-  const content = await reviewedContent(tx, h);
+async function reviewSource(tx: Tx, h: RecordState, content: Content) {
   if (!content.edits.length) return;
   const draft = await tx.tep_hop_dong.findFirstOrThrow({
     where: { company_id: h.company_id, hop_dong_id: h.id, id: h.tep_lam_viec_id ?? -1 },
@@ -82,9 +104,9 @@ async function reviewSource(tx: Tx, h: RecordState) {
 }
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof reviewSource>>>;
-export type PreparedReview = { snapshot: Snapshot; file: PreparedContractFile; used?: boolean };
+export type PreparedReview = { snapshot: Snapshot; file: PreparedContractFile; comparison?:Prisma.InputJsonObject; used?: boolean };
 
-export async function renderContractChanges(snapshot: Content, step: ReviewRequest["step"], paragraphs?: WordParagraphs) {
+export async function renderContractChanges(snapshot: Pick<Content, "versionId" | "source" | "pdf" | "edits">, step: ReviewRequest["step"], paragraphs?: WordParagraphs) {
   const { source, pdf, edits } = snapshot;
   const bytes = await readContractBytes(source);
   const region = edits.find(e => !e.anchor.quote);
@@ -115,6 +137,26 @@ export async function withReviewCopy<T>(
   session: SessionUser, request: ReviewRequest, persist: (copy?: PreparedReview) => Promise<T>,
 ) {
   const snapshot = await db.$transaction(async tx => {
+    if (request.final) {
+      const {pendingTurnIds} = await contractScopes(tx,session,request.id);
+      const {turnId} = request.final;
+      if (turnId && !pendingTurnIds.has(turnId)) return;
+      const turn = await tx.luot_xu_ly_hop_dong.findFirst({
+        where: { id: turnId ?? { in:[...pendingTurnIds] }, company_id: session.companyId, hop_dong_id:request.id,
+          hop_dong:{phien_ban_ghi:request.revision},
+          ...(turnId ? {buoc:"THAM_DINH_LAI", OR:[
+            {vai_tro:"PHAP_CHE",pham_vi_tham_dinh_lai:"PHAP_CHE"},
+            {vai_tro:"TRUONG_PHONG_KE_TOAN",pham_vi_tham_dinh_lai:{in:["KE_TOAN","CA_HAI"]}},
+          ]} : {buoc:"TRUONG_PHONG_KE_TOAN"}),
+        }, select:{id:true,hop_dong:true,ban_tham_dinh:true},
+      });
+      if (!turn) return;
+      const h = turn.hop_dong;
+      const content = await reviewedContent(tx,h,turn.id);
+      // Bản riêng chỉ được bàn giao trong giao dịch đóng phiếu bên dưới.
+      const draft = turn.ban_tham_dinh && content.included ? content.source.id : h.tep_lam_viec_id;
+      return reviewSource(tx,{...h,tep_lam_viec_id:draft},content);
+    }
     const row = await tx.hop_dong.findFirst({
       where: { id: request.id, company_id: session.companyId, tai_khoan_lap_id: session.userId,
         phien_ban_ghi: request.revision, trang_thai: request.step },
@@ -125,48 +167,65 @@ export async function withReviewCopy<T>(
     if (current.phien_ban_ghi !== request.revision || current.trang_thai !== request.step) return;
     if (!current.tep_lam_viec_id) throw new ContractFileError(changed);
     await assertContractOfficeClosed(current.id, current.tep_lam_viec_id);
-    return reviewSource(tx, current);
+    const turn = request.negotiate ? await tx.luot_xu_ly_hop_dong.findFirstOrThrow({
+      where:{company_id:current.company_id,hop_dong_id:current.id,buoc:"THUONG_THAO",dot_xu_ly:current.dot_xu_ly,
+        trang_thai:"CHO_XU_LY",ket_thuc_luc:null,tai_khoan_nhan_id:session.userId,nhan_su_nhan_id:session.employeeId!},
+      select:{id:true},
+    }) : null;
+    return reviewSource(tx, current, await reviewedContent(tx,current,turn?.id));
   });
   if (!snapshot) return persist();
   const word = snapshot.source.loai_mime === contractWordType;
   const name = reviewFileName("HD-" + request.id, snapshot.round, request.step === "BO_SUNG") + (word ? ".docx" : ".pdf");
   const bytes = await renderContractChanges(snapshot, request.step);
-  const result = await withPreparedContractFile({ name, bytes }, async file => {
-    const copy: PreparedReview = { snapshot, file };
+  const result = await withPreparedContractFile({ name, bytes }, async (file,preview) => {
+    const comparison = request.negotiate && word && preview
+      ? await (await import("./contract-negotiation-comparison")).prepareWordComparison(session,request.id,bytes,preview)
+      : undefined;
+    const copy: PreparedReview = { snapshot, file, comparison };
     const value = await persist(copy);
     return { value, duplicate: !copy.used };
   });
   return result.value;
 }
 
-export async function commitReviewCopy(
-  tx: Tx, user: SessionUser, h: hop_dong, prepared?: PreparedReview,
-) {
-  const current = await reviewSource(tx, h);
-  if (!current && !prepared) return h;
-  if (!prepared || !current || !isDeepStrictEqual(current, prepared.snapshot)) throw new ContractFileError(changed);
-  if (prepared.file.mime !== current.source.loai_mime || prepared.file.source.sha256 === current.source.sha256)
-    throw new ContractFileError("Không xác nhận được thay đổi trên tệp mới.");
-  const next = await insertContractFile(tx, user, h.id, randomUUID(), prepared.file);
-  prepared.used = true;
+async function confirmBatch(tx:Tx,user:SessionUser,h:hop_dong,versionId:number,
+  edits:Content["edits"],before:number,after:number) {
   const now = new Date();
-  const batchSize = current.edits.length;
-  for (const { id, anchor } of current.edits) {
+  const batchSize = edits.length;
+  for (const { id, anchor } of edits) {
     await tx.y_kien_hop_dong.update({
-      where: { id, company_id: h.company_id, hop_dong_id: h.id, phien_ban_id: current.versionId },
+      where: { id, company_id: h.company_id, hop_dong_id: h.id, phien_ban_id: versionId },
       data: {
         vi_tri: { ...anchor, suggestion: { reason: anchor.suggestion!.reason, resolution: {
-          status: "accepted", round: h.dot_xu_ly, before: current.source.id, after: next.id,
+          status: "accepted", round: h.dot_xu_ly, before, after,
           ...(batchSize > 1 && { batchSize }),
         } } },
         trang_thai: "DA_XU_LY", tai_khoan_xac_nhan_id: user.userId, xac_nhan_luc: now,
       },
     });
   }
+}
+
+export async function commitReviewCopy(
+  tx: Tx, user: SessionUser, h: hop_dong, prepared?: PreparedReview, authorTurnId?:number,
+) {
+  const content = await reviewedContent(tx,h,authorTurnId);
+  const current = await reviewSource(tx,h,content);
+  const included = content.included;
+  if (included && content.source.id === h.tep_lam_viec_id)
+    await confirmBatch(tx,user,h,content.versionId,included.edits,included.before,included.after);
+  if (!current && !prepared) return h;
+  if (!prepared || !current || !isDeepStrictEqual(current, prepared.snapshot)) throw new ContractFileError(changed);
+  if (prepared.file.mime !== current.source.loai_mime || prepared.file.source.sha256 === current.source.sha256)
+    throw new ContractFileError("Không xác nhận được thay đổi trên tệp mới.");
+  const next = await insertContractFile(tx, user, h.id, randomUUID(), prepared.file, prepared.comparison);
+  prepared.used = true;
+  await confirmBatch(tx,user,h,current.versionId,current.edits,current.source.id,next.id);
   await tx.nhat_ky_hoat_dong.create({ data: {
     company_id: user.companyId, account_id: user.userId, ten_dang_nhap: user.username, ho_ten: user.fullName,
     phan_he: "CONTRACT", hanh_dong: "UPDATE", doi_tuong_id: String(h.id), ten_doi_tuong: h.ma,
-    mo_ta: "Xác nhận toàn bộ chỉnh sửa thẩm định và tạo PDF",
+    mo_ta: authorTurnId ? "Gộp chỉnh sửa của người lập khi gửi thẩm định lại" : "Gộp toàn bộ chỉnh sửa thẩm định",
     du_lieu_moi: { ban: h.so_phien_ban_hien_tai, dot: h.dot_xu_ly, tep_truoc: current.before,
       tep_sau: next.id, y_kien: current.edits.map(e => e.id) },
   } });

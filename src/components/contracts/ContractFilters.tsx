@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CONTRACT_STATUS, registerHref, type ContractQuery } from "@/lib/contract";
 
 function isDay(value: string) {
@@ -68,11 +68,14 @@ export function ContractFilters({ query }: { query: ContractQuery }) {
         <Select value={status || "all"} onValueChange={value =>
           setFilters({ ...filters, status: value === "all" ? "" : value as ContractQuery["status"] })}>
           <SelectTrigger aria-label="Trạng thái" className="min-h-10 w-full @min-[28rem]:w-auto @min-[28rem]:min-w-44">
-            <SelectValue>{status ? CONTRACT_STATUS[status] : "Tất cả trạng thái"}</SelectValue>
+            <SelectValue>{status ? CONTRACT_STATUS[status] : "Trạng thái mặc định"}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem className="min-h-10" value="all">Tất cả trạng thái</SelectItem>
-            {Object.entries(CONTRACT_STATUS).map(([key, label]) =>
+            <SelectItem className="min-h-10" value="all">Trạng thái mặc định</SelectItem>
+            <SelectItem className="min-h-10" value="DA_CAT">{CONTRACT_STATUS.DA_CAT}</SelectItem>
+            <SelectItem className="min-h-10" value="DA_DUNG">{CONTRACT_STATUS.DA_DUNG}</SelectItem>
+            <SelectSeparator />
+            {Object.entries(CONTRACT_STATUS).filter(([key]) => key !== "DA_CAT" && key !== "DA_DUNG").map(([key, label]) =>
               <SelectItem key={key} className="min-h-10" value={key}>{label}</SelectItem>)}
           </SelectContent>
         </Select>

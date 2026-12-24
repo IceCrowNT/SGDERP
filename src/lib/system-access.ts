@@ -1,6 +1,6 @@
 import type { SessionUser } from "@/lib/auth";
 import { canManageAccounts } from "@/lib/account-access";
-import { canAdministerAi } from "@/lib/role-catalog";
+import { canAdministerAi, canManageDeadlines } from "@/lib/role-catalog";
 
 /** Same entry policy for the overview and navigation; no new SYSTEM grant. */
 export function systemAccess(session?: SessionUser | null) {
@@ -12,6 +12,7 @@ export function systemAccess(session?: SessionUser | null) {
     locations: view("LOCATIONS"),
     audit: view("AUDIT"),
     settings: available && canAdministerAi(session),
+    deadlines: canManageDeadlines(session),
   };
 }
 export function canViewSystemOverview(session?: SessionUser | null) {

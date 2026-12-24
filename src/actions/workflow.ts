@@ -5,7 +5,10 @@ import { currentAccountActor } from "@/lib/rbac-server";
 import { workflowActions } from "@/lib/role-catalog";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { diagramPublicationIssues, diagramStepNodes, legacyStepNodeId, readWorkflowDiagram, type DiagramNode, type WorkflowDiagram } from "@/lib/workflow-diagram";
+import {
+  completesParallelJoin, diagramChoices, diagramForLegacyTemplate, diagramPublicationIssues,
+  diagramStepNodes, legacyStepNodeId, nextAssignmentTargets, readWorkflowDiagram, type DiagramNode, type WorkflowDiagram,
+} from "@/lib/workflow-diagram";
 import { isWorkflowQrSignatureEvent, requiresWorkflowQrSignature } from "@/lib/workflow-qr-signature";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -31,6 +34,7 @@ import {
   WorkflowDraftSchema,
   WorkflowCommandSchema,
   WorkflowFormAnswersSchema,
+  type WorkflowCommandInput,
 } from "@/lib/validations/workflow";
 
 type Tx = Prisma.TransactionClient;
@@ -48,14 +52,14 @@ function failure(e: unknown) {
   };
 }
 function invalid(e: z.ZodError) {
-  const fieldErrors = e.flatten().fieldErrors;
+  const fieldErrors: Record<string, string[] | undefined> = e.flatten().fieldErrors;
   for (const issue of e.issues) {
     if (issue.path[0] === "formAnswers" && issue.path.length === 2)
       fieldErrors[issue.path.join(".")] = [issue.message];
   }
   return {
     success: false as const,
-    message: e.issues.find(issue => issue.path[0] === "formAnswers")?.message ?? "Kiểm tra các trường được đánh dấu.",
+    message: e.issues.find(issue => issue.path[0] === "formAnswers" || issue.path[0] === "nextAssignments")?.message ?? "Kiểm tra các trường được đánh dấu.",
     fieldErrors,
   };
 }
@@ -159,6 +163,7 @@ async function auditTemplate(
   s: SessionUser,
   id: number,
   action: string,
+  description?: string,
 ) {
   await tx.nhat_ky_hoat_dong.create({
     data: {
@@ -169,7 +174,7 @@ async function auditTemplate(
       phan_he: "WORKFLOW",
       hanh_dong: action,
       doi_tuong_id: String(id),
-      mo_ta: `${action} mẫu quy trình ${id}`,
+      mo_ta: description ?? `${action} mẫu quy trình ${id}`,
     },
   });
 }
@@ -224,7 +229,10 @@ export async function getWorkflowWorkspace() {
         company_id: s.companyId,
         ...(!canDesign ? { trang_thai: "PUBLISHED" as const } : {}),
       },
-      include: templateInclude,
+      include: {
+        ...templateInclude,
+        _count: canDesign && { select: { danh_sach_ho_so: true, danh_sach_muc_ke_hoach: true } },
+      },
       orderBy: [{ ma: "asc" }, { phien_ban: "desc" }],
     }),
     db.ho_so_quy_trinh.findMany({
@@ -266,7 +274,10 @@ export async function getWorkflowWorkspace() {
     employeeId: s.employeeId ?? null,
     canCreate: canWorkflow(s.workflowActions, "CREATE") && Boolean(s.isActiveEmployee && s.departmentId),
     canDesign,
-    templates: templates.map(templateDto),
+    templates: templates.map(t => ({
+      ...templateDto(t),
+      canDelete: canDesign && t._count.danh_sach_ho_so === 0 && t._count.danh_sach_muc_ke_hoach === 0,
+    })),
     departments: departments.map(d => ({ id: d.id, name: d.ten_phong_ban, code: d.ma_phong_ban })),
     people: people.map((p) => ({
       id: p.id,
@@ -309,7 +320,10 @@ async function writeTemplate(tx: Tx, s: SessionUser, v: z.infer<typeof WorkflowD
   if (v.ownerDepartmentId != null && !await tx.phong_ban.count({
     where: { id: v.ownerDepartmentId, company_id: s.companyId },
   })) throw Error("Chọn phòng chủ quản thuộc công ty.");
-  const legacySteps = "steps" in v ? v.steps : [];
+  // Mẫu tuần tự cũ không lưu ID khối. Chỉ chuyển sang sơ đồ khi cần giao người theo khối.
+  const diagram = "diagram" in v ? v.diagram : v.steps.some(step => step.assignment === "PREVIOUS_ACTOR")
+    ? diagramForLegacyTemplate(v.steps) : null;
+  const legacySteps = !diagram && "steps" in v ? v.steps : [];
   for (const step of legacySteps)
     if (step.assignment === "SPECIFIC_EMPLOYEE") {
       if (
@@ -329,7 +343,7 @@ async function writeTemplate(tx: Tx, s: SessionUser, v: z.infer<typeof WorkflowD
         data: {
           ten: v.name, mo_ta: v.description,
           ...(v.ownerDepartmentId !== undefined && { phong_chu_quan_id: v.ownerDepartmentId }),
-          ...("diagram" in v && { so_do: v.diagram }),
+          ...(diagram && { so_do: diagram }),
         },
       })
     : await tx.mau_quy_trinh.create({
@@ -338,7 +352,7 @@ async function writeTemplate(tx: Tx, s: SessionUser, v: z.infer<typeof WorkflowD
           ten: v.name,
           mo_ta: v.description,
           phong_chu_quan_id: v.ownerDepartmentId ?? null,
-          ...("diagram" in v && { so_do: v.diagram }),
+          ...(diagram && { so_do: diagram }),
           company_id: s.companyId,
           tai_khoan_tao_id: s.userId,
         },
@@ -388,6 +402,20 @@ async function applyTemplateCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Wo
   });
   if (!t) throw Error("Không tìm thấy mẫu.");
   version(t.updated_at, v.version);
+  if (v.command === "DELETE") {
+    // Kiểm tra lại cả hai liên kết tại thời điểm xóa, kể cả hồ sơ nháp và đã hủy.
+    const deleted = await tx.mau_quy_trinh.deleteMany({
+      where: {
+        id: t.id, company_id: s.companyId, updated_at: t.updated_at,
+        danh_sach_ho_so: { none: {} },
+        danh_sach_muc_ke_hoach: { none: {} },
+      },
+    });
+    if (!deleted.count)
+      throw Error("Không thể xóa. Phiên bản đã thay đổi hoặc đang được hồ sơ hay hạng mục kế hoạch năm tham chiếu. Hãy tải lại danh sách.");
+    await auditTemplate(tx, s, t.id, "DELETE", `Xóa vĩnh viễn mẫu quy trình ${t.ma} · v${t.phien_ban} (${t.trang_thai})`);
+    return t.id;
+  }
   if (v.command === "PUBLISH" && expectedPublishedRevision !== undefined) {
     const active = await tx.mau_quy_trinh.findFirst({
       where: { company_id: s.companyId, ma: t.ma, trang_thai: "PUBLISHED" }, select: { phien_ban: true },
@@ -498,7 +526,7 @@ export async function changeWorkflowTemplate(input: unknown) {
     refresh();
     return {
       success: true as const,
-      message: "Đã cập nhật mẫu quy trình.",
+      message: v.command === "DELETE" ? "Đã xóa phiên bản mẫu quy trình." : "Đã cập nhật mẫu quy trình.",
       id,
     };
   } catch (e) {
@@ -610,6 +638,24 @@ const recordInclude = {
     orderBy: [{ created_at: "asc" as const }, { id: "asc" as const }],
   },
 };
+async function assignmentPeople(companyId: number, kind: "TASK" | "APPROVAL") {
+  const people = await db.nhan_su.findMany({
+    where: {
+      company_id: companyId, tinh_trang_lam_viec: "ACTIVE",
+      danh_sach_tai_khoan: { some: workflowAccountWhere(companyId, kind === "TASK" ? "EXECUTE" : "APPROVE") },
+    },
+    select: {
+      id: true, ho_ten: true, ma_nhan_su: true, department_id: true,
+      phong_ban: { select: { ten_phong_ban: true } },
+    },
+    orderBy: [{ ho_ten: "asc" }, { id: "asc" }],
+  });
+  return people.map(p => ({
+    id: p.id, name: `${p.ho_ten} · ${p.ma_nhan_su}`,
+    departmentId: p.department_id, departmentName: p.phong_ban?.ten_phong_ban ?? null,
+  }));
+}
+
 export async function getWorkflowDetail(input: unknown) {
   const s = await getSession();
   if (!s || !canWorkflow(s.workflowActions))
@@ -634,6 +680,35 @@ export async function getWorkflowDetail(input: unknown) {
     where: { ho_so_quy_trinh_id: r.id, company_id: s.companyId },
     include: { danh_sach_nhanh: { orderBy: { id: "asc" } } }, orderBy: { id: "asc" },
   });
+  const parallelRounds = rounds.map(round => ({
+    id: round.id, splitId: round.nut_tach_id, joinId: round.nut_hop_id, closed: Boolean(round.ket_thuc_luc),
+    branches: round.danh_sach_nhanh.map(branch => ({ id: branch.id, name: branch.ten, arrived: Boolean(branch.da_den_luc) })),
+  }));
+  // Chỉ người được phép chuyển bước mới thấy danh sách ứng viên cho những đích họ có thể mở.
+  const targets = new Map<string, ReturnType<typeof nextAssignmentTargets>[number]>();
+  const graph = template.diagram;
+  if (graph && s.employeeId && s.isActiveEmployee && nodes.some(n => n.assignment === "PREVIOUS_ACTOR")) {
+    const collect = (sourceId: string, branchId?: number | null) => {
+      for (const edge of diagramChoices(graph, sourceId)) {
+        for (const target of nextAssignmentTargets(graph, edge.id, completesParallelJoin(parallelRounds, branchId)))
+          targets.set(target.id, target);
+      }
+    };
+    if (r.trang_thai === "DRAFT" && template.status === "PUBLISHED" && s.departmentId &&
+        r.nguoi_gui_id === s.employeeId && canWorkflow(s.workflowActions, "CREATE")) {
+      const start = graph.nodes.find(n => n.kind === "START");
+      if (start) collect(start.id);
+    }
+    if (r.trang_thai === "IN_PROGRESS") for (const b of r.danh_sach_buoc) {
+      const source = nodes[b.buoc_mau.thu_tu - 1];
+      if (source && b.trang_thai === "PENDING" && !issues.get(b.id) && b.nguoi_duoc_giao_id === s.employeeId &&
+          canWorkflow(s.workflowActions, source.kind === "TASK" ? "EXECUTE" : "APPROVE"))
+        collect(source.id, b.nhanh_song_song_id);
+    }
+  }
+  const kinds = new Set([...targets.values()].map(t => t.kind));
+  const eligible = new Map(await Promise.all([...kinds].map(async kind =>
+    [kind, await assignmentPeople(s.companyId, kind)] as const)));
   return {
     success: true as const,
     record: {
@@ -652,9 +727,9 @@ export async function getWorkflowDetail(input: unknown) {
       previousId: r.ho_so_truoc_id,
       version: r.updated_at.toISOString(),
       issue: null,
-      parallelRounds: rounds.map(round => ({
-        id: round.id, splitId: round.nut_tach_id, joinId: round.nut_hop_id, closed: Boolean(round.ket_thuc_luc),
-        branches: round.danh_sach_nhanh.map(branch => ({ id: branch.id, name: branch.ten, arrived: Boolean(branch.da_den_luc) })),
+      parallelRounds,
+      assignmentOptions: [...targets.values()].map(t => ({
+        nodeId: t.id, name: t.name, kind: t.kind, people: eligible.get(t.kind) ?? [],
       })),
       steps: r.danh_sach_buoc.map((b) => ({
         id: b.id,
@@ -737,12 +812,21 @@ async function finishWorkflow(tx: Tx, s: SessionUser, request: WorkflowRequest, 
   await history(tx, s, request.id, "FINISHED", undefined, undefined, result, outcome);
 }
 
+type NextAssignment = NonNullable<WorkflowCommandInput["nextAssignments"]>[number];
+
+function assignmentError(message: string): never {
+  throw new z.ZodError([{ code: "custom", path: ["nextAssignments"], message }]);
+}
+
 async function assignStep(
   tx: Tx, s: SessionUser, request: WorkflowRequest, step: TemplateStep, node?: DiagramNode, branchId: number | null = null,
+  selected?: NextAssignment,
 ) {
-  // The diagram is authoritative for graph templates, including a return to the same node.
-  const employeeId = await resolveEmployee(tx, s.companyId, request.phong_nguoi_gui_id, request.nguoi_gui_id, step, node);
-  const issue = await assigneeIssue(tx, s.companyId, employeeId, step.loai_buoc);
+  // Mỗi lần quay lại đều lấy lựa chọn mới, không dùng người đã xử lý ở lượt cũ.
+  const employeeId = selected?.employeeId ??
+    await resolveEmployee(tx, s.companyId, request.phong_nguoi_gui_id, request.nguoi_gui_id, step, node);
+  const issue = await assigneeIssue(tx, s.companyId, employeeId, step.loai_buoc, selected?.departmentId);
+  if (selected && issue) assignmentError(`${step.ten}: ${issue} Vui lòng chọn lại người nhận.`);
   const previous = await tx.buoc_xu_ly_quy_trinh.findUnique({ where: { ho_so_quy_trinh_id_buoc_mau_quy_trinh_id: { ho_so_quy_trinh_id: request.id, buoc_mau_quy_trinh_id: step.id } } });
   const latestVisit = {
     nhanh_song_song_id: branchId,
@@ -765,7 +849,10 @@ async function assignStep(
       ...latestVisit,
     },
   });
-  const detail = node ? { employeeId, nodeId: node.id, nodeName: node.name, branchId } : { employeeId };
+  const detail = node ? {
+    employeeId, nodeId: node.id, nodeName: node.name, branchId,
+    ...(selected && { assignment: node.assignment, departmentId: selected.departmentId }),
+  } : { employeeId };
   const notice = employeeId && !issue ? stepNotice(employeeId, step.loai_buoc) : { action: "MANAGE" } as const;
   await history(tx, s, request.id, issue ? "BLOCKED" : "STEP_ASSIGNED", active.id, issue ?? undefined, detail, notice);
 }
@@ -782,7 +869,8 @@ async function activateNext(tx: Tx, s: SessionUser, request: WorkflowRequest) {
 
 async function followEdge(
   tx: Tx, s: SessionUser, request: WorkflowRequest, graph: WorkflowDiagram, steps: TemplateStep[],
-  source: DiagramNode, edgeId: string, stepId?: number, reason?: string, branchId: number | null = null,
+  source: DiagramNode, edgeId: string, assignments: Map<string, NextAssignment>,
+  stepId?: number, reason?: string, branchId: number | null = null,
   formInput?: Prisma.JsonValue, qrSignatureConfirmed = false,
 ) {
   const edge = graph.edges.find(edge => edge.id === edgeId && edge.from === source.id);
@@ -820,7 +908,7 @@ async function followEdge(
       const row = await tx.nhanh_song_song.create({ data: {
         company_id: s.companyId, ho_so_quy_trinh_id: request.id, luot_song_song_id: round.id, canh_id: first.id, ten: name,
       } });
-      await followEdge(tx, s, request, graph, steps, target, first.id, undefined, undefined, row.id);
+      await followEdge(tx, s, request, graph, steps, target, first.id, assignments, undefined, undefined, row.id);
     }
     return;
   }
@@ -837,7 +925,7 @@ async function followEdge(
       await history(tx, s, request.id, "PARALLEL_JOINED", undefined, undefined, { nodeId: target.id, nodeName: target.name, roundId: branch.luot_song_song_id });
       const next = graph.edges.filter(e => e.from === target.id);
       if (next.length !== 1) throw Error("Điểm chờ tất cả cần đúng một đường ra.");
-      await followEdge(tx, s, request, graph, steps, target, next[0].id);
+      await followEdge(tx, s, request, graph, steps, target, next[0].id, assignments);
     }
     return;
   }
@@ -854,8 +942,22 @@ async function followEdge(
   const position = diagramStepNodes(graph).findIndex(node => node.id === target.id) + 1;
   const step = steps.find(step => step.thu_tu === position && step.loai_buoc === target.kind);
   if (!step) throw Error(`Thiếu bước xử lý cho khối “${target.name}” trên phiên bản mẫu này.`);
-  await assignStep(tx, s, request, step, target, branchId);
+  const selected = assignments.get(target.id);
+  if (target.assignment === "PREVIOUS_ACTOR") {
+    if (!selected) assignmentError(`Chọn người xử lý bước “${target.name}” trước khi chuyển bước.`);
+    assignments.delete(target.id);
+  } else if (selected) {
+    assignmentError(`Bước “${target.name}” đã có quy tắc phân công riêng.`);
+  }
+  await assignStep(tx, s, request, step, target, branchId, selected);
 }
+
+// Mỗi nhánh thực sự được mở lấy đúng một lựa chọn theo ID khối. Nếu còn dư,
+// từ chối cả giao dịch để không gán nhầm sang đường khác hoặc lượt chưa đến.
+function checkUnusedAssignments(assignments: Map<string, NextAssignment>) {
+  if (assignments.size) assignmentError("Phân công không khớp với nhánh đã chọn. Vui lòng kiểm tra lại.");
+}
+
 async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof WorkflowCommandSchema>) {
   await tx.$queryRaw`SELECT id FROM quy_trinh.ho_so_quy_trinh WHERE id=${v.id} AND company_id=${s.companyId} FOR UPDATE`;
   const actor = await workflowActor(tx, s, "VIEW");
@@ -881,6 +983,8 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
   if (independentStep) version(requestedStep.updated_at, v.stepVersion);
   else version(r.updated_at, v.version);
   const graph = readWorkflowDiagram(r.mau.so_do);
+  const assignments = new Map(v.nextAssignments?.map(a => [a.nodeId, a] as const));
+  if (!graph) checkUnusedAssignments(assignments);
   const owns = person?.id === r.nguoi_gui_id;
   const requireAction = (action: "CREATE" | "APPROVE" | "EXECUTE") => {
     if (
@@ -931,7 +1035,8 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
     if (graph) {
       const first = graph.edges.find(edge => edge.from === start?.id);
       if (!start || !first) throw Error("Sơ đồ thiếu đường nối từ điểm bắt đầu.");
-      await followEdge(tx, current, sent, graph, r.mau.danh_sach_buoc, start, first.id);
+      await followEdge(tx, current, sent, graph, r.mau.danh_sach_buoc, start, first.id, assignments);
+      checkUnusedAssignments(assignments);
     } else {
       await tx.buoc_xu_ly_quy_trinh.createMany({
         data: r.mau.danh_sach_buoc.map((b) => ({
@@ -1077,8 +1182,9 @@ async function applyRecordCommand(tx: Tx, s: SessionUser, v: z.infer<typeof Work
       data: { trang_thai: status, thoi_diem_ket_thuc: new Date(), du_lieu_nhap: Prisma.DbNull, updated_at: nextVersion },
     });
     if (graph && source) {
-      await followEdge(tx, current, r, graph, r.mau.danh_sach_buoc, source, v.edgeId!, step.id, v.reason, step.nhanh_song_song_id,
+      await followEdge(tx, current, r, graph, r.mau.danh_sach_buoc, source, v.edgeId!, assignments, step.id, v.reason, step.nhanh_song_song_id,
         v.formAnswers ?? step.du_lieu_nhap, v.qrSignatureConfirmed);
+      checkUnusedAssignments(assignments);
     } else {
       await history(
         tx,

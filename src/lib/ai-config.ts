@@ -8,6 +8,11 @@ import { DOCUMENT_LIMITS } from "./shared/document-limits";
  * Ký tự ở JS được đếm bằng string.length; byte UTF-8 và token là đơn vị khác.
  */
 export const AI_LIMITS = {
+  contracts: {
+    lineChars: 900,
+    partChars: 16_000,
+    articlesPerPart: 3,
+  },
   hr: {
     // Số dòng mỗi trang khi trợ lý tra nhân sự, phòng ban và danh mục liên quan.
     directoryPageRows: 20,

@@ -91,7 +91,6 @@ export function ContractArchivePanel({data, archive, printId, fromQr, viewingOth
         : report ? <p>{canDecide ? "Kiểm tra bản giấy và trao đổi trực tiếp với các bên nếu cần trước khi quyết định." : "Kế toán quyết định lưu sau khi kiểm tra bản giấy."}</p>
         : <p>{scan.name} · {scan.uploadedBy}</p>)}
       {error && <p role="alert" className="text-warning-ink">{error}</p>}
-      {editable && canAssign && !assignedTo && !archive.candidates.length && <p className="text-muted-foreground">Chưa có tài khoản Kế toán đủ quyền để giao nhập bản quét.</p>}
     </div>
     <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>*]:grow">
       {running ? <Loader2 aria-hidden className="size-5 animate-spin text-transfer-ink" /> :

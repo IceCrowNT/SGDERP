@@ -1,8 +1,8 @@
 # PC01 · Từ điển dữ liệu hợp đồng
 
-**Cơ sở dữ liệu đến giai đoạn 6 · 22/12/2026** · [Kế hoạch PC01](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Sơ đồ tuần tự](#so-do-tuan-tu) · [Sơ đồ liên kết](#quan-hệ-giữa-các-bảng)
+**Cơ sở dữ liệu đến giai đoạn 6 · 23/12/2026** · [Kế hoạch PC01](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Sơ đồ tuần tự](#so-do-tuan-tu) · [Sơ đồ liên kết](#quan-hệ-giữa-các-bảng)
 
-ERP local có năm bảng với **91 cột** sau khi thêm [luồng duyệt nội bộ](../prisma/migrations/20261222012830_pc01_luong_duyet_noi_bo/migration.sql) và [danh sách thay đổi sau thương thảo](../prisma/migrations/20261221084409_pc01_sua_sau_thuong_thao/migration.sql) vào [thiết kế PC01](../prisma/migrations/20261217180000_hop_dong_pc01/migration.sql). [Hai cấp duyệt riêng của KHĐT](../prisma/migrations/20261219090000_pc01_khdt/migration.sql) và việc chốt bản đi thương thảo dùng lại năm bảng này. Các bước tiếp theo nằm trong [lộ trình PC01](LO-TRINH-HOP-DONG-PC01.md).
+ERP local có tám bảng với **125 cột** sau khi thêm [liên kết phụ lục](../prisma/migrations/20261223013508_pc01_lien_ket_phu_luc/migration.sql), [mốc và lần nhắc](../prisma/migrations/20261222100200_pc01_nhac_han/migration.sql), [hạn theo bước](../prisma/migrations/20261222040548_pc01_han_tung_buoc/migration.sql), [tài liệu kèm theo](../prisma/migrations/20261222033956_pc01_tai_lieu_kem/migration.sql), [bản Word theo lượt Pháp chế](../prisma/migrations/20261222031126_pc01_ban_phap_che/migration.sql), [luồng duyệt nội bộ](../prisma/migrations/20261222012830_pc01_luong_duyet_noi_bo/migration.sql) và [danh sách thay đổi sau thương thảo](../prisma/migrations/20261221084409_pc01_sua_sau_thuong_thao/migration.sql) vào [thiết kế PC01](../prisma/migrations/20261217180000_hop_dong_pc01/migration.sql). [Hai cấp duyệt riêng của KHĐT](../prisma/migrations/20261219090000_pc01_khdt/migration.sql) và việc chốt bản đi thương thảo dùng lại năm bảng nghiệp vụ ban đầu. Các bước tiếp theo nằm trong [lộ trình PC01](LO-TRINH-HOP-DONG-PC01.md).
 
 [Giai đoạn 2](../prisma/migrations/20261218083000_pc01_thong_bao_va_ai/migration.sql) giữ 89 cột. Ngoài schema này, `cong_viec.thong_bao_cong_viec.hop_dong_id` liên kết hồ sơ trong cùng công ty, duy nhất theo hồ sơ và tài khoản nhận cho lượt chờ. [Mốc 6](../prisma/migrations/20261220090000_pc01_thong_bao_doi_chieu/migration.sql) thêm `bao_cao_doi_chieu_id` có thể trống, FK theo công ty, hợp đồng và tệp. Thông báo chỉ xem duy nhất theo từng báo cáo và tài khoản, độc lập với lượt chờ. Lượt mới thay thông báo chờ cũ, lịch sử vẫn ở `luot_xu_ly_hop_dong`. Hai mã tác vụ của Hợp đồng dùng cấu hình và nhật ký AI sẵn có. Khi lưu [cấu hình chung](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng), ERP cập nhật đồng thời hai dòng tác vụ, gồm cả cột `ai.cau_hinh_tac_vu_ai.huong_dan`.
 
@@ -10,11 +10,14 @@ Khi trình, so SHA-256 tệp nguồn với bản vừa trình. Nếu giống, gi
 
 | Bảng trong schema `hop_dong` | Số cột | Một dòng biểu diễn |
 | --- | ---: | --- |
-| [`hop_dong`](#ho-so) | 29 | Một hồ sơ từ lúc lưu nháp đến khi lưu chính thức hoặc hủy. |
-| [`tep_hop_dong`](#tep) | 15 | Một dòng mô tả một tệp trong kho riêng của ERP. |
+| [`hop_dong`](#ho-so) | 30 | Hồ sơ hợp đồng gốc hoặc phụ lục phát sinh. |
+| [`tep_hop_dong`](#tep) | 19 | Một dòng mô tả một tệp trong kho riêng của ERP. |
 | [`phien_ban_hop_dong`](#phien-ban) | 11 | Mỗi dòng giữ nội dung và thông tin của một bản đã trình. |
-| [`luot_xu_ly_hop_dong`](#luot-xu-ly) | 20 | Một lượt cá nhân hoặc một ứng viên trong nhóm cùng xử lý một vai trò. |
+| [`luot_xu_ly_hop_dong`](#luot-xu-ly) | 22 | Một lượt cá nhân hoặc một ứng viên trong nhóm cùng xử lý một vai trò. |
 | [`y_kien_hop_dong`](#y-kien) | 16 | Một dòng cho mỗi ý kiến hoặc phản hồi. |
+| [`cau_hinh_han_hop_dong`](THIET-KE-HAN-VA-NHAC-VIEC-HD21.md#cau-hinh) | 5 | Một phiên bản cài đặt hạn của công ty. |
+| [`han_xu_ly_hop_dong`](THIET-KE-HAN-VA-NHAC-VIEC-HD21.md#han) | 16 | Một hạn chung cho các lượt cùng bước và nhánh. |
+| [`lan_nhac_hop_dong`](THIET-KE-HAN-VA-NHAC-VIEC-HD21.md#lan-nhac) | 6 | Dấu đã nhắc một tài khoản ở một mốc của hạn. |
 
 Cột **Bắt buộc** ghi **Có** khi DB yêu cầu giá trị, kể cả giá trị tự sinh. **Không** cho phép NULL và có thể phải điền khi đến một bước cụ thể. PK là khóa chính, FK là khóa ngoại, UNIQUE là ràng buộc duy nhất. Các khóa ghép ghi bên dưới bảng. Thời điểm dùng múi giờ và độ chính xác đến mili giây, còn ngày nghiệp vụ chỉ lưu ngày theo lịch.
 
@@ -28,6 +31,7 @@ Một hồ sơ từ lúc lưu nháp đến khi lưu chính thức hoặc hủy. 
 | --- | --- | --- | --- | --- |
 | `id` | `int` | Có | `PK` | Khóa chính tự tăng. |
 | `company_id` | `int` | Có | `FK → cong_ty.id` | Công ty sở hữu dữ liệu. |
+| `parent_id` | `int` | Không | `FK → hop_dong.id` cùng công ty | [Hợp đồng gốc](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#liên-kết-cha-và-phụ-lục) của phụ lục phát sinh. NULL với hồ sơ gốc. |
 | `ma` | `varchar(40)` | Có | — | Mã hồ sơ ERP sinh từ sequence, ví dụ HD-101. |
 | `ma_yeu_cau` | `uuid` | Có | — | Mã yêu cầu tạo nháp để chống tạo trùng khi gửi lại. |
 | `so_hop_dong` | `varchar(100)` | Không | — | Số ghi trên văn bản, có thể bổ sung sau. |
@@ -60,6 +64,7 @@ Một hồ sơ từ lúc lưu nháp đến khi lưu chính thức hoặc hủy. 
 - Khi chưa trình, dùng quản lý theo HR, trừ khi phòng lập có mã `KHDT` và hồ sơ chọn `QUA_BQLDA`. Khi đó hai bước nội bộ là CHO_DUYET_KHDT → CHO_DUYET_BQLDA. Khi trình lại, giữ luồng của đợt đầu theo lịch sử lượt xử lý. Cả hai luồng đều chuyển tiếp đến THAM_DINH_PHAP_CHE.
 - Với tuyến thông thường, từ NHAP, qua CHO_TRUONG_BO_PHAN nếu thuộc bộ phận, rồi CHO_TRUONG_PHONG → THAM_DINH_PHAP_CHE → KE_TOAN_TRUONG → TRUONG_PHONG_KE_TOAN. Chốt mức 1 một lần khi đủ kết quả trên cùng bản và đợt.
 - Trước chốt mức 1, BO_SUNG trả về người lập. Trình lại từ cấp đầu trong đợt mới, kể cả khi chỉ giải trình. Sau chốt mức 1, THUONG_THAO có thể lặp qua THAM_DINH_LAI. Yêu cầu sửa khi DUYET_DONG_THOI đưa hồ sơ về THUONG_THAO.
+- [DA_CAT và DA_DUNG](../prisma/migrations/20261222100300_pc01_cat_dung_ho_so/migration.sql) tách nháp cất khỏi quyết định dừng hồ sơ. NHAP ↔ DA_CAT không tạo lượt. Dừng trước ký nháy tạo một quyết định DUNG_HO_SO với người thực hiện và lý do trên bản hiện hành, đóng ứng viên nhóm bằng DONG_NHOM, đóng phiếu cá nhân bằng DA_HUY và KET_THUC_LUOT. Giữ nguyên các lượt đã xử lý.
 - Sau CHO_KY_NHAY, hồ sơ qua CHO_BAN_QUET rồi CHO_LUU_TRU. Văn thư quyết định HOAN_THANH, CHO_XAC_NHAN_LAI hoặc DA_HUY. Chỉ khi hoàn thành mới ghi tep_luu_tru_id và hoan_thanh_luc. Hồ sơ đã hủy giữ nguyên mã, tệp, ý kiến và lịch sử. Lập lại từ đầu tạo hồ sơ mới.
 - Khi có giá trị phải có tiền tệ. Với VND dùng số nguyên đồng. Nếu có cả hai ngày hiệu lực và hết hạn, ngày hết hạn không sớm hơn ngày hiệu lực.
 
@@ -84,9 +89,14 @@ Một dòng mô tả một tệp trong kho riêng của ERP. Nội dung Word, PD
 | `sha256` | `char(64)` | Có | — | Mã băm của nội dung để kiểm tra toàn vẹn. |
 | `tai_khoan_tao_id` | `int` | Có | `FK → tai_khoan.id` | Tài khoản tải lên hoặc yêu cầu tạo tệp. |
 | `ma_yeu_cau` | `uuid` | Có | — | Mã riêng cho mỗi thao tác thêm một tệp. |
+| `nhom_tai_lieu` | `uuid` | Không | — | Mã chung của các bản thuộc cùng tài liệu kèm theo, lấy từ yêu cầu đầu tiên. |
+| `luot_xu_ly_id` | `int` | Không | `FK → luot_xu_ly_hop_dong.id` | Lượt tải tệp. Nháp ban đầu chưa có lượt. |
+| `go_luc` | `timestamptz(3)` | Không | — | Thời điểm gỡ riêng bản này khỏi danh sách và quyền tải. |
+| `tep_xem_truoc_id` | `int` | Không | `FK → tep_hop_dong.id` | PDF tạo từ tệp Office trong cùng hồ sơ và công ty. |
 | `thay_doi_thuong_thao` | `jsonb` | Không | — | Tệp nguồn của nháp sau thương thảo giữ mốc phiên bản, ID cặp tệp gốc và [danh sách thay đổi](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#vi-tri-thuong-thao). Nháp bôi đen có mã băm yêu cầu và lý do từng mục. Word tải lại hoặc lưu toàn văn có kết quả đối chiếu chỉ đọc và trạng thái xử lý. |
 | `created_at` | `timestamptz(3)` | Có | — | Thời điểm tạo, mặc định now(). |
 
+- [Tài liệu của hồ sơ](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#tai-lieu-kem-theo) dùng `TAI_LIEU_KEM` và `PDF_TAI_LIEU_KEM`, để trống cả hai cột phiên bản. Chỉ dòng nguồn có nhóm. Bản hiện hành có ID lớn nhất trong nhóm sau khi loại các bản đã gỡ. Hai FK mới kiểm tra cùng hồ sơ và công ty.
 - UNIQUE (hop_dong_id, ma_yeu_cau). Lưu NGUON, LAM_VIEC và PDF_TRINH trước khi tạo phiên bản. Để trống cả hai cột phiên bản trên các tệp này. Phiên bản trỏ tới tệp nguồn và PDF đã chốt.
 - Khi lưu nháp Word, có thể đã có dòng `LAM_VIEC` nhưng chưa có `PDF_TRINH`. Tìm PDF theo cùng công ty, hồ sơ và `ma_yeu_cau` sinh từ khóa lưu trữ của đúng tệp nguồn. Khi ghi PDF nền, khóa lại hồ sơ và kiểm tra `tep_lam_viec_id` còn trỏ tới nguồn đó. Giữ nguyên `phien_ban_ghi` để không làm mất hiệu lực thao tác đang thực hiện. [Đồng bộ bản xem](../src/lib/contract-preview.ts)
 - PHU_LUC và CHUNG_TU đi theo phien_ban_id. Mỗi bản trình giữ bộ tệp riêng. KY_NHAY, BAN_KY (bản quét đã ký) và BAO_CAO_DOI_CHIEU đi theo phien_ban_da_duyet_id. Hai cột liên kết phiên bản loại trừ nhau.
@@ -133,6 +143,7 @@ Một dòng cho mỗi người nhận đích danh hoặc ứng viên nhóm ở m
 | `hop_dong_id` | `int` | Có | `FK → hop_dong.id` | Hồ sơ cần xử lý và căn cứ xác định người tham gia. |
 | `phien_ban_id` | `int` | Có | `FK → phien_ban_hop_dong.id` | Bản cần thẩm định, thương thảo, duyệt hoặc ký. |
 | `dot_xu_ly` | `int` | Có | — | Số đợt khi giao. Các nhánh cùng đợt dùng chung số này. |
+| `han_xu_ly_id` | `int` | Không | [FK ghép](THIET-KE-HAN-VA-NHAC-VIEC-HD21.md#luot) | Hạn của lượt, trống với lượt cũ, tự duyệt và bước chưa tính hạn. |
 | `buoc` | `varchar(32)` | Có | — | Bước nghiệp vụ, ví dụ THAM_DINH_LAI hoặc DUYET_DONG_THOI. |
 | `vai_tro` | `varchar(32)` | Có | — | Trách nhiệm trong bước, ví dụ PHAP_CHE hoặc KE_TOAN. |
 | `tai_khoan_giao_id` | `int` | Không | `FK → tai_khoan.id` | Người giao đích danh. Để trống nếu ERP tự chuyển bước. |
@@ -140,6 +151,7 @@ Một dòng cho mỗi người nhận đích danh hoặc ứng viên nhóm ở m
 | `nhan_su_nhan_id` | `int` | Có | `FK → nhan_su.id` | Người sở hữu tài khoản nhận tại thời điểm giao. |
 | `trang_thai` | `varchar(24)` | Có | — | Trạng thái ứng viên nhóm, lượt cá nhân hoặc kết quả đóng lượt. |
 | `quyet_dinh` | `varchar(32)` | Không | — | Kết quả của lượt, gồm cả tự duyệt, trả sửa và quyết định lưu trữ. |
+| `ban_tham_dinh` | `jsonb` | Không | [Kiểm tra tệp và ý kiến theo lượt](../prisma/migrations/20261223110000_pc01_doi_ten_ban_tham_dinh/migration.sql) | Word đã cấp và PDF tham chiếu, dấu kiểm tra chỉnh sửa, cặp tệp nhận lại, mã bản nộp có dấu sửa, các lần thay nháp và kết quả so sánh theo [lượt Pháp chế](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#lam-viec-word-phap-che) khi thẩm định lần đầu hoặc thẩm định lại. |
 | `pham_vi_tham_dinh_lai` | `varchar(16)` | Không | — | Khi thương thảo thay đổi, chọn PHAP_CHE, KE_TOAN hoặc CA_HAI. |
 | `ly_do` | `text` | Không | — | Lý do trả bổ sung, chuyển giao hoặc ghi chú kết luận. |
 | `tai_khoan_thuc_hien_id` | `int` | Không | `FK → tai_khoan.id` | Tài khoản thực hiện thao tác kết thúc lượt. |
@@ -156,7 +168,7 @@ Một dòng cho mỗi người nhận đích danh hoặc ứng viên nhóm ở m
 - Khi chốt, kiểm tra các lượt DA_XU_LY hợp lệ của cùng đợt và bản. Gán `phien_ban_chot_muc_1_id` về bản đã trình, mở CHO_XU_LY ở THUONG_THAO cho đúng cặp tài khoản và nhân sự lập. Giữ nguyên số bản, số đợt và tệp.
 - Khóa nhóm gồm công ty, hợp đồng, đợt, phiên bản, bước và vai trò. Đặt ba chỉ mục UNIQUE có điều kiện cho một ứng viên CHO_NHOM mỗi cặp trong nhóm, một lượt cá nhân CHO_XU_LY mỗi nhóm và một kết luận DA_XU_LY mỗi nhóm.
 - Khóa hồ sơ rồi khóa các dòng trong nhóm theo ID tăng dần. Kiểm tra lại quyền và trạng thái. Kết thúc nhóm, ghi kết quả, mở bước sau, ghi nhật ký và chuông trong cùng giao dịch. Chống gửi lặp theo (company_id, tai_khoan_thuc_hien_id, ma_yeu_cau).
-- Mỗi lần gửi thẩm định lại hay chuyển duyệt đồng thời mở một đợt mới. Ghi `pham_vi_tham_dinh_lai` trên lượt gửi và từng lượt THAM_DINH_LAI. Với CA_HAI, mở Pháp chế và Kế toán trưởng ngay. Trưởng phòng Kế toán nhận sau khi Kế toán trưởng đồng ý, dù Pháp chế còn chờ. Các lượt trong một nhánh được nhận diện bằng `vai_tro`. Khi yêu cầu sửa, lưu YEU_CAU_SUA, đóng các lượt còn chờ và mở lại THUONG_THAO cùng đợt để người lập xử lý.
+- Mỗi lần gửi thẩm định lại hay chuyển duyệt đồng thời mở một đợt mới. Ghi `pham_vi_tham_dinh_lai` trên lượt gửi và từng lượt THAM_DINH_LAI. Mở lần lượt Pháp chế → Kế toán trưởng → Trưởng phòng Kế toán theo `vai_tro` khi chọn CA_HAI. Nếu chỉ chọn một phòng thì bỏ qua cấp của phòng còn lại. Chỉ tạo lượt và hạn của cấp kế tiếp khi cấp hiện tại đồng ý. Trong cùng giao dịch, nếu Pháp chế có nháp, bàn giao bản sạch và giữ nguyên cặp tệp của phiên bản đã trình. Khi yêu cầu sửa, lưu YEU_CAU_SUA, đóng các lượt còn chờ và mở lại THUONG_THAO cùng đợt để người lập xử lý.
 - Đợt duyệt cuối có bốn lượt theo vai trò trên cùng bản. Người kiêm hai cấp Kế toán có hai ID lượt riêng và một thông báo chung cho hồ sơ. Khi đủ phiếu, mở một lượt CHO_KY_NHAY cho người lập. Nếu Trưởng phòng tự lập, ghi TU_DUYET cho phần Trưởng phòng ngay khi mở đợt. Vẫn phải chờ đủ quyết định của người kết luận Pháp chế, Kế toán trưởng và Trưởng phòng Kế toán.
 
 <a id="y-kien"></a>
@@ -171,7 +183,7 @@ Một dòng cho mỗi ý kiến hoặc phản hồi. Vị trí đánh dấu luô
 | `company_id` | `int` | Có | `FK → cong_ty.id` | Công ty sở hữu dữ liệu. |
 | `hop_dong_id` | `int` | Có | `FK → hop_dong.id` | Giữ phạm vi hội thoại trong cùng hợp đồng. |
 | `phien_ban_id` | `int` | Có | `FK → phien_ban_hop_dong.id` | Phiên bản người viết đang nhận xét. |
-| `tep_id` | `int` | Không | `FK → tep_hop_dong.id` | PDF hoặc phụ lục được đánh dấu. Bắt buộc nếu có vị trí. |
+| `tep_id` | `int` | Không | `FK → tep_hop_dong.id` | PDF đã trình, PDF nháp Pháp chế của đúng người và lượt mở, PDF đã bàn giao cùng phiên bản hoặc phụ lục được đánh dấu. Bắt buộc nếu có vị trí. |
 | `luot_xu_ly_id` | `int` | Không | `FK → luot_xu_ly_hop_dong.id` | Lượt phát sinh ý kiến nếu có. |
 | `parent_id` | `int` | Không | `FK → y_kien_hop_dong.id` | Ý kiến được trả lời, có thể thuộc phiên bản trước. |
 | `tai_khoan_tao_id` | `int` | Có | `FK → tai_khoan.id` | Tài khoản viết ý kiến hoặc phản hồi. |
@@ -184,6 +196,7 @@ Một dòng cho mỗi ý kiến hoặc phản hồi. Vị trí đánh dấu luô
 | `created_at` | `timestamptz(3)` | Có | — | Thời điểm tạo, mặc định now(). |
 | `updated_at` | `timestamptz(3)` | Có | — | Thời điểm cập nhật gần nhất do Prisma ghi. |
 
+- [DA_XOA](../prisma/migrations/20261222100000_pc01_xoa_y_kien/migration.sql) giữ nội dung gốc trong cơ sở dữ liệu cho hoàn tác, liên kết phản hồi và lịch sử tham gia. Loại khỏi văn bản áp dụng, đánh dấu và nội dung hiển thị. Hoàn tác về MO khi còn đúng tác giả, phiên ghi và lượt. Ghi nhật ký cả hai thao tác.
 - Ý kiến gốc mặc định MO, chuyển thành DA_XU_LY khi có người và thời điểm xác nhận. Phản hồi có parent_id dùng PHAN_HOI, không tự đóng ý kiến gốc.
 - DB cho phép liên kết từ V1 đến ý kiến V0 cùng hợp đồng. Tuy nhiên, [thao tác trả lời trong ERP](../src/actions/contract-review.ts#L574) hiện chỉ nhận ý kiến gốc thuộc phiên bản đang xử lý. Giữ nguyên ý kiến cha sau khi tạo. Nếu gắn lượt hoặc tệp, chúng phải thuộc đúng bản đang nhận xét.
 - Vị trí dùng số trang từ 1 và danh sách vùng x, y, rộng, cao theo tỷ lệ từ 0 đến 1 tính từ góc trên trái. Với bản quét có thể chỉ lưu vùng. Giữ vị trí gốc khi văn bản đổi trang.
@@ -194,7 +207,7 @@ Một dòng cho mỗi ý kiến hoặc phản hồi. Vị trí đánh dấu luô
 
 ## Quan hệ giữa các bảng
 
-Sơ đồ rút gọn thể hiện năm bảng nghiệp vụ và bốn bảng có sẵn gồm `cong_ty`, `phong_ban`, `tai_khoan`, `nhan_su`. Để dễ theo dõi, các đường nối công ty lặp lại và người tạo tệp, chốt bản, kết thúc lượt, viết hoặc xác nhận ý kiến được liệt kê trong bảng cột phía trên.
+Xem [sơ đồ ba bảng về hạn và liên kết lượt](THIET-KE-HAN-VA-NHAC-VIEC-HD21.md) cho phần HĐ-21. Sơ đồ rút gọn dưới đây thể hiện năm bảng nghiệp vụ ban đầu và bốn bảng có sẵn gồm `cong_ty`, `phong_ban`, `tai_khoan`, `nhan_su`. Để dễ theo dõi, các đường nối công ty lặp lại và người tạo tệp, chốt bản, kết thúc lượt, viết hoặc xác nhận ý kiến được liệt kê trong bảng cột phía trên.
 
 ```mermaid
 erDiagram
@@ -203,7 +216,10 @@ erDiagram
     nhan_su |o--o{ tai_khoan : "sở hữu hiện tại"
     tai_khoan ||--o{ hop_dong : "tài khoản lập"
     nhan_su ||--o{ hop_dong : "nhân sự lúc lập"
+    hop_dong |o--o{ hop_dong : "phụ lục phát sinh"
     hop_dong ||--o{ tep_hop_dong : "lưu tệp"
+    luot_xu_ly_hop_dong |o--o{ tep_hop_dong : "lượt thêm tài liệu"
+    tep_hop_dong |o--o{ tep_hop_dong : "PDF xem trước"
     tep_hop_dong |o--o| hop_dong : "tệp làm việc"
     tep_hop_dong |o--o| hop_dong : "bản lưu trữ"
     phien_ban_hop_dong |o--o| hop_dong : "chốt mức 1"

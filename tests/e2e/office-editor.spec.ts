@@ -24,7 +24,12 @@ test('desktop opens document alongside chat, protects edits, saves through callb
  await expect(content).toHaveValue('Số lượng: 10 lọ');
  await panel.getByRole('button',{name:'Cao một trang'}).click();
  expect((await editorHost.boundingBox())!.height).toBeGreaterThan(visibleHeight + 200);
- await page.getByRole('link',{name:'Hồ sơ của tôi',exact:true}).click();await expect(panel.getByRole('alert')).toContainText('Lưu bản mới trước khi rời cuộc chat.');await expect(content).toHaveValue('Số lượng: 10 lọ');
+ await expect(page.getByRole('main').getByRole('link',{name:'Hồ sơ của tôi',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Menu tài khoản'}).click();
+ const profile=page.getByRole('menuitem',{name:'Hồ sơ của tôi',exact:true});
+ await profile.click();
+ if(await profile.isVisible()) await page.keyboard.press('Escape');
+ await expect(panel.getByRole('alert')).toContainText('Lưu bản mới trước khi rời cuộc chat.');await expect(content).toHaveValue('Số lượng: 10 lọ');
  const divider = chat.getByRole('separator', { name: 'Điều chỉnh độ rộng khung chat' });
  const initialWidth = (await panel.boundingBox())!.width;
  await divider.focus();

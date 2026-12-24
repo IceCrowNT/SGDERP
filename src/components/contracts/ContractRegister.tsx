@@ -6,6 +6,7 @@ import { registerHref, type ContractRegisterData } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { ContractDraftDialog } from "./ContractDraftDialog";
 import { ContractFilters } from "./ContractFilters";
+import { ContractLifecycleMenu } from "./ContractLifecycleMenu";
 import { ContractStatusBadge } from "./ContractStatusBadge";
 import { detailHref, formatContractDate } from "./contract-view";
 
@@ -18,6 +19,7 @@ const scopes = [
 export function ContractRegister({ data }: { data: ContractRegisterData }) {
   const { query, counts, rows, canCreate, createBlockedReason } = data;
   const backHref = registerHref(query);
+  const initialApprovalRoute = data.canChooseApprovalRoute ? "THONG_THUONG" : undefined;
   return (
     <div className="@container min-w-0 space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -27,8 +29,7 @@ export function ContractRegister({ data }: { data: ContractRegisterData }) {
             {data.readAll ? "Hồ sơ của toàn công ty" : "Hồ sơ bạn lập, được giao hoặc từng tham gia"}
           </p>
         </div>
-        {canCreate && !createBlockedReason && <ContractDraftDialog backHref={backHref}
-          initialApprovalRoute={data.canChooseApprovalRoute ? "THONG_THUONG" : undefined} />}
+        {canCreate && !createBlockedReason && <ContractDraftDialog backHref={backHref} initialApprovalRoute={initialApprovalRoute} />}
         {createBlockedReason && <p className="max-w-lg text-sm text-warning-ink">{createBlockedReason}</p>}
       </header>
 
@@ -57,7 +58,7 @@ export function ContractRegister({ data }: { data: ContractRegisterData }) {
           <>
             <table aria-label="Danh sách hợp đồng" className="w-full table-fixed border-t text-left text-sm [overflow-wrap:anywhere]">
               <colgroup className="hidden @min-[52rem]:table-column-group">
-                <col /><col className="w-[20%]" /><col className="w-[18%]" /><col className="w-[21%]" /><col className="w-36" />
+                <col /><col className="w-[20%]" /><col className="w-[18%]" /><col className="w-[21%]" /><col className="w-40" />
               </colgroup>
               <thead className="hidden border-b bg-muted/70 text-muted-foreground @min-[52rem]:table-header-group">
                 <tr>{["Hồ sơ", "Đối tác", "Người lập", "Trạng thái", "Ngày lập"].map(label => (
@@ -67,11 +68,11 @@ export function ContractRegister({ data }: { data: ContractRegisterData }) {
               <tbody className="block divide-y @min-[52rem]:table-row-group">
                 {rows.map(row => (
                   <tr key={row.id} className="group relative grid gap-1.5 p-4 transition-colors hover:bg-muted/40 focus-within:bg-muted/40 @min-[52rem]:table-row @min-[52rem]:[&>td]:px-4 @min-[52rem]:[&>td]:py-3">
-                    <td className="pr-6">
+                    <td className="pr-9">
                       <Link href={detailHref(row.id, backHref)} prefetch={false} className="font-semibold after:absolute after:inset-0 group-hover:text-transfer-ink focus-visible:outline-ring">
                         {row.title}
                         <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                          {[row.code, row.number || row.type].filter(Boolean).join(" · ")}
+                          {[row.code, row.isAppendix && "Phụ lục", row.number || row.type].filter(Boolean).join(" · ")}
                         </span>
                       </Link>
                     </td>
@@ -86,11 +87,16 @@ export function ContractRegister({ data }: { data: ContractRegisterData }) {
                         : row.status === "CHO_BAN_QUET" ? <span className="mt-1 block text-xs text-muted-foreground">Đã chuyển bản số đến Kế toán</span>
                         : row.assignees.length > 0 && <span className="mt-1 block text-xs text-muted-foreground">{row.assignees.join(", ")}</span>}
                     </td>
-                    <td className="text-muted-foreground">
+                    <td className={cn("text-muted-foreground", row.canCreateAppendix && "flex flex-wrap items-center justify-between gap-2 @min-[52rem]:table-cell")}>
                       <span className="flex items-center justify-between gap-1">
                         <time dateTime={row.createdAt} className="tabular-nums"><span className="@min-[52rem]:hidden">Ngày lập · </span>{formatContractDate(row.createdAt)}</time>
-                        <ChevronRight className="pointer-events-none absolute top-4 right-3 size-4 group-hover:text-transfer-ink @min-[52rem]:static" aria-hidden />
+                        {row.lifecycle && row.revision !== undefined
+                          ? <ContractLifecycleMenu id={row.id} code={row.code} revision={row.revision} action={row.lifecycle} backHref={backHref} />
+                          : <ChevronRight className="pointer-events-none absolute top-4 right-3 size-4 group-hover:text-transfer-ink @min-[52rem]:static" aria-hidden />}
                       </span>
+                      {row.canCreateAppendix && <div className="relative z-10 w-fit @min-[52rem]:mt-1.5">
+                        <ContractDraftDialog parent={row} backHref={backHref} initialApprovalRoute={initialApprovalRoute} />
+                      </div>}
                     </td>
                   </tr>
                 ))}

@@ -104,12 +104,13 @@ export async function assigneeIssue(
   companyId: number,
   employeeId: number | null,
   kind: "APPROVAL" | "TASK",
+  expectedDepartmentId?: number | null,
 ): Promise<string | null> {
   if (!employeeId) return "Chưa chọn người xử lý/người phụ trách phòng.";
   const person = await tx.nhan_su.findFirst({
     where: { id: employeeId, company_id: companyId },
     select: {
-      tinh_trang_lam_viec: true,
+      tinh_trang_lam_viec: true, department_id: true,
       danh_sach_tai_khoan: {
         where: workflowAccountWhere(companyId, kind === "APPROVAL" ? "APPROVE" : "EXECUTE"),
         select: { id: true },
@@ -119,6 +120,9 @@ export async function assigneeIssue(
   });
   if (!person || person.tinh_trang_lam_viec !== "ACTIVE")
     return "Người xử lý không còn ở trạng thái đang làm việc.";
+  // null là lựa chọn nhân sự chưa gắn phòng. undefined dành cho mẫu phân công sẵn.
+  if (expectedDepartmentId !== undefined && person.department_id !== expectedDepartmentId)
+    return "Nhân sự không thuộc phòng đã chọn.";
   return person.danh_sach_tai_khoan.length
     ? null
     : "Người xử lý chưa có tài khoản đang mở đủ quyền xem và xử lý bước này.";

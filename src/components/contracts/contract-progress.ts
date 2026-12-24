@@ -1,4 +1,4 @@
-import { CONTRACT_STATUS, finalRoleLabels, type ContractDetailData, type ContractPhase4, type ContractScope } from "@/lib/contract";
+import { CONTRACT_STATUS, finalRoleLabels, rolesInScope, type ContractDetailData, type ContractPhase4, type ContractScope } from "@/lib/contract";
 import { formatContractDate } from "./contract-view";
 
 export const scopeLabels = {
@@ -11,9 +11,17 @@ export function approved(turn: ContractPhase4["turns"][number]) {
   return turn.state === "approved" || turn.state === "auto";
 }
 
-export function changeRequest(data: Pick<ContractDetailData, "phase4" | "history" | "status" | "version" | "round">) {
+export function nextReassessmentRole(phase: ContractPhase4, current: ContractPhase4["turns"][number]) {
+  if (!phase.scope) return;
+  const next = rolesInScope(phase.scope).find(role => role !== current.role &&
+    !phase.turns.some(turn => turn.role === role && approved(turn)));
+  return next && finalRoleLabels[next];
+}
+
+export function changeRequest(data: Pick<ContractDetailData, "phase4" | "history" | "status" | "round">) {
   if (data.status === "THUONG_THAO" && data.phase4?.required)
-    return data.history.find(t => t.version === data.version && t.round === data.round && t.outcomeCode === "YEU_CAU_SUA");
+    // Chốt bản Word tạo phiên bản mới nhưng giữ yêu cầu sửa đến khi trình đợt mới.
+    return data.history.find(t => t.round === data.round && t.outcomeCode === "YEU_CAU_SUA");
 }
 
 export const assessmentSteps = [
@@ -56,6 +64,15 @@ type ProgressSource = Pick<ContractDetailData, "version" | "round" | "status" | 
   & Partial<Pick<ContractDetailData, "approvalPath" | "signing" | "archive">>;
 type Turn = ContractDetailData["history"][number];
 
+// Không dựng sơ đồ các bước dự kiến sau khi đã dừng hoặc cất nháp.
+export function inactiveContractStep(data: Pick<ContractDetailData, "status" | "history">) {
+  if (data.status === "DA_CAT") return { title: "Bản nháp đã cất" };
+  if (data.status === "DA_DUNG") {
+    const event = data.history.find(t => t.outcomeCode === "DUNG_HO_SO");
+    return { title: "Hồ sơ đã dừng", actor: event?.actor, time: event?.endedAt, reason: event?.reason };
+  }
+}
+
 function person(turn: Turn) {
   return turn.actor || turn.recipient;
 }
@@ -67,8 +84,7 @@ function completedReassessment(data: ProgressSource) {
   if (!last?.scope) return;
   const decisions = new Set(turns.filter(t => t.round === last.round && t.scope === last.scope &&
     t.outcomeCode === "DONG_Y").map(t => t.roleCode));
-  if (last.scope !== "KE_TOAN" && !decisions.has("PHAP_CHE")) return;
-  if (last.scope !== "PHAP_CHE" && (!decisions.has("KE_TOAN_TRUONG") || !decisions.has("TRUONG_PHONG_KE_TOAN"))) return;
+  if (!rolesInScope(last.scope).every(role => decisions.has(role))) return;
   return scopeLabels[last.scope] + " · Đợt " + last.round;
 }
 
@@ -156,12 +172,13 @@ export function getContractProgress(data: ProgressSource): ContractProgress {
   const approval: ProgressNode = voting || approvedVersion
     ? {label: "Duyệt đồng thời", state: approvedVersion ? "done" : "active", detail: finalRoles.filter(r => r.state === "done").length + "/4 đã duyệt"}
     : request?.stepCode === "DUYET_DONG_THOI"
-    ? {label: "Duyệt đồng thời", state: "returned", detail: "Yêu cầu sửa"}
+    ? {label: "Duyệt đồng thời", state: "returned", detail: "Từ chối"}
     : pending("Duyệt đồng thời", "4 vai trò");
   const mustReassess = negotiating && !!(phase4?.required || (phase4?.stage ? phase4.stage === "external" : phase4?.changed));
   const last = !mustReassess && completedReassessment(data);
   const repeat: ProgressNode = reassessing
-    ? { ...current, detail: phase4?.scope ? scopeLabels[phase4.scope] : current.detail }
+    ? { ...current, detail: phase4?.turns.find(turn => turn.state === "pending")?.label
+      ?? (phase4?.scope ? scopeLabels[phase4.scope] : current.detail) }
     : request?.stepCode === "THAM_DINH_LAI"
     ? {label: "Thẩm định lại", state: "returned", detail: "Yêu cầu sửa"}
     : last

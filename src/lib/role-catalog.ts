@@ -63,7 +63,7 @@ export type PermissionGrant = {
 };
 export const CONTRACT_ACTIONS = [
   "CREATE", "READ_ALL", "KHDT_APPROVE", "BQLDA_APPROVE", "LEGAL_REVIEW", "LEGAL_ASSIGN",
-  "CHIEF_APPROVE", "ACCOUNTING_APPROVE", "UPLOAD_SCAN", "ARCHIVE",
+  "CHIEF_APPROVE", "ACCOUNTING_APPROVE", "UPLOAD_SCAN", "ARCHIVE", "MANAGE_DEADLINES",
 ] as const;
 export type ContractAction = (typeof CONTRACT_ACTIONS)[number];
 export const CONTRACT_LABELS: Record<ContractAction, string> = {
@@ -77,7 +77,18 @@ export const CONTRACT_LABELS: Record<ContractAction, string> = {
   ACCOUNTING_APPROVE: "Duyệt hợp đồng · Trưởng phòng Kế toán",
   UPLOAD_SCAN: "Nhập bản quét hợp đồng",
   ARCHIVE: "Quản lý lưu trữ hợp đồng",
+  MANAGE_DEADLINES: "Cài đặt hạn xử lý hợp đồng",
 };
+
+type ContractSession = { contractActions?: readonly ContractAction[]; mustChangePassword?: boolean };
+export function canManageDeadlines(user?: ContractSession | null) {
+  return Boolean(user && !user.mustChangePassword && user.contractActions?.includes("MANAGE_DEADLINES"));
+}
+
+export function hasContractBusinessGrant(user?: ContractSession | null) {
+  return Boolean(user?.contractActions?.some(action => action !== "MANAGE_DEADLINES"));
+}
+
 // Mỗi ô cấp một quyền riêng. Đọc toàn bộ không cho duyệt thay người được giao.
 export function contractActions(grants: PermissionGrant[]): ContractAction[] {
   return CONTRACT_ACTIONS.filter(action => grants.some(grant =>

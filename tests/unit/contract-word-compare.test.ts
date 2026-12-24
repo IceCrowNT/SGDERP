@@ -99,3 +99,30 @@ test("gộp theo nhóm khi thêm trên 1.000 đoạn, giữ cả thay đổi cu�
   assert.ok(edits.every(e => !e.before.quote));
   assert.equal(edits.map(e => e.after.quote).join(" "), extra.join(" "));
 });
+
+test("HĐ-26 · email tự liên kết giữ nguyên nội dung và bản tải, liên kết khác vẫn qua kiểm tra Office", async () => {
+  const { contractWordPreview } = await import("../../src/lib/contract-word-preview");
+  const { readWordPart } = await import("../../src/lib/shared/word-qr");
+  const { default: JSZip } = await import("jszip");
+  const {word,rel,packageRel} = wordNamespaces;
+  const email = "phapche@example.org";
+  const mail = (target:string, extra = "") => zipFixture({
+    "word/document.xml": `<w:document xmlns:w="${word}" xmlns:r="${rel}"><w:body>
+      <w:p><w:hyperlink r:id="rId5">${run(email)}</w:hyperlink></w:p></w:body></w:document>`,
+    "word/_rels/document.xml.rels": `<Relationships xmlns="${packageRel}">
+      <Relationship Id="rId5" Type="${rel}/hyperlink" TargetMode="External" Target="${target}"/>${extra}</Relationships>`,
+  });
+  const input = mail("mailto:" + email);
+  const original = Buffer.from(input);
+  const preview = await JSZip.loadAsync(await contractWordPreview(input));
+  const text = await readWordPart(preview, "word/document.xml");
+  assert.equal(text.getElementsByTagNameNS(word,"hyperlink").length, 0);
+  assert.equal(text.getElementsByTagNameNS(word,"t")[0].textContent,email);
+  assert.equal((await readWordPart(preview, "word/_rels/document.xml.rels")).getElementsByTagNameNS(packageRel,"Relationship").length,0);
+  assert.deepEqual(input,original);
+  assert.deepEqual(await compareContractWord(input,doc(p(email))),[]);
+  for (const other of [
+    mail("https://example.org"),mail("mailto:other@example.org"),mail("mailto:" + email + "?body=text"),
+    mail("mailto:" + email,`<Relationship Id="rId6" Type="${rel}/image" TargetMode="External" Target="https://example.org/anh.jpg"/>`),
+  ]) await assert.rejects(compareContractWord(input,other),/liên kết ngoài/);
+});

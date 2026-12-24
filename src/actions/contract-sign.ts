@@ -10,7 +10,7 @@ import { getSession } from "@/lib/auth";
 import type { ContractSaveResult } from "@/lib/contract";
 import { ContractReviewError, recipientsByGrant } from "@/lib/contract-approval";
 import { ContractFileError, contractWordType, readContractBytes, renderWordPdf, withStoredFiles } from "@/lib/contract-files";
-import { assertParallelVotes, parallelVoteFields } from "@/lib/contract-negotiation";
+import { assertRoundVotes, roundVoteFields } from "@/lib/contract-negotiation";
 import { ContractPdfQrError } from "@/lib/contract-pdf-qr";
 import { renderContractSignPdf } from "@/lib/contract-sign-pdf";
 import { audit, key, openStep, outcome, submittedVersionName, versionTurnFields, type Actor } from "@/lib/contract-turns";
@@ -69,9 +69,9 @@ async function signingState(tx: Tx, user: Actor, input: Input) {
   if (!turn) throw new ContractReviewError(stale);
   const votes = await tx.luot_xu_ly_hop_dong.findMany({
     where: { ...round, buoc: "DUYET_DONG_THOI", trang_thai: { in: ["CHO_XU_LY", "CHO_NHOM", "DA_XU_LY"] } },
-    select: parallelVoteFields,
+    select: roundVoteFields,
   });
-  assertParallelVotes(h, votes, null);
+  assertRoundVotes(h, votes, null);
   const version = await tx.phien_ban_hop_dong.findFirst({
     where: {
       ...record, id: input.versionId, so_phien_ban: h.so_phien_ban_hien_tai,

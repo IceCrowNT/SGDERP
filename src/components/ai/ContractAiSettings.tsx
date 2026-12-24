@@ -34,7 +34,8 @@ export function ContractAiCard({ settings, connections, pending, edit }: Props &
         <h3 className="text-base font-semibold">Điền thông tin, rà soát điều khoản và đối chiếu bản ký</h3>
         {conflict ? <p className="font-medium text-warning-ink">Hai cấu hình cũ khác nhau. Hãy chọn cấu hình dùng chung.</p>
           : <p>{connection ? [connection.name, initial.model ?? connection.model, !connection.enabled && "Đang tạm dừng"].filter(Boolean).join(" · ") : "Chưa bật kết nối AI"}</p>}
-        <p className="text-muted-foreground">Khi bật kết nối, mỗi lần chọn tệp lập mới hoặc bấm Nhờ AI rà soát trên bản nháp sẽ gọi OpenAI hai lần. Phiên 1 đọc thông tin chung, gồm tên và mã số thuế doanh nghiệp. Phiên 2 đọc điều khoản sau khi ERP che các định danh tìm thấy và thay số tiền, ngày tháng bằng mã. Tệp gốc ở ERP.</p>
+        <p className="text-muted-foreground">Khi bật kết nối, OpenAI đọc từng phần khi người lập chọn tệp mới hoặc bấm “Nhờ AI rà soát” trên bản nháp. Số lượt tùy tài liệu, mỗi lượt có thể tính phí.</p>
+        <p className="text-muted-foreground">OpenAI có thể thấy dữ liệu nhạy cảm khi xuất hiện lần đầu. Các lượt sau dùng mã thay cho thông tin đã nhận diện. Tệp gốc và bảng mã ở lại ERP.</p>
         <p className="text-muted-foreground">Khi đối chiếu bản ký, ERP đọc bản quét tại chỗ và gọi OpenAI một lần để gợi ý trang cần kiểm tra. OpenAI chỉ nhận tín hiệu đã ẩn danh theo từng trang. Kế toán quyết định lưu.</p>
       </div>
       <Button variant="outline" className="min-h-10" disabled={pending} onClick={edit}>Cấu hình trợ lý</Button>

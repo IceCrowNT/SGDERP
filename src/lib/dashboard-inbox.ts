@@ -18,6 +18,7 @@ const titles = {
   coordination: "Điều phối", draft: "Bản nháp của tôi",
 };
 type View = keyof typeof titles;
+export const dashboardViews = Object.keys(titles) as [View, ...View[]];
 type Scope = { tasks?: Prisma.cong_viec_ho_troWhereInput; flows?: Prisma.ho_so_quy_trinhWhereInput; payments?: Prisma.de_nghi_ke_toanWhereInput };
 const taskResults: TrangThaiCongViecHoTro[] = ["HOAN_THANH", "TU_CHOI", "DA_HUY"];
 const names = { select: { ho_ten: true } };
@@ -38,7 +39,8 @@ export const flowSelect = {
 type Ticket = Prisma.cong_viec_ho_troGetPayload<{ select: typeof taskSelect }>;
 type Flow = Prisma.ho_so_quy_trinhGetPayload<{ select: typeof flowSelect }>;
 type Row = { kind: "task" | "workflow" | "payment" | "contract"; id: number; title: string; code?: string;
-  steps: string[]; updated: number; deadline: number | null };
+  steps: string[]; updated: number; deadline: number | null; approval?: boolean;
+  taskType?: "receive" | "accept" | "supplement" | "execute" };
 
 export function inboxScopes(session: SessionUser, actor: TaskActor | null, cutoff: Date) {
   const scopes: Record<View, Scope> = { actionable: {}, approve: {}, following: {}, ended: {}, coordination: {}, draft: {} };
@@ -83,6 +85,16 @@ export function inboxScopes(session: SessionUser, actor: TaskActor | null, cutof
   return scopes;
 }
 
+// Biểu đồ nhóm theo trạng thái của phiếu, để đổi câu chữ hiển thị vẫn đếm đúng.
+function ticketType(status: TrangThaiCongViecHoTro): NonNullable<Row["taskType"]> {
+  switch (status) {
+    case "CHO_NHAN": return "receive";
+    case "CHO_NGHIEM_THU": return "accept";
+    case "CAN_BO_SUNG": return "supplement";
+    default: return "execute";
+  }
+}
+
 export function ticketStep(t: Ticket, actor: TaskActor, view: View) {
   const actions = taskButtons(t, actor);
   const department = t.phong_ho_tro.ten_phong_ban;
@@ -111,7 +123,8 @@ export function flowSteps(flow: Flow, session: SessionUser, view: View) {
   });
 }
 
-export async function getDashboardInbox(session: SessionUser, requested?: string, page?: string) {
+export async function getDashboardInbox(session: SessionUser, requested?: string, page?: string, output: "page" | "all" = "page") {
+  const all = output === "all";
   const now = Date.now();
   const soon = now + 3 * DAY;
   const actor = session.isActiveEmployee && canTask(session.taskActions) ? await taskActor(db, session) : null;
@@ -119,8 +132,9 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
   // Kiểm tra lượt theo đúng người, bản, đợt và quyền, cùng ảnh chụp dữ liệu với tiêu đề hiển thị.
   const contracts = session.isActiveEmployee && session.employeeId ? await db.$transaction(async tx=>{
     const access=await contractScopes(tx,session);
-    return access.pendingIds.size ? tx.hop_dong.findMany({where:access.pending,
+    const pending = access.pendingIds.size ? await tx.hop_dong.findMany({where:access.pending,
       select:{id:true,ma:true,ten:true,trang_thai:true,updated_at:true}}) : [];
+    return pending.map(h => ({ ...h, deadline: access.deadlines.get(h.id) ?? null }));
   }, {isolationLevel:"RepeatableRead"}) : [];
   // Pháp chế thẩm định, người lập bổ sung hoặc thương thảo trong “Cần tôi xử lý”.
   const approvals = contracts.filter(h => [
@@ -131,11 +145,13 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
   const aliases: Record<string, View> = { execute: "actionable", sent: "following", blocked: "coordination" };
   const generalInbox = Boolean(actor || canWorkflow(session.workflowActions));
   const available = generalInbox || Boolean(scopes.actionable.payments) || contracts.length > 0;
-  const views = (Object.keys(titles) as View[]).filter(key => key === "actionable" ||
+  const views = dashboardViews.filter(key => key === "actionable" ||
     Boolean(scopes[key].tasks || scopes[key].flows || scopes[key].payments) || contractsIn(key).length > 0 ||
     (generalInbox && (key === "following" || key === "ended")));
   const view = views.find(key => key === requested || key === aliases[requested ?? ""]) ?? "actionable";
   const filters = await Promise.all(views.map(async key => {
+    // Khi lấy đủ mọi dòng, đếm ngay trên kết quả để số trên thẻ khớp với danh sách.
+    if (all && key === view) return { key, title: titles[key], count: 0 };
     const { tasks, flows, payments } = scopes[key];
     const [tickets, records, requests] = await Promise.all([
       tasks ? db.cong_viec_ho_tro.count({ where: tasks }) : 0,
@@ -144,19 +160,21 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
     ]);
     return { key, title: titles[key], count: tickets + records + requests + contractsIn(key).length };
   }));
-  const total = filters.find(f => f.key === view)!.count;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const selected = filters.find(f => f.key === view)!;
+  const pages = Math.max(1, Math.ceil(selected.count / PAGE_SIZE));
   const current = Math.min(pages, Math.max(1, Number.isSafeInteger(Number(page)) ? Number(page) : 1));
   const offset = (current - 1) * PAGE_SIZE;
   const scope = scopes[view];
   const recent = [{ updated_at: "desc" }, { id: "desc" }] as const;
-  // Prefixes suffice for a globally ordered page. Single-source views can page in SQL.
+  // Khi trộn nhiều nguồn mới cần đọc từ đầu đến trang đang xem rồi sắp xếp chung.
   const mixed = Object.keys(scope).length > 1 || contractsIn(view).length > 0;
-  const window = { skip: mixed ? 0 : offset, take: mixed ? offset + PAGE_SIZE : PAGE_SIZE };
+  const window: { skip?: number; take?: number } = all ? {} : {
+    skip: mixed ? 0 : offset, take: mixed ? offset + PAGE_SIZE : PAGE_SIZE,
+  };
   const priority = view === "actionable";
   const urgent = { han_hoan_thanh: { lte: new Date(soon) } };
-  // Two ticket streams keep far-future deadlines from burying undated workflow steps.
-  const split = priority && !!scope.tasks;
+  // Khi phân trang, tách phiếu sắp đến hạn để không đẩy hồ sơ chưa có hạn xuống cuối.
+  const split = !all && priority && !!scope.tasks;
   const ticketWindow = split ? { take: offset + PAGE_SIZE } : window;
   const [due, tickets, flows, payments] = await Promise.all([
     scope.tasks && split ? db.cong_viec_ho_tro.findMany({ where: { AND: [scope.tasks, urgent] }, select: taskSelect,
@@ -168,21 +186,29 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
     scope.payments ? db.de_nghi_ke_toan.findMany({ where: scope.payments, orderBy: [...recent], ...window,
       select: { id: true, ma: true, noi_dung: true, ten_nguoi_lap: true, trang_thai: true, updated_at: true } }) : [],
   ]);
+  const approvalIds = new Set(approvals.map(h => h.id));
   const rows: Row[] = [
-    ...contractsIn(view).map((h):Row=>({kind:"contract",id:h.id,code:h.ma,title:h.ten,
-      steps:[CONTRACT_STATUS[h.trang_thai as ContractStatus]],deadline:null,updated:+h.updated_at})),
+    ...contractsIn(view).map((h): Row => ({ kind: "contract", id: h.id, code: h.ma, title: h.ten,
+      ...(all && { approval: approvalIds.has(h.id) }),
+      steps: [CONTRACT_STATUS[h.trang_thai as ContractStatus]], deadline: h.deadline, updated: +h.updated_at })),
     ...[...due, ...tickets].map((t): Row => ({ kind: "task", id: t.id, title: t.tieu_de,
+      ...(all && { approval: false, taskType: ticketType(t.trang_thai) }),
       steps: [ticketStep(t, actor!, view)], deadline: t.han_hoan_thanh?.getTime() ?? null, updated: +t.updated_at })),
     ...payments.map((p): Row => ({ kind: "payment", id: p.id, code: p.ma,
+      // Trong hộp việc, ĐNTT chỉ có hai trường hợp là đến lượt duyệt hoặc trả người lập bổ sung.
+      ...(all && { approval: p.trang_thai !== "BO_SUNG" }),
       title: p.noi_dung.trim() || `Đề nghị thanh toán của ${p.ten_nguoi_lap}`,
       steps: [paymentStatusLabels[p.trang_thai as PaymentRequestStatus]], deadline: null, updated: +p.updated_at })),
     ...flows.map((f): Row => ({ kind: "workflow", id: f.id, title: f.tieu_de, code: f.ma,
+      // Một hồ sơ có thể có nhiều nhánh song song. Chỉ cần một nhánh đến lượt mình duyệt.
+      ...(all && { approval: f.trang_thai === "IN_PROGRESS" && flowSteps(f, session, "approve").length > 0 }),
       steps: flowSteps(f, session, view), deadline: null, updated: +f.updated_at })),
   ];
   const rank = (row: Row) => priority && row.deadline !== null && row.deadline <= soon ? row.deadline : Infinity;
   rows.sort((a, b) => rank(a) - rank(b) || b.updated - a.updated || a.kind.localeCompare(b.kind) || b.id - a.id);
   const start = mixed || split ? offset : 0;
-  return { filters, view, current, pages, total, rows: rows.slice(start, start + PAGE_SIZE), available, now,
+  if (all) selected.count = rows.length;
+  return { filters, view, current, pages, total: selected.count, rows: all ? rows : rows.slice(start, start + PAGE_SIZE), available, now,
     canCreate: !!actor && canTask(actor.actions, "CREATE"), workflow: canWorkflow(session.workflowActions) };
 }
 export type DashboardInbox = Awaited<ReturnType<typeof getDashboardInbox>>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
-import type { ContractApprovalRoute, ContractDraftInput, ContractSaveResult } from "@/lib/contract";
+import type { ContractAppendixParent, ContractApprovalRoute, ContractDetailData, ContractDraftInput, ContractSaveResult } from "@/lib/contract";
 import { createRequestId } from "@/lib/request-id";
 import { contractDraftSchema } from "@/lib/validations/contract";
 import { detailHref } from "./contract-view";
@@ -20,13 +20,32 @@ import { ContractFilePicker } from "./ContractFilePicker";
 import { ContractDraftFields } from "./ContractDraftFields";
 
 type DraftProps = {
-  draft?: Omit<ContractDraftInput, "requestId" | "approvalRoute">;
   initialApprovalRoute?: ContractApprovalRoute;
   backHref: string;
   source?: { fileId: number; autoOpen?: boolean; onOpen?: () => void };
-};
+  isAppendix?: boolean;
+} & (
+  | { draft?: undefined; parent?: ContractAppendixParent }
+  | { draft: Omit<ContractDraftInput, "requestId" | "approvalRoute" | "parentId">; parent?: ContractDetailData["appendixParent"] }
+);
 
-export function ContractDraftDialog({ draft, initialApprovalRoute, backHref, source }: DraftProps) {
+export function ContractDraftDialog(props: DraftProps) {
+  const [requested, setRequested] = useState(false);
+  const { draft, parent } = props;
+  const trigger = !draft && parent ? (
+    <Button type="button" variant="outline" tone="info" size="sm" className="min-h-10 @min-[52rem]:min-h-8"
+      aria-label={`Tạo phụ lục cho ${parent.code}`} aria-haspopup="dialog" onClick={requested ? undefined : () => setRequested(true)}>
+      <Plus aria-hidden />Tạo phụ lục
+    </Button>
+  ) : null;
+  // Trong sổ hợp đồng, chỉ khởi tạo biểu mẫu và bộ đọc tệp khi người dùng bấm vào dòng này.
+  if (trigger && !requested) return trigger;
+  return <DraftDialog {...props} appendixTrigger={trigger} />;
+}
+
+function DraftDialog({ draft, parent, initialApprovalRoute, backHref, source, isAppendix, appendixTrigger }:
+  DraftProps & { appendixTrigger: ReactElement | null }) {
+  const appendix = !!(parent || isAppendix);
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const saving = useRef(false);
@@ -45,6 +64,7 @@ export function ContractDraftDialog({ draft, initialApprovalRoute, backHref, sou
         title: "", number: "", type: "", partner: "", taxCode: "", amount: "", currency: "VND",
         signedOn: "", validFrom: "", validTo: "",
         ...draft,
+        ...(!draft && parent && { parentId: parent.id, partner: parent.partner, taxCode: parent.taxCode ?? "" }),
         ...(initialApprovalRoute && { approvalRoute: initialApprovalRoute }),
         requestId: createRequestId(),
       });
@@ -53,15 +73,16 @@ export function ContractDraftDialog({ draft, initialApprovalRoute, backHref, sou
     setOpen(next);
   }
 
-  const showImported = useEffectEvent(() => {
+  const autoOpen = !!appendixTrigger || !!source?.autoOpen;
+  const openRequested = useEffectEvent(() => {
     if (!open) changeOpen(true);
     source?.onOpen?.();
   });
   useEffect(() => {
-    if (!source?.autoOpen) return;
-    const timer = window.setTimeout(() => showImported(), 0);
+    if (!autoOpen) return;
+    const timer = window.setTimeout(() => openRequested(), 0);
     return () => window.clearTimeout(timer);
-  }, [source?.autoOpen]);
+  }, [autoOpen]);
 
   async function save(input: ContractDraftInput) {
     if (saving.current || reader.blocked) return;
@@ -84,7 +105,7 @@ export function ContractDraftDialog({ draft, initialApprovalRoute, backHref, sou
         }
         return;
       }
-      toast.success(draft ? "Đã cập nhật bản nháp." : "Đã tạo hồ sơ hợp đồng.");
+      toast.success(draft ? "Đã cập nhật bản nháp." : appendix ? "Đã tạo hồ sơ phụ lục." : "Đã tạo hồ sơ hợp đồng.");
       reader.clear();
       setOpen(false);
       if (draft) router.refresh();
@@ -99,15 +120,21 @@ export function ContractDraftDialog({ draft, initialApprovalRoute, backHref, sou
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button variant={draft ? "outline" : "default"} size={draft ? "default" : "lg"} className="min-h-10">
+        {appendixTrigger ?? <Button variant={draft ? "outline" : "default"} size={draft ? "default" : "lg"} className="min-h-10">
           {document ? <><ScanText aria-hidden />Đọc thông tin</> : draft ? <><Pencil aria-hidden />Sửa thông tin hồ sơ</> : <><Plus aria-hidden />Lập hợp đồng</>}
-        </Button>
+        </Button>}
       </DialogTrigger>
       <DialogContent showCloseButton={false} className={cn("max-h-[85dvh] w-[95vw] scroll-pb-32 grid-cols-1 gap-0 overflow-y-auto p-0 sm:max-w-xl",
         !draft && (upload ? "sm:max-w-2xl lg:max-w-5xl" : "sm:max-w-[51.5rem]"))}
         onInteractOutside={event => { if (isDirty || isSubmitting || upload) event.preventDefault(); }}>
         <DialogHeader className="px-5 pt-5 text-left">
-          <DialogTitle>{document ? "Điền thông tin từ văn bản" : draft ? "Sửa thông tin hồ sơ" : "Lập hợp đồng"}</DialogTitle>
+          <DialogTitle>{document ? "Điền thông tin từ văn bản" : draft ? appendix ? "Sửa thông tin phụ lục" : "Sửa thông tin hồ sơ"
+            : appendix ? "Tạo phụ lục" : "Lập hợp đồng"}</DialogTitle>
+          {parent && <p className="text-sm leading-relaxed [overflow-wrap:anywhere]">
+            <span className="font-medium text-transfer-ink">Hợp đồng gốc · {parent.code}</span>
+            {parent.number && <span> · Số {parent.number}</span>}
+            <span className="block text-muted-foreground">{parent.title}</span>
+          </p>}
           <DialogDescription className={draft ? "" : "sr-only"}>{document
             ? "Dữ liệu đã lưu hoặc nhập tay được giữ nguyên. Xem nguồn, sửa nếu cần rồi lưu nháp để xác nhận."
             : draft ? "Thao tác này chỉ cập nhật thông tin hồ sơ. Văn bản gốc được giữ nguyên."
@@ -136,11 +163,11 @@ export function ContractDraftDialog({ draft, initialApprovalRoute, backHref, sou
                   </div>
                 </div>
                 {reader.error && <p role="alert" className="text-negative-ink">{reader.error}</p>}
-                {upload && <ContractAiNotice automatic />}
+                <ContractAiNotice automatic />
               </section>}
               {!draft && upload && <p className="text-sm text-muted-foreground">Bạn không thể đổi tệp sau khi lưu nháp.</p>}
               {document && reader.panel(document)}
-              <ContractDraftFields creating={!draft} reader={reader} />
+              <ContractDraftFields creating={!draft} appendix={appendix} reader={reader} />
             </div>
             <div className="sticky bottom-0 z-10 border-t bg-background px-4 py-3 sm:px-5">
               {errors.root?.message && <p role="alert" className="mb-3 text-sm text-negative-ink">{errors.root.message}</p>}

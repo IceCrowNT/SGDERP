@@ -1,5 +1,10 @@
-import type { ContractAnchor, ContractComment, NegotiationChanges } from "@/lib/contract";
+import { contractVersionName, type ContractAnchor, type ContractComment, type ContractDetailData, type NegotiationChanges } from "@/lib/contract";
 import type { ContractComparisonIssue } from "@/lib/contract-compare-types";
+
+export function reviewDocumentName(data: ContractDetailData) {
+  if (data.legalWord?.draft) return data.legalWord.turnId ? "Bản Pháp chế · Nháp" : "Bản Pháp chế";
+  return contractVersionName(data);
+}
 
 export function negotiationNotice(changes?: Partial<NegotiationChanges>) {
   if (!changes?.edits || changes.status === "unavailable" || (changes.source === "word" && !changes.status))
@@ -8,6 +13,23 @@ export function negotiationNotice(changes?: Partial<NegotiationChanges>) {
   if (!changes.edits.length) return changes.source === "word"
     ? "Chưa thấy khác biệt trong phần văn bản đã đối chiếu."
     : "Chưa có thay đổi nào được lưu.";
+}
+
+export type ChangeMark = {id:string; rects:ContractAnchor["rects"]; removed:boolean};
+
+// Bản mới có thể đã dồn trang. Không lấy vị trí cũ khi chưa định vị được sau khi dàn lại.
+export function changeMarksByPage(edits: NegotiationChanges["edits"] = []) {
+  const pages = new Map<number, ChangeMark[]>();
+  for (const edit of edits) {
+    for (const {page, rects} of edit.after ?? []) {
+      if (!rects.length) continue;
+      const mark = {id:edit.id, rects, removed:edit.replacement === ""};
+      const marks = pages.get(page);
+      if (marks) marks.push(mark);
+      else pages.set(page, [mark]);
+    }
+  }
+  return pages;
 }
 
 export function multiLineSelection(anchor: ContractAnchor) {
@@ -58,6 +80,39 @@ export function pageReviewItems(issues: ContractComparisonIssue[]) {
     else items.set(key, {...issue, label:issueNames[kind]});
   });
   return [...items.values()];
+}
+
+// Nhóm theo người viết ý kiến gốc. Người trả lời có thể thuộc nhóm khác.
+export function groupContractComments(items: ContractComment[]) {
+  const replies = new Map<number, ContractComment[]>();
+  const general: ContractComment[] = [];
+  const anchored: ContractComment[] = [];
+  for (const item of items) {
+    if (item.parentId !== null) {
+      const answers = replies.get(item.parentId) ?? [];
+      answers.push(item);
+      replies.set(item.parentId, answers);
+    } else if (item.anchor) anchored.push(item);
+    else general.push(item);
+  }
+  const groups = new Map<number, {
+    author: ContractComment;
+    threads: { comment: ContractComment; answers: ContractComment[] }[];
+    replyCount: number;
+    multipleRoles: boolean;
+  }>();
+  for (const comment of [...general, ...anchored]) {
+    let group = groups.get(comment.authorEmployeeId);
+    if (!group) {
+      group = { author: comment, threads: [], replyCount: 0, multipleRoles: false };
+      groups.set(comment.authorEmployeeId, group);
+    }
+    const answers = replies.get(comment.id) ?? [];
+    group.threads.push({ comment, answers });
+    group.replyCount += answers.length;
+    group.multipleRoles ||= comment.roleCode !== group.author.roleCode || comment.role !== group.author.role;
+  }
+  return [...groups.values()];
 }
 
 // Người kiêm nhiệm có thể góp ý ở nhiều lượt. Màu bám theo vai trò tại lúc góp ý.

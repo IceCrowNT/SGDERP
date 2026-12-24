@@ -4,6 +4,7 @@ export const WORKFLOW_ASSIGNMENT_LABELS = {
   REQUESTER: "Người tạo đơn",
   REQUESTER_DEPARTMENT_HEAD: "Quản lý người tạo đơn",
   SPECIFIC_EMPLOYEE: "Nhân sự cụ thể",
+  PREVIOUS_ACTOR: "Do bước trước chỉ định",
 } satisfies Record<DiagramNode["assignment"], string>;
 
 export const WORKFLOW_STATUS: Record<string, string> = {

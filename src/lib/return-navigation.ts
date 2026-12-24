@@ -3,15 +3,26 @@ import { parseTaskQuery, taskListHref } from "./task-navigation";
 import { annualOverviewFilter, annualOverviewHref, annualListHref, isAnnualWorkQuery, readAnnualFilters } from "./annual-plan-navigation";
 import { workflowWorkspaceHref, workflowWorkspaceState } from "./workflow-navigation";
 
+const dashboardTabs = ["ai", "work", "overview", "inbox", "calendar", "quick"] as const;
+export type DashboardTab = (typeof dashboardTabs)[number];
+export function isDashboardTab(value: string | null): value is DashboardTab {
+  return dashboardTabs.some(tab => tab === value);
+}
+
+const inboxViews = ["actionable", "approve", "following", "ended", "coordination", "draft"];
+
 export function dashboardReturnHref(
-  desk: "work" | "ai",
+  desk: DashboardTab,
   params: Pick<URLSearchParams, "get">,
 ) {
   const query = new URLSearchParams({ desk });
   const view = params.get("view");
-  if (view && ["actionable", "following", "coordination", "approve", "execute", "draft", "sent", "ended", "blocked"].includes(view)) {
+  if (view && (inboxViews.includes(view) || ["execute", "sent", "blocked"].includes(view))) {
     query.set("view", view);
   }
+  // Hộp việc lọc độc lập để khi chuyển thẻ không làm đổi danh sách Đến lượt tôi.
+  const inboxView = params.get("inboxView");
+  if (desk === "inbox" && inboxView && inboxViews.includes(inboxView)) query.set("inboxView", inboxView);
   for (const name of ["page", "aiChat", "aiWork"]) {
     const value = params.get(name);
     if (!value) continue;
@@ -21,6 +32,14 @@ export function dashboardReturnHref(
     }
   }
   return `/?${query}`;
+}
+
+// Hồ sơ chỉ nhận đường về Bàn làm việc đã dựng lại từ các tham số hợp lệ.
+export function dashboardOrigin(value: unknown) {
+  if (typeof value !== "string" || !value.startsWith("/?")) return null;
+  const params = new URLSearchParams(value.slice(2));
+  const desk = params.get("desk");
+  return isDashboardTab(desk) ? dashboardReturnHref(desk, params) : null;
 }
 
 // Chỉ cho quay lại các trang ERP và giữ những bộ lọc khai báo ở đây.
@@ -53,11 +72,7 @@ function returnOrigin(pathname: string) {
 
 export function recognizedReturnHref(value: string | string[] | null | undefined) {
   if (typeof value !== "string") return null;
-  if (value.startsWith("/?")) {
-    const params = new URLSearchParams(value.slice(2));
-    const desk = params.get("desk");
-    if (desk === "work" || desk === "ai") return dashboardReturnHref(desk, params);
-  }
+  if (value.startsWith("/?")) return dashboardOrigin(value);
   const queryStart = value.indexOf("?");
   const pathname = queryStart < 0 ? value : value.slice(0, queryStart);
   const params = new URLSearchParams(queryStart < 0 ? "" : value.slice(queryStart + 1));

@@ -1,9 +1,9 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { openPdfDocument } from "@/lib/shared/pdf-viewer";
 import type { PDFDocumentProxy, RenderTask, TextLayer } from "pdfjs-dist";
-import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Download, Ellipsis, Highlighter, Loader2, MessageSquareText, Minus, PencilLine, Plus, Scan, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Highlighter, Loader2, MessageSquareText, Minus, PencilLine, Plus, Scan, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -12,7 +12,7 @@ import type { ContractAnchor, ContractComment, NegotiationEdit } from "@/lib/con
 import { InlineNegotiationChange } from "./ContractNegotiationChanges";
 import { RequiredChange, ContractInlineSuggestion, type SuggestionActions } from "./ContractInlineSuggestion";
 import { overlapsSelection, pageQuotes, type QuoteHit } from "./contract-quote-matches";
-import { commentTone, reselectedEdit, reselectedSuggestion } from "./contract-view";
+import { changeMarksByPage, commentTone, reselectedEdit, reselectedSuggestion, type ChangeMark } from "./contract-view";
 
 type Rect = ContractAnchor["rects"][number];
 type Point = { x: number; y: number };
@@ -32,9 +32,11 @@ type Props = SuggestionActions & {
   children: ReactNode;
   fileSelector: ReactNode;
   draftTools?: ReactNode;
-  downloads: ReactNode;
+  wordDownload?: ReactNode;
+  fileActions?: ReactNode;
   placeholder?: ReactNode;
   showChanges?: boolean;
+  readingChanges?: boolean;
   zoom: number;
   getPosition: (key: string) => ReadingPosition | undefined;
   onPosition: (key: string, point: ReadingPosition) => void;
@@ -43,11 +45,15 @@ type Props = SuggestionActions & {
   canComment: boolean;
   commentRoleCode?: string;
   focus?: CommentFocus;
+  collapsed: boolean;
+  onCollapse: () => void;
   onMark: (anchor: ContractAnchor) => void;
   onRead: (id: number) => void;
   writing?: SuggestionDraft;
   negotiationEdits?: NegotiationEdit[];
+  changes?: NegotiationEdit[];
   change?: NegotiationEdit;
+  changeTitle?: string;
   onWritingChange: (draft?: SuggestionDraft) => void;
 };
 
@@ -344,17 +350,30 @@ export function ContractPdf(props: Props) {
   const existingEdit = props.negotiating && highlight && props.negotiationEdits ? reselectedEdit(props.negotiationEdits, highlight) : undefined;
   const existing = canSuggest && highlight?.quote && highlight.rects.length <= 100
     ? reselectedSuggestion(comments, highlight) : undefined;
-  const [collapsed, setCollapsed] = useState<CommentFocus>();
   const selectedId = comments.find(c => c.id === focus?.id)?.parentId ?? focus?.id;
-  const selected = editing || collapsed === focus ? undefined : comments.find(c => c.id === selectedId && c.suggestion);
+  const selected = editing || props.collapsed ? undefined : comments.find(c => c.id === selectedId && c.suggestion);
   const inline = editing ?? selected?.anchor;
-  const comparison = !editing && !selected && !focus?.id && collapsed !== focus ? props.change : undefined;
+  const changeMarks = useMemo(() => changeMarksByPage(props.changes), [props.changes]);
+  const comparison = !editing && !selected && !focus?.id && !props.collapsed ? props.change : undefined;
+  const comparisonAnchor = comparison?.after?.[0];
   const [noTextPages, setNoTextPages] = useState<Set<number>>(new Set());
   const noTextOn = useCallback((number: number) => {
     setNoTextPages(prev => prev.has(number) ? prev : new Set(prev).add(number));
   }, []);
   const required = props.showChanges ? comments.filter(c => c.anchor && c.suggestion?.mandatory) : [];
   const {toolbar, viewport, sheets, near, page, jump} = useDocumentView(doc, props, required.map(c => c.id).join(","));
+  const [compactToolbar, setCompactToolbar] = useState(false);
+  useLayoutEffect(() => {
+    const bar = toolbar.current;
+    if (!bar) return;
+    // Menu nằm ngoài container PDF. Đưa điều hướng trang và thu phóng
+    // vào cuối menu ở cùng ngưỡng 36rem với thanh công cụ.
+    const update = () => setCompactToolbar(bar.clientWidth < 36 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [toolbar]);
   const noText = noTextPages.has(page);
 
   useEffect(() => {
@@ -406,7 +425,7 @@ export function ContractPdf(props: Props) {
     if (editing) props.onWritingChange();
     setAreaMode(false);
     setHighlight(undefined);
-    if (!original) setCollapsed(focus);
+    if (!original) props.onCollapse();
   }
 
   function clearSelection() {
@@ -434,7 +453,7 @@ export function ContractPdf(props: Props) {
       if (existingEdit) props.onWritingChange({anchor:existingEdit.anchor, negotiationEdit:existingEdit});
       else if (existing) props.onEdit(existing);
       else props.onWritingChange({anchor:highlight});
-      setCollapsed(focus);
+      props.onCollapse();
     } else {
       onMark(highlight);
     }
@@ -469,9 +488,9 @@ export function ContractPdf(props: Props) {
   </Button>;
   const areaLabel = areaMode ? "Hủy khoanh" : "Khoanh vùng";
   const editLabel = existing || existingEdit ? "Sửa lại" : "Chỉnh sửa";
+  const files = props.wordDownload || props.fileActions;
+  const menuLabel = files ? "Tệp" : "Thêm công cụ";
   const toolStyle = "size-10 has-[>svg]:px-0 @min-[45rem]/pdf:w-auto @min-[45rem]/pdf:has-[>svg]:px-2";
-  const helpLabel = props.negotiating ? "Hướng dẫn chỉnh sửa" : "Hướng dẫn góp ý";
-  const help = doc && (canComment || canSuggest) && <p className="p-2 text-sm">{hint}</p>;
 
   return <>
     {/* Viền trên đi cùng thanh ghim. Nền che trang PDF sau hai góc và khe dưới header ERP. */}
@@ -511,40 +530,28 @@ export function ContractPdf(props: Props) {
                 </Button>}
               </div>)}
           </>}
-          <div className="hidden shrink-0 items-center @min-[36rem]/pdf:flex">
-            {cancel}
-            {props.downloads && <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="ghost" className="min-h-10 min-w-10 gap-1 has-[>svg]:px-1" aria-label="Tải xuống" title="Tải xuống">
-                  <Download aria-hidden /><ChevronDown className="size-3" aria-hidden />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" aria-label="Tải xuống" className="flex flex-col p-1">{props.downloads}</PopoverContent>
-            </Popover>}
-            {help && <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="ghost" size="icon-lg" aria-label={helpLabel} title={helpLabel}>
-                  <CircleHelp aria-hidden />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" aria-label={helpLabel} className="w-72 p-1">{help}</PopoverContent>
-            </Popover>}
-          </div>
-          {(doc || props.downloads) && <Popover>
+          {!compactToolbar && cancel}
+          {(files || (compactToolbar && doc)) && <Popover>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="icon-lg" aria-label="Thêm công cụ" className="@min-[36rem]/pdf:hidden">
-                <Ellipsis aria-hidden />
+              <Button variant={files ? "default" : "ghost"} tone="info" aria-label={menuLabel}
+                className="min-h-10 min-w-10 gap-1 has-[>svg]:px-2 @min-[36rem]/pdf:has-[>svg]:px-3">
+                {files ? <>Tệp<ChevronDown className="size-3 @min-[36rem]/pdf:size-4" aria-hidden /></> : <Ellipsis aria-hidden />}
               </Button>
             </PopoverTrigger>
-            <PopoverContent ref={moreTools} align="end" aria-label="Thêm công cụ"
+            <PopoverContent ref={moreTools} align="end" aria-label={menuLabel}
               className="flex max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[calc(100vw-2rem)] flex-col overflow-y-auto p-1">
-              <div className="flex flex-wrap justify-between">{pages}{zoomTools}</div>
-              {props.downloads}
-              {cancel && <Button variant="ghost" className="min-h-10 justify-start" onClick={clearSelection}><X aria-hidden />Bỏ chọn</Button>}
-              {help}
+              {files && <>
+                <p className="px-3 py-1 text-xs font-semibold text-muted-foreground">Hợp đồng</p>
+                {props.wordDownload}
+                {props.fileActions}
+              </>}
+              {compactToolbar && doc && <>
+                <div className={cn("flex flex-wrap justify-between", files && "mt-1 border-t pt-1")}>{pages}{zoomTools}</div>
+                {cancel && <Button variant="ghost" className="min-h-10 justify-start" onClick={clearSelection}><X aria-hidden />Bỏ chọn</Button>}
+              </>}
             </PopoverContent>
           </Popover>}
-          {help && <span className="sr-only" role="status">{hint}</span>}
+          {doc && (canComment || canSuggest) && <span className="sr-only" role="status">{hint}</span>}
         </div>
       </div>
     </div>
@@ -564,20 +571,19 @@ export function ContractPdf(props: Props) {
             const anchor = inline?.page === number ? inline : undefined;
             const visible = near.has(number);
             const marks = visible ? comments.filter(c => c.anchor?.page === number) : [];
-            const changeMark = props.change?.after?.find(a => a.page === number);
             const current = editing ? (original ? undefined : editing)
               : highlight ?? (!props.change && focus?.target === "document" && focus.changeId ? focus.anchor : undefined);
             const inserts: Insert[] = required.filter(c => c.anchor?.page === number && c.id !== selected?.id)
               .map(c => ({key: c.id, y: afterAnchor(c.anchor!), area: !c.anchor?.quote,
                 panel: <RequiredChange comment={c} wordSource={props.wordSource} onOpen={() => see(c.id)} />}));
-            if (comparison && changeMark && comparison.after?.[0] === changeMark) inserts.push({
-              key:"change-" + comparison.id, y: afterAnchor(changeMark), area:false,
-              panel: <InlineNegotiationChange edit={comparison} onClose={close} />,
+            if (comparison && comparisonAnchor?.page === number) inserts.push({
+              key:"change-" + comparison.id, y: afterAnchor(comparisonAnchor), area:false,
+              panel: <InlineNegotiationChange title={props.changeTitle} edit={comparison} onClose={close} />,
             });
             if (anchor) inserts.push({
               key: selected?.id ?? "edit",
               y: afterAnchor(anchor), area: !anchor.quote,
-              panel: <ContractInlineSuggestion {...props} comment={selected} original={original} negotiationEdit={props.writing?.negotiationEdit} anchor={anchor} onClose={close}
+              panel: <ContractInlineSuggestion {...props} canComment={canComment && !props.readingChanges} comment={selected} original={original} negotiationEdit={props.writing?.negotiationEdit} anchor={anchor} onClose={close}
                 loadingQuote={loadingQuote}
                 related={matches} onInspect={hit => {
                   setPreview(hit);
@@ -588,8 +594,8 @@ export function ContractPdf(props: Props) {
             return <PdfPage key={number} pdf={doc.pdf} page={number} visible={visible} ratio={ratio} inserts={inserts}
               commentRoleCode={props.commentRoleCode} comments={marks} focus={focus}
               inspection={inspecting?.page === number ? inspecting : undefined}
-              changeMark={!focus?.id && !current && !editing && changeMark
-                ? {rects:changeMark.rects, removed:props.change?.replacement === ""} : undefined}
+              changeMarks={visible ? changeMarks.get(number) : undefined}
+              activeChangeId={!focus?.id && !current && !editing ? props.change?.id : undefined}
               active={original?.id ?? selectedId} expanded={selected?.id} selection={current?.page === number ? current : undefined}
               onRead={see} areaMode={areaMode} onNoText={noTextOn}
               onMark={region => {setAreaMode(false); setHighlight(region);}} />;
@@ -652,11 +658,12 @@ type PageProps = Pick<Props, "comments" | "onRead" | "onMark" | "focus" | "comme
   expanded?: number;
   inspection?: QuoteHit;
   selection?: ContractAnchor;
-  changeMark?: {rects: Rect[]; removed: boolean};
+  changeMarks?: ChangeMark[];
+  activeChangeId?: string;
   onNoText: (page: number) => void;
 };
 
-function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, comments: marks, onRead, onMark, focus, active, expanded, selection, changeMark, inspection, areaMode, onNoText}: PageProps) {
+function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, comments: marks, onRead, onMark, focus, active, expanded, selection, changeMarks, activeChangeId, inspection, areaMode, onNoText}: PageProps) {
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const text = useRef<HTMLDivElement>(null);
@@ -810,11 +817,11 @@ function PdfPage({pdf, page, ratio, visible, inserts: panels, commentRoleCode, c
             <canvas aria-hidden className="absolute w-full" style={{top: from * 100 + "%", height: (to - from) * 100 + "%"}} />
             <div data-strip-text className={textClass} />
           </div>}
+          {changeMarks?.map((mark, index) => mark.rects.map((rect, i) => rect.y < to && rect.y + rect.height > from &&
+            <Mark key={`change-${index}-${i}`} rect={rect} change active={mark.id === activeChangeId} suggestion removed={mark.removed} />))}
           {marks.map(c => c.anchor?.rects.map((r, i) => r.y < to && r.y + r.height > from &&
             <Mark key={c.id+"-"+i} rect={r} commentId={c.id} roleCode={c.roleCode} suggestion={!!c.suggestion && !!c.anchor?.quote}
               active={active === c.id} />))}
-          {changeMark?.rects.map((rect, i) => rect.y < to && rect.y + rect.height > from &&
-            <Mark key={"change-"+i} rect={rect} change active suggestion removed={changeMark.removed} />)}
           {selection?.rects.map((rect, i) => <Mark key={i} rect={rect} roleCode={commentRoleCode} active suggestion={!!selection.quote} />)}
           {inspection?.rects.map((rect, i) => <Mark key={"inspect-"+i} rect={rect} inspect active />)}
           {box && <Mark rect={box} roleCode={commentRoleCode} active />}
@@ -879,11 +886,13 @@ function Mark({rect, commentId, roleCode, active, suggestion, inspect, change, r
   const tone = inspect || change ? "info" : commentTone({roleCode});
   // PDF dùng giấy trắng ở cả hai giao diện. Dùng màu nền đậm để giữ nét gạch dưới.
   return <span aria-hidden data-comment-id={commentId} data-pdf-inspect={inspect} data-pdf-change={change}
+    data-pdf-change-active={change ? active : undefined}
     className={cn("pointer-events-none absolute", suggestion ? "border-b-2" : active && "outline-2",
       tone === "info" ? "border-transfer bg-transfer/15 outline-transfer"
         : tone === "neutral" ? "border-muted-foreground bg-muted-foreground/15 outline-muted-foreground"
         : "border-warning bg-warning/15 outline-warning",
       active && (tone === "info" ? "bg-transfer/25" : tone === "neutral" ? "bg-muted-foreground/25" : "bg-warning/25"),
-      removed && "min-w-0.5 border-0 bg-negative")}
+      change && !active && "border-b border-transfer/60 bg-transfer/10",
+      removed && (active ? "min-w-1 border-0 bg-negative" : "min-w-0.5 border-0 bg-negative/75"))}
     style={{left: rect.x*100+"%", top: rect.y*100+"%", width: rect.width*100+"%", height: rect.height*100+"%"}} />;
 }

@@ -23,7 +23,7 @@ test("quyền Công việc chỉ nhận đúng phân hệ, phạm vi và cần q
 
 test("PC01 giữ từng quyền độc lập, chỉ nhận đúng phân hệ và phạm vi", () => {
   const actions = ["CREATE", "READ_ALL", "KHDT_APPROVE", "BQLDA_APPROVE", "LEGAL_REVIEW", "LEGAL_ASSIGN", "CHIEF_APPROVE",
-    "ACCOUNTING_APPROVE", "UPLOAD_SCAN", "ARCHIVE"];
+    "ACCOUNTING_APPROVE", "UPLOAD_SCAN", "ARCHIVE", "MANAGE_DEADLINES"];
   assert.deepEqual(CONTRACT_ACTIONS, actions);
   const grant = (hanh_dong: string) => ({
     id: 1, phan_he: "CONTRACT", hanh_dong, pham_vi: "ALL", ten_quyen: hanh_dong,

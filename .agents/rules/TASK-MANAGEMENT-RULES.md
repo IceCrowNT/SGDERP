@@ -32,7 +32,7 @@ Dùng nhãn tiếng Việt và đối chiếu với [chuẩn trực quan chung](
 - Khi đến lượt nhận việc, phân công, bổ sung hoặc nghiệm thu, báo cho tài khoản chịu trách nhiệm kể cả khi chính họ vừa thực hiện bước trước. Từ chối yêu cầu phải báo cho người phụ trách phòng hỗ trợ có quyền phân công lại. Người theo dõi nhận cập nhật trạng thái. Tệp bằng chứng được thông báo cùng lần báo xong.
 - Chuyển đích, bàn giao hoặc đổi người quản lý/nghiệm thu báo cả người mới và người vừa rời vai trò còn tài khoản hợp lệ. Chuông kiểm tra quyền xem việc trước khi hiển thị tiêu đề, người thao tác và hành động.
 
-Chuông gộp các sự kiện theo công việc. Bộ lọc **Cần bạn xử lý** dùng trạng thái và quyền hiện tại của người xem. Mở việc từ chuông trên tab Trợ lý AI phải giữ hội thoại đang đọc.
+Chuông gộp các sự kiện theo công việc. [Bộ lọc chuông](../../docs/plans/NOTIFICATION-MANAGEMENT-CHECKLIST.md#loc-chuong) dùng trạng thái và quyền hiện tại của người xem. Phiếu chờ nhận, đang thực hiện hoặc cần bổ sung chuyển từ Việc mới sang Quá hạn khi vượt hạn hoàn thành. Mở việc từ chuông trên tab Trợ lý AI phải giữ hội thoại đang đọc.
 
 ## Ticket qua trợ lý AI
 

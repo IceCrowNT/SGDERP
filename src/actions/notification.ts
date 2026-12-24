@@ -2,6 +2,8 @@
 
 import { Prisma, type cong_viec_ho_tro, type LoaiThongBaoCongViec } from "@prisma/client";
 import { z } from "zod";
+import { formatDeadline } from "@/lib/contract-deadlines";
+import { formatCalendarDate } from "@/lib/shared/date";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { actionFailure, ActionError } from "@/lib/shared/action-failure";
@@ -9,7 +11,7 @@ import { TASK_EVENTS } from "@/lib/support-task";
 import { taskButtons, taskButtonFields, type TaskActor } from "@/lib/support-task-access";
 import { CONTRACT_STATUS, type ContractStatus } from "@/lib/contract";
 import { submittedVersionName, versionTurnFields } from "@/lib/contract-turns";
-import { notificationAccess } from "@/lib/notification-access";
+import { contractNoticeStatus, filterInbox, notificationAccess, notificationFilter } from "@/lib/notification-access";
 import { paymentStatusLabels, type PaymentRequestStatus } from "@/lib/payment-request";
 import { WORKFLOW_EVENTS } from "@/lib/workflow-labels";
 
@@ -27,7 +29,7 @@ function checkNotificationAccount(sessionAccountId: number, expectedAccountId?: 
     throw new ActionError("Phiên hoặc quyền truy cập đã thay đổi. Vui lòng tải lại trang.", "FORBIDDEN");
 }
 
-const notificationTaskFields = { ...taskButtonFields, id: true, tieu_de: true } as const;
+const notificationTaskFields = { ...taskButtonFields, id: true, tieu_de: true, han_hoan_thanh: true } as const;
 const contractNoticeFields = {
   bao_cao_doi_chieu: { select: {
     id: true, phien_ban_da_duyet: { select: { so_phien_ban: true } },
@@ -49,12 +51,16 @@ function contractNotice(
   id: number,
   h: Prisma.hop_dongGetPayload<typeof contractNoticeFields.hop_dong>,
   report: Prisma.tep_hop_dongGetPayload<typeof contractNoticeFields.bao_cao_doi_chieu> | null,
-  scanIds: ReadonlySet<number>,
+  access: Awaited<ReturnType<typeof notificationAccess>>,
+  now = Date.now(),
 ) {
+  const { scanIds, deadlines } = access;
   const base = {
     id, source: "contract" as const, targetId: h.id, cong_viec_id: null,
     title: h.ma + " · " + h.ten, reportId: report?.id ?? null,
   };
+  if (h.trang_thai === "DA_DUNG")
+    return { ...base, actionLabel: null, summary: "Người lập đã dừng hồ sơ hợp đồng." };
   if (report) {
     const label = submittedVersionName(h, report.phien_ban_da_duyet?.so_phien_ban);
     return { ...base, actionLabel: null, summary: `Bản quét có sai khác · ${label} · Báo cáo #${report.id} (chỉ xem)` };
@@ -78,6 +84,12 @@ function contractNotice(
   // Sau khi duyệt thẩm định có thể còn chỉnh sửa chờ xác nhận. Chỉ hồ sơ chi tiết có dữ liệu để phân biệt.
   const label = h.trang_thai === "THUONG_THAO" && h.phien_ban_chot_muc_1?.so_phien_ban === h.so_phien_ban_hien_tai
     ? "Đợt " + h.dot_xu_ly : submittedVersionName(h);
+  const deadline = deadlines.get(h.id);
+  if (deadline !== undefined) {
+    const status = contractNoticeStatus(access, h.id, now);
+    const timing = status === "overdue" ? "Quá hạn" : status === "upcoming" ? "Sắp đến hạn" : "";
+    actionLabel = (timing ? timing + " · " : "") + actionLabel + " · Hạn " + formatDeadline.format(deadline);
+  }
   return { ...base, actionLabel, summary: "Hợp đồng · " + label };
 }
 const paymentNoticeFields = { de_nghi_ke_toan: { select: { id: true, ma: true, ten_nguoi_lap: true, trang_thai:true } } } as const;
@@ -102,7 +114,7 @@ const annualNoticeLabels: Partial<Record<LoaiThongBaoCongViec, string>> = {
   KE_HOACH_MO_LAI: "Việc kế hoạch được mở lại",
 };
 const annualNoticeFields = {
-  muc_ke_hoach: { select: { id: true, ke_hoach_id: true, tieu_de: true, nguoi_thuc_hien_id: true } },
+  muc_ke_hoach: { select: { id: true, ke_hoach_id: true, tieu_de: true, nguoi_thuc_hien_id: true, han_hoan_thanh: true } },
   ke_hoach_nam: { select: { id: true, tieu_de: true, trang_thai: true } },
 } as const;
 
@@ -171,7 +183,7 @@ export async function getNotificationPulse(afterId: number | null = null, expect
       ]);
       let notice = null;
       if (latest?.hop_dong) {
-        notice = contractNotice(latest.id, latest.hop_dong, latest.bao_cao_doi_chieu, access.scanIds);
+        notice = contractNotice(latest.id, latest.hop_dong, latest.bao_cao_doi_chieu, access);
       } else if (latest?.de_nghi_ke_toan) {
         notice = paymentNotice(latest.id, latest.de_nghi_ke_toan);
       } else if (latest && (latest.muc_ke_hoach || latest.ke_hoach_nam)) {
@@ -204,11 +216,11 @@ function notificationNextAction(task: Pick<cong_viec_ho_tro, keyof typeof taskBu
 }
 
 export async function getAccountNotifications(
-  page = 1, expectedAccountId?: number, onlyActionable = false, throughId?: number, forChat = false,
+  page = 1, expectedAccountId?: number, filter: z.infer<typeof notificationFilter> = "all", throughId?: number, forChat = false,
 ) {
   const fail = (e: unknown) => actionFailure(e, "load", "getAccountNotifications", notificationErrors);
   if (!z.number().int().min(1).max(100000).safeParse(page).success ||
-      !z.boolean().safeParse(onlyActionable).success || typeof forChat !== "boolean" ||
+      !notificationFilter.safeParse(filter).success || typeof forChat !== "boolean" ||
       !z.number().int().min(0).max(2147483647).optional().safeParse(throughId).success)
     return fail(new ActionError("Bộ lọc thông báo không hợp lệ.", "VALIDATION"));
   const s = await getSession();
@@ -223,7 +235,8 @@ export async function getAccountNotifications(
       // Cố định mốc khi phân trang để thông báo mới không đẩy các dòng sang trang khác.
       const snapshot = Math.min(throughId ?? Infinity, latest._max.id ?? 0);
       const inbox = { ...owner, id: { lte: snapshot } };
-      const filtered: NoticeWhere = onlyActionable ? { AND: [inbox, access.actionable] } : inbox;
+      const now = Date.now();
+      const filtered = filterInbox(inbox, access, filter, now);
       const [groups, taskCount, workflowCount, itemCount, planCount, paymentCount, contractCount, unread] = await Promise.all([
         tx.thong_bao_cong_viec.groupBy({
           by: ["cong_viec_id", "ho_so_quy_trinh_id", "muc_ke_hoach_id", "ke_hoach_nam_id", "de_nghi_ke_toan_id", "hop_dong_id", "bao_cao_doi_chieu_id"], where: filtered,
@@ -267,10 +280,12 @@ export async function getAccountNotifications(
         success: true as const, unread, total: (taskCount ?? 0) + (workflowCount ?? 0) + (itemCount ?? 0) + (planCount ?? 0) + (paymentCount ?? 0) + contractCount, throughId: snapshot,
         rows: rows.map(({ su_kien, su_kien_quy_trinh, muc_ke_hoach, ke_hoach_nam, hop_dong, bao_cao_doi_chieu, de_nghi_ke_toan, ...row }) => {
           const unreadCount = unreadByLatest.get(row.id) ?? 0;
-          if (hop_dong) return { ...row, ...contractNotice(row.id, hop_dong, bao_cao_doi_chieu, access.scanIds), unreadCount };
+          if (hop_dong) return { ...row, ...contractNotice(row.id, hop_dong, bao_cao_doi_chieu, access, now), unreadCount };
           if (de_nghi_ke_toan) return { ...row, ...paymentNotice(row.id, de_nghi_ke_toan), unreadCount };
           const planNotice = annualNotice({ ...row, muc_ke_hoach, ke_hoach_nam }, actionablePlanRows.some(n => n.id === row.id));
-          if (planNotice) return { ...row, ...planNotice, unreadCount };
+          if (planNotice) return { ...row, ...planNotice, unreadCount,
+            dueLabel: !forChat && planNotice.actionLabel && muc_ke_hoach?.han_hoan_thanh
+              ? formatCalendarDate(muc_ke_hoach.han_hoan_thanh) : null };
           if (row.ho_so_quy_trinh_id !== null) {
             const record = workflowById.get(row.ho_so_quy_trinh_id);
             return {
@@ -288,6 +303,8 @@ export async function getAccountNotifications(
           return {
             ...row, source: "task" as const, targetId, unreadCount,
             title: task?.tieu_de ?? null, actionLabel: task && access.task ? notificationNextAction(task, access.task) : null,
+            dueLabel: !forChat && task?.han_hoan_thanh && ["CHO_NHAN", "DANG_THUC_HIEN", "CAN_BO_SUNG"].includes(task.trang_thai)
+              ? formatDeadline.format(task.han_hoan_thanh) : null,
             summary: task && su_kien
               ? `${su_kien.nhan_su_thao_tac.ho_ten} · ${handed ? "Bàn giao công việc" : TASK_EVENTS[su_kien.hanh_dong]}`
               : null,

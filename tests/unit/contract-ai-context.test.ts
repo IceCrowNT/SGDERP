@@ -1,79 +1,95 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { prepareContractHeader, contractHeaderBody, applyContractHeader } from "../../src/lib/contract-ai-header";
-import { prepareContractClauses, contractClauseBody, applyContractClauses } from "../../src/lib/contract-ai-clauses";
-import { extractContractText } from "../../src/lib/contract-ai-extract";
+import { contractReader } from "../../src/lib/contract-ai-clauses";
+import { DocumentIdentities } from "../../src/lib/ai-document-identities";
+import { sourceLines, documentParts } from "../../src/lib/contract-ai-context";
 
 const company = { ten_cong_ty: "Công ty CP Nội Bộ", ma_so_thue: "0123456789" };
+const empty = { title: null, type: null, number: null, partner: null, taxCode: null, ourName: null, ourTaxCode: null,
+  identities: [], values: [], findings: [] };
+const pick = (id: string, value: string) => ({ id, value });
 
-test("Khi bộ đọc tại chỗ trống, hai phiên vẫn có nguồn và giải mã đúng các khoản trên từng trang", () => {
-  const pages = [
-    ["HỢP ĐỒNG CUNG CẤP NƯỚC", "Số: ........../2026/HĐCCN",
-      "Hợp đồng cung cấp nước này được ký kết ngày tháng năm 2026, giữa các bên sau đây:",
-      "I. BÊN A (BÊN CUNG CẤP) : CÔNG TY CỔ PHẦN NỘI BỘ",
-      "Đại diện: Ông Nguyễn Văn Mẫu", "Tài khoản số: 123123123 tại Ngân hàng Thử Nghiệm", "Mã số thuế : 0123456789",
-      "II. BÊN B (BÊN SỬ DỤNG NƯỚC): CÔNG TY TNHH XANH NGỌC",
-      "Địa chỉ: 123 Phố Thí Điểm", "Mã số thuế: 0234567890-001", "ĐIỀU 1. ĐỐI TƯỢNG"].join("\n"),
-    "Tại thời điểm ký kết, giá nước sạch là: 16.400 VNĐ/m\n3\n(Bằng chữ: mười sáu nghìn bốn trăm đồng).",
-    "Mức tối thiểu hàng tháng là 500.000 VNĐ.\nPhí dịch vụ bằng 3% (ba phần trăm) tiền sử dụng nước.",
-    "Hợp đồng có hiệu lực kể từ ngày ký.",
-  ];
-  assert.deepEqual(extractContractText(pages, "pdf", company).reading.fields, {});
-  const header = prepareContractHeader(pages, "pdf", company);
-  const body = contractHeaderBody("test", header, []);
-  assert.doesNotMatch(body, /Nguyễn|Thí Điểm|123123123|2026|sạch là|16\.400|500\.000|3%/u);
-  const { lines }: { lines: { id: string; text: string }[] } = JSON.parse(JSON.parse(body).input);
-  const pick = (value: string) => ({ id: lines.find(l => l.text.includes(value))!.id, value });
-  const first = applyContractHeader(header, [], {
-    title: pick("HỢP ĐỒNG CUNG CẤP NƯỚC"), type: pick("CUNG CẤP NƯỚC"), number: null,
-    ourName: pick("CÔNG TY CỔ PHẦN NỘI BỘ"), ourTaxCode: pick("0123456789"),
-    partner: pick("CÔNG TY TNHH XANH NGỌC"), taxCode: pick("0234567890-001"),
-  });
-  assert.deepEqual(Object.keys(first.fields), ["title", "type", "partner", "taxCode"]);
-  assert.equal(first.fields.taxCode?.value, "0234567890-001");
-  const terms = prepareContractClauses(pages, "pdf", "");
-  const masked = contractClauseBody("test", terms);
-  assert.doesNotMatch(masked, /Nguyễn|Ngọc|Nội Bộ|0123456789|0234567890|16\.400|500\.000|mười sáu|3%|ba phần trăm|2026/iu);
-  const { clauses }: { clauses: { text: string; id: string }[] } = JSON.parse(JSON.parse(masked).input);
-  const choose = (phrase: string, kind: string) => {
-    const line = clauses.find(item => item.text.includes(phrase))!;
-    return { id: line.id, token: line.text.match(/\[[MR]\d+\]/u)?.[0] ?? "", kind };
-  };
-  const { reading } = applyContractClauses(terms, { findings: [], values: [
-    choose("/m³", "unitPrice"), choose("tối thiểu", "minimum"), choose("dịch vụ", "fee"),
-    choose("kể từ ngày ký", "effectiveAtSigning"),
+test("Đọc được tên có ngoặc, câu chứa địa chỉ hoặc chữ ký và các bên có MST ở dòng riêng", () => {
+  const source = [
+    "HỢP ĐỒNG NGUYÊN TẮC", "(V/v: MUA BÁN VĂN PHÒNG PHẨM)", "Bên A: Công ty CP Nội Bộ (gọi tắt là Bên A)",
+    "MST: 0123456789", "Bên B: Công ty TNHH Ví Dụ ( gọi tắt là Bên B)", "MST: 0234567890",
+    "Điều 1. Công ty TNHH Ví Dụ giao hàng theo địa chỉ bên A.", "Biên bản phải có chữ ký đại diện của hai bên.",
+    "Điều 2. Phạt chậm trả 0,03%/ngày, tối đa 8%.", "ĐẠI DIỆN BÊN A", "ĐẠI DIỆN BÊN B", "Tên người ký"];
+  const reader = contractReader(source, "docx", company, "");
+  const first = reader.next("test")!;
+  const header = JSON.parse(JSON.parse(first.body).input);
+  assert.deepEqual(header.lines.map((l: { text: string }) => l.text), source.slice(0, 6));
+  first.accept({ ...empty, title: pick("H1", source.slice(0, 2).join(" ")), ourName: pick("H3", company.ten_cong_ty),
+    ourTaxCode: pick("H4", "0123456789"), partner: pick("H5", "Công ty TNHH Ví Dụ"), taxCode: pick("H6", "0234567890"),
+    identities: [{ id: "H5", value: "Công ty TNHH Ví Dụ", code: "DOANH_NGHIEP_B" }] });
+  assert.equal(reader.header().fields.title?.location, "Đoạn 1, Đoạn 2");
+  assert.equal(reader.header().fields.taxCode?.value, "0234567890");
+  const second = reader.next("test")!;
+  const input = JSON.parse(second.body).input;
+  assert.match(input, /\[DOANH_NGHIEP_B\] giao hàng theo địa chỉ bên A/u);
+  assert.match(input, /chữ ký đại diện của hai bên/u);
+  assert.doesNotMatch(input, /Ví Dụ|0123456789|Tên người ký|ĐẠI DIỆN BÊN A/);
+  second.accept({ ...empty, values: [
+    { id: "C3", token: "0,03%", kind: "fee", label: "Phạt chậm trả" },
+    { id: "C3", token: "8%", kind: "fee", label: "Trần phạt" },
   ] });
-  assert.deepEqual(reading.fields, {});
-  assert.deepEqual(reading.references?.map(r => [r.label, r.value, r.location]), [
-    ["Đơn giá", "16400", "Trang 2"], ["Mức tối thiểu", "500000", "Trang 3"],
-    ["Tỷ lệ phí", "3%", "Trang 3"], ["Hiệu lực", "Kể từ ngày ký", "Trang 4"],
+  assert.equal(reader.next("test"), undefined);
+  assert.deepEqual(reader.finish().reading.references?.map(r => [r.label, r.value, r.period]),
+    [["Phạt chậm trả", "0,03%", "ngày"], ["Trần phạt", "8%", undefined]]);
+});
+
+test("Bảng mã giới hạn theo tệp, ưu tiên tên dài, Unicode, ký tự đặc biệt, không thay dây chuyền", () => {
+  const mask = new DocumentIdentities();
+  mask.remember("Ví Dụ", "DINH_DANH");
+  mask.remember("Công ty (A) Ví Dụ", "DOANH_NGHIEP_A");
+  mask.remember("NHAN_SU", "EMAIL");
+  mask.remember("0908888888", "SDT");
+  const lines = sourceLines(["CÔNG TY (A)".normalize("NFD"), "VÍ DỤ và Ví Dụ 0908888888 09088888881"], "docx");
+  assert.deepEqual(mask.mask(lines).map(l => l.text), ["[DOANH_NGHIEP_A]", " và [DINH_DANH] [SDT] 09088888881"]);
+  assert.deepEqual(new DocumentIdentities().mask(lines), lines);
+  assert.throws(() => mask.learn(lines, [{ id: "H8", value: "không tồn tại", code: "SDT" }]));
+});
+
+test("Cảnh báo và trích dẫn đúng trang PDF, giữ đủ ô bảng Word, không bỏ câu có từ lạ", () => {
+  const reader = contractReader(["Hợp đồng dịch vụ\nNgày sinh\n01/02/2000", "", "Điều 1. Dịch vụ đặc thù\nEmail gửi báo cáo."], "pdf", company, "");
+  const first = reader.next("test")!;
+  assert.match(first.body, /01\/02\/2000/);
+  first.accept(empty);
+  const second = reader.next("test")!;
+  assert.match(second.body, /Email gửi báo cáo/);
+  second.accept({ ...empty, findings: [{ id: "C2", code: "other", detail: "Kiểm tra hạn gửi." }] });
+  const report = reader.finish();
+  assert.match(report.warnings.join(" "), /lớp chữ/);
+  assert.equal(report.findings[0].location, "Trang 3");
+  assert.equal(report.reading.fields.signedOn, undefined);
+  assert.deepEqual(documentParts(["Mã số thuế", ": 0123456789", "Điều 1. Nội dung"], "docx").flat().map(l => l.location),
+    ["Đoạn 1", "Đoạn 2", "Đoạn 3"]);
+});
+
+test("AI gắn cùng mã cho tên xuống dòng và tên viết tắt trong một lượt", () => {
+  const [header, next] = documentParts(["Bên B: Công ty TNHH\nThiết Bị (CTTB)\nĐiều 1. CTTB hay Công ty TNHH Thiết Bị giao hàng."], "pdf");
+  const mask = new DocumentIdentities();
+  mask.learn(header, [
+    { id: "H1", value: "Công ty TNHH Thiết Bị", code: "DOANH_NGHIEP_B" },
+    { id: "H2", value: "CTTB", code: "DOANH_NGHIEP_B" },
   ]);
+  assert.equal(mask.mask(next)[0].text, "Điều 1. [DOANH_NGHIEP_B] hay [DOANH_NGHIEP_B] giao hàng.");
+  assert.throws(() => mask.learn(header, [{ id: "H1", value: "CTTB", code: "MST_B" }]));
 });
 
-test("Ô riêng trong bảng Word, địa chỉ ở lời mở đầu và số giấy tờ không thành căn cứ cho ngày ký", () => {
-  const data = ["HỢP ĐỒNG THUÊ NHÀ", "Hôm nay, ngày 03/02/2026, tại Số 90 Gia Tự, phường Giả Lập, chúng tôi gồm:",
-    "Bên cho thuê", "Sinh ngày", ": 10/11/1974", "Nơi cư trú", ": Số 90 Gia Tự, phường Giả Lập",
-    "Căn cước/CCCD số", ": 123456789012 cấp ngày 10/01/2021", "Số tài khoản", ": 25555555555555",
-    "1. Ông Nguyễn Văn Một", "2. Bà Trần Thị Hai",
-    "Ông Nguyễn Văn Một và bà Trần Thị Hai là đồng chủ sở hữu nhà. Hai người cùng chịu nghĩa vụ với bên thuê.",
-    "Bên thuê", "Tên tổ chức", ": Công ty CP Nội Bộ", "Mã số thuế", ": 0123456789",
-    "Điều 1. Bên A giao nhà cho bên B.", "Bên B hoàn trả thiết bị vào cuối kỳ."];
-  const header = prepareContractHeader(data, "docx", company);
-  const terms = prepareContractClauses(data, "docx", "");
-  const first = contractHeaderBody("test", header, []), second = contractClauseBody("test", terms);
-  assert.match(first, /\[P\d+\] và \[P\d+\] là đồng chủ sở hữu/u);
-  assert.match(first, /MST: 0123456789/u);
-  assert.doesNotMatch(first + second, /Gia Tự|Giả Lập|Trần Thị|Nguyễn Văn|123456789012|25555555555555|2026|1974|2021/iu);
-  assert.doesNotMatch(second, /Nội Bộ|0123456789/iu);
-  assert.match(second, /hoàn trả thiết bị vào cuối kỳ/u);
-  const dates = terms.clauses.flatMap(line => Object.entries(line.tokens).filter(([key]) => key.startsWith("[D")));
-  assert.deepEqual(dates.map(([, date]) => date), ["ngày 03/02/2026"]);
-});
-
-test("Phiên sau che tên gọi tắt kể cả khi đổi cách viết hoa trong điều khoản", () => {
-  const source = ["Bên A: Công ty cổ phần cung ứng Thanh Lam", "Bên B: Công ty TNHH Kỳ Vọng",
-    "Điều 1. Thực hiện dịch vụ", "thanh lam phải bàn giao thiết bị cho kỳ vọng trước khi chạy thử."];
-  const input = JSON.parse(contractClauseBody("test", prepareContractClauses(source, "docx", ""))).input;
-  assert.doesNotMatch(input, /thanh lam|kỳ vọng/iu);
-  assert.match(input, /phải bàn giao thiết bị cho \[ẨN\] trước khi chạy thử/u);
+test("Khôi phục ngày đã thay mã theo đúng dòng mới, bỏ riêng gợi ý sai nguồn", () => {
+  const reader = contractReader(["Ngày 31/12/2030", "Điều 1. Hiệu lực đến 31/12/2030."], "docx", company, "");
+  reader.next("test")!.accept({ ...empty, identities: [{ id: "H1", value: "31/12/2030", code: "NGAY_1" }] });
+  const next = reader.next("test")!;
+  assert.doesNotMatch(next.body, /31\/12\/2030/u);
+  next.accept({ ...empty, values: [
+    { id: "C1", token: "[NGAY_1]", kind: "validTo", label: "Hết hạn" },
+    { id: "C1", token: "[NGAY_2]", kind: "signedOn", label: "Ngày ký" },
+    { id: "C1", token: "31/12/2030", kind: "validFrom", label: "Ngày bắt đầu" },
+  ] });
+  const result = reader.finish();
+  assert.equal(result.reading.fields.validTo?.value, "2030-12-31");
+  assert.equal(result.reading.fields.validTo?.location, "Đoạn 2");
+  assert.deepEqual(Object.keys(result.reading.fields), ["validTo"]);
+  assert.ok(result.warnings.length);
 });

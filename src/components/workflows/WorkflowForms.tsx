@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   useForm,
   useWatch,
@@ -32,7 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { diagramForLegacyTemplate, type WorkflowFormField } from "@/lib/workflow-diagram";
-import type { getWorkflowWorkspace } from "@/actions/workflow";
+import type { getWorkflowDetail, getWorkflowWorkspace } from "@/actions/workflow";
 import { templateNodeSubtitle, WorkflowRunDiagram } from "./WorkflowRunDiagram";
 import {
   Select,
@@ -303,9 +304,67 @@ export function DraftDialogContent({
     </DialogContent>
   );
 }
+type AssignmentTarget = Pick<
+  Extract<Awaited<ReturnType<typeof getWorkflowDetail>>, { success: true }>["record"]["assignmentOptions"][number],
+  "nodeId" | "name" | "people"
+>;
+
+function AssignmentFields({ target, index, disabled }: {
+  target: AssignmentTarget;
+  index: number;
+  disabled: boolean;
+}) {
+  const { control, setValue, resetField } = useFormContext<WorkflowCommandInput>();
+  const prefix = `nextAssignments.${index}` as const;
+  const departmentId = useWatch({ control, name: `${prefix}.departmentId` });
+  const departments = new Map(target.people.map(person => [person.departmentId, person.departmentName ?? "Chưa gắn phòng ban"]));
+  const people = target.people.filter(person => person.departmentId === departmentId);
+  return (
+    <fieldset className="min-w-0 rounded-lg border px-3 pb-3 pt-2">
+      <legend className="max-w-full break-words px-1 text-sm font-semibold">{index + 1}. {target.name}</legend>
+      {target.people.length ? (
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+          <FormField control={control} name={`${prefix}.departmentId`} render={({ field }) => (
+            <FormItem className="min-w-0">
+              <FormLabel required>Phòng ban</FormLabel>
+              <FormControl>
+                <SearchableSelect label="Phòng ban" ref={field.ref} onBlur={field.onBlur} aria-required
+                  disabled={disabled} placeholder="Chọn phòng ban"
+                  value={field.value === undefined ? "" : String(field.value)}
+                  options={Array.from(departments, ([id, label]) => ({ value: String(id), label }))
+                    .sort((a, b) => a.label.localeCompare(b.label, "vi"))}
+                  onValueChange={value => {
+                    if (String(field.value) === value) return;
+                    setValue(`${prefix}.nodeId`, target.nodeId);
+                    resetField(`${prefix}.employeeId`);
+                    field.onChange(value === "null" ? null : Number(value));
+                  }} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )} />
+          <FormField control={control} name={`${prefix}.employeeId`} render={({ field }) => (
+            <FormItem className="min-w-0">
+              <FormLabel required>Người xử lý</FormLabel>
+              <FormControl>
+                <SearchableSelect label="Người xử lý" ref={field.ref} onBlur={field.onBlur} aria-required
+                  disabled={disabled || !people.length} placeholder={people.length ? "Chọn nhân sự" : "Chọn phòng ban trước"}
+                  value={String(field.value ?? "")} onValueChange={value => field.onChange(Number(value))}
+                  options={people.map(person => ({ value: String(person.id), label: person.name }))} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )} />
+        </div>
+      ) : <p role="alert" className="text-sm text-destructive">Chưa có người đủ quyền xử lý bước này. Hãy liên hệ người quản lý quy trình.</p>}
+    </fieldset>
+  );
+}
+
 export function CommandForm({
   initial,
   people,
+  assignmentTargets,
   done,
   onCancel,
   blocked,
@@ -318,6 +377,7 @@ export function CommandForm({
 }: {
   initial: WorkflowCommandInput;
   people: PersonOption[];
+  assignmentTargets: AssignmentTarget[];
   done: () => void;
   onCancel: () => void;
   blocked: boolean;
@@ -332,9 +392,17 @@ export function CommandForm({
     resolver: zodResolver(WorkflowCommandSchema),
     defaultValues: initial,
   });
+  const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   const needsReason = Boolean(requiredNoteLabel) || reasonRequired || ["REJECT", "REASSIGN", "CANCEL"].includes(initial.command);
+  const assigned = useWatch({ control: form.control, name: "nextAssignments" });
+  const assignedCount = assignmentTargets.filter((target, index) => {
+    const choice = assigned?.[index];
+    return choice?.nodeId === target.nodeId && target.people.some(person =>
+      person.id === choice.employeeId && person.departmentId === choice.departmentId);
+  }).length;
+  const incomplete = assignedCount < assignmentTargets.length;
   return (
     <Form {...form}>
       <form
@@ -343,7 +411,7 @@ export function CommandForm({
         onSubmit={form.handleSubmit(
           (v) =>
             start(async () => {
-              if (blocked || pending) return;
+              if (blocked || pending || incomplete) return;
               if (needsReason && !v.reason.trim()) {
                 form.setError("reason", { message: requiredNoteLabel ? `Vui lòng nhập “${requiredNoteLabel}”.` : "Nhập lý do" }, { shouldFocus: true });
                 return;
@@ -353,6 +421,8 @@ export function CommandForm({
               if (!r.success) {
                 setError(r.message);
                 applyErrors(form, r);
+                if ("fieldErrors" in r && typeof r.fieldErrors === "object" && r.fieldErrors !== null &&
+                    "nextAssignments" in r.fieldErrors) router.refresh();
                 return;
               }
               toast.success(r.message);
@@ -362,7 +432,18 @@ export function CommandForm({
           () => toast.error("Kiểm tra thông tin còn thiếu."),
         )}
       >
-        {needsReason && <FormRequiredHint />}
+        {(needsReason || assignmentTargets.length > 0) && <FormRequiredHint />}
+        {assignmentTargets.length > 0 && (
+          <section className="space-y-3" aria-label="Phân công bước tiếp theo">
+            <h4 className="text-sm font-semibold">Phân công bước tiếp theo</h4>
+            {assignmentTargets.map((target, index) => (
+              <AssignmentFields key={target.nodeId} target={target} index={index} disabled={blocked || pending} />
+            ))}
+            <p role="status" className="text-sm text-muted-foreground">
+              Đã phân công {assignedCount}/{assignmentTargets.length} bước.{incomplete && " Chọn đủ người để tiếp tục."}
+            </p>
+          </section>
+        )}
         {initial.command === "REASSIGN" && (
           <ChoiceField
             name="employeeId"
@@ -387,7 +468,7 @@ export function CommandForm({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button className="h-auto min-h-10 max-w-full whitespace-normal" type="submit" tone={tone} disabled={blocked || pending}>
+          <Button className="h-auto min-h-10 max-w-full whitespace-normal" type="submit" tone={tone} disabled={blocked || pending || incomplete}>
             {pending ? "Đang xử lý…" : submitLabel}
           </Button>
           <Button className="min-h-10" type="button" variant="ghost" tone="neutral" disabled={pending} onClick={onCancel}>Quay lại</Button>

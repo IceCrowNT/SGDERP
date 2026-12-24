@@ -1,6 +1,6 @@
 # Cài đặt hệ thống
 
-Cập nhật **22/12/2026**. Đã triển khai tổng quan quản trị và cài đặt AI. [Hạn và nhắc việc](#han-va-nhac-viec) đang đề xuất. [Quy tắc cài đặt](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
+Cập nhật **22/12/2026**. Đã triển khai tổng quan quản trị và cài đặt AI. Đã có [hạn từng bước Hợp đồng](#han-va-nhac-viec). Đã có mã phát nhắc Hợp đồng. [Cài đặt nguyên tắc và thiết bị](NOTIFICATION-MANAGEMENT-CHECKLIST.md) đang ở bước đề xuất. [Quy tắc cài đặt](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
 
 Mục lục: [A. Đặc tả yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật) · [Thiết kế DB cần giữ](#thiết-kế-db-cần-giữ) · [Kiểm chứng](#kiểm-chứng).
 
@@ -12,7 +12,7 @@ Bấm tên Quản trị để mở `/system`. Menu con cho phép vào thẳng ch
 | --- | --- |
 | Tài khoản và quyền truy cập | Tìm theo tên đăng nhập hoặc người sở hữu tại tổng quan, mở kết quả ở Tài khoản; từ một dòng mở quyền của đúng tài khoản tại Vai trò và phân quyền. |
 | Danh mục dùng chung | Mở Vị trí & không gian. |
-| Cấu hình hệ thống | Mở thẳng Quản trị AI. Liên kết cũ `/settings` chuyển đến `/settings/ai`. |
+| Cấu hình hệ thống | Cài đặt thông báo và Quản trị AI theo quyền. Đường dẫn cũ `/settings` ưu tiên AI nếu có quyền, nếu chỉ quản lý hạn thì vào Thông báo. |
 | Theo dõi hoạt động | Mở nhật ký 7 ngày qua. Tìm, lọc phân hệ, chuyển trang trong cùng khoảng thời gian. Menu Nhật ký mở mọi thời điểm. |
 
 | Tác vụ AI | Kết quả |
@@ -38,7 +38,11 @@ Quyền quản trị kết nối độc lập quyền dùng chat và tài sản/
 
 ### Hạn và nhắc việc
 
-**Đề xuất, chưa duyệt triển khai.** Mỗi công ty có một nơi quản lý thời hạn và nhắc việc. Người được phân quyền chọn phân hệ, chỉnh các mốc phù hợp và xem thử ngày giờ trên một tình huống cụ thể trước khi lưu. Chỉ hiện các phần đã hỗ trợ và được phép quản lý. Đổi thời điểm nhắc không đổi hạn hoàn thành.
+**Bước 1 · Hạn từng bước PC01.** Đã triển khai [HĐ-21](CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) theo công ty. Đã có [tác vụ nhắc PC01](NOTIFICATION-MANAGEMENT-CHECKLIST.md#phat-nhac). Gửi điện thoại, lịch nghỉ lễ và các nguồn khác để sau.
+
+**Cài đặt → Thông báo → Hợp đồng.** Quyền `CONTRACT / MANAGE_DEADLINES / ALL` mở [trang cài đặt](../../src/app/(dashboard)/settings/deadlines/page.tsx). Chỉnh độc lập 11 thời lượng theo 4 nhóm. Xem thử bằng bước, đơn vị và giờ bàn giao dùng cùng phép tính với hồ sơ. Giá trị mặc định có hiệu lực ngay với lượt mới. Sửa cấu hình giữ nguyên lượt đã giao.
+
+**Phạm vi dùng chung dự kiến.** Mỗi phân hệ xác định hạn, người xử lý, lúc dừng và hồ sơ đích. [Quản lý thông báo](NOTIFICATION-MANAGEMENT-CHECKLIST.md) phụ trách kiểm tra mốc, chống trùng và chuyển tin tới các kênh. Nguồn có thể chỉ cung cấp mốc nhắc theo kỳ.
 
 | Nguồn | Ai xác định hạn | Ví dụ nhắc theo nghiệp vụ |
 | --- | --- | --- |
@@ -53,12 +57,18 @@ Tham khảo [Camunda](https://docs.camunda.io/docs/components/modeler/bpmn/user-
 
 ## B. Thiết kế kỹ thuật
 
-### Phối hợp nhắc việc giữa các phân hệ
+<a id="buoc-1-nhac-viec"></a>
+
+### Bước 1 · Kế hoạch thực hiện
 
 - [x] Đã đối chiếu HĐ-21, CV18, hạn theo ngày của hạng mục năm, [Bàn làm việc](../../src/lib/dashboard-inbox.ts) và [chuông theo tài khoản](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ). Hiện chưa có bộ lập lịch nhắc hạn dùng chung.
-- [ ] **NV01** · Chốt quyền sửa từng nhóm và phạm vi áp dụng thay đổi. Thử Hợp đồng trước, đối chứng với hạn nhập tay của phiếu. Kiểm tra cùng giờ thứ Sáu, hai lịch thứ Bảy và việc chỉ có ngày hoặc tháng. Chưa cần công cụ tự tạo công thức.
-- [ ] **NV02** · Phân hệ nguồn xác định lượt, hạn, mốc nhắc, người nhận, trạng thái còn hiệu lực và liên kết. Phần chung dùng lịch theo đơn vị, hẹn giờ, chạy bù và gửi qua chuông hiện có. Kiểm tra lại công ty, quyền và lượt trước khi phát. Thử chạy đồng thời, mất quyền, kiêm nhiệm và chạy bù sau hạn.
-- [ ] **NV03** · Khi nguồn thay đổi, chỉ tính lại các mốc bị ảnh hưởng theo quy tắc từng phân hệ. Thử đổi hạn sát giờ gửi, trả sửa, đổi người, đóng rồi mở lại. Tránh nhắc hai lần cho cùng một hạng mục năm khi mở qua Công việc.
+- [x] Lập [bản thiết kế dữ liệu để rà soát](../THIET-KE-HAN-VA-NHAC-VIEC-HD21.md) theo phương án 2 có cài đặt quản trị.
+- [x] **1.1 · Phạm vi.** Xác định các bước cần cài đặt, rà quyền, sao lưu PostgreSQL và phục hồi bản sao riêng trước khi thử migration. Dùng quyền cài đặt riêng theo công ty, không tự cấp hoặc mở quyền xem hồ sơ.
+- [x] **1.2 · NV01 cho PC01.** Cài đặt, [xem thử và tính hạn](../../src/lib/contract-deadlines.ts) theo giờ Việt Nam. [Lưu](../../src/actions/contract-deadlines.ts) kèm kiểm tra phiên bản, quyền và nhật ký. Kiểm thử lịch hai đơn vị, 11:30, Chủ nhật, trùng phiên và cách ly công ty.
+- [x] **1.3 · NV03 cho PC01.** Gắn hạn ngay trong giao dịch bàn giao, xem tại hồ sơ, Bàn làm việc và tin giao. [Các nhánh PC01](CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) dùng lượt sẵn có.
+- [x] Thẻ Hợp đồng có khung **Nguyên tắc thông báo** dưới các ô thời hạn. Phân biệt tin giao hiện có với [các mốc nhắc](NOTIFICATION-MANAGEMENT-CHECKLIST.md#moc-nhac). Khung chỉ cung cấp thông tin. ESLint đạt. Chrome hiển thị bản kết xuất tĩnh của thẻ ở 360 px tối và 1230 px sáng, đủ 11 ô và ba mốc, không tràn ngang.
+- [x] **1.4 · NV02 cho PC01.** Đã có [mã phát nhắc](../../src/lib/contract-reminders.ts) và dấu theo tài khoản. [Hai công tắc và giờ nhắc](NOTIFICATION-MANAGEMENT-CHECKLIST.md#quyet-dinh) đang ở bước đề xuất.
+- [ ] **1.5 · Nghiệm thu NV01–03.** Đối chiếu [TB01–TB08](NOTIFICATION-MANAGEMENT-CHECKLIST.md#nghiem-thu) và [quy trình mở thử, dừng gửi](NOTIFICATION-MANAGEMENT-CHECKLIST.md#van-hanh) trước khi mở rộng.
 
 ### Dashboard quản trị
 
@@ -70,7 +80,7 @@ Tham khảo [Camunda](https://docs.camunda.io/docs/components/modeler/bpmn/user-
 
 ### Thiết kế DB cần giữ
 
-**Hạn và nhắc việc, chưa đổi DB.** Đề xuất giữ hạn và lịch sử tại nguồn. Tách cấu hình theo công ty và nghiệp vụ khỏi dấu đã gửi theo lượt, mốc và tài khoản. Trạng thái đã đọc không thay thế dấu đã gửi. Chờ chốt nơi lưu và cách chạy tác vụ khi triển khai.
+**Hạn và nhắc việc · [Dữ liệu HĐ-21](../THIET-KE-HAN-VA-NHAC-VIEC-HD21.md).** Hai bảng lưu phiên bản cấu hình và hạn theo nhánh tại phân hệ Hợp đồng. Dùng lại lượt, chuông, nhật ký và phân quyền. Bảng thứ ba lưu [dấu nhắc theo tài khoản](../THIET-KE-HAN-VA-NHAC-VIEC-HD21.md#lan-nhac).
 
 Đợt chuyển trang không thêm bảng/cột; đợt nhiều key mở rộng hai cột/index theo mục bên dưới. Dùng `ket_noi_ai` và kho bí mật theo [thiết kế AI](../THIET-KE-QUAN-TRI-AI.md#kết-nối-pilot--16112026). Thêm catalog `AI / MANAGE_CONNECTIONS / ALL` qua migration, dùng RBAC hiện có. Các quyền AI chưa triển khai không đưa vào ma trận. Payload role cũ thiếu `aiActions` giữ grant AI; truyền mảng rỗng là thu hồi rõ ràng.
 
@@ -120,6 +130,8 @@ Thiết kế DB đợt này: mở rộng `ket_noi_ai` với `ten_ket_noi` và `l
 - [x] Đồng bộ rule/thiết kế/kiến trúc/từ điển DB/router; 231 liên kết/anchor và `git diff --check` đạt. Đã dừng app thử 4135 và dọn đúng DB tạm, giữ app local 4000. Bằng chứng/backup/ảnh tại `outputs/ai-multiple-keys/`; không đổi `.env`, không tạo/revoke key ở OpenAI hoặc gọi tạo nội dung thật.
 
 ### Kiểm chứng
+
+- [x] HĐ-21 · Chrome mô phỏng 390 px hiển thị đủ 11 ô, lưu và đọc lại trên 1300 px. Đã thử hai phiên cùng sửa và đối chiếu, kiểm tra ô tự cập nhật và ô giữ nội dung nhập. [Máy tính](../../outputs/pc01-deadline-Zp0LyJ/desktop-default.png) · [Điện thoại](../../outputs/pc01-deadline-Zp0LyJ/mobile-default.png). Tài khoản chỉ quản lý hạn mở được Thông báo, tài khoản chỉ đọc hợp đồng bị từ chối. Chưa kiểm tra thiết bị thật.
 
 - [x] Tổng quan quản trị (02/12/2026): Chrome trên DB thử riêng. Tìm tài khoản và mở đúng hộp quyền ở chế độ chỉ đọc. Tài khoản chỉ xem nhật ký thấy một vùng và bị chặn khi vào cài đặt AI. Tài khoản có quyền xem mức sử dụng AI vào được qua cả hai đường dẫn. Nhật ký của công ty thử có 27 sự kiện khớp trong tuần, 28 ở mọi thời điểm; tìm, lọc phân hệ và chuyển trang giữ đúng phạm vi công ty. Trang tổng quan vừa chiều rộng 390 px. TypeScript, lint và 15 kiểm thử điều hướng đạt.
 

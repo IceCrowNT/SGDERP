@@ -735,6 +735,33 @@ test("Support tasks: real persistence, rights, concurrency, files and acceptance
     assert.equal(latest.rows.find(row => row.cong_viec_id === later.id).unreadCount, 1);
     assert(!(await feed(false, 1, beforeNew.throughId)).rows.some(row => row.cong_viec_id === later.id));
   });
+  await t.test("lọc theo hạn trước khi phân trang, tách việc đã đọc và quyền xử lý", async (t) => {
+    const owner = accounts.worker;
+    const feed = filter => as(owner, () => bell.getAccountNotifications(1, owner.id, filter)).then(ok);
+    const due = Date.now() + 300000;
+    const task = await create({ title: "Hạn trên chuông", deadline: new Date(due).toISOString() });
+    const clock = t.mock.method(Date, "now", () => due);
+    const next = await feed("new");
+    assert.equal(next.rows[0].targetId, task.id);
+    assert.ok(next.rows[0].dueLabel);
+    assert.equal((await feed("upcoming")).total, 0);
+    ok(await as(owner, () => bell.markNotificationRead(next.rows[0].id, owner.id, "task")));
+    clock.mock.restore();
+    for (let i = 0; i < 20; i++) await create({ title: "Việc mới " + i });
+    assert(!(await feed("all")).rows.some(row => row.targetId === task.id));
+    const later = t.mock.method(Date, "now", () => due + 1);
+    const overdue = await feed("overdue");
+    assert.equal(overdue.rows[0].targetId, task.id);
+    assert.equal(overdue.rows[0].unreadCount, 0);
+    const parts = await Promise.all(["new", "upcoming", "overdue"].map(feed));
+    assert.equal(parts.reduce((sum, result) => sum + result.total, 0), (await feed(true)).total);
+    later.mock.restore();
+    bad(await as(owner, () => bell.getAccountNotifications(1, owner.id, "invalid")));
+    ok(await mutation("worker", task.id, "NHAN"));
+    ok(await mutation("worker", task.id, "BAO_XONG"));
+    t.mock.method(Date, "now", () => due + 1);
+    assert(!(await feed("overdue")).rows.some(row => row.targetId === task.id));
+  });
   await t.test("a later update cannot move a ticket across pages of the same inbox snapshot", async () => {
     const owner = accounts.worker2;
     const feed = (page, cursor) => as(owner, () => bell.getAccountNotifications(page, owner.id, false, cursor)).then(ok);

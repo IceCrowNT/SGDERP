@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
+import { dashboardOrigin } from "@/lib/return-navigation";
 import { CONTRACT_STATUS, contractApprovalRoutes, registerHref, type ContractQuery, type ContractStatus, type NegotiationChanges } from "@/lib/contract";
 
 const id = z.number().int().positive().max(2147483647);
@@ -14,8 +15,9 @@ export const contractDraftSchema = z.object({
   requestId: z.string().uuid(),
   approvalRoute: z.enum(contractApprovalRoutes).optional(),
   id: id.optional(),
+  parentId: id.optional(),
   revision: id.optional(),
-  title: text(255).refine(Boolean, "Nhập tên hợp đồng."),
+  title: text(255).refine(Boolean, "Vui lòng nhập tên."),
   type: text(100),
   number: text(100),
   partner: text(255),
@@ -30,6 +32,8 @@ export const contractDraftSchema = z.object({
     ctx.addIssue({code: "custom", path: ["validTo"], message: "Ngày hết hạn phải từ ngày hiệu lực trở đi."});
   if ((v.id === undefined) !== (v.revision === undefined))
     ctx.addIssue({code: "custom", path: ["revision"], message: "Hãy mở lại bản nháp mới nhất."});
+  if (v.id !== undefined && v.parentId !== undefined)
+    ctx.addIssue({code: "custom", path: ["parentId"], message: "Chỉ gắn hợp đồng gốc khi lập phụ lục."});
   if (v.amount && !v.currency)
     ctx.addIssue({code: "custom", path: ["currency"], message: "Chọn tiền tệ khi nhập giá trị."});
   if (v.currency === "VND" && /\.\d*[1-9]/.test(v.amount))
@@ -37,6 +41,9 @@ export const contractDraftSchema = z.object({
 });
 
 const revision = { id, revision: id };
+export const contractLifecycleSchema = z.object({
+  ...revision, action: z.enum(["shelve", "resume", "stop"]), reason: text(3000).optional(),
+}).strict();
 export const contractSignSchema = z.object({
   ...revision, versionId: id, recipientCount: id, requestId: z.string().uuid(),
 }).strict();
@@ -176,10 +183,15 @@ export const storedContractAnchorSchema = contractAnchorSchema.extend({
   }).strict().optional(),
 });
 
+const commentRevision = z.object({commentId:id, updatedAt:z.string().datetime({precision:3})}).strict();
+export const contractCommentVisibilitySchema = commentRevision.extend({
+  ...revision, version:id, action:z.enum(["delete", "restore"]),
+}).strict();
+
 export const contractCommentSchema = z.object({
   ...revision, version:id, body:text(3000).optional(), suggestion:contractSuggestionSchema.optional(),
   anchor:contractAnchorSchema.optional(), parentId:id.optional(),
-  edit:z.object({commentId:id, updatedAt:z.string().datetime({precision:3})}).strict().optional(),
+  edit:commentRevision.optional(),
 }).strict().superRefine((v,ctx) => {
   if (v.parentId && v.anchor)
     ctx.addIssue({code:"custom",message:"Phản hồi dùng vị trí đã đánh dấu của ý kiến gốc."});
@@ -233,8 +245,10 @@ export function parseContractQuery(raw: ContractParams): ContractQuery {
   };
 }
 
-// Chỉ dựng lại các tham số sổ đã biết. Không chuyển hướng đến địa chỉ tùy ý từ URL.
+// Chỉ dựng lại đường về Bàn làm việc hoặc bộ lọc của Sổ hợp đồng đã biết.
 export function contractBackHref(value: unknown) {
+  const desk = dashboardOrigin(value);
+  if (desk) return desk;
   if (typeof value !== "string" || !value.startsWith("/contracts?")) return "/contracts";
   const query = parseContractQuery(Object.fromEntries(new URLSearchParams(value.slice(11))));
   return registerHref(query);

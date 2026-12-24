@@ -1,3 +1,4 @@
+import { hasContractBusinessGrant } from "@/lib/role-catalog";
 import { hasContractRecords } from "@/lib/contract-access";
 import { getAccountBrowserSession } from "@/lib/auth";
 import { SessionRenewal } from "./SessionRenewal";
@@ -8,7 +9,7 @@ export async function AppLayout({ children }: { children: React.ReactNode }) {
   const browserSession = await getAccountBrowserSession();
   const user = browserSession?.user;
   // Người từng tham gia vẫn có lối vào sổ sau khi quyền xử lý đã hết.
-  const session = user && !user.contractActions?.length
+  const session = user && !hasContractBusinessGrant(user)
     ? { ...user, hasContractRecords: await hasContractRecords(user) }
     : user ?? null;
 

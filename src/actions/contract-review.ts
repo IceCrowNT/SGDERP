@@ -11,7 +11,8 @@ import { db } from "@/lib/db";
 import { currentAccountActor } from "@/lib/rbac-server";
 import { contractScopes } from "@/lib/contract-access";
 import { wordSelectionText } from "@/lib/contract-word-suggestion";
-import { checkReviewEdit, commitReviewCopy, withReviewCopy, type PreparedReview } from "@/lib/contract-review-copy";
+import { activeLegalWord, readLegalWordState } from '@/lib/contract-legal-state';
+import { reviewedContent, reviewStamp, checkReviewEdit, commitReviewCopy, withReviewCopy, type PreparedReview } from "@/lib/contract-review-copy";
 import { readNegotiationStage } from "@/lib/contract-suggestions";
 import { contractActions } from "@/lib/role-catalog";
 import {
@@ -45,28 +46,30 @@ import {
   isWordComparison,
   contractTurnSchema,
   contractCommentSchema,
+  contractCommentVisibilitySchema,
   storedContractAnchorSchema,
   contractReviewSchema,
   contractSubmitSchema,
 } from "@/lib/validations/contract";
 import {
   finalRecipients,
-  assertParallelVotes,
-  parallelVoteFields,
-  inParallelReview,
+  assertRoundVotes,
+  roundVoteFields,
+  usesTurnDecision,
   needsReassessment,
   reassessmentRecipients,
   reviewScope,
-  rolesInScope,
 } from "@/lib/contract-negotiation";
+import type { DeadlineSource } from "@/lib/contract-deadlines-server";
 import { audit, key, openRole, openStep, outcome, setStep, type Actor, type Round } from "@/lib/contract-turns";
-import type { ContractSaveResult, ContractScope } from "@/lib/contract";
+import { rolesInScope, type ContractSaveResult, type ContractScope } from "@/lib/contract";
 
 type Tx = Prisma.TransactionClient;
 type Submit = z.infer<typeof contractSubmitSchema>;
 type Decision = z.infer<typeof contractReviewSchema>;
 type Assignment = z.infer<typeof contractAssignmentSchema>;
 type Comment = z.infer<typeof contractCommentSchema>;
+type CommentVisibility = z.infer<typeof contractCommentVisibilitySchema>;
 type Negotiation = z.infer<typeof contractNegotiationSchema>;
 type TurnDecision = z.infer<typeof contractTurnSchema>;
 const stale = "Hồ sơ hoặc lượt xử lý đã thay đổi. Hãy mở lại hợp đồng.";
@@ -77,8 +80,7 @@ const selectionSchema = z.object({
   anchor: contractAnchorSchema,
 }).strict();
 
-// Chỉ đọc cặp tệp đã trình khi người dùng mở ô sửa nhiều dòng. Không
-// nhận ID tệp từ trình duyệt và không dựng lại PDF để điền nội dung.
+// Chọn cặp Word/PDF theo lượt đã xác minh, không nhận ID tệp từ trình duyệt.
 export async function getContractWordSelection(input: z.infer<typeof selectionSchema>): Promise<string | null> {
   const parsed = selectionSchema.safeParse(input);
   if (!parsed.success || !parsed.data.anchor.quote) return null;
@@ -87,15 +89,22 @@ export async function getContractWordSelection(input: z.infer<typeof selectionSc
   const { id, version, anchor } = parsed.data;
   try {
     const pair = await db.$transaction(async tx => {
-      const { all } = await contractScopes(tx, user, id);
-      return tx.phien_ban_hop_dong.findFirst({
+      const { all, pendingTurnIds } = await contractScopes(tx, user, id);
+      const versionRow = await tx.phien_ban_hop_dong.findFirst({
         where: {
           company_id: user.companyId, hop_dong_id: id, so_phien_ban: version,
           hop_dong: { AND: [all], so_phien_ban_hien_tai: version },
           tep_nguon: { loai_mime: contractWordType },
         },
-        select: { tep_nguon: true, tep_pdf: true },
+        select: { id:true, hop_dong:{select:{id:true,company_id:true,dot_xu_ly:true,trang_thai:true,tep_lam_viec_id:true}}, tep_nguon: true, tep_pdf: true },
       });
+      if (!versionRow) return null;
+      const handed = await activeLegalWord(tx, versionRow.hop_dong, versionRow.id, [...pendingTurnIds]);
+      if (!handed && versionRow.hop_dong.trang_thai==="THUONG_THAO" && pendingTurnIds.size && versionRow.hop_dong.tep_lam_viec_id) {
+        const pair=await getContractFilePair(tx,id,user.companyId,versionRow.hop_dong.tep_lam_viec_id);
+        return {tep_nguon:pair.source,tep_pdf:pair.pdf};
+      }
+      return handed ? {tep_nguon:handed.source,tep_pdf:handed.pdf} : versionRow;
     });
     if (!pair) return null;
     const [source, pdf] = await Promise.all([readContractBytes(pair.tep_nguon), readContractBytes(pair.tep_pdf)]);
@@ -108,8 +117,8 @@ export async function getContractWordSelection(input: z.infer<typeof selectionSc
 
 async function mutate(
   id: number,
-  operation: (tx: Tx, user: Actor, h: hop_dong, copy?: PreparedReview) => Promise<number | { id: number; pdfId: number }>,
-  review?: { revision: number; step: "BO_SUNG" | "THUONG_THAO" } | { edit: Comment },
+  operation: (tx: Tx, user: Actor, h: hop_dong, copy?: PreparedReview) => Promise<number | { id: number; pdfId: number } | {id:number; updatedAt:string}>,
+  review?: { negotiate?:boolean; final?: {turnId?:number}; revision: number; step: "BO_SUNG" | "THUONG_THAO" } | { edit: Comment | CommentVisibility },
 ): Promise<ContractSaveResult> {
   const session = await getSession();
   if (!session?.employeeId || !session.isActiveEmployee)
@@ -135,7 +144,7 @@ async function mutate(
         const scopes = await contractScopes(tx, user, id);
         const h = await tx.hop_dong.findFirst({ where: { id, AND: [scopes.all] } });
         if (!h) throw new ContractReviewError("Không tìm thấy hợp đồng hoặc bạn không còn quyền xem.");
-        if (internalReview(h.trang_thai) || expertReview(h.trang_thai) || inParallelReview(h.trang_thai)) {
+        if (internalReview(h.trang_thai) || expertReview(h.trang_thai) || usesTurnDecision(h.trang_thai)) {
           await tx.$queryRaw`SELECT id FROM hop_dong.luot_xu_ly_hop_dong
             WHERE company_id=${h.company_id} AND hop_dong_id=${id} AND dot_xu_ly=${h.dot_xu_ly}
               AND buoc=${h.trang_thai} AND trang_thai IN ('CHO_NHOM','CHO_XU_LY') ORDER BY id FOR UPDATE`;
@@ -197,7 +206,7 @@ async function alreadyProcessed(
     ("scope" in input && previous.pham_vi_tham_dinh_lai !== input.scope) ||
     ("decision" in input &&
       input.decision === "approve" &&
-      inParallelReview(previous.buoc) !== "turnId" in input) ||
+      usesTurnDecision(previous.buoc) !== "turnId" in input) ||
     previous.nhan_su_thuc_hien_id !== user.employeeId ||
     !expected.includes(previous.quyet_dinh ?? "") ||
     previous.ly_do !== (input.note || null)
@@ -225,7 +234,7 @@ async function alreadyProcessed(
 
 async function getTurn(tx: Tx, user: Actor, h: hop_dong, turnId?: number) {
   const role = reviewRole(h.trang_thai);
-  if ((!role && !inParallelReview(h.trang_thai)) || h.trang_thai === "CHO_KY_NHAY")
+  if ((!role && !usesTurnDecision(h.trang_thai)) || h.trang_thai === "CHO_KY_NHAY")
     throw new ContractReviewError(stale);
   const scopes = await contractScopes(tx, user, h.id);
   if (!scopes.pendingIds.has(h.id) || (turnId !== undefined && !scopes.pendingTurnIds.has(turnId)))
@@ -244,7 +253,7 @@ async function getTurn(tx: Tx, user: Actor, h: hop_dong, turnId?: number) {
       nhan_su_nhan_id: user.employeeId,
     },
     orderBy: { id: "asc" },
-    select: { id: true, phien_ban_id: true, vai_tro: true, trang_thai: true, pham_vi_tham_dinh_lai: true },
+    select: { id: true, phien_ban_id: true, vai_tro: true, trang_thai: true, pham_vi_tham_dinh_lai: true, ban_tham_dinh:true },
   });
   if (!turn) throw new ContractReviewError(stale);
   return turn;
@@ -439,8 +448,8 @@ export async function assignContractReview(input: Assignment): Promise<ContractS
     if (h.trang_thai === "THAM_DINH_LAI") {
       const scope = reviewScope(turn.pham_vi_tham_dinh_lai);
       if (!scope) throw new ContractReviewError(stale);
-      await openRole(tx, user, round, h.trang_thai, "PHAP_CHE", recipients, false, scope);
-      await updateParallel(tx, user, h, round, scope, [target.accountId]);
+      await openRole(tx, user, round, h.trang_thai, "PHAP_CHE", recipients, false, scope, { reuse: turn.han_xu_ly_id });
+      await advanceReviewRound(tx, user, h, round, scope, [target.accountId]);
     } else {
       await openStep(
         tx,
@@ -452,6 +461,7 @@ export async function assignContractReview(input: Assignment): Promise<ContractS
         "PHAP_CHE",
         recipients,
         false,
+        { reuse: turn.han_xu_ly_id },
       );
     }
     await audit(
@@ -538,6 +548,38 @@ async function assertLevelOne(tx: Tx, h: hop_dong, round: Round) {
     throw new ContractReviewError("Chưa đủ kết luận thẩm định cho cùng phiên bản và đợt trình.");
 }
 
+// Cả hai vòng đều bàn giao đúng bản sạch của người kết luận. Bản trình
+// và bản Word có dấu sửa vẫn ở nguyên lượt đã tạo ra chúng.
+async function handOffLegalWord(tx: Tx, h: hop_dong, turn: Awaited<ReturnType<typeof getTurn>>) {
+  const state = readLegalWordState(turn.ban_tham_dinh);
+  if (!state?.draft) return;
+  if (turn.vai_tro !== "PHAP_CHE" || !["THAM_DINH_PHAP_CHE", "THAM_DINH_LAI"].includes(h.trang_thai))
+    throw new ContractReviewError(stale);
+  if (state.issued.stamp !== reviewStamp(await reviewedContent(tx, h)))
+    throw new ContractReviewError("Có chỉnh sửa mới từ khi tải Word. Hãy lưu nháp về máy, gỡ nháp và tải Word mới để đối chiếu.");
+  const pair = await getContractFilePair(tx, h.id, h.company_id, state.draft.sourceId);
+  if (pair.pdf.id !== state.draft.pdfId) throw new ContractReviewError(stale);
+  await tx.hop_dong.update({
+    where: { id: h.id, company_id: h.company_id, phien_ban_ghi: h.phien_ban_ghi },
+    data: { tep_lam_viec_id: pair.source.id },
+  });
+  return pair.source.id;
+}
+
+// Chỉ tạo phiên bản khi nội dung khác. Bản Word đã bàn giao có sẵn PDF
+// được dùng nguyên cặp nếu không còn chỉnh sửa nào cần áp dụng.
+async function finishReview(tx:Tx, user:Actor, h:hop_dong, round:Round, copy?:PreparedReview) {
+  const current = await tx.hop_dong.findFirstOrThrow({where:{id:h.id, company_id:h.company_id}});
+  const merged = await commitReviewCopy(tx,user,current,copy);
+  const version = await presentationVersion(tx,user,merged,"Tự động chốt sau thẩm định");
+  if (version.id !== round.phien_ban_id)
+    await audit(tx,user,h,"UPDATE","Tự động chốt bản đi thương thảo",{
+      dot:h.dot_xu_ly,tu_ban_id:round.phien_ban_id,den_ban_id:version.id,
+    });
+  await handBack(tx,user,{...merged,so_phien_ban_hien_tai:version.so_phien_ban},
+    {...round,phien_ban_id:version.id},"THUONG_THAO");
+}
+
 export async function reviewContract(input: Decision): Promise<ContractSaveResult> {
   const parsed = contractReviewSchema.safeParse(input);
   if (!parsed.success)
@@ -547,7 +589,7 @@ export async function reviewContract(input: Decision): Promise<ContractSaveResul
       fieldErrors: parsed.error.flatten().fieldErrors,
     };
   const v = parsed.data;
-  return mutate(v.id, async (tx, user, h) => {
+  return mutate(v.id, async (tx, user, h, copy) => {
     if (await alreadyProcessed(tx, user, h, v)) return h.id;
     const expert = expertReview(h.trang_thai);
     if (
@@ -559,6 +601,7 @@ export async function reviewContract(input: Decision): Promise<ContractSaveResul
     const turn = await getTurn(tx, user, h);
     const round = { ...key(h), phien_ban_id: turn.phien_ban_id, dot_xu_ly: h.dot_xu_ly };
     const approve = v.decision === "approve";
+    const legalFileId = await handOffLegalWord(tx, h, turn);
     await tx.luot_xu_ly_hop_dong.update({
       where: { id: turn.id },
       data: outcome(user, approve ? "DONG_Y" : "TRA_BO_SUNG", v.requestId, v.note),
@@ -573,7 +616,8 @@ export async function reviewContract(input: Decision): Promise<ContractSaveResul
       if (levelOne) await assertLevelOne(tx, h, round);
       const role = reviewRole(next.step);
       if (!role) throw new ContractReviewError(stale);
-      await openStep(tx, user, h, round, h.so_phien_ban_hien_tai, next.step, role, next.recipients);
+      if (levelOne) await finishReview(tx,user,h,round,copy);
+      else await openStep(tx, user, h, round, h.so_phien_ban_hien_tai, next.step, role, next.recipients);
     } else if (approve) {
       await advance(tx, user, h, round, h.so_phien_ban_hien_tai, v.legalRecipientCount, turn.vai_tro);
     } else {
@@ -599,12 +643,13 @@ export async function reviewContract(input: Decision): Promise<ContractSaveResul
         luot: turn.id,
         dot: round.dot_xu_ly,
         ban: h.so_phien_ban_hien_tai,
+        ...(legalFileId && { tep_phap_che: legalFileId }),
         buoc: h.trang_thai,
         vai_tro: turn.vai_tro,
       },
     );
     return h.id;
-  });
+  }, v.decision === "approve" ? {revision:v.revision,step:"THUONG_THAO",final:{}} : undefined);
 }
 
 async function openReassessment(
@@ -673,14 +718,16 @@ export async function negotiateContract(input: Negotiation): Promise<ContractSav
       throw new ContractReviewError("Hãy xác nhận toàn bộ chỉnh sửa và xuất PDF trước khi chuyển bước.");
     const final = v.decision === "final";
     // Chỉ mở lại thẩm định cho bản khác hoặc khi đợt hiện tại đã bị trả về yêu cầu sửa.
-    const mustReassess = stage === "external" || await needsReassessment(tx, h);
+    const hasEdits = (await reviewedContent(tx,h,turn.id)).edits.length > 0;
+    const mustReassess = stage === "external" || hasEdits || await needsReassessment(tx, h);
     if (final && mustReassess)
-      throw new ContractReviewError(stage === "external"
+      throw new ContractReviewError(stage === "external" || hasEdits
         ? "Văn bản đã thay đổi. Hãy gửi thẩm định lại trước khi đồng duyệt."
         : "Hồ sơ có yêu cầu sửa. Hãy gửi thẩm định lại trước khi đồng duyệt.");
     if (!final && !mustReassess)
       throw new ContractReviewError("Bản thương thảo chưa thay đổi. Hãy chuyển duyệt đồng thời hoặc tải bản sau thương thảo đã sửa.");
 
+    if (!final && (hasEdits || copy)) h = await commitReviewCopy(tx,user,h,copy,turn.id);
     const version = await presentationVersion(tx, user, h, v.note, final);
     const round = { ...key(h), phien_ban_id: version.id, dot_xu_ly: h.dot_xu_ly + 1 };
     const scope = final ? null : v.scope;
@@ -695,12 +742,10 @@ export async function negotiateContract(input: Negotiation): Promise<ContractSav
 
     const pending: number[] = [];
     if (scope) {
-      for (const role of rolesInScope(scope)) {
-        // Cấp thứ hai chỉ nhận sau khi Kế toán trưởng đồng ý, độc lập với nhánh Pháp chế.
-        if (role !== "TRUONG_PHONG_KE_TOAN")
-          pending.push(...(await openReassessment(tx, user, h, round, scope, role)));
-      }
+      // Mỗi cấp chỉ nhận việc, chuông và hạn khi đến lượt.
+      pending.push(...await openReassessment(tx, user, h, round, scope, rolesInScope(scope)[0]));
     } else {
+      let common: DeadlineSource | undefined;
       for (const person of await finalRecipients(tx, h)) {
         if (person.role === "TRUONG_PHONG" && person.auto) {
           const reason = "Người lập là Trưởng phòng phụ trách.";
@@ -722,7 +767,8 @@ export async function negotiateContract(input: Negotiation): Promise<ContractSav
             ban: version.so_phien_ban,
           });
         } else {
-          await openRole(tx, user, round, step, person.role, [person], false);
+          const deadlineId = await openRole(tx, user, round, step, person.role, [person], false, undefined, common);
+          common = { reuse: deadlineId };
           pending.push(person.account);
         }
       }
@@ -742,7 +788,7 @@ export async function negotiateContract(input: Negotiation): Promise<ContractSav
       },
     );
     return h.id;
-  }, v.decision === "seal" ? { revision: v.revision, step: "THUONG_THAO" } : undefined);
+  }, v.decision !== "final" ? { revision: v.revision, step: "THUONG_THAO", negotiate:v.decision !== "seal" } : undefined);
 }
 
 async function handBack(tx: Tx, user: Actor, h: hop_dong, round: Round, step: "THUONG_THAO" | "CHO_KY_NHAY") {
@@ -753,34 +799,46 @@ async function handBack(tx: Tx, user: Actor, h: hop_dong, round: Round, step: "T
   ]);
 }
 
-async function updateParallel(
+async function advanceReviewRound(
   tx: Tx,
   user: Actor,
   h: hop_dong,
   round: Round,
   scope: ContractScope | null,
   newlyAssigned: number[],
+  copy?: PreparedReview,
 ) {
   const step = scope ? "THAM_DINH_LAI" : "DUYET_DONG_THOI";
   const turns = await tx.luot_xu_ly_hop_dong.findMany({
     where: { ...round, buoc: step, trang_thai: { in: ["CHO_XU_LY", "CHO_NHOM", "DA_XU_LY"] } },
-    select: parallelVoteFields,
+    select: roundVoteFields,
   });
   const pending = turns.filter((t) => t.trang_thai !== "DA_XU_LY").map((t) => t.tai_khoan_nhan_id);
   if (pending.length) return setStep(tx, h, round, h.so_phien_ban_hien_tai, step, pending, newlyAssigned);
 
-  assertParallelVotes(h, turns, scope);
-  return handBack(tx, user, h, round, scope ? "THUONG_THAO" : "CHO_KY_NHAY");
+  // Tìm cấp tiếp theo trên đúng đợt và bản. Không tạo trùng phiếu đã mở
+  // ở các hồ sơ trước khi chuyển sang thẩm định lại tuần tự.
+  if (scope) {
+    const next = rolesInScope(scope).find(role => !turns.some(t => t.vai_tro === role));
+    if (next) {
+      const recipients = await openReassessment(tx, user, h, round, scope, next);
+      return setStep(tx, h, round, h.so_phien_ban_hien_tai, step, recipients);
+    }
+  }
+  assertRoundVotes(h, turns, scope);
+  return scope ? finishReview(tx,user,h,round,copy) : handBack(tx, user, h, round, "CHO_KY_NHAY");
 }
 
 export async function decideContractTurn(input: TurnDecision): Promise<ContractSaveResult> {
   const parsed = contractTurnSchema.safeParse(input);
-  if (!parsed.success) return { success: false, error: "Kiểm tra lại phiếu duyệt và lý do yêu cầu sửa." };
+  if (!parsed.success) return { success: false, error: "Kiểm tra lại phiếu duyệt và lý do trả hồ sơ." };
   const v = parsed.data;
-  return mutate(v.id, async (tx, user, h) => {
+  return mutate(v.id, async (tx, user, h, copy) => {
     if (await alreadyProcessed(tx, user, h, v)) return h.id;
-    // Phiếu khác được phép vừa hoàn thành. Phiếu này phải còn mở, đúng người, bản, đợt và quyền.
-    if (!h.phien_ban_chot_muc_1_id || !inParallelReview(h.trang_thai) || v.revision > h.phien_ban_ghi)
+    // Chỉ đồng duyệt mới chấp nhận phiếu khác vừa hoàn thành. Thẩm định
+    // lại phải kết luận đúng nháp đang xem, kể cả khi vừa thay hoặc gỡ Word.
+    if (!h.phien_ban_chot_muc_1_id || !usesTurnDecision(h.trang_thai) ||
+        (h.trang_thai === "THAM_DINH_LAI" ? v.revision !== h.phien_ban_ghi : v.revision > h.phien_ban_ghi))
       throw new ContractReviewError(stale);
     const turn = await getTurn(tx, user, h, v.turnId);
     const scope = reviewScope(turn.pham_vi_tham_dinh_lai);
@@ -793,9 +851,10 @@ export async function decideContractTurn(input: TurnDecision): Promise<ContractS
 
     const round = { ...key(h), phien_ban_id: turn.phien_ban_id, dot_xu_ly: h.dot_xu_ly };
     const approve = v.decision === "approve";
+    const legalFileId = scope ? await handOffLegalWord(tx, h, turn) : undefined;
     await tx.luot_xu_ly_hop_dong.update({
       where: { id: turn.id, trang_thai: turn.trang_thai, ket_thuc_luc: null },
-      data: outcome(user, approve ? "DONG_Y" : "YEU_CAU_SUA", v.requestId, v.note),
+      data: outcome(user, approve ? "DONG_Y" : "YEU_CAU_SUA", v.requestId, approve && !scope ? undefined : v.note),
     });
     if (turn.trang_thai === "CHO_NHOM") await closeGroup(tx, round, h.trang_thai, turn.vai_tro);
     if (!approve) {
@@ -804,25 +863,22 @@ export async function decideContractTurn(input: TurnDecision): Promise<ContractS
           where: { ...round, buoc: h.trang_thai, trang_thai: status, ket_thuc_luc: null },
           data: {
             trang_thai: status === "CHO_NHOM" ? "DONG_NHOM" : "DA_HUY",
-            ly_do: "Dừng đợt do có yêu cầu sửa.",
+            ly_do: scope ? "Dừng đợt do có yêu cầu sửa." : "Dừng đợt do có phiếu từ chối.",
             ket_thuc_luc: new Date(),
           },
         });
       }
       await handBack(tx, user, h, round, "THUONG_THAO");
     } else {
-      const assigned =
-        scope && turn.vai_tro === "KE_TOAN_TRUONG"
-          ? await openReassessment(tx, user, h, round, scope, "TRUONG_PHONG_KE_TOAN")
-          : [];
-      await updateParallel(tx, user, h, round, scope, assigned);
+      await advanceReviewRound(tx, user, h, round, scope, [], copy);
     }
     await audit(
       tx,
       user,
       h,
       approve ? "APPROVE" : "REQUEST_CHANGE",
-      !approve ? "Yêu cầu sửa bản thương thảo" : scope ? "Đồng ý thẩm định lại" : "Đồng duyệt hợp đồng",
+      !approve ? (scope ? "Yêu cầu sửa bản thương thảo" : "Từ chối duyệt hợp đồng")
+        : scope ? "Đồng ý thẩm định lại" : "Đồng duyệt hợp đồng",
       {
         luot: turn.id,
         dot: round.dot_xu_ly,
@@ -830,50 +886,113 @@ export async function decideContractTurn(input: TurnDecision): Promise<ContractS
         buoc: h.trang_thai,
         vai_tro: turn.vai_tro,
         pham_vi: scope,
+        ...(legalFileId && { tep_phap_che: legalFileId }),
       },
     );
     return h.id;
-  });
+  }, v.decision === "approve" ? {revision:v.revision,step:"THUONG_THAO",final:{turnId:v.turnId}} : undefined);
+}
+
+async function commentPair(tx:Tx,h:hop_dong,turn:Awaited<ReturnType<typeof getTurn>>) {
+  const handed = await activeLegalWord(tx,h,turn.phien_ban_id,[turn.id]);
+  if (handed || h.trang_thai!=="THUONG_THAO" || !h.tep_lam_viec_id) return handed;
+  return getContractFilePair(tx,h.id,h.company_id,h.tep_lam_viec_id);
 }
 
 const editableReview = (h: hop_dong) =>
-  internalReview(h.trang_thai) || expertReview(h.trang_thai) || inParallelReview(h.trang_thai);
+  h.trang_thai === "THUONG_THAO" || internalReview(h.trang_thai) || expertReview(h.trang_thai) || h.trang_thai === "THAM_DINH_LAI";
 
-// Lấy đúng lượt đã ghi chỉnh sửa, kể cả khi một người phụ trách hai cấp.
-// Kiểm tra trước khi thử dựng văn bản và kiểm tra lại sau khi khóa hồ sơ.
-async function reviewerNote(tx: Tx, user: Actor, h: hop_dong, v: Comment) {
-  if (!v.edit || !editableReview(h)) throw new ContractReviewError(stale);
+function assertCommentAllowed(h: hop_dong) {
+  if (h.trang_thai === "DUYET_DONG_THOI")
+    throw new ContractReviewError("Bản duyệt đồng thời chỉ để đọc. Bạn có thể duyệt hoặc từ chối.");
+}
+
+// Chỉ tác giả ở đúng lượt còn mở mới được sửa, xóa hoặc hoàn tác.
+// Người kiêm hai cấp không thể dùng lượt tiếp theo để thay đổi ý kiến cũ.
+async function ownNote(tx: Tx, user: Actor, h: hop_dong, edit: NonNullable<Comment["edit"]>, restore = false) {
+  assertCommentAllowed(h);
   const note = await tx.y_kien_hop_dong.findFirst({
     where: {
-      ...key(h), id: v.edit.commentId, parent_id: null, trang_thai: "MO",
+      ...key(h), id: edit.commentId, parent_id: null, trang_thai: restore ? "DA_XOA" : "MO",
       tai_khoan_tao_id: user.userId, nhan_su_tao_id: user.employeeId,
       phien_ban: { so_phien_ban: h.so_phien_ban_hien_tai },
     },
     select: {
-      id: true, luot_xu_ly_id: true, phien_ban_id: true, tep_id: true, vi_tri: true, updated_at: true,
+      id: true, luot_xu_ly_id: true, phien_ban_id: true, tep_id: true, vi_tri: true, noi_dung: true, updated_at: true,
       phien_ban: { select: { tep_pdf_id: true } },
     },
   });
-  if (!note?.luot_xu_ly_id || note.tep_id !== note.phien_ban.tep_pdf_id)
-    throw new ContractReviewError("Chỉ được sửa lại chỉnh sửa của mình trong lượt đang mở.");
+  if (!note?.luot_xu_ly_id) throw new ContractReviewError("Chỉ được thay đổi ý kiến của mình trong lượt đang mở.");
   const turn = await getTurn(tx, user, h, note.luot_xu_ly_id);
+  const handed = await commentPair(tx,h,turn);
+  if (note.phien_ban_id !== turn.phien_ban_id || (note.tep_id ?? note.phien_ban.tep_pdf_id) !== (handed?.pdf.id ?? note.phien_ban.tep_pdf_id))
+    throw new ContractReviewError("Ý kiến không thuộc bản đang xử lý.");
   const anchor = storedContractAnchorSchema.safeParse(note.vi_tri).data;
-  if (note.phien_ban_id !== turn.phien_ban_id || !anchor?.suggestion || anchor.suggestion.resolution ||
-      !anchor.quote || !isDeepStrictEqual(v.anchor, { page: anchor.page, quote: anchor.quote, rects: anchor.rects }))
-    throw new ContractReviewError("Không thể đổi vùng gốc hoặc sửa lại chỉnh sửa đã chốt.");
-  if (note.updated_at.toISOString() !== v.edit.updatedAt)
-    throw new ContractReviewError("Chỉnh sửa này đã được cập nhật. Hãy mở lại để xem nội dung mới nhất.");
-  return { note, anchor };
+  if (anchor?.suggestion?.resolution || (note.vi_tri && !anchor))
+    throw new ContractReviewError("Không thể thay đổi ý kiến đã chốt hoặc không còn xác định được vị trí.");
+  if (note.updated_at.toISOString() !== edit.updatedAt)
+    throw new ContractReviewError("Ý kiến đã được cập nhật. Hãy mở lại để xem nội dung mới nhất.");
+  return { note, anchor, turn };
 }
 
-async function prepareReviewerEdit(user: Actor, v: Comment) {
+async function reviewerNote(tx: Tx, user: Actor, h: hop_dong, v: Comment) {
+  if (!v.edit || !editableReview(h)) throw new ContractReviewError(stale);
+  const { note, anchor, turn } = await ownNote(tx, user, h, v.edit);
+  if (!anchor?.suggestion || !anchor.quote || !isDeepStrictEqual(v.anchor, { page: anchor.page, quote: anchor.quote, rects: anchor.rects }))
+    throw new ContractReviewError("Không thể đổi vùng gốc hoặc sửa lại chỉnh sửa đã chốt.");
+  return { note, anchor, turn };
+}
+
+async function prepareReviewerEdit(user: Actor, v: Comment | CommentVisibility) {
   const h = await db.hop_dong.findFirst({
     where: { id: v.id, company_id: user.companyId, phien_ban_ghi: v.revision, so_phien_ban_hien_tai: v.version },
   });
-  if (!h || !editableReview(h) || !v.anchor?.quote || !v.suggestion) throw new ContractReviewError(stale);
-  if (v.edit) await reviewerNote(db, user, h, v);
-  else await getTurn(db, user, h);
-  return checkReviewEdit(h, v.anchor, v.suggestion.replacement, v.edit?.commentId);
+  if (!h) throw new ContractReviewError(stale);
+  assertCommentAllowed(h);
+  if ("action" in v) {
+    // Sau khi xóa, người khác có thể đã dùng vùng này. Dựng thử ngoài giao dịch
+    // và đối chiếu lại danh sách chỉnh sửa sau khi khóa như lúc ghi đề xuất mới.
+    const { note, anchor, turn } = await ownNote(db, user, h, v, true);
+    if (!anchor?.suggestion) return;
+    return checkReviewEdit(h, anchor, note.noi_dung, turn.id);
+  }
+  if (!editableReview(h) || !v.anchor?.quote || !v.suggestion) throw new ContractReviewError(stale);
+  const turn = v.edit ? (await reviewerNote(db, user, h, v)).turn : await getTurn(db, user, h);
+  // Giữ đúng phạm vi của trình sửa Word. Nháp ERP cũ và PDF vẫn
+  // được xử lý bởi công cụ thương thảo riêng của chúng.
+  if (h.trang_thai === "THUONG_THAO") {
+    const stage = await readNegotiationStage(db,h);
+    const source = await db.tep_hop_dong.findFirst({
+      where:{...key(h),id:h.tep_lam_viec_id ?? -1,loai_mime:contractWordType},
+      select:{thay_doi_thuong_thao:true},
+    });
+    if (!source || !(stage === "ready" || (stage === "external" && isWordComparison(source.thay_doi_thuong_thao))))
+      throw new ContractReviewError(stale);
+  }
+  return checkReviewEdit(h, v.anchor, v.suggestion.replacement, turn.id, v.edit?.commentId);
+}
+
+export async function changeContractCommentVisibility(input: CommentVisibility): Promise<ContractSaveResult> {
+  const parsed = contractCommentVisibilitySchema.safeParse(input);
+  if (!parsed.success) return {
+    success: false, error: "Kiểm tra ý kiến và phiên bản.", fieldErrors: parsed.error.flatten().fieldErrors,
+  };
+  const v = parsed.data;
+  const restore = v.action === "restore";
+  return mutate(v.id, async (tx, user, h) => {
+    if (h.phien_ban_ghi !== v.revision || h.so_phien_ban_hien_tai !== v.version)
+      throw new ContractReviewError(stale);
+    const { note, turn } = await ownNote(tx, user, h, v, restore);
+    const saved = await tx.y_kien_hop_dong.update({
+      where: { ...key(h), id: note.id, updated_at: note.updated_at },
+      data: { trang_thai: restore ? "MO" : "DA_XOA" },
+      select: { updated_at: true },
+    });
+    await audit(tx, user, h, restore ? "KHOI_PHUC_Y_KIEN" : "XOA_Y_KIEN", restore ? "Hoàn tác xóa ý kiến" : "Xóa ý kiến hợp đồng", {
+      y_kien: note.id, ban: v.version, dot: h.dot_xu_ly, luot: turn.id,
+    });
+    return { id: note.id, updatedAt: saved.updated_at.toISOString() };
+  }, restore ? { edit: v } : undefined);
 }
 
 export async function commentContract(input: Comment): Promise<ContractSaveResult> {
@@ -886,6 +1005,7 @@ export async function commentContract(input: Comment): Promise<ContractSaveResul
     };
   const v = parsed.data;
   return mutate(v.id, async (tx, user, h) => {
+    assertCommentAllowed(h);
     if (h.phien_ban_ghi !== v.revision || h.so_phien_ban_hien_tai !== v.version)
       throw new ContractReviewError(stale);
     if (v.edit) {
@@ -913,29 +1033,23 @@ export async function commentContract(input: Comment): Promise<ContractSaveResul
         tep_pdf: { select: { sha256: true, khoa_luu_tru: true, kich_thuoc: true } },
       },
     });
+    const handed = await commentPair(tx,h,turn);
     if (v.anchor) {
-      const pdf = await PDFDocument.load(await readContractBytes(version.tep_pdf), { updateMetadata: false });
+      const pdf = await PDFDocument.load(await readContractBytes(handed?.pdf ?? version.tep_pdf), { updateMetadata: false });
       if (v.anchor.page > pdf.getPageCount())
         throw new ContractReviewError("Trang đánh dấu không có trong bản trình.");
     }
-    if (
-      v.parentId &&
-      !(await tx.y_kien_hop_dong.findFirst({
-        where: {
-          ...key(h),
-          id: v.parentId,
-          phien_ban_id: turn.phien_ban_id,
-          parent_id: null,
-        },
-        select: { id: true },
-      }))
-    )
+    const parent = v.parentId ? await tx.y_kien_hop_dong.findFirst({
+      where: { ...key(h), id:v.parentId, phien_ban_id:turn.phien_ban_id, parent_id:null, trang_thai:{not:"DA_XOA"} },
+      select: { tep_id:true },
+    }) : null;
+    if (v.parentId && (!parent || (parent.tep_id ?? version.tep_pdf_id) !== (handed?.pdf.id ?? version.tep_pdf_id)))
       throw new ContractReviewError("Không tìm thấy ý kiến gốc trên bản đang xử lý.");
     const comment = await tx.y_kien_hop_dong.create({
       data: {
         ...key(h),
         phien_ban_id: turn.phien_ban_id,
-        tep_id: version.tep_pdf_id,
+        tep_id: parent?.tep_id ?? handed?.pdf.id ?? version.tep_pdf_id,
         luot_xu_ly_id: turn.id,
         parent_id: v.parentId,
         tai_khoan_tao_id: user.userId,

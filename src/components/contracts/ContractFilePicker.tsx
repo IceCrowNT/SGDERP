@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpen, FileText, FileUp, Loader2, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { createRequestId } from "@/lib/request-id";
 import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
 import { cn } from "@/lib/utils";
+import { ContractWordOverwriteDialog } from "./ContractWordOverwriteDialog";
 
 type Template = { id: number; name: string; revision: number; location: string };
 export type ContractFileChoice = File | Template;
@@ -19,6 +20,9 @@ type Props = {
   revision: number;
   replacing: boolean;
   negotiatedVersion?: number;
+  confirmOverwrite?: boolean;
+  menuInput?: RefObject<HTMLInputElement | null>;
+  onWorking?: (working:boolean) => void;
   disabled?: boolean;
   onImported: (fileId: number, fromUpload: boolean) => void;
 } | {
@@ -27,13 +31,14 @@ type Props = {
   disabled: boolean;
 };
 
-export function contractSourceForm(source: ContractFileChoice) {
+export function contractSourceForm(source: ContractFileChoice, overwrite = false) {
   const form = new FormData();
   if ("location" in source) {
     form.set("templateId", String(source.id));
     form.set("templateRevision", String(source.revision));
   } else {
     form.set("file", source);
+    if (overwrite) form.set("overwrite", "true");
   }
   return form;
 }
@@ -50,21 +55,24 @@ export function ContractFilePicker(props: Props) {
   const [busy, setBusy] = useState(false);
   const [library, setLibrary] = useState(false);
   const [choice, setChoice] = useState<ContractFileChoice>();
+  const [overwrite, setOverwrite] = useState<{file:File; revision:number}>();
   const [error, setError] = useState("");
   const picking = "onPick" in props;
   const disabled = props.disabled || busy;
   const negotiated = picking ? undefined : props.negotiatedVersion;
+  const menuInput = picking ? undefined : props.menuInput;
   const { replacing } = props;
   const supplement = replacing && !picking && !negotiated;
   const buttonClass = cn("min-h-10", picking && "max-sm:grow max-sm:gap-1 max-sm:has-[>svg]:px-2");
 
-  async function save(source: ContractFileChoice) {
+  async function save(source: ContractFileChoice, confirmed = false) {
     if (pending.current || picking || disabled || (replacing && "location" in source)) return;
     pending.current = true;
     setBusy(true);
+    props.onWorking?.(true);
     setError("");
     try {
-      const form = contractSourceForm(source);
+      const form = contractSourceForm(source, confirmed);
       if (negotiated) form.set("purpose", "negotiated");
       form.set("contractId", String(props.contractId));
       form.set("revision", String(props.revision));
@@ -85,6 +93,7 @@ export function ContractFilePicker(props: Props) {
       setError("Chưa xác nhận được kết quả. Kiểm tra kết nối và mở lại hồ sơ trước khi thử lại.");
     } finally {
       setBusy(false);
+      props.onWorking?.(false);
       pending.current = false;
     }
   }
@@ -99,29 +108,39 @@ export function ContractFilePicker(props: Props) {
     const issue = contractUploadIssue(source);
     setError(issue);
     if (issue) return;
-    if (replacing) setChoice(source);
+    if (negotiated && props.confirmOverwrite && !("location" in source)) {
+      setOverwrite({file:source, revision:props.revision});
+    } else if (replacing) setChoice(source);
     else void save(source);
   }
 
   const modal = library || !!choice;
   return <>
-    <Input type="file" className="hidden" ref={input} tabIndex={-1} aria-label="Chọn tệp hợp đồng" disabled={disabled}
+    <Input type="file" className="hidden" ref={menuInput ?? input} tabIndex={-1} aria-label="Chọn tệp hợp đồng" disabled={disabled}
       accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
       onChange={event => {
         const file = event.target.files?.[0];
         event.target.value = "";
         if (file) select(file);
       }} />
-    <Button type="button" className={buttonClass} variant={picking || replacing ? "outline" : "default"}
+    {!menuInput && <Button type="button" className={buttonClass} variant={picking || replacing ? "outline" : "default"}
       tone={picking ? "info" : undefined} disabled={disabled} onClick={() => input.current?.click()}>
       {busy ? <Loader2 className="animate-spin" aria-hidden /> : <FileUp aria-hidden />}
       {busy ? "Đang lưu tệp…" : picking ? (replacing ? "Đổi tệp" : "Chọn tệp") : supplement ? "Tải bản bổ sung" : "Tải tệp lên"}
-    </Button>
+    </Button>}
     {!negotiated && !supplement && <Button type="button" className={buttonClass} variant="outline" disabled={disabled}
       onClick={() => { setLibrary(true); setError(""); }}>
       <BookOpen aria-hidden /><span><span className={picking && replacing ? "max-sm:sr-only" : undefined}>Chọn từ </span>Tài liệu</span>
     </Button>}
-    {error && !modal && <p role="alert" className="w-full text-sm text-negative-ink">{error}</p>}
+    {menuInput && busy && <p role="status" className="flex items-center gap-2 p-3 text-sm text-transfer-ink">
+      <Loader2 aria-hidden className="size-4 animate-spin" />Đang tải bản sau thương thảo…
+    </p>}
+    {error && !modal && <p role="alert" className={cn("w-full text-sm text-negative-ink", menuInput && "p-3")}>{error}</p>}
+    {!picking && !!negotiated && <ContractWordOverwriteDialog
+      file={overwrite?.revision === props.revision ? overwrite.file : undefined}
+      description="Tệp mới sẽ thay bản sau thương thảo đang làm. ERP sẽ xóa các ghi chú và chỉnh sửa bạn đã lưu trong lượt này, nếu có."
+      onCancel={() => setOverwrite(undefined)}
+      onConfirm={file => { setOverwrite(undefined); void save(file, true); }} />}
     <Dialog open={modal} onOpenChange={open => {
       if (!open && !pending.current) { setLibrary(false); setChoice(undefined); setError(""); }
     }}>

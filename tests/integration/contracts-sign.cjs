@@ -5,6 +5,7 @@ const { test } = require("node:test");
 const { Document, Packer, Paragraph } = require("docx");
 const { PDFDocument } = require("pdf-lib");
 const { signContract } = require("../../src/actions/contract-sign.ts");
+const { changeContractLifecycle } = require("../../src/actions/contract-lifecycle.ts");
 const { readAccountSession } = require("../../src/lib/account-session.ts");
 const { withPreparedContractFile, readContractBytes } = require("../../src/lib/contract-files.ts");
 const { openPdf } = require("../../src/lib/contract-pdf-suggestion.ts");
@@ -98,14 +99,18 @@ module.exports = function registerSigningTests({
       where: { hop_dong_id: id, buoc: "DUYET_DONG_THOI", vai_tro: "PHAP_CHE", trang_thai: "DA_XU_LY" },
     });
     for (const data of [{ dot_xu_ly: waiting.round + 1 }, { dot_xu_ly: waiting.round, quyet_dinh: "YEU_CAU_SUA" }]) {
-      await db.luot_xu_ly_hop_dong.update({ where: { id: turn.id }, data });
+      await db.luot_xu_ly_hop_dong.update({ where: { id: turn.id }, data: { ...data, han_xu_ly_id: null } });
       fails(await sign(author, waiting));
     }
-    await db.luot_xu_ly_hop_dong.update({ where: { id: turn.id }, data: { quyet_dinh: turn.quyet_dinh } });
+    await db.luot_xu_ly_hop_dong.update({ where: { id: turn.id }, data: { quyet_dinh: turn.quyet_dinh, han_xu_ly_id: turn.han_xu_ly_id } });
     assert.equal((await detail(author, id)).revision, waiting.revision);
     assert.deepEqual(await signedFiles(id), []);
     await checkRecipients(id, author);
+    assert.equal(waiting.lifecycle, "stop");
     ok(await sign(author, waiting));
+    const handed = await detail(author, id);
+    assert.equal(handed.lifecycle, undefined);
+    fails(await author.as(() => changeContractLifecycle({ id, revision: handed.revision, action: "stop" })));
     await checkRecipients(id, clerk);
   });
 

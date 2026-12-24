@@ -32,12 +32,15 @@ const entryOrder: ContractAiField[] = [
   "title", "type", "partner", "taxCode", "number", "amount", "currency", "signedOn", "validFrom", "validTo",
 ];
 const entryFields = [...fields].sort((a, b) => entryOrder.indexOf(a.name) - entryOrder.indexOf(b.name));
+const appendixLabels: Partial<Record<ContractAiField, string>> = {
+  title: "Tên phụ lục", type: "Loại phụ lục", number: "Số phụ lục", amount: "Giá trị phụ lục",
+};
 const approvalRoutes: { value: ContractApprovalRoute; label: string }[] = [
   { value: "THONG_THUONG", label: "Thông thường" },
   { value: "QUA_BQLDA", label: "Qua Ban QLDA" },
 ];
 
-type Props = { creating: boolean; reader: ReturnType<typeof useContractReading> };
+type Props = { creating: boolean; appendix: boolean; reader: ReturnType<typeof useContractReading> };
 
 function revealSource(element: HTMLDivElement | null) {
   element?.scrollIntoView({ block: "nearest" });
@@ -112,20 +115,22 @@ function ClauseReview({ clauses }: Pick<Props["reader"], "clauses">) {
   </section>;
 }
 
-export function ContractDraftFields({ creating, reader }: Props) {
+export function ContractDraftFields({ creating, appendix, reader }: Props) {
   const form = useFormContext<ContractDraftInput>();
   const routeLabel = useId();
   const { isSubmitting } = form.formState;
   const values = useWatch({ control: form.control });
   const entering = creating && !reader.upload;
+  const orderedFields = entering ? entryFields : fields;
+  const inputs = appendix ? orderedFields.map(field => ({ ...field, label: appendixLabels[field.name] ?? field.label })) : orderedFields;
   const comparing = creating && !!reader.upload;
   const [selection, setSelection] = useState<{ name: ContractAiField; item: ContractEvidence }>();
   const suggestions = creating ? reader.result?.fields : undefined;
   const references = reader.result?.references ?? [];
   const warnings = reader.result?.warnings ?? [];
   const selected = selection && suggestions?.[selection.name] === selection.item ? selection.name : undefined;
-  const changes = fields.filter(({ name }) => values[name] && differs(name, values[name], reader.result?.fields[name]?.value));
-  const active = selected ?? changes[0]?.name ?? fields.find(f => suggestions?.[f.name])?.name;
+  const changes = inputs.filter(({ name }) => values[name] && differs(name, values[name], reader.result?.fields[name]?.value));
+  const active = selected ?? changes[0]?.name ?? inputs.find(f => suggestions?.[f.name])?.name;
   const related = [
     changes.some(f => f.name === "partner" || f.name === "taxCode") && "tên đối tác và mã số thuế",
     changes.some(f => f.name === "amount" || f.name === "currency") && "giá trị và tiền tệ",
@@ -135,7 +140,7 @@ export function ContractDraftFields({ creating, reader }: Props) {
     const item = suggestions?.[name];
     if (!item) return;
     return <div className="space-y-2 rounded-lg border bg-muted/50 p-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
-      <p className="font-semibold text-transfer-ink">{fields.find(f => f.name === name)?.label} · {item.location}</p>
+      <p className="font-semibold text-transfer-ink">{inputs.find(f => f.name === name)?.label} · {item.location}</p>
       <SuggestedChange name={name} item={item} value={values[name]} disabled={isSubmitting || reader.loading}
         accept={() => { reader.accept(name); form.setFocus(name); }} />
       <blockquote>“{item.quote}”</blockquote>
@@ -170,7 +175,7 @@ export function ContractDraftFields({ creating, reader }: Props) {
           <FormMessage />
         </FormItem>
       )} />}
-      {(entering ? entryFields : fields).map(({ name, label, max, date, wide }) => {
+      {inputs.map(({ name, label, max, date, wide }) => {
         const required = name === "title" || (name === "currency" && !!values.amount?.trim());
         const item = suggestions?.[name];
         const differing = differs(name, values[name], item?.value);

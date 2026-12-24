@@ -13,7 +13,7 @@ test.afterAll(() => db.$disconnect());
 
 async function openFromBell(page: Page, title: string, id: number, nextAction: string) {
   await page.getByRole("button", { name: /^Thông báo/ }).click();
-  await page.getByRole("button", { name: "Cần bạn xử lý", exact: true }).click();
+  await page.getByRole("button", { name: "Việc mới", exact: true }).click();
   const row = page.getByRole("link", { name: new RegExp(title) });
   await expect(row).toHaveCount(1);
   await expect(page.getByRole("listitem").filter({ has: row })).toContainText(nextAction);

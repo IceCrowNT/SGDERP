@@ -1,6 +1,6 @@
 # Trợ lý AI trên dashboard và cá nhân hóa
 
-Cập nhật **18/12/2026** · **Bản thử, chưa nghiệm thu với model thật.** [Bảng kiểm thử theo công năng](../KIEM-THU-CONG-CU-AI.md) · [Các công cụ bổ sung trong chat](#công-cụ-nghiệp-vụ-trong-chat) · [Cách xác nhận và kiểm chứng](#xác-nhận-và-kiểm-chứng-công-cụ). Phạm vi bản thử và kết quả tại [Bản thử cho tài khoản quản trị](#bản-thử-cho-tài-khoản-quản-trị--16112026) và [bảng công việc chờ duyệt](#bảng-công-việc-ai-và-duyệt-thực-hiện--16112026).
+Cập nhật **23/12/2026** · **Bản thử, chưa nghiệm thu với model thật.** [Bảng kiểm thử theo công năng](../KIEM-THU-CONG-CU-AI.md) · [Các công cụ bổ sung trong chat](#công-cụ-nghiệp-vụ-trong-chat) · [Cách xác nhận và kiểm chứng](#xác-nhận-và-kiểm-chứng-công-cụ). Phạm vi bản thử và kết quả tại [Bản thử cho tài khoản quản trị](#bản-thử-cho-tài-khoản-quản-trị--16112026) và [bảng công việc chờ duyệt](#bảng-công-việc-ai-và-duyệt-thực-hiện--16112026).
 
 Rule phân hệ: [AI-ASSISTANT-RULES](../../.agents/rules/AI-ASSISTANT-RULES.md). Plan này sở hữu thiết kế AI; [plan cá nhân](PROFILE-DASHBOARD-CHECKLIST.md), [plan tài sản](ASSET-MANAGEMENT-CHECKLIST.md) và [plan phân quyền](ROLE-MANAGEMENT-CHECKLIST.md) tiếp tục sở hữu nghiệp vụ nền.
 
@@ -40,6 +40,7 @@ Rule phân hệ: [AI-ASSISTANT-RULES](../../.agents/rules/AI-ASSISTANT-RULES.md)
 
 - [x] Thay `canUseAiPilot` bằng `canUseAiChat`; mở dashboard, chat/history, tệp và mức dùng riêng theo phiên hợp lệ. Prompt hỗ trợ trò chuyện thông thường và tài liệu riêng.
 - [x] Tách `currentAccountActor` kiểm tra tài khoản/phiên hiện hành khỏi `currentActor` kiểm tra grant nghiệp vụ. Transaction chat/tệp/usage dùng kiểm tra tài khoản; transaction nghiệp vụ giữ quyền phân hệ.
+- Với [phân công khi chuyển bước](WORKFLOW-CHECKLIST.md#phân-công-khi-chuyển-bước), AI có thể soạn mẫu. Khi cần chỉ định, chat hướng dẫn mở đúng hồ sơ để người xử lý tự chọn người nhận.
 - Nhóm công cụ Quy trình trên dashboard cho phép tra mẫu/hồ sơ, lập đề xuất và mở lại kết quả xác nhận từ chat. Luồng sử dụng, quyền, thiết kế dữ liệu và kiểm chứng tại [plan Quy trình](WORKFLOW-CHECKLIST.md#quy-trình-trong-chat).
 - [x] Lọc công cụ trước khi gửi model và kiểm tra trước thực thi. Nguồn lịch sử tài sản/vị trí/vật tư, bảng công việc và tệp sinh từ nguồn ERP kiểm tra lại quyền; danh sách công việc lọc theo quyền loại công việc.
 - **Thiết kế DB cần giữ:** không thêm bảng/cột/migration, không cấp grant vào DEFAULT, không đổi ngân sách. Tái sử dụng hội thoại/tin nhắn/tệp theo `company_id` + `account_id`, lease/chống lặp và usage hiện có. Không mở chia sẻ tệp.
@@ -217,6 +218,7 @@ erDiagram
 | Nội dung | Hướng hiện tại | Trạng thái |
 | --- | --- | --- |
 | Chat tại dashboard, cá nhân hóa trong profile, lịch sử riêng | Nhu cầu người dùng đã nêu | Đã có chat pilot, cá nhân hóa và lịch sử DB; đã kiểm chứng kỹ thuật |
+| AI xử lý tài liệu trong chat | Người dùng chọn riêng khi cần đọc tuần tự và thay mã. Chat thông thường giữ cách đọc tệp hiện có. | Đề xuất, chưa triển khai |
 | Chủ sở hữu là tài khoản | Dùng `account_id`, không gộp theo `employee_id` | Đề xuất theo mô hình ERP |
 | Lưu trữ | Hai cột tài khoản + năm bảng; hạn mức nằm trên tài khoản, không có bảng hạn mức | Cách lưu hạn mức đã được người phụ trách yêu cầu; chưa triển khai |
 | Cá nhân hóa | Ô text tùy chọn, tối đa 2.000 ký tự | Đề xuất |
@@ -534,7 +536,7 @@ Trang có lớp chữ tối đa 30.000 ký tự; chuyển tự động tối đa
 
 #### Bố cục và hành vi
 
-Tên điểm vào đề xuất là **Bàn làm việc**, giữ URL `/`. Trong trang có Trợ lý AI và Việc của tôi khi tài khoản có chức năng tương ứng; không tạo thêm submenu chỉ lặp tên trang. Không tự đổi nhóm menu khác. Mặc định AI cho tài khoản được dùng; tài khoản chưa được mở AI vẫn có dashboard cá nhân theo quyền, không tự mở rộng pilot.
+**Bàn làm việc** tại `/` giữ Trợ lý AI mặc định cho tài khoản được dùng. Ô hỏi trên [các tab mới của Bàn làm việc](PROFILE-DASHBOARD-CHECKLIST.md#đến-lượt-tôi-trên-bàn-làm-việc) dùng chung hội thoại và quyền của Trợ lý AI. Tài khoản chưa được mở AI vẫn có dashboard cá nhân theo quyền.
 
 - **Chat chưa có công việc:** tiêu đề gọn, Hội thoại/Chat mới, vùng trao đổi và ô nhập thấy ngay trong màn hình desktop thông thường. Không hiện câu gợi ý mẫu/hướng dẫn dài; gửi bằng hành động rõ, không tự gọi dịch vụ trả phí. Giữ bộ chọn tác vụ hiện tại ở dạng gọn gần ô nhập; không tự đổi model/job bằng suy đoán.
 - **Chat có kế hoạch:** desktop mặc định dành 35% cho chat, phần còn lại cho tài liệu hoặc bản nháp. Kéo vạch chia hoặc dùng phím mũi tên để điều chỉnh. Có thể mở rộng vùng chi tiết ra toàn màn hình. Nếu không đủ chiều rộng đọc, chuyển sang chế độ một vùng. Không giữ menu hệ thống, danh sách chat, chat và panel thành bốn cột thường trực. Lịch sử hiện thành cột thu gọn trên desktop, tự ẩn khi mở bảng; mobile dùng Sheet. Tiêu đề từ câu hỏi đầu tiên chỉ trả sau kiểm tra quyền/nguồn.
@@ -776,7 +778,8 @@ Unique `(id, company_id)`; index `(company_id, account_id, updated_at, id)`; dan
 
 ### Quản trị AI và hạn mức
 
-- [x] [PC01](CONTRACT-MANAGEMENT-CHECKLIST.md#cấu-hình-ai-riêng-cho-hợp-đồng) dùng chung kho khóa, hạn mức và nhật ký. Lập mới tự chạy hai phiên để điền thông tin và rà soát điều khoản. Rà soát AI theo yêu cầu sau lưu dùng cùng hai phiên, thông tin chung trước và câu đã che định danh sau. Chat không mở tác vụ hợp đồng và loại thông báo PC01 trước khi đọc tiêu đề.
+- [x] Đối chiếu [quy tắc AI xử lý tài liệu](../../.agents/rules/AI-ASSISTANT-RULES.md#ai-xử-lý-tài-liệu) với mã nguồn. Chỉ [đọc hợp đồng](../../src/actions/contract-ai.ts) dùng [bảng mã tạm](../../src/lib/ai-document-identities.ts). [Chat](../../src/actions/ai.ts) đọc tệp bằng công cụ trong hội thoại. [Hóa đơn](../../src/lib/payment-invoice-extraction.ts) dùng một lượt cho bộ chứng từ trong giới hạn.
+- [ ] Nếu triển khai tác vụ **AI xử lý tài liệu** trong chat, kiểm thử cùng một tệp ở hai chế độ. Chỉ lựa chọn chủ động mới bật phương án C. Kiểm tra từng lượt để tránh gửi lại dữ liệu gốc qua lịch sử hoặc công cụ đọc tệp.
 - [x] PC01 mốc 2.1. [Trợ lý Hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#trợ-lý-hợp-đồng) dùng một cấu hình. Giữ hai mã thao tác và tính riêng từng bước gọi. [Kết quả kiểm chứng HĐ-01 và HĐ-14](CONTRACT-MANAGEMENT-CHECKLIST.md#tiến-độ-và-kiểm-chứng).
 
 Khu `/settings/ai` có kết nối/API key/model, theo tác vụ, mức dùng và hạn mức tài khoản tùy chọn theo đợt 17/11; đối soát OpenAI còn kế hoạch. **Ngân sách ERP còn khả dụng, số liệu chi phí nhà cung cấp, rate limit và số dư prepaid là các chỉ số khác nhau.** Người quản lý quota/khóa không mặc nhiên được xem nội dung chat của user.

@@ -160,6 +160,7 @@ export async function legalAssignmentState(tx: Tx, user: SessionUser, h: LegalSo
     select: {
       id: true,
       phien_ban_id: true,
+      han_xu_ly_id: true,
       pham_vi_tham_dinh_lai: true,
       trang_thai: true,
       nhan_su_nhan_id: true,

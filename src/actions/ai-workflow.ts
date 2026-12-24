@@ -13,7 +13,7 @@ import {
   canUseWorkflowTool, type AiWorkflowProposal,
 } from "@/lib/ai-workflow";
 import { canDesignWorkflowTemplates, assigneeIssue, canWorkflow, workflowAccountWhere, workflowRecordScope } from "@/lib/workflow-access";
-import { diagramChoices, diagramForLegacyTemplate, diagramPublicationIssues, diagramStepNodes, readWorkflowDiagram, type WorkflowDiagram, type WorkflowFormField } from "@/lib/workflow-diagram";
+import { completesParallelJoin, diagramChoices, diagramForLegacyTemplate, diagramPublicationIssues, diagramStepNodes, nextAssignmentTargets, readWorkflowDiagram, type WorkflowDiagram, type WorkflowFormField } from "@/lib/workflow-diagram";
 import { placeAddedDiagramNodes, verticalDiagram } from "@/lib/workflow-diagram-layout";
 import { isWorkflowQrSignatureEvent, requiresWorkflowQrSignature, workflowQrSignatureActionLabel } from "@/lib/workflow-qr-signature";
 import { workflowAnswerEntries, workflowHistoryFormAnswers, workflowHistoryText } from "@/lib/workflow-record-progress";
@@ -28,6 +28,7 @@ type AvailableAction = {
   command: WorkflowCommandInput["command"]; label: string;
   stepId?: number; edgeId?: string; targetName?: string; requiredNote?: string;
   qrSignature?: true;
+  requiresAssignment?: true;
 };
 type ToolResult = { trace: ChatTrace; output: unknown; proposal?: AiWorkflowProposal };
 
@@ -35,7 +36,10 @@ function availableActions(detail: RecordDetail, session: SessionUser): Available
   const { record, employeeId, actions } = detail;
   if (record.status === "DRAFT" && session.isActiveEmployee && employeeId === record.requesterId && canWorkflow(actions, "CREATE")) {
     return [
-      ...(session.departmentId && record.template.status === "PUBLISHED" ? [{ command: "SUBMIT" as const, label: "Gửi hồ sơ" }] : []),
+      ...(session.departmentId && record.template.status === "PUBLISHED" ? [{
+        command: "SUBMIT" as const, label: "Gửi hồ sơ",
+        ...(record.assignmentOptions.length > 0 && { requiresAssignment: true as const }),
+      }] : []),
       { command: "CANCEL", label: "Hủy hồ sơ", requiredNote: "Lý do hủy" },
     ];
   }
@@ -49,6 +53,7 @@ function availableActions(detail: RecordDetail, session: SessionUser): Available
     const graph = record.template.diagram;
     if (graph && step.nodeId) {
       const node = graph.nodes.find(n => n.id === step.nodeId);
+      const completesJoin = completesParallelJoin(record.parallelRounds, step.branchId);
       for (const edge of diagramChoices(graph, step.nodeId)) {
         const target = graph.nodes.find(n => n.id === edge.to);
         const sign = requiresWorkflowQrSignature(node, edge, target);
@@ -57,6 +62,7 @@ function availableActions(detail: RecordDetail, session: SessionUser): Available
           command: "FOLLOW_EDGE", stepId: step.id, edgeId: edge.id, targetName: target?.name,
           label: sign ? workflowQrSignatureActionLabel(label) : label,
           ...(sign && { qrSignature: true }),
+          ...(nextAssignmentTargets(graph, edge.id, completesJoin).length > 0 && { requiresAssignment: true }),
           requiredNote: edge.requiredNoteLabel || (target?.endStatus === "REJECTED" ? "Lý do từ chối" : undefined),
         });
       }
@@ -310,6 +316,7 @@ export async function executeAiWorkflowTool(name: string, input: unknown, job: A
     }
     const choice = available.find(a => a.command === action.command && a.edgeId === action.edgeId && a.stepId === action.stepId);
     if (!choice) return fail("Thao tác đã chọn không phù hợp với quyền, bước hoặc trạng thái hiện tại. Đọc lại hồ sơ để xem các lựa chọn.");
+    if (choice.requiresAssignment) return fail(`Mở hồ sơ /workflows/${id} và chọn phòng ban, người xử lý cho từng bước cần phân công trước khi chuyển.`);
     if (choice.requiredNote && !action.reason) return fail(`Cần người dùng cung cấp “${choice.requiredNote}”.`);
     const step = r.steps.find(b => b.id === choice.stepId);
     if (action.command !== "REASSIGN" && action.employeeId) return fail("Chỉ chọn người nhận khi chuyển giao bước.");

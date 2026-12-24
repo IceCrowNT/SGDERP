@@ -1,5 +1,7 @@
 import { BriefcaseBusiness, Calculator, ClipboardList, ContactRound, Factory, Receipt, HardHat, Handshake, Truck } from "lucide-react";
 
+export const accountingRequests = { slug: "ho-so", href: "/accounting/requests", title: "Hồ sơ đề nghị", icon: Receipt } as const;
+
 export const demoModules = [
   {
     slug: "kinh-doanh", title: "Khách hàng", showInMenu: false, icon: BriefcaseBusiness,
@@ -11,7 +13,7 @@ export const demoModules = [
   {
     slug: "ke-toan", title: "Tài chính", showInMenu: true, icon: Calculator,
     sections: [
-      { slug: "ho-so", href: "/accounting/requests", title: "Hồ sơ đề nghị", icon: Receipt },
+      accountingRequests,
       { slug: "nha-cung-cap", href: "/accounting/suppliers", title: "Nhà cung cấp", icon: Truck },
     ],
   },

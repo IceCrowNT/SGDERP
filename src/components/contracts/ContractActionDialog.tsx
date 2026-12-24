@@ -9,7 +9,7 @@ import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { assignContractReview, commentContract, decideContractTurn, negotiateContract, reviewContract, submitContract } from "@/actions/contract-review";
 import { signContract } from "@/actions/contract-sign";
-import { contractVersionName, type ContractAnchor, type ContractComment, type ContractDetailData, type ContractPhase4, type ContractScope } from "@/lib/contract";
+import { contractVersionName, finalRoleLabels, rolesInScope, type ContractAnchor, type ContractComment, type ContractDetailData, type ContractPhase4, type ContractScope } from "@/lib/contract";
 import { createRequestId } from "@/lib/request-id";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -19,8 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { assessmentStep } from "./ContractAssessment";
 import { ReviewTurns } from "./ContractNegotiation";
-import { scopeLabels } from "./contract-progress";
-import { detailHref, negotiationNotice } from "./contract-view";
+import { nextReassessmentRole, scopeLabels } from "./contract-progress";
+import { detailHref, negotiationNotice, reviewDocumentName } from "./contract-view";
 
 export type ContractAction =
   | {type: "submit" | "assign" | "recall" | "reassess" | "final"}
@@ -50,14 +50,23 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
   const isComment = action.type === "comment";
   const assigning = action.type === "assign";
   const reassess = action.type === "reassess";
+  const negotiationEdits = reassess ? data.comments.filter(c =>
+    c.roleCode === "NGUOI_LAP" && c.canDelete && !c.deleted && c.suggestion?.status === "open").length : 0;
   const signing = action.type === "sign";
-  const version = contractVersionName(data);
+  const version = assigning ? contractVersionName(data)
+    : isComment && data.canNegotiate && data.phase4?.stage === "external"
+      ? contractVersionName(data, 0) : reviewDocumentName(data);
+  const legalDraft = data.legalWord?.turnId && data.legalWord.draft;
   const turn = "turn" in action ? action.turn : undefined;
-  // Một người khác có thể đã duyệt song song trong lúc người dùng nhập ý kiến.
-  const changed = turn ? !data.phase4?.turns.some(t => t.id === turn.id && t.mine && t.state === "pending")
-    : revision !== data.revision || (signing && (!data.signing?.canSign || action.recipientCount !== data.signing.recipientCount));
+  const parallel = !!turn && data.status === "DUYET_DONG_THOI";
+  // Chỉ các phiếu đồng duyệt mới độc lập khi vai trò khác vừa duyệt.
+  const changed = (turn && !data.phase4?.turns.some(t => t.id === turn.id && t.mine && t.state === "pending")) ||
+    (revision !== data.revision && !(turn && data.status === "DUYET_DONG_THOI")) ||
+    (signing && (!data.signing?.canSign || action.recipientCount !== data.signing.recipientCount));
   const delegatedTo = data.status === "THAM_DINH_LAI" ? data.phase4?.turns.find(t => t.role === "PHAP_CHE")?.name : data.assignees.join(", ");
   const assessment = assessmentStep(data);
+  const nextRole = turn && data.status === "THAM_DINH_LAI" && data.phase4
+    ? nextReassessmentRole(data.phase4, turn) : assessment?.nextRole;
   const parent = isComment ? action.parent : undefined;
   const anchor = isComment ? action.anchor : undefined;
   const required = isComment || action.type === "return";
@@ -72,7 +81,7 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
     approve: turn ? "Duyệt · " + turn.label : assessment?.title ?? "Duyệt hợp đồng",
     assign: data.canRecall ? "Giao lại thẩm định" : "Giao thẩm định",
     recall: "Thu hồi việc thẩm định",
-    return: turn ? "Yêu cầu sửa · " + turn.label : "Trả bổ sung",
+    return: turn ? (parallel ? "Từ chối · " : "Yêu cầu sửa · ") + turn.label : "Trả bổ sung",
     comment: parent ? "Trả lời ý kiến" : anchor ? "Ghi ý kiến" : "Thêm ý kiến chung",
   }[action.type];
   const label = {
@@ -80,14 +89,14 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
     reassess: "Nội dung cần thẩm định lại",
     final: "Lời nhắn cho người duyệt",
     sign: "",
-    approve: data.status === "THAM_DINH_PHAP_CHE" ? "Ý kiến thẩm định" : "Ý kiến khi duyệt",
+    approve: data.status === "THAM_DINH_PHAP_CHE" || data.status === "THAM_DINH_LAI" ? "Ý kiến thẩm định" : "Ý kiến khi duyệt",
     assign: "Lời nhắn cho người thẩm định",
     recall: "Lý do thu hồi",
-    return: turn ? "Lý do yêu cầu sửa" : "Lý do trả bổ sung",
+    return: parallel ? "Lý do từ chối" : turn ? "Lý do yêu cầu sửa" : "Lý do trả bổ sung",
     comment: parent ? "Nội dung trả lời" : "Nội dung ý kiến",
   }[action.type];
   const button = {
-    submit: "Xác nhận trình", approve: "Xác nhận duyệt", return: turn ? "Gửi yêu cầu sửa" : "Xác nhận trả",
+    submit: "Xác nhận trình", approve: "Xác nhận duyệt", return: parallel ? "Từ chối" : turn ? "Gửi yêu cầu sửa" : "Xác nhận trả",
     reassess: "Gửi thẩm định lại", final: "Chuyển duyệt đồng thời",
     sign: "Xác nhận ký nháy",
     assign: "Xác nhận giao", recall: "Xác nhận thu hồi",
@@ -96,7 +105,7 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
   const form = useForm<Input>({
     resolver: zodResolver(z.object({
       text: z.string().trim().min(required ? 1 : 0, action.type === "return"
-        ? turn ? "Nhập lý do yêu cầu sửa." : "Nhập lý do để người lập bổ sung." : "Vui lòng nhập nội dung.")
+        ? parallel ? "Nhập lý do từ chối." : turn ? "Nhập lý do yêu cầu sửa." : "Nhập lý do để người lập bổ sung." : "Vui lòng nhập nội dung.")
         .max(3000, "Nội dung tối đa 3.000 ký tự."),
       recipient: z.string().min(assigning ? 1 : 0, "Chọn người thẩm định."),
       scope: z.enum(["", "PHAP_CHE", "KE_TOAN", "CA_HAI"]).refine(value => !reassess || !!value, "Chọn phạm vi thẩm định lại."),
@@ -193,8 +202,7 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
         </Select>
         <FormMessage />
         {field.value && <p className="text-sm text-muted-foreground">
-          {field.value === "PHAP_CHE" ? "Chỉ gửi Pháp chế thẩm định lại."
-            : <>{field.value === "CA_HAI" && "Pháp chế và Kế toán xử lý song song. "}Kế toán trưởng duyệt trước Trưởng phòng Kế toán.</>}
+          {[...rolesInScope(field.value).map(role => finalRoleLabels[role]), "Người lập"].join(" → ")}
         </p>}
       </FormItem>}/>}
       {assigning && <FormField control={form.control} name="recipient" render={({field}) => <FormItem className="min-w-0">
@@ -210,7 +218,7 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
         </FormControl>
         <FormMessage />
       </FormItem>}/>}
-      {!signing && <FormField control={form.control} name="text" render={({field, fieldState}) =>
+      {!signing && !(parallel && action.type === "approve") && <FormField control={form.control} name="text" render={({field, fieldState}) =>
         firstSubmission && !showNote && !field.value && !fieldState.error
           ? <Button type="button" variant="link" tone="info" className="min-h-10 max-w-full px-0 whitespace-normal"
               disabled={isSubmitting} onClick={() => setShowNote(true)}>
@@ -247,8 +255,9 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
         </DialogDescription>
       </DialogHeader>
       {action.type === "submit" && <div className="min-w-0 space-y-2 rounded-lg border bg-muted/40 p-3 text-sm [overflow-wrap:anywhere]">
-        <p className="font-medium">{data.workingFile?.name}</p>
-        {resubmit && <p>Trình lại từ cấp duyệt đầu tiên{data.mandatoryChanges ? ` với toàn bộ ${data.mandatoryChanges} chỉnh sửa` : ""}.</p>}
+        <p className="font-medium">{data.legalWord?.draft?.name ?? data.workingFile?.name}</p>
+        {resubmit && <p>Trình lại từ cấp duyệt đầu tiên{data.legalWord?.draft ? " với bản Pháp chế" :
+          data.mandatoryChanges ? ` với toàn bộ ${data.mandatoryChanges} chỉnh sửa` : ""}.</p>}
         {data.approvalPath.map((step, i) => <p key={i}>
           {step.role} · {step.name}{step.auto && <span className="text-muted-foreground"> · Tự duyệt</span>}
         </p>)}
@@ -268,28 +277,32 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
       </div>}
       {reassess && <div className="min-w-0 space-y-1 rounded-lg border bg-muted/40 p-3 text-sm [overflow-wrap:anywhere]">
         <p className="font-medium">{data.workingFile?.name}</p>
-        <p>{data.phase4?.stage === "external" ? "Bản sau thương thảo" : version} · Đợt {data.round + 1}</p>
+        <p>{data.phase4?.stage === "external" || negotiationEdits ? "Bản sau thương thảo" : version} · Đợt {data.round + 1}</p>
+        {negotiationEdits > 0 && <p>{negotiationEdits} chỉnh sửa trên ERP sẽ được gộp vào bản gửi thẩm định lại.</p>}
         {data.phase4?.stage === "external" && <p className="text-muted-foreground">
-          {negotiationNotice(data.negotiationDraft) ?? data.negotiationDraft?.edits.length + " thay đổi sẽ được gửi kèm để đối chiếu."}
+          {negotiationNotice(data.negotiationDraft) ?? data.negotiationDraft?.edits.length + " thay đổi trên bản nháp."}
         </p>}
       </div>}
       {action.type === "return" && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
         {turn ? <>Dừng đợt này và trả hồ sơ cho {data.author} để thương thảo, thẩm định lại.</>
           : <>Hồ sơ sẽ trở về {data.author}. Lần trình lại bắt đầu từ cấp duyệt đầu tiên.</>}
+        {legalDraft && <> Người lập sẽ nhận bản Pháp chế <strong>{legalDraft.name}</strong>.</>}
       </p>}
       {assigning && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
         {data.canRecall && <>Lượt của <strong>{delegatedTo}</strong> sẽ kết thúc. </>}
-        Người được giao có thể đọc mọi phiên bản và trực tiếp kết luận thẩm định Pháp chế trên bản này.
+        Người được giao có thể đọc các bản đã trình và trực tiếp kết luận thẩm định Pháp chế.
+        {legalDraft && <> Bản nháp riêng của bạn không được chuyển cho người nhận.</>}
       </p>}
       {action.type === "recall" && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
         Lượt của <strong>{delegatedTo}</strong> sẽ kết thúc. Hồ sơ trở về bạn để thẩm định hoặc giao lại.
       </p>}
       {action.type === "approve" && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
-        {turn ? <>Bạn xác nhận bản này với vai trò <strong>{turn.label}</strong>. {data.status === "DUYET_DONG_THOI"
-          ? "Chỉ khi đủ bốn vai trò duyệt, người lập mới được ký nháy."
-          : turn.role === "KE_TOAN_TRUONG" ? "Chuyển tiếp đến Trưởng phòng Kế toán." : "Sau khi các bên đã thẩm định xong, hồ sơ sẽ về người lập để thương thảo."}</>
-          : assessment?.nextRole ? <>Bạn đồng ý với bản này và chuyển hồ sơ đến <strong>{assessment.nextRole}</strong>.</>
-          : assessment ? <>Chuyển hồ sơ cho <strong>{data.author}</strong> để thương thảo.</>
+        {turn && data.status === "DUYET_DONG_THOI"
+          ? <>Bạn xác nhận bản này với vai trò <strong>{turn.label}</strong>. Chỉ khi đủ bốn vai trò duyệt, người lập mới được ký nháy.</>
+          : legalDraft ?
+            <>Bàn giao <strong>{legalDraft.name}</strong> cho <strong>{nextRole ?? data.author}</strong>{!nextRole && " để thương thảo"}.</>
+          : nextRole ? <>Bạn đồng ý với bản này và chuyển hồ sơ đến <strong>{nextRole}</strong>.</>
+          : assessment || turn ? <>Chuyển hồ sơ cho <strong>{data.author}</strong> để thương thảo.</>
           : data.status === "CHO_DUYET_KHDT" ? <>Bạn duyệt với vai trò Trưởng phòng KHĐT và chuyển hồ sơ đến <strong>Ban QLDA</strong>.</>
           : data.status === "CHO_DUYET_BQLDA" ? <>Bạn duyệt với vai trò Ban QLDA và chuyển hồ sơ đến <strong>Pháp chế</strong>.</>
           : <>Bạn xác nhận nội dung bản này để chuyển hồ sơ sang bước tiếp theo.</>}

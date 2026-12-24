@@ -1,29 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyContractClauses, contractClauseBody, prepareContractClauses } from "../../src/lib/contract-ai-clauses";
-import { contractHeaderBody, prepareContractHeader } from "../../src/lib/contract-ai-header";
+import { documentParts } from "../../src/lib/contract-ai-context";
+import { readContractTerms, type Choice } from "../../src/lib/contract-ai-term-results";
 
-const company = { ten_cong_ty: "Công ty Nội bộ", ma_so_thue: "0123456789" };
-type Plan = ReturnType<typeof prepareContractClauses>;
-
-// Mô phỏng đúng mã nguồn mà AI chọn. Thứ tự cấp mã có thể thay đổi khi
-// văn bản có thêm các đoạn chứa số, nên chọn theo trang/đoạn và thứ tự ngày.
-function read(plan: Plan, choices: [number, string, number?][]) {
+const source = (items: string[], format: "docx" | "pdf") => documentParts(items, format).flat();
+function read(plan: ReturnType<typeof source>, choices: [number, Choice["kind"], number?][]) {
   const values = choices.map(([index, kind, ordinal = 1]) => {
-    const lines = plan.clauses.filter(line => line.location.split(" ")[1] === String(index));
-    if (kind === "effectiveAtSigning") {
-      assert.equal(lines.length, 1);
-      return { id: lines[0].id, token: "", kind };
-    }
-    const dates = lines.flatMap(line => Object.keys(line.tokens)
-      .filter(token => token.startsWith("[D")).map(token => ({ token, id: line.id })));
+    const lines = plan.filter(line => line.location.split(" ")[1] === String(index));
+    if (kind === "effectiveAtSigning") return { id: lines[0].id, token: "", kind };
+    const dates = lines.flatMap(line => Array.from(line.text.matchAll(/\d{1,2}\s*(?:[./-]|tháng)\s*\d{1,2}\s*(?:[./-]|năm)\s*\d{4}/gu),
+      ([token]) => ({ token, id: line.id })));
     const date = dates[ordinal - 1];
     assert.ok(date, kind + " cần có nguồn ở trang hoặc đoạn " + index);
     return { ...date, kind };
   });
-  return applyContractClauses(plan, { values, findings: [] }).reading;
+  return readContractTerms(new Map(plan.map(line => [line.id, line])), values, []);
 }
-const word = (lines: string[]) => prepareContractClauses(lines, "docx", "");
+const word = (lines: string[]) => source(lines, "docx");
 
 test("Ngày mở đầu, thời hạn thuê và điều kiện hiệu lực chỉ là nguồn tham khảo tại ERP", () => {
   const lines = [
@@ -45,13 +38,7 @@ test("Ngày mở đầu, thời hạn thuê và điều kiện hiệu lực ch�
   assert.match(references?.[0].quote ?? "", /Hôm nay, ngày 3 tháng 09 năm 2026/);
   assert.equal(references?.[1].quote, lines[3]);
   assert.match(references?.[2].quote ?? "", /hiệu lực kể từ ngày ký/);
-  const first = contractHeaderBody("test", prepareContractHeader(lines, "docx", company), []);
-  const second = contractClauseBody("test", plan);
-  assert.doesNotMatch(first, /Thời hạn thuê|hiệu lực kể từ ngày ký/iu);
-  assert.match(second, /hiệu lực kể từ ngày ký/iu);
-  for (const payload of [first, second]) {
-    assert.doesNotMatch(JSON.parse(payload).input, /2026|2031|địa chỉ riêng|Đoạn/iu);
-  }
+  assert.match(plan[1].text, /địa chỉ riêng/u);
 });
 
 test("Ngày ở dòng địa danh và ngày lập dự thảo chỉ là mốc tham khảo", () => {
@@ -97,10 +84,10 @@ test("Ngày ở ô cạnh nhãn trong bảng Word và các khoảng ngày PDF xu
   assert.equal(fields.signedOn?.location, "Đoạn 2");
   assert.equal(fields.validFrom?.value, "2028-09-07");
   assert.equal(fields.validTo?.value, "2028-12-31");
-  const plan = prepareContractClauses(["Ngày ký:", [
+  const plan = source(["Ngày ký:", [
     "15/09/2028", "3.1. Thời hạn thuê: 03 năm, kể từ ngày 1/10/2028", "đến hết ngày 30/09/2031",
     "Điều 4. Thời hạn hợp đồng: 3 năm, kể từ ngày", "1 tháng 10 năm 2028 đến hết ngày 30/09/2031.",
-  ].join("\n")], "pdf", "");
+  ].join("\n")], "pdf");
   const pdf = read(plan, [[2, "leaseStart", 2], [2, "leaseEnd", 3], [2, "validFrom", 4], [2, "validTo", 5]]);
   assert.equal(pdf.fields.signedOn, undefined);
   assert.equal(pdf.fields.validFrom?.value, "2028-10-01");
@@ -127,7 +114,7 @@ test("Không dùng ngày giấy tờ cá nhân, ngày thiếu, sai lịch, đả
     "Ngày ký: 29/02/2027", "Thời hạn thuê từ 12/02/2029 đến 12/02/2028",
     "Hợp đồng này có hiệu lực từ ngày ký.", "Ngày hẹn thanh toán: 17/08/2028",
   ]);
-  assert.ok(plan.clauses.every(line => !/Ngày sinh|CCCD/u.test(line.quote)));
+  assert.ok(plan.some(line => /Ngày sinh|CCCD/u.test(line.quote)));
   const invalid = read(plan, [[1, "opening"], [7, "signedOn"], [8, "leaseStart"], [8, "leaseEnd", 2], [9, "effectiveAtSigning"]]);
   assert.deepEqual(invalid.fields, {});
   assert.deepEqual(invalid.references?.map(r => r.label), ["Hiệu lực"]);

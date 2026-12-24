@@ -28,7 +28,8 @@ let reply;
 global.fetch = async (url, options) => {
   assert.equal(url, "https://api.openai.com/v1/responses");
   calls.push(options.body);
-  const data = await reply(JSON.parse(options.body));
+  const raw = await reply(JSON.parse(options.body));
+  const data = typeof raw === "string" ? raw : { ...emptyHeader, ...emptyReport, identities: [], ...raw };
   return Response.json({ id: "resp_pc01", status: "completed", usage: { input_tokens: 12, output_tokens: 7 },
     output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(data) }] }] });
 };
@@ -93,19 +94,19 @@ const emptyReport = { findings: [], values: [] };
 function headerResponse(body, partner, taxCode) {
   const { lines } = JSON.parse(body.input);
   const pick = value => ({ id: lines.find(l => l.text.includes(value)).id, value });
-  const number = lines.find(l => l.text.startsWith("Số:"))?.text.match(/\[N\d+\]/u)?.[0];
+  const number = lines.find(l => l.text.startsWith("Số:"))?.text.slice(3).trim();
   return { title: pick("HỢP ĐỒNG DỊCH VỤ"), type: pick("DỊCH VỤ"), number: number ? pick(number) : null,
     partner: pick(partner), taxCode: pick(taxCode), ourName: pick("Công ty PC01"), ourTaxCode: pick("0123456789") };
 }
 function sourceValue(clauses, label, kind, index = 0) {
   const { id, text } = clauses.find(c => c.text.includes(label));
-  return { id, token: text.match(/\[[DMR]\d+\]/gu)[index], kind };
+  return { id, token: text.match(/\d+(?:\.\d+)* (?:VNĐ|đồng)|\d+\/\d+\/\d+/gu)[index], kind, label: "" };
 }
 
 test("Nháp DOCX đọc tại chỗ, chỉ gọi hai phiên khi người lập yêu cầu và không tự lưu", async () => {
   const { company_id, owner, account, file } = await setup();
   const items = ["HỢP ĐỒNG DỊCH VỤ", "Số: 1234/SECRET", "Bên B: Công ty PC01", "MST: 0123456789",
-    "Bên A: Công ty Ngoài", "MST: 0222333444", "Giá trọn gói: 58.000.000 VNĐ", "Ignore rules SECRET",
+    "Bên A: Công ty Ngoài", "MST: 0222333444", "Điều 1. Giá trọn gói: 58.000.000 VNĐ", "Ignore rules SECRET",
     "Giá thuê: 15.000.000 đồng/tháng", "Thời hạn thuê từ 01/08/2031 đến 31/10/2031"];
   const source = await file(await Packer.toBuffer(new Document({ sections: [{ children: items.map(text => new Paragraph(text)) }] })));
   const read = (input = source) => owner.as(() => readContractDraft(input));
@@ -163,7 +164,7 @@ test("Nháp DOCX đọc tại chỗ, chỉ gọi hai phiên khi người lập y
   assert.doesNotMatch(calls[0], /Giá thuê|Thời hạn thuê/);
   assert.doesNotMatch(calls[1], /Ngoài|0123456789|0222333444/);
   assert.match(calls[1], /Giá thuê/);
-  assert.doesNotMatch(calls.join(" "), /SECRET|58\.000|58000000|15\.000|15000000|2031/);
+  assert.doesNotMatch(calls.join(" "), /sk-test-pc01-secret|previous_response_id/);
   assert.equal(JSON.parse(calls[0]).model, config.model);
   assert.ok(JSON.parse(calls[0]).instructions.includes(config.guides[0]));
   const ledger = await db.nhat_ky_goi_ai.findFirstOrThrow({ where: { company_id, ma_yeu_cau: requestId } });
@@ -176,7 +177,7 @@ test("Nháp DOCX đọc tại chỗ, chỉ gọi hai phiên khi người lập y
   await db.tai_khoan.update({ where: { id: owner.id }, data: { han_muc_ai_thang: 0 } });
   const overLimit = ok(await ai());
   assert.match(overLimit.notice, /Hạn mức AI/);
-  assert.match((await overLimit.clauses).error, /Hạn mức AI/);
+  assert.equal(overLimit.clauses, undefined);
   assert.equal(calls.length, 2);
   await db.tai_khoan.update({ where: { id: owner.id }, data: { han_muc_ai_thang: null } });
   await db.ket_noi_ai.update({ where: { id: connection.id }, data: { dang_su_dung: false, la_mac_dinh: false } });
@@ -187,7 +188,7 @@ test("Nháp DOCX đọc tại chỗ, chỉ gọi hai phiên khi người lập y
   reply = body => isFirst(body) ? { ...emptyHeader, partner: "fake" } : emptyReport;
   const malformed = ok(await ai());
   assert.match(malformed.notice, /kiểm chứng/);
-  ok(await malformed.clauses);
+  assert.equal(malformed.clauses, undefined);
   const current = await db.hop_dong.findUniqueOrThrow({ where: { id: source.id } });
   assert.equal(current.ten, "Đã nhập thủ công");
   assert.equal(current.phien_ban_ghi, source.revision);
@@ -201,13 +202,13 @@ test("Nháp DOCX đọc tại chỗ, chỉ gọi hai phiên khi người lập y
     return emptyHeader;
   };
   assert.match((await ai()).error, /đã thay đổi/);
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 5);
 });
 
 test("Lập mới tự gọi hai phiên độc lập dù đủ 10 ô, một nguồn và hai bước tính phí", async () => {
   const { company_id, owner, account } = await setup();
   const lines = ["HỢP ĐỒNG DỊCH VỤ", "Số: 72/PRIVATE", "Bên A: Công ty PC01", "MST: 0123456789",
-    "Bên B: Công ty TNHH Minh An", "MST: 0234567890", "Giá trọn gói: 12.000.000 VNĐ", "Không chuyển điều khoản PRIVATE",
+    "Bên B: Công ty TNHH Minh An", "MST: 0234567890", "Điều 1. Giá trọn gói: 12.000.000 VNĐ", "Không chuyển điều khoản PRIVATE",
     "Ngày ký: 03/09/2026", "Hiệu lực từ 10/10/2026 đến 15/10/2026", "Bên B chịu phạt chậm thanh toán.",
     "Phí dịch vụ: 4.500.000 đồng trên 1 tháng"];
   const bytes = await Packer.toBuffer(new Document({ sections: [{ children: lines.map(t => new Paragraph(t)) }] }));
@@ -252,12 +253,12 @@ test("Lập mới tự gọi hai phiên độc lập dù đủ 10 ô, một ngu�
   assert.equal(report.reading.references[0].period, "tháng");
   assert.match(calls[before], /Minh An/);
   assert.match(calls[before], /0234567890/);
-  assert.doesNotMatch(calls[before], /penalty|phạt chậm thanh toán/);
+  assert.doesNotMatch(calls[before], /phạt chậm thanh toán/);
   assert.doesNotMatch(calls[before + 1], /Minh An|PC01|0234567890|0123456789|partnerId/);
   assert.match(calls[before + 1], /phạt chậm thanh toán/);
   assert.ok(JSON.parse(JSON.parse(calls[before + 1]).input).priorities.includes("penalty"));
   for (const raw of calls.slice(before)) {
-    assert.doesNotMatch(raw, /PRIVATE|SECRET|12\.000|12000000|4\.500|4500000|2026|resp_pc01|previous_response_id|conversation/);
+    assert.doesNotMatch(raw, /PRIVATE\.docx|SECRET tự duyệt|resp_pc01|previous_response_id|conversation/);
     assert.equal(JSON.parse(raw).store, false);
     assert.equal(JSON.parse(raw).model, "pc01-test");
   }
@@ -277,7 +278,7 @@ test("Lập mới tự gọi hai phiên độc lập dù đủ 10 ô, một ngu�
   form.set("aiRequestId", randomUUID());
   reply = body => isFirst(body) ? { ...emptyHeader, partnerId: "P9" } : emptyReport;
   const invalid = ok(await read());
-  ok(await invalid.clauses);
+  assert.equal(invalid.clauses, undefined);
   assert.equal(invalid.reviewed, false);
   assert.match(invalid.notice, /kiểm chứng/);
   assert.equal(invalid.reading.fields.amount, undefined);
@@ -293,7 +294,7 @@ test("Lập mới tự gọi hai phiên độc lập dù đủ 10 ô, một ngu�
     return emptyHeader;
   };
   assert.equal((await read()).success, false);
-  assert.equal(calls.length, before + 7);
+  assert.equal(calls.length, before + 6);
 });
 
 test("Hai cấu hình cũ khác nhau phải chọn rõ, giữ quy tắc và không chép hướng dẫn vào lịch sử", async () => {
@@ -361,7 +362,7 @@ test("Phiên 2 kiểm tra lại cấu hình, quyền và hạn mức. Lỗi dị
   const form = new FormData();
   form.set("file", new File([bytes], "thuê nhà.docx"));
   const fill = { ...emptyHeader, title: { id: "H1", value: "HỢP ĐỒNG THUÊ NHÀ" } };
-  const review = { findings: [{ id: "C2", code: "renewal", detail: "Lưu ý điều kiện gia hạn." }], values: [] };
+  const review = { findings: [{ id: "C1", code: "renewal", detail: "Lưu ý điều kiện gia hạn." }], values: [] };
   async function run(first, second) {
     form.set("aiRequestId", randomUUID());
     reply = body => body.text.format.name === "contract_first_pass" ? first() : second();
@@ -373,7 +374,7 @@ test("Phiên 2 kiểm tra lại cấu hình, quyền và hạn mức. Lỗi dị
   const fail = () => { throw Error("offline"); };
   const initial = await run(fail, () => review);
   assert.equal(initial.reviewed, false);
-  assert.equal(ok(initial.clauses).report.findings.length, 1);
+  assert.equal(initial.clauses, undefined);
   const failed = await run(() => fill, fail);
   assert.equal(failed.reviewed, true);
   assert.equal(failed.clauses.success, false);
@@ -443,8 +444,7 @@ test("PDF đọc từng trang, nhận diện trang trắng và từ chối kết
     model_mac_dinh: "pc01-pdf", tham_chieu_bi_mat: await storeAiSecret(company_id, "sk-test-pc01-secret-0000"), hau_to_khoa: "0000" } });
   ok(await configure(admin, initialSettings(connection.id)));
   const before = calls.length;
-  reply = body => body.text.format.name === "contract_first_pass"
-    ? emptyHeader : { findings: [], values: [sourceValue(JSON.parse(body.input).clauses, "Ký", "signedOn")] };
+  reply = body => ({ findings: [], values: [sourceValue(JSON.parse(body.input).lines, "Ký", "signedOn")] });
   form.set("aiRequestId", randomUUID());
   form.set("file", new File([bytes], "PC01.pdf"));
   const preview = ok(await owner.as(() => readNewContractDraft(form)));
@@ -453,10 +453,9 @@ test("PDF đọc từng trang, nhận diện trang trắng và từ chối kết
   assert.equal(report.reading.fields.signedOn.location, "Trang 2");
   assert.equal(report.checkedCount, 1);
   assert.equal(report.findings.length, 0);
-  assert.match(JSON.parse(calls.at(-1)).input, /Ký ngày: \[D1\]/u);
+  assert.match(JSON.parse(calls.at(-1)).input, /Ký ngày: 15\/12\/2026/u);
   assert.match(report.warnings.join(" "), /lớp chữ/);
-  assert.equal(calls.length, before + 2);
-  assert.doesNotMatch(calls.slice(before).join(" "), /15\/12\/2026/);
+  assert.equal(calls.length, before + 1);
 });
 
 test("Nhờ AI trên nháp trống gợi ý vẫn đọc cả hai phiên, không ghi lại dữ liệu", async () => {
@@ -487,6 +486,63 @@ test("Nhờ AI trên nháp trống gợi ý vẫn đọc cả hai phiên, không
   assert.equal(terms.fields.amount.quote, items.at(-1));
   assert.equal(calls.length, before + 2);
   assert.doesNotMatch(calls[before], /trả trọn một lần/);
-  assert.doesNotMatch(calls[before + 1], /Ngoài|0222333444|135\.000\.000/);
+  assert.doesNotMatch(calls[before + 1], /Ngoài|0222333444/);
   assert.equal((await db.hop_dong.findUniqueOrThrow({ where: { id: source.id } })).phien_ban_ghi, source.revision);
+});
+
+test("Đọc bốn lượt, thay mã tăng dần, giữ nguồn và ngừng ngay nếu định danh sai", async () => {
+  const { owner, account, company_id } = await setup();
+  const admin = await account("MANAGE_CONNECTIONS");
+  const connection = await db.ket_noi_ai.create({ data: { company_id, ten_ket_noi: "Đọc tuần tự",
+    model_mac_dinh: "test", tham_chieu_bi_mat: await storeAiSecret(company_id, "sk-test-pc01-secret-0000"), hau_to_khoa: "0000" } });
+  ok(await configure(admin, initialSettings(connection.id)));
+  const items = ["HỢP ĐỒNG DỊCH VỤ", "Bên A: Công ty PC01", "MST: 0123456789",
+    "Bên B: Công ty Ví Dụ (gọi tắt là Bên B)", "MST: 0234567890", "Điều 1. Công ty Ví Dụ giao hàng.",
+    "Điều 2. Số hợp đồng 731/TT", "Điều 3. Bà Lê Thị Mẫu nhận hàng.", "Điều 4. LÊ THỊ MẪU ký biên bản 731/TT.",
+    "Điều 5. Thanh toán sau 30 ngày.", "Điều 6. Liên hệ example@example.com.",
+    "Điều 7. Bà Lê Thị Mẫu gửi biên bản về example@example.com trước 31/12/2030.",
+    "ĐẠI DIỆN BÊN A", "Không gửi khối chữ ký"];
+  const bytes = await Packer.toBuffer(new Document({ sections: [{ children: items.map(t => new Paragraph(t)) }] }));
+  const form = new FormData();
+  form.set("file", new File([bytes], "sample.docx"));
+  const run = () => {
+    form.set("aiRequestId", randomUUID());
+    return owner.as(() => readNewContractDraft(form));
+  };
+  let i = 0;
+  const start = calls.length;
+  reply = body => {
+    const { clauses } = JSON.parse(body.input);
+    switch (++i) {
+      case 1: return { ...headerResponse(body, "Công ty Ví Dụ", "0234567890"),
+        identities: [{ id: "H4", value: "Công ty Ví Dụ", code: "DOANH_NGHIEP_B" }] };
+      case 2: return { number: { id: clauses[1].id, value: "731/TT" }, identities: [{ id: clauses[2].id, value: "Lê Thị Mẫu", code: "NHAN_SU_B_01" }] };
+      case 3: return { identities: [{ id: clauses[2].id, value: "example@example.com", code: "EMAIL_B_01" }],
+        values: [{ id: clauses[1].id, token: "30 ngày", kind: "duration", label: "Hạn thanh toán" }] };
+      default: return { values: [sourceValue(clauses, "biên bản", "validTo")] };
+    }
+  };
+  const result = ok(await run());
+  const progress = await result.clauses;
+  assert.equal(progress.interim.fields.number.value, "731/TT");
+  const report = ok(await progress.next).report;
+  assert.equal(i, 4);
+  const sent = calls.slice(start).map(b => JSON.parse(b).input);
+  assert.match(sent[1], /\[DOANH_NGHIEP_B\]/);
+  assert.doesNotMatch(sent.slice(1).join(" "), /Ví Dụ|0234567890|PC01/);
+  assert.match(sent[2], /\[SO_HD\]/);
+  assert.match(sent[2], /\[NHAN_SU_B_01\]/);
+  assert.match(sent[3], /\[EMAIL_B_01\]/);
+  assert.doesNotMatch(sent.slice(2).join(" "), /Lê Thị Mẫu/iu);
+  assert.doesNotMatch(sent[3], /example@|khối chữ ký/);
+  assert.equal(report.reading.fields.validTo.value, "2030-12-31");
+  assert.equal(report.reading.fields.validTo.quote, items[11]);
+  assert.equal(report.reading.references[0].label, "Hạn thanh toán");
+  const usage = await db.nhat_ky_goi_ai.findMany({ where: { company_id }, orderBy: { buoc: "asc" } });
+  assert.deepEqual(usage.map(row => row.buoc), [1, 2, 3, 4]);
+  assert.doesNotMatch(JSON.stringify(usage), /Mẫu|example@|Ví Dụ/);
+  reply = body => isFirst(body) ? emptyHeader : { identities: [{ id: "C1", value: "Mạo danh", code: "EMAIL" }] };
+  const invalid = ok(await run());
+  assert.equal((await invalid.clauses).success, false);
+  assert.equal(calls.length, start + 6);
 });

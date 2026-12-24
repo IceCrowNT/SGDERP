@@ -3,8 +3,32 @@ import type { SessionUser } from "@/lib/auth";
 import type { ContractAction } from "@/lib/role-catalog";
 import { contractManagementFields, internalManagers, reviewRole } from "@/lib/contract-approval";
 import { db } from "@/lib/db";
+import type { ContractRow } from "./contract";
 
 type Scope = Prisma.hop_dongWhereInput;
+
+// Chỉ gọi với hồ sơ đã lọc theo phạm vi đọc của người lập phụ lục.
+export function canCreateAppendix(user: SessionUser, h: { parent_id: number | null; trang_thai: string }) {
+  return h.parent_id === null && h.trang_thai === "HOAN_THANH" &&
+    !!(user.isActiveEmployee && user.employeeId && user.departmentId && user.contractActions?.includes("CREATE"));
+}
+
+// Dùng chung khi lập danh sách, xem chi tiết và trước khi ghi dưới khóa hồ sơ.
+export function lifecycleAction(user: SessionUser, h: {
+  tai_khoan_lap_id: number; nhan_su_lap_id: number; trang_thai: string; dot_xu_ly: number;
+}): ContractRow["lifecycle"] {
+  if (!user.isActiveEmployee || !user.departmentId || !user.contractActions?.includes("CREATE") ||
+      h.tai_khoan_lap_id !== user.userId || h.nhan_su_lap_id !== user.employeeId) return;
+  if (!h.dot_xu_ly) {
+    if (h.trang_thai === "NHAP") return "shelve";
+    if (h.trang_thai === "DA_CAT") return "resume";
+    return;
+  }
+  if (["CHO_TRUONG_BO_PHAN", "CHO_TRUONG_PHONG", "CHO_DUYET_KHDT", "CHO_DUYET_BQLDA",
+    "BO_SUNG", "THAM_DINH_PHAP_CHE", "KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN",
+    "THUONG_THAO", "THAM_DINH_LAI", "DUYET_DONG_THOI", "CHO_KY_NHAY"].includes(h.trang_thai))
+    return "stop";
+}
 
 export function createdContracts(user: SessionUser): Scope {
   return {
@@ -39,9 +63,10 @@ export async function hasContractRecords(user: SessionUser) {
   return Boolean(await db.hop_dong.findFirst({ where: participatedContracts(user), select: { id: true } }));
 }
 
-const workSelection = {
+export const workSelection = {
   id: true, hop_dong_id: true, dot_xu_ly: true, buoc: true, trang_thai: true, vai_tro: true,
   phien_ban: { select: { so_phien_ban: true } },
+  han_xu_ly: { select: { den_han_luc: true, nhac_luc: true } },
   hop_dong: { select: {
     trang_thai: true, dot_xu_ly: true, so_phien_ban_hien_tai: true,
     tai_khoan_lap_id: true, ...contractManagementFields,
@@ -49,7 +74,7 @@ const workSelection = {
 } satisfies Prisma.luot_xu_ly_hop_dongSelect;
 type WorkItem = Prisma.luot_xu_ly_hop_dongGetPayload<{select: typeof workSelection}>;
 
-function isPendingFor(user: SessionUser, item: WorkItem) {
+export function isPendingFor(user: Pick<SessionUser, "userId" | "employeeId" | "contractActions">, item: WorkItem) {
   const h = item.hop_dong;
   const has = (action: ContractAction) => user.contractActions?.includes(action) === true;
   // Không tính lượt còn sót của đợt cũ, kể cả khi hai đợt dùng cùng một bản.
@@ -98,6 +123,15 @@ export async function contractScopes(tx: Prisma.TransactionClient, user: Session
   }) : [];
   // Một tài khoản có thể nhận nhiều phiếu trên cùng hồ sơ. Quyền phải khớp từng phiếu.
   const allowed = items.filter(item => isPendingFor(user, item));
+  const deadlines = new Map<number, number>();
+  const reminders = new Map<number, number | undefined>();
+  for (const item of allowed) {
+    const due = item.han_xu_ly?.den_han_luc.getTime();
+    if (due !== undefined && due < (deadlines.get(item.hop_dong_id) ?? Infinity)) {
+      deadlines.set(item.hop_dong_id, due);
+      reminders.set(item.hop_dong_id, item.han_xu_ly?.nhac_luc?.getTime());
+    }
+  }
   const pendingIds = new Set(allowed.map(item => item.hop_dong_id));
   const pendingTurnIds = new Set(allowed.map(item => item.id));
   const scanIds = new Set(allowed.filter(item => item.vai_tro === "NHAP_BAN_QUET").map(item => item.hop_dong_id));
@@ -105,5 +139,5 @@ export async function contractScopes(tx: Prisma.TransactionClient, user: Session
   const readAll = user.contractActions?.includes("READ_ALL") === true;
   const all: Scope = readAll ? { company_id: user.companyId } :
     { company_id: user.companyId, OR: [participatedContracts(user), pending] };
-  return { all, pending, mine: createdContracts(user), readAll, pendingIds, pendingTurnIds, scanIds };
+  return { all, pending, mine: createdContracts(user), readAll, pendingIds, pendingTurnIds, scanIds, deadlines, reminders };
 }

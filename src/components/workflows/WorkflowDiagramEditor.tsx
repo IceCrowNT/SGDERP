@@ -308,11 +308,15 @@ export function WorkflowDiagramEditor({ diagram, people, onChange, templateField
         <Label htmlFor={fieldId + "-assignment"}>Người xử lý</Label>
         <Select value={selected.assignment} disabled={disabled}
           onValueChange={value => patchNode(selected, { assignment: value as DiagramNode["assignment"], employeeId: null })}>
-          <SelectTrigger id={fieldId + "-assignment"} className="w-full"><SelectValue /></SelectTrigger>
+          <SelectTrigger id={fieldId + "-assignment"} className="h-auto min-h-10 w-full whitespace-normal text-left *:data-[slot=select-value]:line-clamp-none"
+            aria-describedby={selected.assignment === "PREVIOUS_ACTOR" ? fieldId + "-assignment-hint" : undefined}><SelectValue /></SelectTrigger>
           <SelectContent>{Object.entries(WORKFLOW_ASSIGNMENT_LABELS).map(([value, label]) =>
             <SelectItem key={value} value={value}>{label}</SelectItem>
           )}</SelectContent>
         </Select>
+        {selected.assignment === "PREVIOUS_ACTOR" && <p id={fieldId + "-assignment-hint"} className="text-sm text-muted-foreground">
+          Khi chuyển đến bước này, người xử lý bước trước chọn phòng ban và nhân sự. Nếu đây là bước đầu, người gửi chọn khi gửi hồ sơ.
+        </p>}
         {selected.assignment === "SPECIFIC_EMPLOYEE" && <SearchableSelect label="Nhân sự cụ thể" placeholder="Chọn nhân sự" options={peopleOptions}
           value={selected.employeeId ? String(selected.employeeId) : ""} disabled={disabled}
           onValueChange={value => patchNode(selected, { employeeId: Number(value) })}/>}

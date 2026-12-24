@@ -57,7 +57,7 @@ Mọi action cá nhân lấy ID tài khoản, nhân sự và công ty từ phiê
 
 ## 4. Trang `/profile` — Hồ sơ của tôi
 
-Truy cập từ menu người dùng ở góc phải và nút **Hồ sơ của tôi** trên dashboard. Bố cục gồm ảnh/tên/chức vụ, thẻ **Thông tin cá nhân**, thẻ **Tài khoản và mật khẩu**; trên điện thoại xếp thành một cột.
+Mở **Hồ sơ của tôi** từ menu tài khoản ở góc phải. Bố cục gồm ảnh, tên, chức vụ, thẻ **Thông tin cá nhân** và thẻ **Tài khoản và mật khẩu**. Trên điện thoại, các thẻ xếp thành một cột.
 
 | Dữ liệu | Tự sửa? | Nơi lưu / cách xử lý |
 | --- | --- | --- |
@@ -75,7 +75,7 @@ Truy cập từ menu người dùng ở góc phải và nút **Hồ sơ của t�
 
 ## 5. Dashboard là bàn làm việc của chính người dùng
 
-Trợ lý AI mở mặc định. Tab **Đến lượt tôi** đặt hộp việc cá nhân lên đầu, tiếp đến là công việc AI đã lưu. Chuyển góc nhìn giữ hội thoại và bản nhập.
+Trong [sáu tab của Bàn làm việc](plans/PROFILE-DASHBOARD-CHECKLIST.md#đến-lượt-tôi-trên-bàn-làm-việc), Trợ lý AI mở mặc định. Tab **Đến lượt tôi** đặt hộp việc cá nhân lên đầu, tiếp đến là công việc AI đã lưu. Chuyển góc nhìn giữ hội thoại và bản nhập.
 
 | Góc nhìn | Nội dung |
 | --- | --- |

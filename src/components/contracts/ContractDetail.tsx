@@ -1,19 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { commentContract, getContractWordSelection, negotiateContract } from "@/actions/contract-review";
+import { Popover as PopoverPrimitive } from "radix-ui";
+import { changeContractCommentVisibility, commentContract, getContractWordSelection, negotiateContract } from "@/actions/contract-review";
 import { saveNegotiationDraft } from "@/actions/contract-negotiation-draft";
 import { createRequestId } from "@/lib/request-id";
-import { ArrowLeft, ArrowUp, Clock3, Download, FileText, FileUp, QrCode, RotateCcw, Send, Undo2 } from "lucide-react";
+import { Archive, ArrowLeft, ArrowUp, CircleStop, Clock3, Download, FileText, FileUp, QrCode, RotateCcw, Send, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from "@/components/ui/select";
 import { archiveReasonRequired, CONTRACT_STATUS, contractVersionName, contractWordAnchorError, contractWordType, reviewFileName, type ContractAnchor, type ContractComment, type ContractDetailData, type NegotiationEdit } from "@/lib/contract";
 import { contractVersionPath } from "@/lib/contract-link";
+import { returnLabel } from "@/lib/return-navigation";
 import { contractSuggestionText } from "@/lib/validations/contract";
 import { cn } from "@/lib/utils";
 import { ContractActionDialog, type ContractAction } from "./ContractActionDialog";
@@ -24,17 +26,24 @@ import { ContractArchivePanel } from "./ContractArchivePanel";
 import { ContractComparison } from "./ContractComparison";
 import { ContractDraftDialog } from "./ContractDraftDialog";
 import { ContractFilePicker } from "./ContractFilePicker";
+import { useContractAttachments } from "./ContractAttachments";
+import { useLegalWordMenu } from "./ContractLegalWordMenu";
+import { ContractLifecycleMenu } from "./ContractLifecycleMenu";
 import { ContractNegotiation, DiscardNegotiationDialog, type NegotiationTools } from "./ContractNegotiation";
-import { ContractNegotiationChanges, type ChangeAction } from "./ContractNegotiationChanges";
+import { ContractChangeHistory, ContractNegotiationChanges, type ChangeAction } from "./ContractNegotiationChanges";
+import { contractChangeGroups, type ChangeOrigin } from "./contract-change-groups";
 import { ContractPdf, type CommentFocus, type ReadingPosition, type SuggestionDraft } from "./ContractPdf";
 import { ContractPreviewSync, useContractPreview } from "./ContractPreviewSync";
 import { ContractReviewPanel } from "./ContractReviewPanel";
 import { ContractSigning } from "./ContractSigning";
+import { formatDeadline } from "@/lib/contract-deadlines";
 import { ContractStatusBadge } from "./ContractStatusBadge";
-import { detailHref, formatAmount, multiLineSelection } from "./contract-view";
+import { inactiveContractStep } from "./contract-progress";
+import { detailHref, formatAmount, formatContractDate, multiLineSelection, reviewDocumentName } from "./contract-view";
 
 type Props = { data: ContractDetailData };
 type DetailProps = Props & {qrVersion?: number; qrPrintId?: number};
+type Selection = {version:number; printId?:number; legal?:"draft" | "issued" | "submitted"};
 
 function scrollToContractTop() {
   const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.scrollY > 3 * window.innerHeight;
@@ -51,7 +60,7 @@ export function ContractDetail({ data, qrVersion, qrPrintId }: DetailProps) {
   const stage = data.negotiationDraft && data.negotiationDraft.source !== "word" ? "ready" : data.phase4?.stage;
   // Đổi tệp cả khi đã có bản Word bên ngoài. Không dùng lại vị trí đánh dấu của lần tải trước.
   const scope = [data.id, step, data.round, data.version, stage, data.hasSupplementFile,
-    stage === "external" ? data.workingFile?.id : undefined].join("/");
+    stage === "external" ? data.workingFile?.id : undefined, data.legalWord?.draft?.pdfId].join("/");
   const [choice, setChoice] = useState<{scope: string; tab: string}>();
   return <Workspace key={[scope, qrVersion, qrPrintId].join("/")}
     selectedTab={choice?.scope === scope ? choice.tab : undefined} setTab={tab => setChoice({scope, tab})}
@@ -68,7 +77,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const stage = data.phase4?.stage;
   const confirming = negotiating && (stage === "decide" || stage === "seal");
   // Khi xác nhận, chỉ đối chiếu bản đã trình cùng các chỉnh sửa của người thẩm định.
-  const initialDraft = data.status === "NHAP";
+  const initialDraft = data.status === "NHAP" || data.status === "DA_CAT";
   const draft = initialDraft || (data.status === "BO_SUNG" && data.hasSupplementFile)
     || (negotiating && stage === "external");
   const currentVersion = draft ? 0 : data.version;
@@ -77,13 +86,14 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const mainPrintId = prints[0]?.id;
   const {scan, report, reportId} = data.archive ?? {};
   const defaultFileId = data.status === "HOAN_THANH" && scan ? scan.id : mainPrintId;
-  const [selected, setSelected] = useState({version: qrVersion ?? currentVersion, printId: qrVersion ? qrPrintId : defaultFileId});
+  const [selected, setSelected] = useState<Selection>({version: qrVersion ?? currentVersion, printId: qrVersion ? qrPrintId : defaultFileId});
   const version = selected.version || currentVersion;
   const print = scan && scan.id === selected.printId ? scan : prints.find(f => f.id === selected.printId);
   const [reportView, setReportView] = useState<{id:number;open:boolean}>();
   const showingReport = !!(report && scan && reportId && !qrVersion && (reportView?.id === reportId
     ? reportView.open : data.status === "CHO_LUU_TRU" || data.status === "CHO_XAC_NHAN_LAI"));
   const [editingDraft, setEditingDraft] = useState(false);
+  const negotiationInput = useRef<HTMLInputElement>(null);
   const [inspectingVersion, setInspectingVersion] = useState<number>();
   const [discard, setDiscard] = useState<{edit?:NegotiationEdit; revision:number}>();
   const header = useRef<HTMLElement>(null);
@@ -101,6 +111,10 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const replying = action?.type === "comment" ? action.parent : undefined;
   const [replyLocked, setReplyLocked] = useState(false);
   const [focus, setFocus] = useState<CommentFocus>();
+  // Thu khung ngay tại chỗ. Chỉ lần chọn mới tạo focus mới và đưa PDF tới đoạn cần xem.
+  const [collapsedFocus, setCollapsedFocus] = useState<CommentFocus>();
+  const collapsed = collapsedFocus === focus;
+  const collapseInline = () => setCollapsedFocus(focus);
   const saving = useRef(false);
   const [working, setWorking] = useState(false);
   const [refreshing, startRefresh] = useTransition();
@@ -119,41 +133,66 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
     : "Hãy thử tạo lại bản PDF trước khi trình duyệt.";
   const previewBlocked = draft && (data.canEdit || negotiating) && previewReason;
   const reload = () => startRefresh(() => router.refresh());
+  const attachments = useContractAttachments({data, busy, setWorking, onSaved:reload});
   // QR luôn trỏ tới bản đã trình. Khi lưu bản nháp mới từ QR, mở hồ sơ để xem đúng bản vừa lưu.
   const showSavedDraft = useCallback(() => {
     if (qrVersion) router.replace(detailHref(id, data.backHref), {scroll:false});
   }, [qrVersion, router, id, data.backHref]);
   const submitted = data.versions.find(v => v.version === version);
-  const file = print ? {...print, mime:"application/pdf"} : submitted ?? data.workingFile;
-  const previewId = print?.id ?? submitted?.pdfId ?? data.workingFile?.id;
-  const sourceId = print?.id ?? submitted?.sourceId ?? data.workingFile?.id;
+  // Bản đã trình, bản tải về và bản Pháp chế có cùng số phiên bản nhưng khác nội dung, PDF và tọa độ.
+  const currentLegal = version === data.version ? data.legalWord : undefined;
+  const legalWord = currentLegal ?? submitted?.legalWord;
+  const legalView = !print && !qrVersion && legalWord?.draft && inspectingVersion === undefined
+    ? selected.legal ?? (currentLegal?.draft ? "draft" : "submitted") : "submitted";
+  const legalFile = legalView === "submitted" ? undefined : legalWord?.[legalView];
+  const file = print ? {...print, mime:"application/pdf"} : legalFile ?? submitted ?? data.workingFile;
+  const previewId = print?.id ?? legalFile?.pdfId ?? submitted?.pdfId ?? data.workingFile?.id;
+  const sourceId = print?.id ?? legalFile?.sourceId ?? submitted?.sourceId ?? data.workingFile?.id;
   const editable = data.canEdit && version === currentVersion && (data.status === "NHAP" || data.status === "BO_SUNG");
-  const comments = print ? [] : data.comments.filter(c => c.version === version);
-  const viewingOther = version !== currentVersion || (!!mainPrintId && !print);
+  const viewingDraft = negotiating && stage === "external" && !version;
+  // Nháp thương thảo dùng số 0 trong bộ chọn, nhưng ý kiến thuộc lượt của bản đã trình.
+  const draftPdfId = negotiating && stage === "external" ? data.workingFile?.pdfId : undefined;
+  const comments = print ? [] : data.comments.filter(c => viewingDraft
+    ? !!draftPdfId && c.pdfId === draftPdfId && c.version === data.version
+    : c.version === version && (!draftPdfId || c.pdfId !== draftPdfId) &&
+      (!legalWord?.draft || (c.pdfId ?? submitted?.pdfId) === previewId));
+  const viewingOther = version !== currentVersion || (!!mainPrintId && !print) ||
+    (currentLegal?.draft ? legalView !== "draft" : !!legalFile);
   const fromQr = !editingDraft && qrVersion === version && qrPrintId === print?.id;
   const readingOldQr = fromQr && viewingOther;
-  const latest = version > 0 && version === data.version && !readingOldQr && !print && inspectingVersion === undefined;
-  const canStart = negotiating && !readingOldQr && !print && (stage === "ready" ||
+  // Nháp đã nộp vẫn là bản đang xử lý cho tới khi Pháp chế kết luận.
+  const latest = version > 0 && version === data.version && !readingOldQr && !print && inspectingVersion === undefined &&
+    (currentLegal?.draft ? legalView === "draft" : !legalFile);
+  const legacyDraft = !!data.negotiationDraft && data.negotiationDraft.source !== "word";
+  const negotiationFile = negotiating && !viewingOther && !print && inspectingVersion === undefined &&
+    (stage === "ready" || stage === "external");
+  const negotiationWord = negotiationFile && !legacyDraft && file?.mime === contractWordType;
+  const canComment = data.canComment && (negotiationWord || (latest && (!negotiating || !viewingOther)));
+  const canSuggest = canComment && (data.canReview || negotiationWord);
+  const canStart = negotiating && !readingOldQr && !print && ((stage === "ready" && !viewingOther && file?.mime !== contractWordType) ||
     (stage === "external" && data.negotiationDraft?.baseVersion === data.version && data.negotiationDraft.source !== "word"));
   const editingNegotiation = editingDraft && canStart && latest;
-  const viewingDraft = negotiating && stage === "external" && !version;
   const comparingDraft = viewingDraft || editingNegotiation || inspectingVersion === 0;
   const target = inspectingVersion ? data.versions.find(v => v.version === inspectingVersion) : submitted;
-  const changes = comparingDraft ? data.negotiationDraft : target?.negotiationChanges;
+  const changeTitle = legalFile ? "Thay đổi của Pháp chế" : undefined;
+  const changes = legalFile ? legalWord?.changes : comparingDraft ? data.negotiationDraft : target?.negotiationChanges;
   const activeId = focus && "changeId" in focus ? focus.changeId : undefined;
-  const viewingOriginal = editingNegotiation || inspectingVersion !== undefined;
-  const activeChange = !viewingOriginal && activeId ? changes?.edits.find(e => e.id === activeId) : undefined;
+  const viewingOriginal = editingNegotiation || inspectingVersion !== undefined || legalView === "issued";
+  const displayedChanges = !print && !viewingOriginal ? changes?.edits : undefined;
+  const activeChange = activeId ? displayedChanges?.find(e => e.id === activeId) : undefined;
+  const changeGroups = useMemo(() => contractChangeGroups(data, qrVersion), [data, qrVersion]);
   // Gửi thẩm định lại cùng tệp không tạo phiên bản mới. Lấy loại bản theo cùng quy tắc với danh sách phiên bản.
-  const showChangesTab = !print && (comparingDraft || !!changes ||
+  const showChangesTab = !print && (changeGroups.length > 0 || !!legalFile || comparingDraft || !!changes ||
     (!!target && contractVersionName(data, target.version).startsWith("Bản sau thương thảo")));
-  const autoTab = qrVersion ? "info" : data.status === "BO_SUNG" || confirming ? "comments"
+  const autoTab = qrVersion ? "info" : legalFile ? "changes" : data.status === "BO_SUNG" || confirming ? "comments"
     : showChangesTab && (viewingDraft || data.status === "THAM_DINH_LAI") ? "changes" : draft ? "info" : "history";
   const tab = selectedTab === "changes" && !showChangesTab ? "info" : selectedTab ?? autoTab;
   const info = fromQr && submitted ? submitted.snapshot : data;
-  const canUpload = editable && (data.status === "NHAP" ? !file : !data.mandatoryChanges);
+  const canUpload = editable && (data.status === "NHAP" ? !file : !data.mandatoryChanges && !currentLegal?.draft);
 
-  const documentName = contractVersionName(data, version);
-  const currentName = contractVersionName(data);
+  const legalName = legalWord?.turnId ? "Bản Pháp chế · Nháp" : "Bản Pháp chế";
+  const documentName = legalView === "issued" ? "Bản tải về để sửa" : legalFile ? legalName : contractVersionName(data, version);
+  const currentName = reviewDocumentName(data);
   const pendingName = stage === "external" ? "Bản sau thương thảo" : "Bản bổ sung";
 
   function canLeaveSuggestion(keepReply = false) {
@@ -169,11 +208,11 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
     }
     return false;
   }
-  function choose(value: number, showComments = false, printId?: number) {
+  function choose(value: number, showComments = false, printId?: number, legal?: Selection["legal"]) {
     if (!canLeaveSuggestion()) return;
     setEditingDraft(false);
     setInspectingVersion(undefined);
-    if (qrVersion && (value !== qrVersion || printId !== qrPrintId)) {
+    if (qrVersion && (value !== qrVersion || printId !== qrPrintId || (currentLegal?.draft && !legal))) {
       // Không để địa chỉ mã QR cũ trên thanh trình duyệt khi chuyển sang bản khác.
       const target = data.versions.find(item => item.version === value);
       const href = value === currentVersion && printId === defaultFileId ? detailHref(id, data.backHref)
@@ -185,7 +224,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
       return;
     }
     if (value === 0) preview.showNow();
-    setSelected({version:value, printId});
+    setSelected({version:value, printId, legal});
     setFocus(undefined);
     if (showComments) setTab("comments");
   }
@@ -201,27 +240,29 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
     setTab("changes");
   }
 
-  function locateChange(edit: NegotiationEdit, action: ChangeAction) {
-    if (!changes || !canLeaveSuggestion()) return;
-    const newVersion = comparingDraft ? 0 : target?.version;
-    if (newVersion === undefined) return;
+  function locateChange(edit: NegotiationEdit, action: ChangeAction, origin?: ChangeOrigin) {
+    const comparison = origin?.changes ?? changes;
+    const fromLegal = origin ? origin.kind === "legal" : !!legalFile;
+    const newVersion = origin?.version ?? (comparingDraft ? 0 : target?.version);
+    if (!comparison || newVersion === undefined || !canLeaveSuggestion()) return;
     if (action === "view") {
       // Tọa độ trước khi dàn lại trang chỉ được dùng khi mở bản gốc.
-      if (comparingDraft) preview.showNow();
+      if (!newVersion) preview.showNow();
       setEditingDraft(false);
       setInspectingVersion(undefined);
-      setSelected({version:newVersion, printId:undefined});
+      // Cùng phiên bản có thể có cả bản sau thương thảo và bản Pháp chế với hai hệ tọa độ riêng.
+      setSelected({version:newVersion, legal:fromLegal ? "draft" : "submitted"});
       const anchor = edit.after?.[0];
       setFocus(anchor ? {id:0, target:"document", anchor, changeId:edit.id}
         : {id:0, target:"missing", changeId:edit.id});
     } else {
-      if (!data.versions.some(v => v.version === changes.baseVersion)) {
+      if (fromLegal ? !legalWord?.issued : !data.versions.some(v => v.version === comparison.baseVersion)) {
         toast.error("Không tìm thấy bản gốc để đối chiếu.");
         return;
       }
       setEditingDraft(false);
-      setInspectingVersion(newVersion);
-      setSelected({version:changes.baseVersion, printId:undefined});
+      setInspectingVersion(fromLegal ? undefined : newVersion);
+      setSelected(fromLegal ? {version:newVersion, legal:"issued"} : {version:comparison.baseVersion});
       setFocus(edit.anchor.rects.length ? {id:0, target:"document", anchor:edit.anchor, changeId:edit.id}
         : {id:0, target:"missing", changeId:edit.id});
     }
@@ -268,25 +309,76 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
     setFocus({id, target: "comment"});
   }
   function locate(comment: ContractComment) {
+    const item = data.versions.find(v => v.version === comment.version);
+    if (!item) return;
+    setEditingDraft(false);
+    setInspectingVersion(undefined);
+    const legal = (item.version === data.version ? data.legalWord : undefined) ?? item.legalWord;
+    if (draftPdfId && comment.pdfId === draftPdfId) {
+      preview.showNow();
+      setSelected({version:0});
+    } else if (legal?.draft) {
+      setSelected({version:comment.version, legal:comment.pdfId === legal.draft.pdfId ? "draft" : "submitted"});
+    } else if (comment.anchor) setSelected({version:comment.version});
     if (!comment.anchor) {
       setFocus({id:comment.id, target:"top"});
       scrollToContractTop();
       return;
     }
-    if (!data.versions.some(v => v.version === comment.version)) return;
-    setSelected({version:comment.version, printId:undefined});
     setFocus({id:comment.id, target:"document", anchor:comment.anchor});
   }
   function replyTo(parent: ContractComment) {
-    if (!latest || !data.canComment || parent.parentId || parent.version !== version ||
+    if (!canComment || parent.parentId || parent.deleted || !comments.some(c => c.id === parent.id) ||
         !canLeaveSuggestion(replying?.id === parent.id)) return;
     setTab("comments");
     if (parent.anchor) locate(parent);
     else read(parent.id);
     setAction({type:"comment", parent});
   }
+  async function changeComment(comment: ContractComment, restoreAt?: string) {
+    if (saving.current || busy || !comment.canDelete || !comment.updatedAt) return;
+    // Cho xóa ngay cả khi đang sửa lại chính đề xuất này. Giữ phần nhập của các mục khác.
+    if (!restoreAt && replying?.id === comment.id && replyLocked && !canLeaveSuggestion()) return;
+    saving.current = true;
+    setWorking(true);
+    const pending = toast.loading(restoreAt ? "Đang khôi phục ý kiến…" : "Đang xóa ý kiến…");
+    try {
+      const result = await changeContractCommentVisibility({
+        id, revision, version:comment.version, commentId:comment.id,
+        action:restoreAt ? "restore" : "delete", updatedAt:restoreAt ?? comment.updatedAt,
+      });
+      if (!result.success) {
+        toast.error(result.error);
+        return;
+      }
+      if (restoreAt) {
+        toast.success("Đã khôi phục ý kiến.");
+        return;
+      }
+      setWriting(current => current?.original?.id === comment.id ? undefined : current);
+      setAction(current => current?.type === "comment" && current.parent?.id === comment.id ? undefined : current);
+      setFocus(current => current?.id === comment.id ? undefined : current);
+      toast.success("Đã xóa ý kiến.", {
+        duration: 8000,
+        action: result.updatedAt ? {label:"Hoàn tác", onClick:event => {
+          if (saving.current) {
+            event.preventDefault();
+            toast.info("Hãy đợi thao tác đang lưu hoàn tất rồi bấm Hoàn tác.");
+            return;
+          }
+          void changeComment(comment, result.updatedAt);
+        }} : undefined,
+      });
+    } catch {
+      toast.error("Chưa xác nhận được kết quả. Hãy tải lại hồ sơ để kiểm tra.");
+    } finally {
+      toast.dismiss(pending);
+      saving.current = false;
+      setWorking(false);
+    }
+  }
   function editSuggestion(comment: ContractComment) {
-    if (!latest || !data.canReview || comment.version !== version || !comment.suggestion?.canEdit ||
+    if (!canSuggest || !comments.some(c => c.id === comment.id) || !comment.suggestion?.canEdit ||
         !comment.updatedAt || !comment.anchor?.quote || !canLeaveSuggestion()) return;
     // Giữ nguyên vị trí và mốc cập nhật tại lúc mở, kể cả khi dữ liệu hồ sơ được làm mới.
     setWriting({anchor: comment.anchor, original: {...comment, updatedAt:comment.updatedAt}});
@@ -306,7 +398,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
     if (!multiLineSelection(anchor)) return setWriting(initial);
     const pending = {...initial, loadingQuote:true};
     setWriting(pending);
-    const quote = await getContractWordSelection({id, version, anchor}).catch(() => null);
+    const quote = await getContractWordSelection({id, version:data.version, anchor}).catch(() => null);
     // Không mở lại khung đã hủy hoặc cập nhật nhầm vùng vừa chọn sau đó.
     setWriting(current => current !== pending ? current : quote ? {...next, anchor:{...anchor, quote}} : initial);
   }
@@ -333,7 +425,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
         return;
       }
       const original = writing?.original;
-      const result = await commentContract({id, revision, version, anchor, suggestion:{replacement, reason},
+      const result = await commentContract({id, revision, version:data.version, anchor, suggestion:{replacement, reason},
         ...(original && {edit: {commentId:original.id, updatedAt:original.updatedAt}})});
       if (!result.success) {
         const message = result.fieldErrors?.suggestion?.[0] || result.fieldErrors?.edit?.[0] || result.error;
@@ -381,7 +473,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
         if (warning) toast.warning(decodeURIComponent(warning));
         else toast.success("Đã xuất PDF đi thương thảo.");
       } catch {
-        toast.warning("Đã chốt bản đi thương thảo. Bấm Tải PDF trên thanh công cụ để tải lại.");
+        toast.warning("Đã chốt bản đi thương thảo. Chọn Tệp → Tải PDF để tải lại.");
       }
     } catch {
       setExportError({revision, message:"Chưa xác nhận được kết quả. Hãy kiểm tra kết nối và thử lại."});
@@ -398,11 +490,47 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const stepData = previewBlocked ? {...data, submitBlockedReason:previewBlocked} : data;
   const fileTitle = file && <>
     <FileText aria-hidden className="size-5 shrink-0 text-transfer-ink" />
-    <span className="hidden truncate @min-[6.5rem]/file:block">{file.name}</span>
+    <span className="hidden truncate @min-[6.5rem]/file:block">{legalFile ? documentName : file.name}</span>
   </>;
-  const hasVersions = data.versions.length > 0 && (draft || data.versions.length > 1 || !!mainPrintId);
+  const multipleLegal = data.versions.filter(item => item.legalWord?.draft).length > 1;
+  const versionOptions = data.versions.flatMap(item => {
+    const v = item.version;
+    const legal = (v === data.version ? data.legalWord : undefined) ?? item.legalWord;
+    // Không lặp tệp khi lúc cấp Word chưa có chỉnh sửa nào của cấp trước.
+    const separateIssue = legal?.issued && legal.issued.pdfId !== item.pdfId;
+    const showing = legalView === "issued" && !separateIssue ? "submitted" : legalView;
+    const choice = (kind:NonNullable<Selection["legal"]>, label:string) => ({
+      value:kind + "-" + v, label:multipleLegal && kind !== "submitted" ? label + " · " + contractVersionName(data, v) : label,
+      selected:!print && v === version && kind === showing,
+      current:!draft && !mainPrintId && v === data.version && kind === (data.legalWord?.draft ? "draft" : "submitted"),
+      version:v, kind,
+    });
+    const choices = [choice("submitted", contractVersionName(data, v))];
+    if (legal?.draft && !qrVersion) {
+      if (separateIssue) choices.unshift(choice("issued", "Bản tải về để sửa"));
+      choices.unshift(choice("draft", legal.turnId ? "Bản Pháp chế · Nháp" : "Bản Pháp chế"));
+    }
+    return choices;
+  });
+  function selectVersion(value:string) {
+    const option = versionOptions.find(item => item.value === value);
+    if (option) choose(option.version, false, undefined, option.kind);
+  }
+  const hasVersions = versionOptions.length > 0 && (draft || versionOptions.length > 1 || !!mainPrintId);
+  const panelData = {...data,
+    canComment:negotiating ? canComment : data.canComment && !readingOldQr && !print && !viewingOriginal && (!legalWord?.draft || latest),
+    comments:viewingDraft || (qrVersion && legalWord?.draft) ? comments :
+      draftPdfId ? data.comments.filter(c => c.pdfId !== draftPdfId) : data.comments,
+  };
   const canDownloadPdf = submitted || preview.status === "ready";
   const canDownloadWord = file && file.mime !== "application/pdf";
+  const mergeWord = canSuggest && file?.mime === contractWordType &&
+    comments.some(c => !c.deleted && c.suggestion?.status === "open");
+  const negotiationUpload = negotiationFile && !editingNegotiation;
+  const confirmOverwrite = viewingDraft || comments.some(c => c.canDelete && !c.deleted);
+  const legalMenu = useLegalWordMenu({data, turnId:latest ? currentLegal?.turnId : undefined,
+    busy, canStart:canLeaveSuggestion, setWorking,
+    onSaved:uploaded => uploaded && qrVersion ? showSavedDraft() : reload()});
   const readFile = editable && sourceId && sourceId === data.workingFile?.id
     ? <ContractAi contract={data} fileId={sourceId} autoOpen={autoRead === sourceId} onOpen={() => setAutoRead(undefined)} />
     : null;
@@ -414,10 +542,13 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
       setAction(undefined);
       if (commentId) read(commentId);
     }} />;
-  const changePanel = showChangesTab && <ContractNegotiationChanges
-    source={changes?.source} status={changes?.status}
-    edits={changes?.edits ?? (editingNegotiation ? [] : undefined)}
-    busy={busy} activeId={activeId} original={viewingOriginal} onLocate={locateChange} />;
+  const changeProps = {busy, activeId, original:viewingOriginal, onLocate:locateChange,
+    onCollapse:!collapsed && !writing && activeChange?.after?.length ? collapseInline : undefined};
+  const changePanel = showChangesTab && (changeGroups.length
+    ? <ContractChangeHistory {...changeProps} groups={changeGroups} current={changes} commentId={focus?.id}
+        onNote={note => { if (canLeaveSuggestion()) locate(note); }} />
+    : <ContractNegotiationChanges {...changeProps} title={changeTitle} {...changes}
+        edits={changes?.edits ?? (editingNegotiation ? [] : undefined)} />);
   const currentStep = <CurrentStep data={stepData}
     tools={{editing:editingNegotiation, onStart:canStart ? openNegotiationEditor : undefined, onDraftSaved:showSavedDraft,
       onDiscard:() => { if (canLeaveSuggestion()) setDiscard({revision}); }}}
@@ -441,11 +572,19 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Button asChild variant="ghost" tone="info" className="-ml-3 min-h-10">
             <Link href={data.backHref} onNavigate={e => { if (!canLeaveSuggestion()) e.preventDefault(); }}>
-              <ArrowLeft aria-hidden />Sổ hợp đồng
+              <ArrowLeft aria-hidden />{returnLabel(data.backHref, "Sổ hợp đồng")}
             </Link>
           </Button>
-          <span className="text-muted-foreground">{data.code}</span>
+          <span className="inline-flex items-center gap-0.5 text-muted-foreground">
+            {data.code}{data.isAppendix && " · Phụ lục"}
+            {data.lifecycle && <ContractLifecycleMenu id={id} code={data.code} revision={revision}
+              action={data.lifecycle} beforeAction={canLeaveSuggestion} />}
+          </span>
           <ContractStatusBadge status={data.status} />
+          {!viewingOther && data.deadlines?.map(({ branch, label, due }) =>
+            <time key={branch} dateTime={due} className="font-medium tabular-nums">
+              Hạn {label && label + " · "}{formatDeadline.format(new Date(due))}
+            </time>)}
           {!initialDraft && draft && data.workingFile ? <span className="text-muted-foreground">
             {pendingName} · Chưa trình
           </span> : data.version > 0 && <span className="text-muted-foreground">
@@ -458,6 +597,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
             {summary && <p className="text-sm text-muted-foreground">{summary}</p>}
           </div>
           {editable && <ContractDraftDialog backHref={data.backHref} initialApprovalRoute={data.approvalRoute}
+            isAppendix={data.isAppendix} parent={data.appendixParent}
             draft={{ id, revision, title, number, type, partner, taxCode, amount, currency: currency || "VND", signedOn, validFrom, validTo }} />}
         </div>
       </header>
@@ -476,9 +616,10 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
             showChanges={latest && (confirming || (editable && data.status === "BO_SUNG"))}
             getPosition={getPosition} onPosition={rememberPosition}
             zoom={zooms[previewId] ?? 100} onZoom={zoom => setZooms(prev => ({...prev, [previewId]: zoom}))}
-            canComment={data.canComment && latest && !editingNegotiation} comments={editingNegotiation ? [] : comments} commentRoleCode={data.commentRoleCode}
-            change={activeChange} negotiating={editingNegotiation} negotiationEdits={data.negotiationDraft?.edits}
-            canSuggest={editingNegotiation || (data.canReview && latest)} busy={busy} writing={writing} onWritingChange={changeWriting}
+            canComment={canComment && !editingNegotiation} comments={editingNegotiation ? [] : comments} commentRoleCode={data.commentRoleCode}
+            changes={displayedChanges} change={activeChange} changeTitle={changeTitle} readingChanges={tab === "changes"}
+            negotiating={editingNegotiation} negotiationEdits={data.negotiationDraft?.edits}
+            canSuggest={editingNegotiation || canSuggest} busy={busy} writing={writing} onWritingChange={changeWriting}
             onEdit={editSuggestion}
             onDiscardEdit={editingNegotiation ? discardDraftEdit : undefined}
             onReply={commentId => {
@@ -486,13 +627,17 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
               if (parent) replyTo(parent);
             }}
             onSuggest={saveSuggestion}
-            focus={focus}
+            focus={focus} collapsed={collapsed} onCollapse={collapseInline}
             onRead={read} onMark={anchor => {
               if (canLeaveSuggestion()) setAction({type:"comment", anchor});
             }}
             fileSelector={<h2 className="@container/file min-w-10 flex-1 text-sm font-semibold">
-              {hasVersions ? <Select disabled={busy} value={print ? "print-" + print.id : String(version)}
-                onValueChange={value => value.startsWith("print-") ? choose(currentVersion, false, Number(value.slice(6))) : choose(Number(value))}>
+              {hasVersions ? <Select disabled={busy} value={print ? "print-" + print.id : versionOptions.find(item => item.selected)?.value ?? "0"}
+                onValueChange={value => {
+                  if (value.startsWith("print-")) choose(currentVersion, false, Number(value.slice(6)));
+                  else if (value === "0") choose(0);
+                  else selectVersion(value);
+                }}>
                 <SelectTrigger aria-label="Chọn phiên bản" aria-description={file.name} title={file.name}
                   className="min-h-10 w-full justify-start gap-0 border-0 px-0.5 font-semibold shadow-none hover:bg-control-hover @min-[6.5rem]/file:gap-1 @min-[6.5rem]/file:px-2">
                   {fileTitle}
@@ -507,8 +652,8 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
                       {index ? "Đính kèm trình ký " + index : "Bản trình ký"}
                     </SelectItem>)}
                     {draft && <SelectItem value="0" className="min-h-10">{pendingName} · Chưa trình</SelectItem>}
-                    {data.versions.map(item => <SelectItem key={item.version} value={String(item.version)} className="min-h-10">
-                      {contractVersionName(data, item.version)}{!draft && !mainPrintId && item.version === data.version && " · Hiện tại"}
+                    {versionOptions.map(item => <SelectItem key={item.value} value={item.value} className="min-h-10 whitespace-normal">
+                      {item.label}{item.current && " · Hiện tại"}
                     </SelectItem>)}
                   </SelectGroup>
                 </SelectContent>
@@ -525,16 +670,27 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
               <span className="text-xs text-muted-foreground">Đã khóa tệp gốc</span>
               {readFile}
             </>}
-            downloads={(canDownloadPdf || canDownloadWord) && <>
+            wordDownload={legalMenu.download || (canDownloadWord && <Button asChild tone="info" variant="ghost" className="min-h-10 justify-start">
+              <a href={`/api/contracts/${id}/files/${sourceId}${mergeWord ? "?merge=1&revision=" + revision : ""}`} download><Download aria-hidden />Tải Word</a>
+            </Button>)}
+            fileActions={(canDownloadPdf || legalMenu.actions || negotiationUpload || attachments.uploadAction) && <>
+              {legalMenu.actions}
+              {negotiationUpload && <PopoverPrimitive.Close asChild>
+                <Button variant="ghost" tone="info" className="min-h-10 justify-start" disabled={busy}
+                  onClick={() => { if (canLeaveSuggestion()) negotiationInput.current?.click(); }}>
+                  <FileUp aria-hidden />{viewingDraft ? "Thay bản nháp" : "Tải bản sau thương thảo lên"}
+                </Button>
+              </PopoverPrimitive.Close>}
               {canDownloadPdf && <Button asChild variant="ghost" tone="info" className="min-h-10 justify-start">
                 <a href={`/api/contracts/${id}/files/${previewId}?preview=1`} download={file.name.replace(/\.docx$/i, ".pdf")}>
-                  <Download aria-hidden />Tải PDF{confirming && latest && " gốc"}
+                  <Download aria-hidden />Tải PDF{confirming && latest && !legalFile && " gốc"}
                 </a>
               </Button>}
-              {canDownloadWord && <Button asChild variant="ghost" className="min-h-10 justify-start">
-                <a href={`/api/contracts/${id}/files/${sourceId}`} download><Download aria-hidden />Tải Word</a>
-              </Button>}
+              {attachments.uploadAction}
             </>}>
+            {negotiationUpload && <ContractFilePicker contractId={id} revision={revision} negotiatedVersion={data.version}
+              menuInput={negotiationInput} confirmOverwrite={confirmOverwrite} replacing={false}
+              disabled={busy} onWorking={setWorking} onImported={showSavedDraft} />}
             {editable && !initialDraft && <div className="flex flex-wrap gap-2 px-3 py-2 sm:px-4">
               {readFile}
               {filePicker}
@@ -546,7 +702,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
               <QrCode aria-hidden className="size-4 shrink-0" />
               {print ? print.id === mainPrintId ? "Bản trình ký" : "Tệp đính kèm trình ký" : documentName} · Mở từ mã QR{readingOldQr && " · Chỉ xem"}
             </div> : viewingOther && !editingNegotiation && <div className="flex flex-wrap items-center justify-between gap-x-2 border-t bg-muted/60 px-4 py-1.5 text-sm">
-              <span>Đang xem {documentName.toLowerCase()}.{tab !== "info" && submitted?.snapshot.title !== undefined && " Mở thẻ Thông tin để xem dữ liệu của phiên bản này."}</span>
+              <span>Đang xem {documentName.replace(/^Bản/, "bản")}.{tab !== "info" && submitted?.snapshot.title !== undefined && " Mở thẻ Thông tin để xem dữ liệu của phiên bản này."}</span>
               {previewBlocked && <ContractPreviewSync compact preview={preview} reload={reload} />}
             </div>}
           </ContractPdf> : <div className="p-3 sm:p-4">
@@ -554,7 +710,9 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
               <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-status-progress-soft text-status-progress-ink">
                 <FileUp className="size-7" aria-hidden />
               </span>
-              <h2 className="text-lg font-semibold">{editable ? "Thêm văn bản hợp đồng" : "Chưa có văn bản hợp đồng"}</h2>
+              <h2 className="text-lg font-semibold">
+                {editable ? "Thêm văn bản" : "Chưa có văn bản"} {data.isAppendix ? "phụ lục" : "hợp đồng"}
+              </h2>
               {editable && <>
                 <p className="mt-1.5 text-sm text-muted-foreground">Word (.docx) hoặc PDF · Tối đa 10 MB</p>
                 <div className="mt-5 flex max-w-full flex-wrap justify-center gap-2">{filePicker}</div>
@@ -567,15 +725,22 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
         </Card>
         <div className="contents min-w-0 flex-col gap-3 @min-[55rem]:sticky @min-[55rem]:top-[var(--reader-top)] @min-[55rem]:flex @min-[55rem]:max-h-[calc(100dvh-5.5rem)]">
           {currentStep}
-          <ContractReviewPanel changes={changePanel} data={readingOldQr || print || viewingOriginal ? {...data, canComment:false} : data} version={version} onVersion={choose} tab={tab} onTab={setTab}
+          <ContractReviewPanel changes={changePanel} data={panelData} attachments={attachments.section} canLeaveSuggestion={canLeaveSuggestion}
+            versionOptions={versionOptions} onSelectVersion={selectVersion} version={version} onVersion={choose} tab={tab}
+            onTab={next => {
+              // Mở tab bằng tay không phát lại lần chọn vùng trước đó trên PDF.
+              if (next === "comments" && !replying && focus?.id) setFocus(undefined);
+              setTab(next);
+            }}
+            legalDraftId={legalWord?.draft?.pdfId} activePdfId={previewId}
             printId={print?.id} onPrintFile={fileId => choose(currentVersion, false, fileId)}
-            busy={busy} onEdit={editSuggestion} onReply={replyTo}
+            busy={busy} onEdit={editSuggestion} onReply={replyTo} onDelete={comment => void changeComment(comment)}
             reply={replying && {id:replying.id, form:actionForm}}
             onComment={() => {
               if (canLeaveSuggestion()) setAction({type:"comment"});
             }} focus={focus}
             onLocate={comment => {
-              if (canLeaveSuggestion(true)) locate(comment);
+              if (canLeaveSuggestion(!legalWord?.draft || comments.some(c => c.id === comment.id))) locate(comment);
             }} />
         </div>
       </div>}
@@ -587,6 +752,8 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
         className="fixed right-3 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-30 rounded-full bg-card/85 text-muted-foreground opacity-75 shadow-sm backdrop-blur-sm hover:bg-card hover:text-foreground hover:opacity-100 focus-visible:opacity-100 md:right-2 md:size-8">
         <ArrowUp aria-hidden />
       </Button>}
+      {attachments.picker}
+      {legalMenu.overwriteDialog}
       {!replying && actionForm}
       {discard && <DiscardNegotiationDialog edit={discard.edit} wordSource={file?.mime === contractWordType} last={data.negotiationDraft?.edits.length === 1}
         busy={busy} onClose={() => setDiscard(undefined)} onConfirm={removeNegotiationChange} />}
@@ -604,11 +771,31 @@ type ExportProps = {busy: boolean; exporting: boolean; onExport: () => void; exp
 
 function CurrentStep({data, tools, latest, previousQr, viewingOther, onAction, goBack, printId, fromQr, showingReport, toggleReport, ...exportProps}:
   StepProps & ExportProps & {tools:NegotiationTools; latest:boolean; previousQr?: number; printId?: number; fromQr: boolean; showingReport:boolean; toggleReport:()=>void}) {
+  const inactive = inactiveContractStep(data);
+  if (inactive) {
+    const shelved = data.status === "DA_CAT";
+    const Icon = shelved ? Archive : CircleStop;
+    return <section aria-label="Bước hiện tại" className={cn("order-first flex min-w-0 items-start gap-2.5 rounded-xl border p-3 text-sm",
+      shelved ? "bg-muted/50" : "border-negative/25 bg-negative/5")}>
+      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", shelved ? "text-muted-foreground" : "text-negative-ink")} />
+      <div className="min-w-0 space-y-1">
+        <h2 className={cn("font-semibold", !shelved && "text-negative-ink")}>{inactive.title}</h2>
+        {data.lifecycle === "resume" && <p>Chọn ⋯ cạnh mã hồ sơ để làm tiếp.</p>}
+        {inactive.time && <p className="text-muted-foreground">
+          {inactive.actor && inactive.actor + " · "}<time dateTime={inactive.time}>{formatContractDate(inactive.time, true)}</time>
+        </p>}
+        {inactive.reason && <p className="line-clamp-2">{inactive.reason}</p>}
+        {viewingOther && <Button variant="outline" tone="info" className="min-h-10" onClick={goBack}>
+          <RotateCcw aria-hidden />Về bản gần nhất
+        </Button>}
+      </div>
+    </section>;
+  }
   const returned = data.status === "BO_SUNG" || data.phase4?.required || data.status === "CHO_XAC_NHAN_LAI" ||
     (data.status === "CHO_LUU_TRU" && data.archive?.report && (data.archive.report.blocked || archiveReasonRequired(data.archive.report)));
   const current = data.status === "HOAN_THANH" && data.archive?.scan ? "bản quét đã lưu"
     : data.signing?.files.length ? "bản trình ký" : data.hasSupplementFile ? "bản bổ sung"
-    : data.canNegotiate && data.phase4?.stage === "external" ? "bản sau thương thảo" : contractVersionName(data).toLowerCase();
+    : data.canNegotiate && data.phase4?.stage === "external" ? "bản sau thương thảo" : reviewDocumentName(data).replace(/^Bản/, "bản");
   const blockedApproval = reviewBlockedReason(data);
   const content = previousQr ? <>
       <p className="text-sm"><strong>Đang xem {contractVersionName(data, previousQr).toLowerCase()}{data.signing?.files.length ? " trước khi ký nháy" : ""}.</strong> Bản hiện tại của hồ sơ là {current}.</p>
@@ -661,14 +848,15 @@ function InitialStep({data, viewingOther, onAction, goBack, blockedApproval, bus
   const readyDraft = data.status === "NHAP" && data.canEdit && data.workingFile && !data.submitBlockedReason;
   const heading = readyDraft ? recipient
     : returned ? (data.canEdit ? "Bạn cần bổ sung hồ sơ" : data.author + " cần bổ sung hồ sơ")
-    : draft ? (data.canEdit ? "Bạn đang soạn hợp đồng" : data.author + " đang soạn hợp đồng")
+    : draft ? `${data.canEdit ? "Bạn" : data.author} đang soạn ${data.isAppendix ? "phụ lục" : "hợp đồng"}`
     : data.canReview && assessment ? assessment.title
     : data.canReview ? "Đến lượt bạn duyệt " + contractVersionName(data).toLowerCase()
     : approvers ? "Đang chờ " + approvers : CONTRACT_STATUS[data.status];
   const automatic = !manager ? "Các bước duyệt nội bộ sẽ được tự động ghi nhận."
     : autoKhdt ? "Tự duyệt lượt Trưởng phòng KHĐT." : null;
   const next = draft && data.canEdit
-    ? !data.workingFile ? "Nhập tên hợp đồng và chọn tệp Word hoặc PDF để trình duyệt."
+    ? !data.workingFile ? (data.isAppendix ? "Chọn tệp Word hoặc PDF của phụ lục để trình duyệt."
+      : "Nhập tên hợp đồng và chọn tệp Word hoặc PDF để trình duyệt.")
       : data.submitBlockedReason || (returned ? [automatic, recipient].filter(Boolean).join(" ") : automatic)
     : blockedApproval ? null
     : data.status === "CHO_TRUONG_BO_PHAN" ? "Duyệt xong sẽ chuyển đến Trưởng phòng."
@@ -676,7 +864,7 @@ function InitialStep({data, viewingOther, onAction, goBack, blockedApproval, bus
     : data.status === "CHO_TRUONG_PHONG" || data.status === "CHO_DUYET_BQLDA" ? "Duyệt xong sẽ chuyển đến Pháp chế."
     : data.canRecall ? "Bạn có thể thu hồi hoặc giao lại trước khi người nhận kết luận."
     : assessment?.nextRole ? "Sau khi duyệt, hồ sơ sẽ chuyển đến " + assessment.nextRole + "."
-    : assessment ? contractVersionName(data) + " · Đợt " + data.round
+    : assessment ? reviewDocumentName(data) + " · Đợt " + data.round
     : null;
   return <>
     <div className="flex min-w-0 gap-3">
@@ -690,7 +878,8 @@ function InitialStep({data, viewingOther, onAction, goBack, blockedApproval, bus
         {request && <p className="whitespace-pre-line @max-[55rem]:max-h-24 @max-[55rem]:overflow-y-auto">{request.role} · {request.actor || request.recipient} · {request.reason}</p>}
         {next && <p>{next}</p>}
         {returned && data.canEdit && data.workingFile && <p className="text-muted-foreground">
-          {data.mandatoryChanges ? <>Trình lại với toàn bộ {data.mandatoryChanges} chỉnh sửa.</>
+          {data.legalWord?.draft ? <>Trình lại với bản Pháp chế{data.mandatoryChanges ? " và các chỉnh sửa đã ghi" : ""}.</>
+            : data.mandatoryChanges ? <>Trình lại với toàn bộ {data.mandatoryChanges} chỉnh sửa.</>
             : data.hasSupplementFile ? "Hồ sơ sẽ được duyệt lại từ đầu trên bản bổ sung."
             : "Bạn có thể giải trình khi trình lại hoặc tải bản bổ sung nếu văn bản thay đổi."}
         </p>}
@@ -699,7 +888,7 @@ function InitialStep({data, viewingOther, onAction, goBack, blockedApproval, bus
       </div>
     </div>
     {viewingOther ? <Button variant="outline" tone="info" className="min-h-10" onClick={goBack}>
-      <RotateCcw aria-hidden />{returned && data.hasSupplementFile ? "Về bản bổ sung" : "Về " + contractVersionName(data).toLowerCase()}
+      <RotateCcw aria-hidden />{returned && data.hasSupplementFile ? "Về bản bổ sung" : "Về " + reviewDocumentName(data).replace(/^Bản/, "bản")}
     </Button> : data.canEdit && data.workingFile ?
       <Button tone="info" disabled={busy || !!data.submitBlockedReason} onClick={() => onAction({type:"submit"})}>
         <Send aria-hidden />{returned ? "Trình lại" : "Trình duyệt"}

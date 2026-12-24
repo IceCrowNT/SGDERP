@@ -122,7 +122,7 @@ function Branch({ progress: p, expanded }: Props) {
           ? "w-fit px-2 py-2 @min-[42rem]:col-start-2 @min-[42rem]:px-4 @min-[58rem]:flex-row"
           : "w-[93%]")} />
       {expanded && <div data-step="edits" className={cn(labelClass, "col-start-2 row-start-2 text-warning-ink @min-[42rem]:col-start-1 @min-[42rem]:row-start-1 @min-[42rem]:mt-16")}>
-        Yêu cầu sửa
+        Trả về thương thảo
       </div>}
     </div>
     {expanded && <ul aria-label="Bốn vai trò duyệt đồng thời" className="mx-auto mt-8 grid grid-cols-4 gap-1 @min-[42rem]:w-[84%] @min-[42rem]:gap-x-[2.4%]">

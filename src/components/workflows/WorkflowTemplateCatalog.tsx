@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import { Ban, Check, ChevronDown, ChevronRight, Copy, FilePlus2, GitBranch, MoreHorizontal, Pencil, Plus, Search } from "lucide-react";
+import { Ban, Check, ChevronDown, ChevronRight, Copy, FilePlus2, GitBranch, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import type { getWorkflowWorkspace } from "@/actions/workflow";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { matchesSearchText } from "@/lib/search-text";
 import type { WorkflowCatalogFilter } from "@/lib/workflow-navigation";
+import type { WorkflowTemplateCommand } from "@/lib/validations/workflow";
 import { cn } from "@/lib/utils";
 import { diagramForLegacyTemplate } from "@/lib/workflow-diagram";
 import { WORKFLOW_STATUS } from "@/lib/workflow-labels";
@@ -18,10 +19,11 @@ import { WorkflowRunDiagram, templateNodeSubtitle } from "./WorkflowRunDiagram";
 type Workspace = Extract<Awaited<ReturnType<typeof getWorkflowWorkspace>>, { success: true }>;
 type Template = Workspace["templates"][number];
 const statusFilters = {
-  ALL: "Tất cả trạng thái",
+  ACTIVE: "Đang dùng và nháp",
   PUBLISHED: "Đang phát hành",
   DRAFT: "Có bản nháp",
   RETIRED: "Đã ngừng dùng",
+  ALL: "Tất cả trạng thái",
 } as const;
 type CatalogProps = {
   templates: Template[];
@@ -31,11 +33,11 @@ type CatalogProps = {
   ready: boolean;
   initialTemplateId?: number;
   initialFilter?: WorkflowCatalogFilter;
-  onFilterChange: (value: WorkflowCatalogFilter) => void;
+  onFilterChange: (value: WorkflowCatalogFilter, linkedId?: number) => void;
   onCreateTemplate: () => void;
   onUseTemplate: (id: number, filters: WorkflowCatalogFilter) => void;
   onEdit: (template: Template) => void;
-  onCommand: (template: Template, command: "PUBLISH" | "RETIRE" | "COPY") => void;
+  onCommand: (template: Template, command: WorkflowTemplateCommand) => void;
 };
 
 function groupTemplates(templates: Template[]) {
@@ -86,14 +88,20 @@ function VersionDetail({ versions, template, rowName, people, canDesign, ready, 
         {template.status !== "DRAFT" && <Button type="button" variant="outline" className="min-h-10" disabled={!ready} onClick={() => onCommand(template, "COPY")}>
           <Copy aria-hidden="true" />Tạo phiên bản mới
         </Button>}
-        {template.status !== "RETIRED" && <DropdownMenu>
+        {(template.status !== "RETIRED" || template.canDelete) && <DropdownMenu>
           <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon-lg" disabled={!ready} aria-label={`Thao tác với phiên bản v${template.revision}`}>
             <MoreHorizontal aria-hidden="true" />
           </Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {template.status === "DRAFT"
-              ? <DropdownMenuItem className="min-h-10" onSelect={() => onCommand(template, "COPY")}><Copy aria-hidden="true" />Tạo phiên bản mới</DropdownMenuItem>
-              : <DropdownMenuItem className="min-h-10" variant="destructive" onSelect={() => onCommand(template, "RETIRE")}><Ban aria-hidden="true" />Ngừng dùng</DropdownMenuItem>}
+            {template.status === "DRAFT" && <DropdownMenuItem className="min-h-10" onSelect={() => onCommand(template, "COPY")}>
+              <Copy aria-hidden="true" />Tạo phiên bản mới
+            </DropdownMenuItem>}
+            {template.status === "PUBLISHED" && <DropdownMenuItem className="min-h-10" onSelect={() => onCommand(template, "RETIRE")}>
+              <Ban aria-hidden="true" />Ngừng dùng
+            </DropdownMenuItem>}
+            {template.canDelete && <DropdownMenuItem className="min-h-10" variant="destructive" onSelect={() => onCommand(template, "DELETE")}>
+              <Trash2 aria-hidden="true" />Xóa vĩnh viễn
+            </DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>}
       </div>}
@@ -116,13 +124,22 @@ export function WorkflowTemplateCatalog({
   templates, people, canDesign, canCreate, ready, initialTemplateId, initialFilter, onFilterChange, onCreateTemplate, onUseTemplate, onEdit, onCommand,
 }: CatalogProps) {
   const [query, setQuery] = useState(initialFilter?.query ?? "");
-  const [filter, setFilter] = useState<keyof typeof statusFilters>(canDesign ? initialFilter?.status ?? "ALL" : "ALL");
-  const [selectedId, setSelectedId] = useState<number | null>(initialTemplateId ?? null);
   const groups = useMemo(() => groupTemplates(templates), [templates]);
+  const [filter, setFilter] = useState<keyof typeof statusFilters>(() => {
+    if (!canDesign) return "ACTIVE";
+    const status = initialFilter?.status ?? "ACTIVE";
+    if (status === "ACTIVE" && initialTemplateId && groups.some(group =>
+      !group.published && !group.drafts.length && group.versions.some(version => version.id === initialTemplateId)
+    )) return "RETIRED";
+    return status;
+  });
+  const [selectedId, setSelectedId] = useState<number | null>(initialTemplateId ?? null);
   const rows = groups.flatMap(group => {
     const current = group.published ?? group.drafts[0] ?? group.versions[0];
     const preferred = filter === "DRAFT" ? group.drafts[0] : current;
-    if (!preferred || (filter === "PUBLISHED" && !group.published) || (filter === "RETIRED" && (group.published || group.drafts.length))) return [];
+    if (!preferred || (filter === "PUBLISHED" && !group.published)) return [];
+    if (filter === "ACTIVE" && current.status === "RETIRED") return [];
+    if (filter === "RETIRED" && current.status !== "RETIRED") return [];
     const candidateVersions = filter === "DRAFT" ? group.drafts : filter === "PUBLISHED" ? [preferred] : group.versions;
     const matches = (template: Template) => matchesSearchText(`${template.name} ${template.code}`, query);
     const matched = matches(current) || matches(preferred) ? preferred : candidateVersions.find(matches);
@@ -147,7 +164,7 @@ export function WorkflowTemplateCatalog({
             value={query} onChange={event => {
               setQuery(event.target.value);
               setSelectedId(null);
-              onFilterChange({ query: event.target.value, status: filter });
+              onFilterChange({ query: event.target.value, status: filter }, initialTemplateId);
             }} />
         </div>
         {canDesign && <Select value={filter} onValueChange={value => {

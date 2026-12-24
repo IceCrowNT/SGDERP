@@ -20,7 +20,7 @@ import type {
 import { WorkflowCommandSchema } from "@/lib/validations/workflow";
 import { WORKFLOW_STATUS, WORKFLOW_EVENTS } from "@/lib/workflow-labels";
 import { workflowCommandTones } from "./workflow-command-tones";
-import { diagramActionChoices, type WorkflowFormField } from "@/lib/workflow-diagram";
+import { completesParallelJoin, diagramActionChoices, nextAssignmentTargets, type WorkflowFormField } from "@/lib/workflow-diagram";
 import { isWorkflowQrSignatureEvent, requiresWorkflowQrSignature, workflowQrSignatureActionLabel } from "@/lib/workflow-qr-signature";
 import { workflowSignatureSlots } from "@/lib/workflow-signatures";
 import { Button, type ButtonTone } from "@/components/ui/button";
@@ -94,6 +94,15 @@ export function WorkflowDetail({
   const [selectedStepId, setSelectedStepId] = useState<number | null>(null);
   const [editsByStepVersion, setEditsByStepVersion] = useState<Record<string, Record<string, string>>>({});
   const activeSteps = r.steps.filter(b => ["PENDING", "BLOCKED"].includes(b.status));
+  const activeStepLabel = (step: typeof activeSteps[number]) => {
+    if (!activeSteps.some(other => other.id !== step.id && other.name === step.name)) return step.name;
+    const branches = r.parallelRounds.find(round => !round.closed && round.branches.some(b => b.id === step.branchId))?.branches;
+    const branch = branches?.find(b => b.id === step.branchId);
+    if (!branch || !branches) return step.name;
+    const label = branch.name !== step.name && !branches.some(b => b.id !== branch.id && b.name === branch.name)
+      ? branch.name : `Nhánh ${branches.indexOf(branch) + 1}`;
+    return `${label} · ${step.name}`;
+  };
   const active = activeSteps.find(b => b.id === selectedStepId)
     ?? activeSteps.find(b => b.employeeId === data.employeeId && b.status === "PENDING" && !b.issue)
     ?? activeSteps.find(b => b.employeeId === data.employeeId) ?? activeSteps[0];
@@ -105,7 +114,8 @@ export function WorkflowDetail({
   }, [selected]);
   const diagram = r.template.diagram;
   const activeNode = diagram?.nodes.find(node => node.id === active?.nodeId);
-  const startFields = diagram?.nodes.find(node => node.kind === "START")?.formFields ?? [];
+  const startNode = diagram?.nodes.find(node => node.kind === "START");
+  const startFields = startNode?.formFields ?? [];
   const stepFields = activeNode?.formFields ?? [];
   const activeStepKey = active && `${r.id}/${active.id}/${active.version}`;
   const stepForm = useForm<WorkflowCommandInput>({
@@ -145,6 +155,20 @@ export function WorkflowDetail({
     !detailText(event, "requiredNoteLabel") && Boolean(event.reason)
   ).at(-1) : undefined;
   const command = selected?.command;
+  const routeId = command === "SUBMIT" ? diagram?.edges.find(edge => edge.from === startNode?.id)?.id : selectedEdge?.id;
+  const assignmentTargets = diagram && routeId
+    ? nextAssignmentTargets(diagram, routeId, completesParallelJoin(r.parallelRounds, active?.branchId)).map(node => {
+        const option = r.assignmentOptions.find(item => item.nodeId === node.id);
+        const branch = diagram.edges.find(edge => edge.to === node.id &&
+          diagram.nodes.some(source => source.id === edge.from && source.kind === "PARALLEL_SPLIT"));
+        const label = branch?.label.trim();
+        return {
+          nodeId: node.id,
+          name: label && label !== node.name ? `${label} · ${node.name}` : node.name,
+          people: option?.people ?? [],
+        };
+      })
+    : [];
   const act = (cmd: Command, {
     label = labels[cmd], tone = workflowCommandTones[cmd], primary = cmd === "SUBMIT" || tone === "positive", ...options
   }: ActionOptions = {}) => (
@@ -216,7 +240,7 @@ export function WorkflowDetail({
                   setSelectedStepId(step.id);
                   setSelected(null);
                 }}>
-                {step.name} · {step.employeeName || "Chờ phân công"}{step.issue ? " · Cần điều phối" : ""}
+                {activeStepLabel(step)} · {step.employeeName || "Chờ phân công"}{step.issue ? " · Cần điều phối" : ""}
               </Button>)}</div>
             </div>}
             {terminal ? (
@@ -247,7 +271,7 @@ export function WorkflowDetail({
             ) : active ? (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">{active.issue ? "Cần điều phối" : mayDecide ? "Đến lượt bạn" : "Bước hiện tại"}</p>
-                <h2 className="break-words text-lg font-semibold">{active.name}</h2>
+                <h2 className="break-words text-lg font-semibold">{activeStepLabel(active)}</h2>
                 <p className="flex items-center gap-2 text-sm">
                   <UserRound aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                   {active.employeeName || "Chờ phân công"}
@@ -311,6 +335,7 @@ export function WorkflowDetail({
                   formAnswers={command === "FOLLOW_EDGE" && stepFields.length ? stepAnswers : undefined}
                   reasonRequired={selected.reasonRequired}
                   submitLabel={selected.label}
+                  assignmentTargets={assignmentTargets}
                   tone={selected.tone}
                   people={workspace.people}
                   blocked={!ready}

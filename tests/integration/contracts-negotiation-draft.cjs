@@ -22,6 +22,7 @@ module.exports = function registerNegotiationDraftTests({
     form.set("revision", String(h.revision));
     form.set("requestId", requestId);
     form.set("purpose", "negotiated");
+    if(h.phase4.stage==="external" && h.negotiationDraft?.source==="word") form.set("overwrite","true");
     form.set("file", new File([file], "Đối tác gửi lại.docx"));
     return actor.as(() => importContractFile(form));
   };
@@ -110,8 +111,7 @@ module.exports = function registerNegotiationDraftTests({
     ok(await suggest(legal, pc, await wordAnchor(pc, "12 Nguyễn Trãi"), "18 Lê Lợi"));
     for (const actor of [legal, chief, accounting]) ok(await decide(actor, await detail(actor, id)));
     const before = await detail(head, id);
-    fails(await change(head, before, save(await wordAnchor(before, "30 ngày"), "45 ngày")));
-    ok(await negotiate(head, before, null, { decision: "seal" }));
+    assert.equal(before.phase4.stage,"ready");
 
     const sealed = await detail(head, id);
     const base = sealed.versions[0];
@@ -216,7 +216,7 @@ module.exports = function registerNegotiationDraftTests({
     const joined = "Quy định chung Điều khoản riêng";
     ok(await suggest(legal, pc, {...input.anchor, quote: selected}, joined));
     for (const actor of [legal, chief, accounting]) ok(await decide(actor, await detail(actor, id)));
-    ok(await negotiate(head, await detail(head, id), null, { decision: "seal" }));
+    fails(await negotiate(head, await detail(head, id), null, { decision: "seal" }));
     const sealed = await detail(head, id);
     const source = await wordXml(sealed.versions[0].sourceId);
     assert.equal(source.match(/<w:numPr>/g).length, 1);

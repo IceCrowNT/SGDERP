@@ -24,6 +24,13 @@ const localZone = "Asia/Ho_Chi_Minh";
 const calendarDay = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeZone: localZone });
 const hourMinute = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: localZone });
 const fullTime = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: localZone });
+const filters = {
+  all: { label: "Tất cả", empty: "Chưa có thông báo." },
+  new: { label: "Việc mới", empty: "Chưa có việc mới." },
+  upcoming: { label: "Sắp đến hạn", empty: "Không có việc sắp đến hạn." },
+  overdue: { label: "Quá hạn", empty: "Không có việc quá hạn." },
+} as const;
+type Filter = keyof typeof filters;
 
 function noticeTime(value: Date | string) {
   const date = new Date(value);
@@ -38,7 +45,7 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
   const [data, setData] = useState<Data | null>(null);
   const [page, setPage] = useState(1);
   const [throughId, setThroughId] = useState<number>();
-  const [onlyActionable, setOnlyActionable] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
@@ -125,7 +132,8 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
           if (count > 1) {
             setPage(1);
             setThroughId(undefined);
-            setOnlyActionable(false);
+            setFilter("all");
+            setData(null);
             setOpen(true);
             return;
           }
@@ -166,7 +174,7 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
     let alive = true;
     async function load() {
       try {
-        const result = await getAccountNotifications(page, accountId, onlyActionable, throughId);
+        const result = await getAccountNotifications(page, accountId, filter, throughId);
         if (!alive) return;
         if (result.success) {
           const lastPage = Math.max(1, Math.ceil(result.total / 20));
@@ -188,11 +196,12 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
     }
     void load();
     return () => { alive = false; };
-  }, [accountId, open, page, revision, toastId, onlyActionable, throughId]);
+  }, [accountId, open, page, revision, toastId, filter, throughId]);
 
   function changePage(next: number) {
     setThroughId(next === 1 ? undefined : data?.throughId);
     setPage(next);
+    setError("");
     setData(null);
   }
 
@@ -227,11 +236,11 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
       <PopoverContent
         aria-label="Thông báo"
         align="end"
-        className="max-h-[min(70dvh,36rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto px-3 py-2"
+        className="max-h-[min(70dvh,36rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto px-3 py-2"
       >
         <div className="flex items-center gap-1">
           <h2 className="mr-auto font-semibold">Thông báo</h2>
-          {Boolean(data?.unread && !onlyActionable) && (
+          {Boolean(data?.unread && filter === "all") && (
             <Button
               variant="ghost" size="icon" className="size-10 shrink-0"
               aria-label="Đánh dấu tất cả đã đọc" title="Đánh dấu tất cả đã đọc"
@@ -251,18 +260,19 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
             {sound ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
           </Button>
         </div>
-        <div role="group" aria-label="Lọc thông báo" className="mb-1 flex gap-1 border-b pb-2">
-          {([false, true] as const).map(filter => (
+        <div role="group" aria-label="Lọc thông báo" className="mb-1 grid grid-cols-2 gap-1 border-b pb-2 min-[480px]:grid-cols-[auto_auto_auto_auto]">
+          {(Object.keys(filters) as Filter[]).map(key => (
             <Button
-              key={String(filter)} size="sm" className="min-h-10" variant={filter === onlyActionable ? "secondary" : "ghost"}
-              aria-pressed={filter === onlyActionable}
+              key={key} size="sm" className="h-auto min-h-10 px-2 whitespace-normal aria-pressed:font-semibold"
+              variant={key === filter ? "secondary" : "ghost"}
+              aria-pressed={key === filter}
               onClick={() => {
-                if (filter === onlyActionable) return;
-                setOnlyActionable(filter);
+                if (key === filter) return;
+                setFilter(key);
                 changePage(1);
               }}
             >
-              {filter ? "Cần bạn xử lý" : "Tất cả"}
+              {filters[key].label}
             </Button>
           ))}
         </div>
@@ -280,8 +290,8 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
         )}
         {!data && !error && <p role="status">Đang tải thông báo…</p>}
         {data?.rows.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            {onlyActionable ? "Chưa có thông báo nào cần bạn xử lý." : "Chưa có thông báo."}
+          <p role="status" className="py-4 text-center text-sm text-muted-foreground">
+            {filters[filter].empty}
           </p>
         )}
         <ul className="divide-y">
@@ -314,6 +324,7 @@ export function AccountNotifications({ accountId, returnHref }: { accountId: num
                 )}
                 <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
                   {(n.actionLabel || n.summary) && <span>{n.actionLabel ?? n.summary}</span>}
+                  {"dueLabel" in n && n.dueLabel && <span>Hạn {n.dueLabel}</span>}
                   {n.actionLabel && n.summary && <span className="sr-only">{n.summary}</span>}
                   <time dateTime={new Date(n.created_at).toISOString()} title={fullTime.format(new Date(n.created_at))}>
                     <span aria-hidden="true">{noticeTime(n.created_at)}</span>

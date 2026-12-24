@@ -370,13 +370,13 @@ test("the header bell alerts once for a new task, honors sound preferences, and 
   test.setTimeout(180000);
   const bell = (tab: Page) => tab.getByRole("button", { name: /^Thông báo/ });
   const newNotice = (tab: Page) => tab.locator("[data-sonner-toast]").filter({ hasText: "Chờ bạn nhận việc" });
-  type AudioProbe = Window & { qaNoticeAudio?: AudioContext; qaNoticeSounds?: number };
+  type AudioProbe = Window & { qaNoticeAudio?: AudioContext; qaNoticeSounds?: number; qaNoticeDuration?: number };
   const readSounds = (tab: Page) => tab.evaluate(() => (window as AudioProbe).qaNoticeSounds ?? 0);
   const savedUnread = () => db.thong_bao_cong_viec.count({
     where: { company_id: fixture.companyId, tai_khoan_nhan_id: fixture.accounts.worker.id, da_doc_luc: null },
   });
   // Stage each committed event precisely after the receiving tabs have established their inbox baseline.
-  const sendTask = (title: string) => db.$transaction(async (tx) => {
+  const sendTask = (title: string, late = false) => db.$transaction(async (tx) => {
     const task = await tx.cong_viec_ho_tro.create({
       data: {
         company_id: fixture.companyId, nguoi_yeu_cau_id: fixture.people.requester.id,
@@ -384,7 +384,8 @@ test("the header bell alerts once for a new task, honors sound preferences, and 
         tieu_de: title, noi_dung: "Nhờ hỗ trợ kiểm tra máy in tại Phòng Kinh doanh.", hang_muc: "IT",
         loai_dich_nhan: "CA_NHAN", nguoi_duoc_yeu_cau_id: fixture.people.worker.id,
         phong_ho_tro_id: fixture.supportDept.id,
-        che_do_nghiem_thu: "KHONG_CAN", nghiem_thu_bat_buoc: false, bat_dau_luc: new Date(),
+        che_do_nghiem_thu: "KHONG_CAN", nghiem_thu_bat_buoc: false,
+        bat_dau_luc: new Date(Date.now() - 3600000), han_hoan_thanh: late ? new Date(Date.now() - 1000) : null,
         request_id: randomUUID(), request_hash: "notification-e2e",
       },
     });
@@ -403,14 +404,16 @@ test("the header bell alerts once for a new task, honors sound preferences, and 
     });
     return task.id;
   });
-  await sendTask("Yêu cầu đã có trước khi mở Bàn làm việc");
+  const oldTitle = "Yêu cầu đã có trước khi mở Bàn làm việc · " + Date.now();
+  await sendTask(oldTitle, true);
   await context.addInitScript(() => {
-    const start = OscillatorNode.prototype.start;
-    OscillatorNode.prototype.start = function (when) {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
       const probe = window as AudioProbe;
       probe.qaNoticeAudio = this.context as AudioContext;
+      probe.qaNoticeDuration = this.buffer?.duration;
       probe.qaNoticeSounds = (probe.qaNoticeSounds ?? 0) + 1;
-      return start.call(this, when);
+      return start.apply(this, args);
     };
   });
   await signAccount(context, fixture.accounts.worker);
@@ -421,6 +424,9 @@ test("the header bell alerts once for a new task, honors sound preferences, and 
   await expect(bell(page).locator("xpath=ancestor::header")).toHaveCount(1);
   await bell(page).click();
   const sound = page.getByRole("button", { name: "Âm báo", exact: true });
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  expect(await readSounds(page)).toBe(0);
+  await sound.click();
   await expect(sound).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("Escape");
 
@@ -452,9 +458,11 @@ test("the header bell alerts once for a new task, honors sound preferences, and 
   await page.bringToFront();
   await expect(bell(page)).toHaveAccessibleName(`Thông báo, ${previousUnread} chưa đọc`);
   await bell(page).click();
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
   await sound.click();
   await expect(sound).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => readSounds(page)).toBeGreaterThan(0);
+  await expect.poll(() => readSounds(page)).toBe(1);
+  expect(await page.evaluate(() => (window as AudioProbe).qaNoticeDuration)).toBeCloseTo(1.64, 2);
   const sampleNotes = await readSounds(page);
   await page.keyboard.press("Escape");
   await page.evaluate(() => (window as AudioProbe).qaNoticeAudio!.suspend());
@@ -465,7 +473,7 @@ test("the header bell alerts once for a new task, honors sound preferences, and 
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(newNotice(page)).toContainText(title, { timeout: 40000 });
-  await expect.poll(() => readSounds(page)).toBeGreaterThan(sampleNotes);
+  await expect.poll(() => readSounds(page)).toBe(sampleNotes + 1);
   const toastStyle = await newNotice(page).evaluate(el => ({
     background: getComputedStyle(el).backgroundColor,
     text: getComputedStyle(el).color,
@@ -501,11 +509,33 @@ test("the header bell alerts once for a new task, honors sound preferences, and 
   }
   expect(controls[0]!.x + controls[0]!.width).toBeLessThanOrEqual(controls[1]!.x);
   expect(controls[1]!.x + controls[1]!.width).toBeLessThanOrEqual(controls[2]!.x);
-  await otherTab.setViewportSize({ width: 390, height: 844 });
   await bell(otherTab).click();
+  const popover = otherTab.getByRole("dialog", { name: "Thông báo", exact: true });
+  const filters = popover.getByRole("group", { name: "Lọc thông báo" });
+  await expect(filters.getByRole("button")).toHaveText(["Tất cả", "Việc mới", "Sắp đến hạn", "Quá hạn"]);
+  await expect(filters.getByRole("button", { pressed: true })).toHaveText("Tất cả");
+  await expect(popover.getByRole("link", { name: title, exact: true })).toBeVisible();
+  expect(await popover.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await otherTab.setViewportSize({ width: 390, height: 844 });
   await expect(otherTab.getByRole("button", { name: "Âm báo", exact: true })).toHaveAttribute("aria-pressed", "true");
   await otherTab.screenshot({ path: `${out}/chuong-dien-thoai.png`, animations: "disabled" });
-  await otherTab.getByRole("button", { name: "Cần bạn xử lý", exact: true }).click();
+  const upcoming = filters.getByRole("button", { name: "Sắp đến hạn" });
+  await upcoming.focus();
+  await upcoming.press("Enter");
+  const current = popover.getByRole("link", { name: oldTitle, exact: true });
+  await expect(popover.getByText("Không có việc sắp đến hạn.")).toBeVisible();
+  await expect(upcoming).toHaveAttribute("aria-pressed", "true");
+  await expect(popover.getByRole("button", { name: "Đánh dấu tất cả đã đọc" })).toHaveCount(0);
+  await otherTab.setViewportSize({ width: 1280, height: 800 });
+  await otherTab.emulateMedia({ colorScheme: "dark" });
+  const late = filters.getByRole("button", { name: "Quá hạn" });
+  await late.press("Space");
+  await expect(late).toHaveAttribute("aria-pressed", "true");
+  await expect(current).toBeVisible();
+  expect(await popover.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await popover.screenshot({ path: `${out}/chuong-qua-han.png`, animations: "disabled" });
+  await otherTab.setViewportSize({ width: 390, height: 844 });
+  await otherTab.getByRole("button", { name: "Việc mới", exact: true }).click();
   const inboxLink = otherTab.getByRole("link", { name: title, exact: true });
   await expect(inboxLink).toHaveCount(1);
   await expect(otherTab.getByRole("listitem").filter({ has: inboxLink })).toContainText("Chờ bạn nhận việc");
@@ -535,10 +565,12 @@ test("the header bell alerts once for a new task, honors sound preferences, and 
   await otherTab.getByRole("button", { name: "Đánh dấu tất cả đã đọc", exact: true }).click();
   await expect.poll(savedUnread).toBe(0);
 
+  await otherTab.getByRole("button", { name: "Âm báo", exact: true }).click();
+  await expect(otherTab.getByRole("button", { name: "Âm báo", exact: true })).toHaveAttribute("aria-pressed", "false");
   await signAccount(context, fixture.accounts.requester);
   await otherTab.goto("/profile");
   await bell(otherTab).click();
-  await expect(otherTab.getByRole("button", { name: "Âm báo", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await expect(otherTab.getByRole("button", { name: "Âm báo", exact: true })).toHaveAttribute("aria-pressed", "true");
   await otherTab.close();
 });
 

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyContractHeader, contractHeaderBody, prepareContractHeader } from "../../src/lib/contract-ai-header";
+import { applyContractHeader, prepareContractHeader } from "../../src/lib/contract-ai-header";
 import { CONTRACT_AI_GUIDES } from "../../src/lib/validations/ai-governance";
+
+import { contractPartBody } from "../../src/lib/contract-ai-clauses";
 
 const company = { ten_cong_ty: "Công ty Cổ phần Mẫu", ma_so_thue: "0123456789" };
 const requireTaxes = [CONTRACT_AI_GUIDES.CONTRACT_EXTRACT[1]];
@@ -16,7 +18,7 @@ const water = [
   "II. BÊN B (BÊN SỬ DỤNG NƯỚC): CTCP MẪU",
   "Mã số thuế: 0123456789",
 ];
-const plan = prepareContractHeader([water.join("\n")], "pdf", company);
+const plan = prepareContractHeader([water.join("\n")+"\nĐiều 1. Chung"], "pdf", company);
 const answer = {
   title: pick("H1", water[0]), type: pick("H1", "CUNG CẤP NƯỚC"), number: null,
   partner: pick("H4", "CÔNG TY TNHH NƯỚC TRONG"), taxCode: pick("H5", "0234567890-002"),
@@ -24,7 +26,7 @@ const answer = {
 };
 
 test("Phiên 1 cho AI đọc tiêu đề, câu dẫn lặp và các bên có đánh số, chỉ điền ô có nguồn", () => {
-  const body = JSON.parse(contractHeaderBody("test", plan, requireTaxes));
+  const body = JSON.parse(contractPartBody("test", plan.lines, requireTaxes[0], plan.company));
   const { company: ours, lines } = JSON.parse(body.input);
   assert.deepEqual(ours, { name: company.ten_cong_ty, taxCode: company.ma_so_thue });
   assert.deepEqual(lines, plan.lines.map(({ id, text }) => ({ id, text })));
@@ -35,7 +37,7 @@ test("Phiên 1 cho AI đọc tiêu đề, câu dẫn lặp và các bên có đ�
   assert.equal(body.store, false);
   assert.ok(body.instructions.includes(requireTaxes[0]));
   assert.equal(body.text.format.strict, true);
-  assert.deepEqual(body.text.format.schema.required, Object.keys(empty));
+  assert.deepEqual(body.text.format.schema.required, [...Object.keys(empty), "identities", "findings", "values"]);
   assert.equal(body.text.format.schema.additionalProperties, false);
   const { fields, warnings } = applyContractHeader(plan, requireTaxes, answer);
   assert.deepEqual(warnings, []);
@@ -48,32 +50,27 @@ test("Phiên 1 cho AI đọc tiêu đề, câu dẫn lặp và các bên có đ�
   assert.deepEqual(applyContractHeader(plan, [], empty).fields, {});
 });
 
-test("Chưa nhận ra bên nào vẫn gửi được phần mở đầu đã che, khôi phục đúng mã trên đúng dòng", () => {
+test("Chưa nhận ra bên nào vẫn gửi nguyên văn phần mở đầu, hậu kiểm cụm nguồn", () => {
   const source = ["Hợp đồng cung cấp máy hàn", "Số: 031/2026/HĐ-MH", "Ngày ký: 11/11/2026",
     "Đại diện: Ông Nguyễn Văn Mẫu", "Điều 1. Giá trị hợp đồng", "Đơn giá 990.000.000 đồng"];
   const single = prepareContractHeader(source, "docx", company);
-  const body = contractHeaderBody("test", single, ["LỆNH TỰ DO"]);
-  assert.doesNotMatch(body, /máy hàn|031|2026|HĐ-MH|Nguyễn|Mẫu|990|LỆNH TỰ DO/u);
+  const body = contractPartBody("test", single.lines, "LỆNH TỰ DO", single.company);
+  assert.match(body, /máy hàn/u);
+  assert.doesNotMatch(body, /990|LỆNH TỰ DO/u);
   assert.doesNotMatch(JSON.parse(body).input, /tokens|quote|location/u);
-  const { lines } = JSON.parse(JSON.parse(body).input);
-  assert.equal(lines.length, 3);
-  const title = lines[0].text, type = title.slice("Hợp đồng ".length);
-  const number = lines[1].text.slice("Số: ".length);
-  assert.match(type, /^cung cấp \[X\d+\] \[X\d+\]$/u);
-  assert.match(number, /^\[N\d+\]$/u);
-  const result = { ...empty, title: pick("H1", title), type: pick("H1", type), number: pick("H2", number) };
+  const result = { ...empty, title: pick("H1", source[0]), type: pick("H1", "cung cấp máy hàn"), number: pick("H2", "031/2026/HĐ-MH") };
   const { fields } = applyContractHeader(single, [], result);
   assert.equal(fields.title?.value, source[0]);
   assert.equal(fields.type?.value, "cung cấp máy hàn");
   assert.deepEqual(fields.number, { value: "031/2026/HĐ-MH", quote: source[1], location: "Đoạn 2" });
   const invalid = applyContractHeader(single, [], { ...result,
-    title: pick("H2", title), type: pick("H1", "máy hàn"), number: pick("H3", lines[2].text.split(" ").at(-1)),
+    title: pick("H2", source[0]), type: pick("H1", "máy điện"), number: pick("H3", "123"),
   });
   assert.deepEqual(invalid.fields, {});
 });
 
 test("Không ghép hậu tố của số còn trống, không nhận giá trị bịa, sai dòng hay sai cấu trúc", () => {
-  const suffix = plan.lines[1].text.match(/\[N\d+\]/u)![0];
+  const suffix = "2026/HĐCCN";
   const { fields, warnings } = applyContractHeader(plan, [], { ...answer,
     number: pick("H2", suffix), type: pick("H1", "DỊCH VỤ"), partner: pick("H9", answer.partner.value),
   });
@@ -100,7 +97,7 @@ test("Phân biệt tên viết tắt, từ chối tự nhận công ty mình ho�
 });
 
 test("Không ghép chéo hai MST có thật, kể cả khi hồ sơ công ty mới có tên", () => {
-  const noTax = prepareContractHeader(water, "docx", { ...company, ma_so_thue: null });
+  const noTax = prepareContractHeader([...water,"Điều 1."], "docx", { ...company, ma_so_thue: null });
   assert.equal(applyContractHeader(noTax, requireTaxes, answer).fields.taxCode?.value, answer.taxCode.value);
   const swapped = { ...answer, ourTaxCode: answer.taxCode, taxCode: answer.ourTaxCode };
   const { fields } = applyContractHeader(noTax, requireTaxes, swapped);
@@ -110,20 +107,17 @@ test("Không ghép chéo hai MST có thật, kể cả khi hồ sơ công ty m�
 });
 
 test("Khôi phục số hợp đồng gồm nhiều mã ngăn bởi khoảng trắng, không nhận số giấy tờ", () => {
-  const split = prepareContractHeader(["Số: 023 / 2026 / HĐ-MH", "CCCD", ": 010123456789"], "docx", company);
+  const split = prepareContractHeader(["Số: 023 / 2026 / HĐ-MH", "CCCD", ": 010123456789", "Điều 1."], "docx", company);
   const number = split.lines[0].text.slice("Số: ".length);
-  assert.doesNotMatch(contractHeaderBody("test", split, []), /023|2026|HĐ-MH|010123456789/u);
+  assert.match(contractPartBody("test", split.lines, "", split.company), /HĐ-MH/u);
   assert.equal(applyContractHeader(split, [], { ...empty, number: pick("H1", number) }).fields.number?.value, "023 / 2026 / HĐ-MH");
   assert.equal(applyContractHeader(split, [], { ...empty, number: pick("H2", "[N1]") }).fields.number, undefined);
 });
 
-test("Cá nhân là bên ký chỉ được khôi phục tại ERP từ mã chính xác, không chuyển tên người đại diện", () => {
+test("Cá nhân là bên ký được AI chỉ ra bằng trích dẫn, không lấy giá trị ngoài nguồn", () => {
   const personal = prepareContractHeader(["Bên thuê: CTCP Mẫu", "Đại diện: Ông Nguyễn Văn Mẫu",
-    "Bên cho thuê: Bà Trần Thị Ví Dụ"], "docx", company);
-  const body = contractHeaderBody("test", personal, []);
-  assert.doesNotMatch(body, /Nguyễn|Trần/u);
-  const person = personal.lines[1].text.match(/\[P\d+\]/u)![0];
-  const result = { ...empty, ourName: pick("H1", "CTCP Mẫu"), partner: pick("H2", person) };
+    "Bên cho thuê: Bà Trần Thị Ví Dụ", "Điều 1."], "docx", company);
+  const result = { ...empty, ourName: pick("H1", "CTCP Mẫu"), partner: pick("H3", "Bà Trần Thị Ví Dụ") };
   assert.equal(applyContractHeader(personal, [], result).fields.partner?.value, "Bà Trần Thị Ví Dụ");
-  assert.equal(applyContractHeader(personal, [], { ...result, title: result.partner }).fields.title, undefined);
+  assert.equal(applyContractHeader(personal, [], { ...result, partner: pick("H2", "Bà Trần Thị Ví Dụ") }).fields.partner, undefined);
 });

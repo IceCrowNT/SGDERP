@@ -3,16 +3,44 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ContractSuggestionDiff } from "../../src/components/contracts/ContractInlineSuggestion";
-import { multiLineSelection, reselectedSuggestion } from "../../src/components/contracts/contract-view";
+import { changeMarksByPage, multiLineSelection, reselectedSuggestion } from "../../src/components/contracts/contract-view";
 import type { ContractComment } from "../../src/lib/contract";
 import { contractCommentSchema, contractSuggestionText, negotiationChangesSchema, negotiationDraftSchema } from "../../src/lib/validations/contract";
 import { DOCUMENT_LIMITS } from "../../src/lib/shared/document-limits";
 
 const rect = {x:0.14, y:0.55, width:0.20, height:0.025};
 const anchor = {page:1, quote:"Đông Hải Phòng", rects:[rect]};
+
+test("Tô đồng thời mọi thay đổi trên từng trang mới, kể cả nhiều dòng và vạch xóa", () => {
+  const first = {page:3, rects:[rect, {...rect, y:0.59}]};
+  const second = {page:4, rects:[{...rect, y:0.12}]};
+  const deletion = {page:3, rects:[{...rect, y:0.3, width:0.002}]};
+  const edit = {anchor, reason:"", replacement:"Đoạn mới"};
+  const pages = changeMarksByPage([
+    {...edit, id:"sua", after:[first, second]},
+    {...edit, id:"xoa", replacement:"", after:[deletion]},
+    {...edit, id:"them", anchor:{...anchor, quote:""}, after:[{page:4, rects:[rect]}]},
+  ]);
+  assert.deepEqual(pages.get(3), [
+    {id:"sua", rects:first.rects, removed:false},
+    {id:"xoa", rects:deletion.rects, removed:true},
+  ]);
+  assert.deepEqual(pages.get(4), [
+    {id:"sua", rects:second.rects, removed:false},
+    {id:"them", rects:[rect], removed:false},
+  ]);
+  assert.equal(pages.has(anchor.page), false);
+});
+
+test("Thiếu vị trí mới thì không tô theo tọa độ bản gốc hoặc giữ dấu của bản trước", () => {
+  const edit = {id:"cu", anchor, reason:"", replacement:"Nội dung thay thế"};
+  assert.equal(changeMarksByPage([edit, {...edit, id:"rong", after:[{page:1, rects:[]}]}]).size, 0);
+  assert.equal(changeMarksByPage(undefined).size, 0);
+});
+
 const suggestion = {replacement:"Nam Hải Phòng", role:"Trưởng phòng", canEdit:true, canUndo:false, status:"open"} as const;
 const note: ContractComment = {
-  id:1, version:1, author:"Người duyệt", parentId:null, body:"Đổi tên", anchor, suggestion,
+  id:1, version:1, authorEmployeeId:1, author:"Người duyệt", parentId:null, body:"Đổi tên", anchor, suggestion,
   createdAt:"2026-12-21T01:30:00.000Z", updatedAt:"2026-12-21T01:31:00.000Z",
 };
 

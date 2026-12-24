@@ -4,13 +4,13 @@
 
 - [x] Chat dashboard là khả năng nền của mọi tài khoản hợp lệ gồm DEFAULT; không cấp grant nghiệp vụ. Chi tiết và kiểm chứng tại [plan AI — 20/11](AI-ASSISTANT-CHECKLIST.md#mở-chatbot-cho-mọi-tài-khoản--20112026).
 
-Cập nhật **20/12/2026**. [Đã kiểm tra hiện tượng tải lại trang trên máy phát triển](#kết-quả-kiểm-tra). Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
+Cập nhật **23/12/2026**. [Đã kiểm tra hiện tượng tải lại trang trên máy phát triển](#kết-quả-kiểm-tra). Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
 
 Rule nghiệp vụ: [PROFILE-DASHBOARD-RULES](../../.agents/rules/PROFILE-DASHBOARD-RULES.md).
 
 Mở rộng đã triển khai ngày 16/11/2026: chat trên dashboard và cá nhân hóa AI trong profile được quản lý tại [Plan trợ lý AI](AI-ASSISTANT-CHECKLIST.md). Profile có hộp cài đặt cá nhân hóa AI, dashboard lưu/mở lại hội thoại; plan AI sở hữu cột/bảng, quyền, lịch sử và nghiệm thu của phần mở rộng này.
 
-Bố cục dashboard đã duyệt áp dụng ngày 17/11: [không gian làm việc với AI](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026). Chuyển card/biểu đồ workflow thành Việc của tôi, giữ đầy đủ quyền và việc được giao; tài khoản chưa có AI vẫn có dashboard cá nhân. Đã thay giao diện và đồng bộ rule/thiết kế cá nhân; kiểm chứng ứng dụng theo mục tương ứng trong plan AI.
+Bàn làm việc đang thử nghiệm [sáu tab cá nhân](#đến-lượt-tôi-trên-bàn-làm-việc). Trợ lý AI vẫn mở mặc định. Quyền, hội thoại và tác vụ AI theo [plan Trợ lý AI](AI-ASSISTANT-CHECKLIST.md).
 
 ## Đồng bộ giao diện — 09/11/2026
 
@@ -35,6 +35,26 @@ Bố cục dashboard đã duyệt áp dụng ngày 17/11: [không gian làm vi�
 Đã sao lưu nhất quán DB cục bộ trước thay đổi: 73 nhân sự, 61 tài khoản; giữ dữ liệu người dùng vừa bổ sung. Migration `20261105120000_khong_gian_ca_nhan` đã thử toàn chuỗi trên DB tạm và áp dụng local; thêm cờ đổi mật khẩu/DEFAULT, không đổi tài khoản cũ. Đối chiếu sau kiểm thử: toàn bộ bản ghi cũ và grant cũ không đổi; dữ liệu kiểm thử đã dọn.
 
 ## Đến lượt tôi trên Bàn làm việc
+
+- [x] Biểu tượng của từng dòng trong **Hộp việc của tôi** dùng chung [hình và màu với menu](../../src/components/layout/NavigationIcon.tsx) cho Phiếu giao việc, Kế hoạch năm, Quy trình, Hợp đồng và ĐNTT. ĐNTT dùng biểu tượng của **Tài chính → Hồ sơ đề nghị**. Giữ nguyên quyền, bộ lọc, thời hạn và liên kết hồ sơ.
+- [x] [Kiểm thử điều hướng](../../tests/unit/app-navigation.test.ts) đối chiếu đủ năm nguồn. Trên Chrome với dữ liệu mẫu, đối chiếu nét, màu và hình SVG ở giao diện sáng/tối, kiểm tra liên kết, bàn phím, menu Tài chính, danh sách trống và màn hình 320–390 px. Ảnh lưu cục bộ trong `outputs/hop-viec-20261223/`.
+- [x] Giữ bố cục từng dòng với biểu tượng nhỏ 16 px cạnh tên nguồn. Gỡ lối tắt **Hồ sơ của tôi** trên Bàn làm việc ở cả hai trường hợp có và không có Trợ lý AI. Kiểm tra trên Chrome với dữ liệu mẫu ở 390 và 1440 px, hồ sơ vẫn mở được từ menu tài khoản qua đường dẫn `/profile`.
+- [x] **BLV-01** Giữ **Trợ lý AI** và **Đến lượt tôi**. [Bàn làm việc](../../src/components/layout/DashboardWorkspace.tsx) có thêm cả bốn mẫu đã duyệt. Bản mẫu cục bộ tại `outputs/dashboard-ca-nhan-20261223/index.html` tham khảo cách [SAP My Home](https://help.sap.com/docs/SAP_S4HANA_CLOUD/4fc8d03390c342da8a60f8ee387bca1a/8a60279e8d2041b5ad8d3455fab0f3ef.html) kết hợp việc cần làm và lối tắt cá nhân.
+
+| Tab | Đường dẫn | Thao tác chính |
+| --- | --- | --- |
+| Trợ lý AI | `/` hoặc `/?desk=ai` | Tiếp tục hội thoại và xử lý tệp |
+| Đến lượt tôi | `/?desk=work` | Xem danh sách cũ theo trách nhiệm, bộ lọc `view` và `page` |
+| A · Tổng quan | `/?desk=overview` | Mở các nhóm theo hạn hoặc loại hành động, xem thông báo gần đây |
+| B · Hộp việc | `/?desk=inbox` | Lọc theo trách nhiệm bằng `inboxView`, xem từng nhóm theo phân hệ |
+| C · Lịch cá nhân | `/?desk=calendar` | Chọn ngày, xem bảy ngày tới và nhóm việc chưa có hạn |
+| D · Hỏi nhanh | `/?desk=quick` | Chọn gợi ý hoặc nhập câu hỏi, chủ động gửi vào Trợ lý AI, mở lại hội thoại |
+
+- [x] **BLV-02** [Hàm đọc theo phiên](../../src/actions/personal-desk.ts) chỉ chạy khi mở các tab mới. Dùng lại phạm vi của [Hộp việc](../../src/lib/dashboard-inbox.ts) và [Kế hoạch năm](../../src/actions/annual-plan.ts). Tính số liệu trên toàn bộ góc nhìn trước phân trang, mỗi hồ sơ một dòng. Thông báo và lối tắt dùng dữ liệu theo tài khoản. Không thêm sự kiện chuông, bảng, quyền hay cấu hình người dùng.
+- [x] **BLV-03** [Hỏi nhanh](../../src/components/layout/DeskAssistant.tsx) dùng hội thoại hiện tại. Gợi ý chỉ điền ô nhập. Khi người dùng gửi, Trợ lý AI tiếp nhận câu hỏi bằng công cụ và quyền sẵn có. Không đính kèm danh sách trên màn hình, tệp đang chọn hoặc phiếu đang mở ở tab khác.
+- [x] **BLV-01–03** [Kiểm thử hiển thị](../../tests/unit/personal-desk.test.ts) và [điều hướng](../../tests/unit/app-navigation.test.ts) kiểm tra giờ Việt Nam, việc ngoài trang đầu, hồ sơ song song và đường về tab. TypeScript và ESLint trên phạm vi sửa đều đạt. Bộ kiểm thử đơn vị có 433 ca đạt, 3 ca tích hợp LibreOffice được bỏ qua. Kiểm tra thêm 4 tình huống đọc dữ liệu mô phỏng, gồm 58 mục từ năm nguồn và thay đổi quyền. Thử giao diện với dữ liệu và phản hồi AI mô phỏng trên Chrome từ 320 đến 1440 px, gồm chuyển tab giữ bản nhập, lọc, mở danh sách chi tiết, quay lại và tài khoản chưa có nhóm việc phù hợp. Ảnh sáng và tối lưu cục bộ tại `outputs/desk-6/`. Chưa nghiệm thu sáu tab trên dữ liệu vận hành hoặc với model thật.
+- [ ] Cá nhân hóa tab mở đầu theo tài khoản ở giai đoạn sau. Hiện chỉ ghi tab trong URL. Đề xuất để sau việc AI tự tổng hợp toàn bộ nguồn, nhất là khi chưa có công cụ đọc Hợp đồng trong chat.
+- [x] Chuông dùng [thiết lập âm báo chung theo tài khoản](NOTIFICATION-MANAGEMENT-CHECKLIST.md#nghiep-vu) trên các trang ERP.
 
 - [x] [Hợp đồng PC01](CONTRACT-MANAGEMENT-CHECKLIST.md#tiến-độ-và-kiểm-chứng) dùng chuông và **Cần tôi xử lý** theo lượt hiện hành. Hai cấp quản lý và hai cấp Kế toán có thêm **Chờ tôi duyệt**. Pháp chế nhận chung hoặc đích danh. Khi giao lại, thu hồi hoặc kết luận, chuông chuyển đúng người nhận. Người lập nhận khi trả bổ sung và khi có bản chốt mức 1 để thương thảo.
 
@@ -119,7 +139,7 @@ Dùng cột và cơ chế phiên hiện có theo [Thiết kế DB cần giữ](#
 - [x] Bố cục dashboard được thay bằng Bàn làm việc ngày 17/11: Trợ lý AI và Việc của tôi; ưu tiên việc đến lượt trong khu workflow. Nút tạo yêu cầu và số việc nằm trong tab **Đến lượt tôi**. Chuông trên thanh chung nhận sự kiện theo quyền của tài khoản từ Công việc và Quy trình.
 - [x] Chốt số “đang đến lượt tôi” lấy từ bước PENDING và quyền hiện tại, không lấy từ thông báo.
 - [x] Đã đăng ký [quy tắc thông báo theo tài khoản cho mọi phân hệ](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ) trong bảng định tuyến của dự án.
-- [x] Dùng chung chuông, số chưa đọc và thao tác đánh dấu đã đọc theo tài khoản. Danh sách gộp theo từng việc hoặc hồ sơ. Bộ lọc **Cần bạn xử lý** kiểm tra trách nhiệm hiện tại. Bấm thông báo mở thẳng hồ sơ có quyền xem. Ma trận sự kiện và người nhận ở [Công việc](TASK-MANAGEMENT-CHECKLIST.md) và [Quy trình](WORKFLOW-CHECKLIST.md).
+- [x] Dùng chung chuông, số chưa đọc và thao tác đánh dấu đã đọc theo tài khoản. Danh sách gộp theo từng việc hoặc hồ sơ. [Bốn bộ lọc của chuông](NOTIFICATION-MANAGEMENT-CHECKLIST.md#loc-chuong) tách trách nhiệm hiện tại theo mốc hạn và giữ riêng trạng thái đã đọc. Bấm thông báo mở thẳng hồ sơ có quyền xem. Ma trận sự kiện và người nhận ở [Công việc](TASK-MANAGEMENT-CHECKLIST.md) và [Quy trình](WORKFLOW-CHECKLIST.md).
 - [x] Bấm thẻ thông báo ở góc màn hình để mở công việc hoặc hồ sơ và đánh dấu đã đọc. Dấu × đóng thẻ và giữ trạng thái chưa đọc. Nếu nhiều tin đến cùng lúc, bấm thẻ mở danh sách để chọn. Đã thử trên Chrome bằng cách bấm nội dung hồ sơ, bấm khoảng trống trên thẻ công việc, nhấn Enter và đóng bằng dấu ×.
 - [x] Đã kiểm tra gửi lặp, chuyển giao, thu hồi quyền, nhiều tài khoản cùng nhân sự, đọc riêng từng nguồn và mở đúng hồ sơ trên chuông. Khi một tài khoản mất quyền cả phân hệ, chuông loại các mục thuộc phân hệ đó khỏi số chưa đọc. Bốn ca Chrome đạt trên bản build, gồm tự giao, hai tab, mở từ điện thoại, duyệt qua chuông và người lập nhận kết quả.
 - [x] Đã sao lưu DB local, khôi phục trên DB thử rồi áp dụng migration. Đối chiếu toàn bộ trường của 14 thông báo Công việc trước và sau cập nhật trùng khớp. Prisma schema khớp DB local.

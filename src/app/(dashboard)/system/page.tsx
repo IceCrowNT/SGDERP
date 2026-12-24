@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Form from "next/form";
 import { redirect } from "next/navigation";
-import { Bot, ChevronRight, History, MapPin, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { Bell, Bot, ChevronRight, History, MapPin, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { systemAccess } from "@/lib/system-access";
@@ -58,9 +58,10 @@ export default async function SystemPage() {
         <h2 className="font-semibold">Danh mục dùng chung</h2>
         <Destination href="/locations" name="Vị trí & không gian" detail={count(data.locations) + " vị trí"} icon={MapPin} />
       </section>}
-      {access.settings && <section className={sectionClass}>
+      {(access.settings || access.deadlines) && <section className={sectionClass}>
         <h2 className="font-semibold">Cấu hình hệ thống</h2>
-        <Destination href="/settings/ai" name="Quản trị AI" icon={Bot} />
+        {access.settings && <Destination href="/settings/ai" name="Quản trị AI" icon={Bot} />}
+        {access.deadlines && <Destination href="/settings/deadlines" name="Cài đặt thông báo" icon={Bell} />}
       </section>}
       {data.audit !== null && <section className={sectionClass}>
         <h2 className="font-semibold">Theo dõi hoạt động</h2>

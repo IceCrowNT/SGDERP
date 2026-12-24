@@ -8,7 +8,7 @@ type WorkflowStep = z.infer<typeof WorkflowStepSchema> & { qrSignature?: boolean
 
 const identifier = z.string().min(1).max(100);
 const coordinate = z.number().finite().min(0).max(24000);
-export const workflowAssignmentSchema = z.enum(["REQUESTER", "REQUESTER_DEPARTMENT_HEAD", "SPECIFIC_EMPLOYEE"]);
+export const workflowAssignmentSchema = z.enum(["REQUESTER", "REQUESTER_DEPARTMENT_HEAD", "SPECIFIC_EMPLOYEE", "PREVIOUS_ACTOR"]);
 export const MAX_WORKFLOW_FORM_FIELDS = 32;
 export const workflowFormFieldKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "Mã trường không hợp lệ.")
   .refine(key => key !== "constructor" && key !== "prototype", "Mã trường không hợp lệ.");
@@ -140,6 +140,31 @@ export function diagramChoices(graph: WorkflowDiagram, nodeId: string): DiagramE
   return graph.edges.filter(edge => edge.from === nodeId);
 }
 
+export function completesParallelJoin(
+  rounds: { closed: boolean; branches: { id: number; arrived: boolean }[] }[],
+  branchId?: number | null,
+) {
+  return branchId != null && rounds.some(round => !round.closed &&
+    round.branches.some(b => b.id === branchId && !b.arrived) &&
+    round.branches.every(b => b.id === branchId || b.arrived));
+}
+
+// Chỉ hỏi người nhận cho các bước sắp mở. Dừng ở bước có người xử lý,
+// kể cả khi bước đó đã được gán sẵn và phía sau còn bước cần chỉ định.
+export function nextAssignmentTargets(graph: WorkflowDiagram, edgeId: string, completesJoin = false) {
+  const nodes = new Map(graph.nodes.map(node => [node.id, node]));
+  const edge = graph.edges.find(e => e.id === edgeId);
+  let target = edge && nodes.get(edge.to);
+  if (target?.kind === "PARALLEL_JOIN" && completesJoin) {
+    const next = diagramChoices(graph, target.id)[0];
+    target = next && nodes.get(next.to);
+  }
+  const candidates = target?.kind === "PARALLEL_SPLIT"
+    ? diagramChoices(graph, target.id).map(e => nodes.get(e.to)) : [target];
+  return candidates.filter((node): node is DiagramNode & { kind: "TASK" | "APPROVAL" } =>
+    node?.assignment === "PREVIOUS_ACTOR" && (node.kind === "TASK" || node.kind === "APPROVAL"));
+}
+
 // The relational ordinal identifies a node in this immutable revision. Edges control execution.
 export function diagramStepNodes(graph: WorkflowDiagram) {
   return graph.nodes.filter((node): node is DiagramNode & { kind: "TASK" | "APPROVAL" } =>
@@ -247,6 +272,8 @@ export function validateDiagram(graph: WorkflowDiagram): string[] {
     const name = node.name.trim() || diagramKindLabels[node.kind];
     const outgoing = diagramChoices(graph, node.id);
     const humanStep = node.kind === "TASK" || node.kind === "APPROVAL";
+    if (node.assignment === "PREVIOUS_ACTOR" && (!humanStep || node.employeeId !== null))
+      errors.add(`“${name}” phải là bước Thực hiện hoặc Phê duyệt và để người ở bước trước chọn nhân sự.`);
     if (node.kind !== "START" && node.formFields?.some(field => field.type === "month"))
       errors.add(`Tháng đề nghị cấp thuộc phiếu khởi tạo. Kiểm tra “${name}”.`);
     if (!humanStep && node.qrSignature)

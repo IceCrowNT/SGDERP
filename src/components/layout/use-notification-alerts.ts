@@ -8,6 +8,7 @@ type Pulse = Extract<Awaited<ReturnType<typeof getNotificationPulse>>, { success
 export type AccountAlert = NonNullable<Pulse["latest"]>;
 const refreshInterval = 30_000;
 const preferenceChanged = "sdg-task-sound-change";
+const defaultSound = true;
 
 function readLocal(key: string) {
   try { return window.localStorage.getItem(key); }
@@ -28,22 +29,20 @@ function subscribeToSound(update: () => void) {
   };
 }
 
-function chime(context: AudioContext | null) {
-  if (context?.state !== "running") return;
-  const tone = context.createOscillator();
-  const volume = context.createGain();
-  const now = context.currentTime;
-  tone.type = "sine";
-  tone.frequency.setValueAtTime(740, now);
-  tone.frequency.setValueAtTime(880, now + 0.1);
-  volume.gain.setValueAtTime(0.0001, now);
-  volume.gain.exponentialRampToValueAtTime(0.065, now + 0.025);
-  volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
-  tone.connect(volume);
-  volume.connect(context.destination);
-  tone.onended = () => { tone.disconnect(); volume.disconnect(); };
-  tone.start(now);
-  tone.stop(now + 0.3);
+let chimeBuffer: Promise<AudioBuffer> | undefined;
+
+function loadChime(context: AudioContext) {
+  chimeBuffer ??= fetch("/notification.wav")
+    .then(response => {
+      if (!response.ok) throw new Error("Không tải được âm báo.");
+      return response.arrayBuffer();
+    })
+    .then(data => context.decodeAudioData(data))
+    .catch(error => {
+      chimeBuffer = undefined;
+      throw error;
+    });
+  return chimeBuffer;
 }
 
 export function useNotificationAlerts(
@@ -56,19 +55,25 @@ export function useNotificationAlerts(
   const key = `sdg-task-notices:${accountId}`;
   const soundKey = key + ":sound";
   const lastAlertKey = key + ":announced";
-  const memoryPreference = useRef(false);
+  const memoryPreference = useRef<{ key: string; enabled: boolean } | null>(null);
   const audio = useRef<AudioContext | null>(null);
+  const playing = useRef<AudioBufferSourceNode | null>(null);
   const cursor = useRef<number | null>(null);
   const [unread, setUnread] = useState<number | null>(null);
   const readPreference = useCallback(() => {
     const saved = readLocal(soundKey);
-    return saved === null ? memoryPreference.current : saved === "1";
+    if (saved !== null) return saved === "1";
+    const fallback = memoryPreference.current;
+    return fallback?.key === soundKey ? fallback.enabled : defaultSound;
   }, [soundKey]);
-  const sound = useSyncExternalStore(subscribeToSound, readPreference, () => false);
+  const sound = useSyncExternalStore(subscribeToSound, readPreference, () => defaultSound);
 
   // Audio contexts must be unlocked by a user gesture, including after a full reload.
   const unlock = useCallback(async () => {
-    if (!audio.current || audio.current.state === "closed") audio.current = new AudioContext();
+    if (!audio.current || audio.current.state === "closed") {
+      audio.current = new AudioContext();
+      void loadChime(audio.current).catch(() => {});
+    }
     const context = audio.current;
     if (context.state !== "running") await context.resume();
     return context;
@@ -81,6 +86,8 @@ export function useNotificationAlerts(
     return () => {
       window.removeEventListener("pointerdown", activate);
       window.removeEventListener("keydown", activate);
+      playing.current?.stop();
+      playing.current = null;
     };
   }, [sound, unlock]);
   useEffect(() => () => {
@@ -89,30 +96,38 @@ export function useNotificationAlerts(
     if (context && context.state !== "closed") void context.close().catch(() => {});
   }, []);
 
+  async function chime(context: AudioContext, deadline = Infinity) {
+    const buffer = await loadChime(context);
+    if (context !== audio.current || context.state !== "running" || document.hidden ||
+        performance.now() >= deadline || !readPreference()) return;
+    playing.current?.stop();
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.onended = () => {
+      source.disconnect();
+      if (playing.current === source) playing.current = null;
+    };
+    source.start();
+    playing.current = source;
+  }
+
   async function toggleSound() {
     const enable = !readPreference();
     if (enable) await unlock();
-    memoryPreference.current = enable;
+    memoryPreference.current = { key: soundKey, enabled: enable };
     writeLocal(soundKey, enable ? "1" : "0");
     window.dispatchEvent(new Event(preferenceChanged));
-    if (enable) chime(audio.current);
+    if (enable && audio.current) await chime(audio.current);
   }
 
   const announce = useEffectEvent((latest: AccountAlert, count: number) => {
     onArrival(latest, count);
     if (!readPreference()) return;
-    if (audio.current?.state === "running") {
-      chime(audio.current);
-      return;
-    }
     if (!audio.current && !navigator.userActivation?.hasBeenActive) return;
     // Returning to a tab can leave audio suspended. Never replay a delayed beep on a later click.
     const deadline = performance.now() + 1000;
-    void unlock().then(context => {
-      if (context === audio.current && performance.now() < deadline && !document.hidden && readPreference()) {
-        chime(context);
-      }
-    }).catch(() => {});
+    void unlock().then(context => chime(context, deadline)).catch(() => {});
   });
   const inboxChanged = useEffectEvent(onPulse);
   const reportFailure = useEffectEvent(onFailure);

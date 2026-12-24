@@ -397,8 +397,25 @@ export async function getAnnualWorkList(
   const q = annualWorkFilters.safeParse(filters);
   if (!q.success || (mode !== "mine" && mode !== "department"))
     return { success: false, message: "Bộ lọc không hợp lệ." };
+  return annualWorkList(mode, q.data, "page");
+}
+
+// Lịch cá nhân cần cả các hạn ở trang sau. Những góc nhìn khác chỉ cần tổng số.
+export async function getAnnualDeskWork(includeRows: boolean): Promise<AnnualResult<AnnualWorkList>> {
+  const parsed = z.boolean().safeParse(includeRows);
+  if (!parsed.success) return { success: false, message: "Bộ lọc không hợp lệ." };
+  return annualWorkList("mine", { state: "open" }, parsed.data ? "all" : "count");
+}
+
+function annualWorkList(
+  mode: "mine" | "department",
+  filters: AnnualWorkFilters,
+  output: "page" | "all" | "count",
+): Promise<AnnualResult<AnnualWorkList>> {
   return read(async (tx, a) => {
-    const { year, search, state = "open", page: requested = 1 } = q.data;
+    // Trên Bàn làm việc chỉ hiện những mục người dùng được cập nhật kết quả.
+    if (output !== "page" && !a.canUpdate) throw new AnnualError("Bạn chưa có quyền cập nhật kế hoạch.");
+    const { year, search, state = "open", page: requested = 1 } = filters;
     const constraints: Prisma.muc_ke_hoachWhereInput[] = [
       mode === "mine" ? personalAnnualScope(a) : { ke_hoach: { department_id: { in: [...a.managed] } } },
     ];
@@ -423,8 +440,9 @@ export async function getAnnualWorkList(
       AND: constraints,
     };
     const total = await tx.muc_ke_hoach.count({ where });
-    const pageSize = 25,
+    const pageSize = output === "page" ? 25 : Math.max(1, total),
       page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)));
+    if (output === "count") return { page, pageSize, total, rows: [] };
     const rows = await tx.muc_ke_hoach.findMany({
       where,
       skip: (page - 1) * pageSize,

@@ -1,6 +1,10 @@
+import { reviewedContent, renderContractChanges } from "@/lib/contract-review-copy";
+import { expertReview, internalReview } from "@/lib/contract-approval";
 import { z } from "zod";
+import { canReadLegalFile } from "@/lib/contract-legal-state";
 import { getSession } from "@/lib/auth";
 import { contractScopes, createdContracts } from "@/lib/contract-access";
+import { attachmentPreview } from "@/lib/contract-attachments";
 import { Prisma } from "@prisma/client";
 import { contractWordType, getContractFilePair, readContractBytes } from "@/lib/contract-files";
 import { db } from "@/lib/db";
@@ -17,17 +21,21 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
   const user = await getSession();
   if (!user || !input.success) return denied();
   const { contractId, fileId } = input.data;
-  const preview = new URL(request.url).searchParams.get("preview") === "1";
+  const params = new URL(request.url).searchParams;
+  const preview = params.get("preview") === "1";
+  const merge = params.get("merge") === "1";
   try {
-    const { file, versionId } = await db.$transaction(async tx => {
-      const { all } = await contractScopes(tx, user, contractId);
+    const result = await db.$transaction(async tx => {
+      const { all, pendingTurnIds } = await contractScopes(tx, user, contractId);
+      const legalFile = await canReadLegalFile(tx, {id:contractId,company_id:user.companyId}, pendingTurnIds, fileId, preview);
       // Các bản nháp đã thay và chưa từng trình không được công khai qua ID đoán được.
       const row = await tx.tep_hop_dong.findFirst({ where: {
         id: fileId, company_id: user.companyId, hop_dong_id: contractId, hop_dong: all,
-        OR: [{ danh_sach_ho_so_lam_viec: { some: { id: contractId } }, OR: [
+        OR: [...(legalFile ? [{id:fileId}] : []), { danh_sach_ho_so_lam_viec: { some: { id: contractId } }, OR: [
             { thay_doi_thuong_thao: { equals: Prisma.DbNull } },
             { hop_dong: createdContracts(user) },
           ] },
+          { loai_tep: "TAI_LIEU_KEM", go_luc: null },
           { danh_sach_ban_nguon: { some: { hop_dong_id: contractId } } },
           { danh_sach_ban_pdf: { some: { hop_dong_id: contractId } } },
           { loai_tep: { in: ["KY_NHAY", "BAN_KY"] }, loai_mime: "application/pdf", phien_ban_da_duyet: {
@@ -36,14 +44,40 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
             } },
           } }],
       } });
+      if (merge) {
+        const revision = paramId.safeParse(params.get("revision"));
+        const turnId = [...pendingTurnIds][0];
+        if (!revision.success || !turnId || preview || row?.loai_mime !== contractWordType) return null;
+        const h = await tx.hop_dong.findFirst({where:{id:contractId,company_id:user.companyId,phien_ban_ghi:revision.data}});
+        if (!h || !(internalReview(h.trang_thai) || expertReview(h.trang_thai) ||
+          h.trang_thai==="THAM_DINH_LAI" || h.trang_thai==="THUONG_THAO")) return null;
+        const content = await reviewedContent(tx,h,turnId);
+        if (content.source.id!==fileId) return null;
+        return {file:row,versionId:null,content};
+      }
+      if (row?.loai_tep === "TAI_LIEU_KEM") {
+        // Chỉ mở bản PDF qua tệp gốc còn hiệu lực trong chính hồ sơ này.
+        if (row.go_luc || (preview && !attachmentPreview(row.loai_mime, row.tep_xem_truoc_id)))
+          return { file: null, versionId: null };
+        const file = preview && row.tep_xem_truoc_id ? await tx.tep_hop_dong.findFirst({ where: {
+          id: row.tep_xem_truoc_id, company_id: user.companyId, hop_dong_id: contractId,
+          loai_tep: "PDF_TAI_LIEU_KEM", loai_mime: "application/pdf",
+        } }) : row;
+        return { file, versionId: null };
+      }
       const file = preview && row?.loai_mime === contractWordType
         ? (await getContractFilePair(tx, contractId, user.companyId, fileId)).pdf : row;
       const versionId = file?.loai_mime === "application/pdf" && !["KY_NHAY", "BAN_KY"].includes(file.loai_tep)
         ? await negotiationPdfVersion(tx, user.companyId, contractId, file.id) : null;
       return { file, versionId };
     }, { isolationLevel: "RepeatableRead" });
-    if (!file || (preview && file.loai_mime !== "application/pdf")) return denied();
-    const source = await readContractBytes(file);
+    if (!result) return denied();
+    const {file,versionId}=result;
+    if (!file || (preview && file.loai_mime !== "application/pdf" &&
+      !(file.loai_tep === "TAI_LIEU_KEM" && attachmentPreview(file.loai_mime, null) === "image"))) return denied();
+    // Ghép vào bộ nhớ khi tải, không lưu thêm Word hoặc tạo PDF.
+    const source = "content" in result && result.content?.edits.length
+      ? await renderContractChanges(result.content,"THUONG_THAO") : await readContractBytes(file);
     const origin = requestOrigin(request.headers, request.url);
     let bytes = source;
     let warning = "";

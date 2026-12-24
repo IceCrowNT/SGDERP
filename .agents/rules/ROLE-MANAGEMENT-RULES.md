@@ -17,6 +17,7 @@ Nghiệp vụ hiện hành; thiết kế DB, phạm vi còn kế hoạch và k�
 ## Vai trò mẫu và mở rộng quyền
 
 - Trong nhóm Hợp đồng, quản trị viên cấp riêng hai quyền `KHDT_APPROVE` và `BQLDA_APPROVE` cho hai cấp [duyệt nội bộ của KHĐT](CONTRACT-MANAGEMENT-RULES.md#duyet-noi-bo-khdt). Mỗi quyền chỉ cho phép tiếp nhận và xử lý đúng lượt của cấp đó. Quyền đọc toàn bộ và phiếu Trưởng phòng khi đồng duyệt vẫn xét riêng theo PC01.
+- Quyền `CONTRACT / MANAGE_DEADLINES / ALL` cho xem và thay đổi hạn từng bước của công ty tại [Cài đặt thông báo](SYSTEM-SETTINGS-RULES.md). Cấp riêng, không kèm quyền xem hồ sơ hay duyệt.
 - Quyền tiếp nhận cũ áp dụng cho ĐNTT gửi trực tiếp đến kế toán. Bốn quyền `PAYMENT_ACCOUNTANT`, `PAYMENT_CHIEF`, `PAYMENT_CFO`, `PAYMENT_DIRECTOR` mức `MANAGE` cho xử lý đúng cấp tương ứng. Trưởng phòng xác định theo phòng của người lập. [Hồ sơ kế toán](ACCOUNTING-REQUESTS-RULES.md)
 - `ACCOUNTING_SOP VIEW` cho tra cứu bộ mẫu kế toán trong công ty. `MANAGE` cho tạo và chỉnh mẫu. Bấm Lưu phát hành phiên bản đang dùng. Quản trị cấp qua ma trận tại `/roles`. [Quy tắc Kế toán](ACCOUNTING-REQUESTS-RULES.md)
 

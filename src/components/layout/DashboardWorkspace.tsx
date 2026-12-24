@@ -1,10 +1,23 @@
 "use client";
 
-import { useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { lazy, Suspense, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Bot, ListTodo } from "lucide-react";
+import { Bot, CalendarDays, Inbox, LayoutDashboard, ListTodo, Sparkles } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import { isDashboardTab, type DashboardTab } from "@/lib/return-navigation";
+import type { DeskChat, DeskProfile, DeskView } from "./personal-desk";
+
+const PersonalDashboard = lazy(() => import("./PersonalDashboard"));
+const tabs = [
+  ["ai", "Trợ lý AI", Bot],
+  ["work", "Đến lượt tôi", ListTodo],
+  ["overview", "Tổng quan", LayoutDashboard],
+  ["inbox", "Hộp việc", Inbox],
+  ["calendar", "Lịch cá nhân", CalendarDays],
+  ["quick", "Hỏi nhanh", Sparkles],
+] as const;
 
 function subscribeToDesk(notify: () => void) {
   window.addEventListener("popstate", notify);
@@ -18,35 +31,49 @@ function subscribeToDesk(notify: () => void) {
 }
 const currentDeskQuery = () => window.location.search;
 
-export function openAssistant() {
+function switchDesk(tab: DashboardTab, view?: DeskView) {
   const url = new URL(window.location.href);
-  if (url.searchParams.get("desk") !== "ai") {
-    url.searchParams.set("desk", "ai");
-    window.history.pushState(null, "", url.pathname + url.search);
-  }
+  url.searchParams.set("desk", tab);
+  if (view) url.searchParams.set("inboxView", view);
+  if (url.search === window.location.search) return;
+  window.history.pushState(null, "", url.pathname + url.search);
+  window.dispatchEvent(new Event("sdg:desk-change"));
+}
+
+export function openAssistant() {
+  switchDesk("ai");
   window.dispatchEvent(new Event("sdg:open-assistant"));
 }
 
-// Giữ hai thẻ khi chuyển qua lại để không mất bản nháp hoặc yêu cầu đang gửi.
-export function DashboardWorkspace({ assistant, aiWorks, children }: { assistant: ReactNode; aiWorks: ReactNode; children: ReactNode }) {
+export function DashboardWorkspace({ assistant, aiWorks, children, profile, chat }: {
+  assistant?: ReactNode; aiWorks?: ReactNode; children: ReactNode; profile: DeskProfile; chat?: DeskChat;
+}) {
   const params = useSearchParams();
-  // Đồng bộ ngay cả khi người dùng bấm quay lại hoặc tiến tới lúc đang gửi yêu cầu.
   const search = useSyncExternalStore(subscribeToDesk, currentDeskQuery, () => params.toString());
   const query = new URLSearchParams(search);
-  const tab = query.get("desk") === "work" || (!query.has("desk") && query.has("view")) ? "work" : "ai";
-  return <Tabs value={tab} onValueChange={value => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("desk") === value) return;
-    url.searchParams.set("desk", value);
-    window.history.pushState(null, "", url.pathname + url.search);
-    window.dispatchEvent(new Event("sdg:desk-change"));
-  }} className="min-h-0 flex-1 gap-2">
-    <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1"><h1 className="text-xl font-semibold">Bàn làm việc</h1><TabsList aria-label="Bàn làm việc" className="h-auto min-h-10 w-auto shrink-0">
-      {assistant && <TabsTrigger value="ai" className="min-h-10 px-2 text-xs sm:px-4 sm:text-sm"><Bot aria-hidden="true" className="hidden sm:block" />Trợ lý AI</TabsTrigger>}
-      <TabsTrigger value="work" className="min-h-10 px-2 text-xs sm:px-4 sm:text-sm"><ListTodo aria-hidden="true" className="hidden sm:block" />Đến lượt tôi</TabsTrigger>
-    </TabsList><Link href="/profile" className="ml-auto hidden min-h-10 items-center text-sm text-muted-foreground underline-offset-4 hover:underline md:inline-flex">Hồ sơ của tôi</Link></header>
+  const requested = query.get("desk");
+  const tab = isDashboardTab(requested) && (assistant || (requested !== "ai" && requested !== "quick"))
+    ? requested : !assistant || (!query.has("desk") && query.has("view")) ? "work" : "ai";
+  return <Tabs value={tab} onValueChange={value => { if (isDashboardTab(value)) switchDesk(value); }}
+    className="min-h-0 flex-1 gap-2">
+    <header className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
+      <h1 className="text-xl font-semibold">Bàn làm việc</h1>
+      <TabsList aria-label="Bàn làm việc" className="grid h-auto w-full min-w-0 grid-cols-3 group-data-[orientation=horizontal]/tabs:h-auto md:inline-flex md:w-auto md:max-w-full">
+        {tabs.map(([key, name, Icon]) => !assistant && (key === "ai" || key === "quick") ? null :
+          <TabsTrigger key={key} value={key} className="min-h-10 px-1 text-xs md:px-2 md:text-sm xl:px-4">
+            <Icon aria-hidden className="hidden sm:block" />{name}
+          </TabsTrigger>)}
+      </TabsList>
+    </header>
+    {/* Giữ nguyên hai thẻ cũ khi chuyển để không mất hội thoại, phiếu nháp hay yêu cầu đang gửi. */}
     {assistant && <TabsContent forceMount value="ai" className="min-h-0 data-[state=inactive]:hidden">{assistant}</TabsContent>}
     <TabsContent forceMount value="work" className="min-h-0 space-y-5 overflow-y-auto data-[state=inactive]:hidden">{children}{aiWorks}</TabsContent>
+    {tab !== "work" && tab !== "ai" && <TabsContent value={tab} className="min-h-0 min-w-0 overflow-y-auto">
+      <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+        <PersonalDashboard tab={tab} profile={profile} chat={chat} query={query}
+          openInbox={view => switchDesk("inbox", view)} />
+      </Suspense>
+    </TabsContent>}
   </Tabs>;
 }
 
