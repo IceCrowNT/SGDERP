@@ -1,6 +1,6 @@
 # Kế hoạch SDG ERP — đọc nhanh
 
-Cập nhật **22/12/2026**. [Ưu tiên chuyển từ 1Office sang SDG ERP](DIGITAL-TRANSFORMATION-CHECKLIST.md#ưu-tiên-tiếp-theo) theo thứ tự **Hợp đồng → Duyệt đề xuất → các nghiệp vụ còn lại theo nhu cầu**. Ngày áp dụng từng nghiệp vụ còn chờ xác nhận.
+Cập nhật **24/12/2026**. [Ưu tiên chuyển từ 1Office sang SDG ERP](DIGITAL-TRANSFORMATION-CHECKLIST.md#ưu-tiên-tiếp-theo) theo thứ tự **Hợp đồng → Duyệt đề xuất → các nghiệp vụ còn lại theo nhu cầu**. Ngày áp dụng từng nghiệp vụ còn chờ xác nhận.
 
 Khi tạo/cập nhật plan, đọc [Quy chuẩn lập và cập nhật plan](#quy-chuẩn-lập-và-cập-nhật-plan) bên dưới.
 
@@ -148,7 +148,7 @@ Nội dung đề xuất thêm nguyên văn:
 
 ## Rà soát tài liệu
 
-- [x] Ghi nhận [quyền quyết định ràng buộc nghiệp vụ và bước xác nhận](../../AGENTS.md#quyet-dinh-rang-buoc-nghiep-vu) của người dùng trong nguyên tắc chung của dự án.
+- [x] Làm rõ trách nhiệm [luôn đề xuất phương án tốt hơn khi có thể](../../AGENTS.md#de-xuat-phuong-an-tot-hon) và [quyền phê duyệt ràng buộc mới của người dùng](../../AGENTS.md#quyet-dinh-rang-buoc-nghiep-vu) trên toàn dự án.
 - [x] Bổ sung quy tắc viết gợi ý dùng chung đã được duyệt vào [mục 2 của rule Frontend](../../.agents/rules/FRONTEND-RULES.md#2-trình-bày-trực-quan). Áp dụng khi thiết kế và rà soát giao diện các phân hệ.
 - [x] Ngày 20/11: chuẩn hóa quy chuẩn thành **A. Đặc tả yêu cầu / B. Thiết kế kỹ thuật** theo yêu cầu; tạo [plan công việc](TASK-MANAGEMENT-CHECKLIST.md) và rule phân hệ, đăng ký router. DB ở B, tiêu chí nghiệm thu A đối chiếu kiểm thử B; không tự viết lại toàn bộ plan cũ hoặc sửa ba rule kỹ thuật chung. Kết quả kiểm tra tài liệu theo B.7 của plan công việc.
 - [x] Bổ sung 9 [nguyên tắc UX ưu tiên](../../.agents/rules/FRONTEND-RULES.md#8-nguyên-tắc-ux-ưu-tiên) vào rule Frontend theo đề xuất đã duyệt; quy chuẩn lập plan yêu cầu nêu tác vụ, điểm vướng và kiểm chứng UX tại A/B. Giữ nguyên các chuẩn kỹ thuật hiện có; cập nhật tài liệu chưa đồng nghĩa toàn bộ giao diện đã đáp ứng. Đã kiểm tra 52 liên kết/anchor và `git diff --check`; rule Frontend có 9.079 ký tự, dưới giới hạn 12.000. Không đổi mã nguồn/DB, không chạy lại kiểm thử ứng dụng cho thay đổi tài liệu này.

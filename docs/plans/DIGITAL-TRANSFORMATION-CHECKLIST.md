@@ -1,6 +1,6 @@
 # Kế hoạch số hóa và báo cáo công việc
 
-Cập nhật **23/12/2026**. Lộ trình điều phối chung. Theo thông tin người phụ trách cung cấp, 1Office hết hạn ngày **30/12/2026** và Tập đoàn không gia hạn. Mục tiêu chuyển sang SDG ERP và [thứ tự ưu tiên](#ưu-tiên-tiếp-theo) đã được xác định. Thời điểm áp dụng từng nghiệp vụ còn chờ xác nhận. [Tổng quan triển khai](README.md#đối-chiếu-plan-với-code-và-db).
+Cập nhật **24/12/2026**. Lộ trình điều phối chung. Theo thông tin người phụ trách cung cấp, 1Office hết hạn ngày **30/12/2026** và Tập đoàn không gia hạn. Mục tiêu chuyển sang SDG ERP và [thứ tự ưu tiên](#ưu-tiên-tiếp-theo) đã được xác định. Thời điểm áp dụng từng nghiệp vụ còn chờ xác nhận. [Tổng quan triển khai](README.md#đối-chiếu-plan-với-code-và-db).
 
 ## Hiện trạng đã nắm
 
@@ -31,6 +31,7 @@ Thông tin cập nhật trong báo cáo: 1Office phục vụ các quy trình c�
 | 3 | Các nghiệp vụ còn lại | Từng phòng xác nhận nhu cầu và mức độ ưu tiên trước khi xếp lịch. |
 
 - [x] [Báo cáo lộ trình, bản 18](../../outputs/lo-trinh-sdg-erp-20261215/Bao-cao-lo-trinh-SDG-ERP-2026-2027-v18.docx) dùng phần đầu trang theo mẫu chung. Bản in giữ đủ 8 trang, gồm bảng tiến độ trang 5 và thuyết minh cho 15 hạng mục. Kế hoạch năm lập và trình tháng 2–3, giao việc tháng 4. Tháng 2–4 phân tích quy trình đang dùng trên 1Office để chuyển thành chức năng nghiệp vụ. Hợp đồng là trường hợp đầu tiên. Công việc phối hợp liên phòng ban dự kiến tháng 4–6, Nhân sự (đơn từ, chấm công, ngày phép) tháng 5–8. KPI tháng 9–11 tính từ kết quả công việc đã được xác nhận trên phần mềm, theo hệ số do Sao Đỏ quyết định. Dự án và Khách hàng là đề xuất cho tháng 9–12, chưa nghiên cứu. Ba mốc Tài chính tương ứng với thanh toán, tạm ứng và hoàn ứng trong tháng 4, 5 và 6. Tài sản và vật tư, Bản đồ 3D, Tài liệu và trợ lý AI được mở rộng xuyên năm cùng với vận hành, bảo trì và cải tiến. AI chỉ gợi ý ở những nghiệp vụ phù hợp, người dùng có thẩm quyền duyệt trước khi áp dụng. Phần cuối ghi riêng góp ý của Ban QLDA.
+- [x] [Đối chiếu góp ý của Ban QLDA với SDG ERP](../../outputs/doi-chieu-gop-y-bqlda-20261224/Bao-cao-doi-chieu-gop-y-Ban-QLDA-va-SDG-ERP-24-12-2026.docx) theo hai văn bản ngày 14/12/2026. Đã đối chiếu 27 mục (18 ưu tiên cao, 9 trung bình) với bản thử nội bộ và kiểm tra 3 trang A4 trong Word. Cách tính KPI tháng là đề xuất của Ban, còn cần làm rõ cách chấm việc hoàn thành trễ hạn và tỷ lệ điểm theo vị trí.
 - [ ] Xác nhận giờ dừng truy cập và khả năng xuất hồ sơ. Kiểm tra tệp, lịch sử duyệt ngoài 1Office và bàn giao từng hồ sơ còn mở cho người tiếp nhận.
 - [ ] Kiểm tra quyền theo phân công thực tế. Các việc đã dự kiến trước đây gồm thử một quy trình nhỏ, triển khai tài sản và mở rộng 3D sẽ được xếp lịch theo nhu cầu từng phòng.
 
