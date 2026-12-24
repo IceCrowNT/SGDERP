@@ -160,6 +160,44 @@ test("Thương thảo V2 vẫn hiển thị người duyệt và ba kết luận
   assert.equal(changed.repeat.state, "pending");
 });
 
+test("Tự gộp V1 thành V2 và V3 thành V4 giữ đúng tiến độ đến khi lưu trữ", () => {
+  const first = { version: 1, round: 1 };
+  const history = [
+    turn("THUONG_THAO", "GUI_THAM_DINH_LAI", { version: 2, round: 1 }),
+    turn("TRUONG_PHONG_KE_TOAN", "DONG_Y", first),
+    turn("KE_TOAN_TRUONG", "DONG_Y", first),
+    turn("THAM_DINH_PHAP_CHE", "DONG_Y", { ...first, actor: "Bình" }),
+    turn("CHO_TRUONG_PHONG", "DONG_Y", first),
+  ];
+  const v2 = { ...negotiated, levelOneVersion: 2, round: 1, history };
+  assert.equal(getContractProgress(v2).approvedCount, 3);
+  const v4 = { ...v2, version: 4, round: 3, history: [
+    turn("THUONG_THAO", "XAC_NHAN_ON_DINH", { version: 4, round: 2 }),
+    ...["TRUONG_PHONG_KE_TOAN", "KE_TOAN_TRUONG", "PHAP_CHE"].map(role =>
+      reassessed(role, "CA_HAI", { version: 3, round: 2 })),
+    ...history,
+  ] };
+  for (const status of ["THUONG_THAO", "DUYET_DONG_THOI", "HOAN_THANH"] as const) {
+    const p = getContractProgress({ ...v4, status, round: status === "THUONG_THAO" ? 2 : 3 });
+    assert.equal(p.internal.state, "done");
+    assert.equal(p.approvedCount, 3);
+    assert.equal(p.reviews[0].detail, "Bình");
+    assert.equal(p.lockedVersion, 2);
+    assert.equal(p.repeat.state, "done");
+    assert.equal(p.repeat.detail, "Pháp chế và Kế toán · Đợt 2");
+  }
+});
+
+test("Không lấy phiếu bản trước nếu bàn giao sang bản mới ở đợt khác", () => {
+  const p = getContractProgress({ ...negotiated, levelOneVersion: 2, history: [
+    turn("THUONG_THAO", "CHO_XU_LY"),
+    reassessed("PHAP_CHE", "PHAP_CHE", { version: 1, round: 3 }),
+    turn("TRUONG_PHONG_KE_TOAN", "DONG_Y", { version: 1, round: 1 }),
+  ] });
+  assert.equal(p.approvedCount, 0);
+  assert.equal(p.repeat.state, "pending");
+});
+
 test("Chỉ hoàn thành thẩm định lại khi đủ các vai trò cùng phạm vi, phiên bản và đợt", () => {
   const progress = (history: Turn[]) => getContractProgress({ ...negotiated, history }).repeat;
   const pc = reassessed("PHAP_CHE", "CA_HAI");

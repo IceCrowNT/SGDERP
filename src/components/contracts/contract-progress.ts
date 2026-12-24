@@ -77,12 +77,19 @@ function person(turn: Turn) {
   return turn.actor || turn.recipient;
 }
 
+// Tự gộp giữ phiếu trên bản nguồn và mở lượt thương thảo trên bản kế tiếp
+// trong cùng đợt. Nếu tệp không đổi, hai lượt vẫn dùng chung một bản.
+function reviewedVersion(history: Turn[], target: number, decision: Turn) {
+  return decision.version === target || (decision.version + 1 === target &&
+    history.some(t => t.stepCode === "THUONG_THAO" && t.version === target && t.round === decision.round));
+}
+
 function completedReassessment(data: ProgressSource) {
   // Lịch sử xếp mới nhất trước. Chỉ đếm đủ kết luận cùng phạm vi, bản và đợt.
-  const turns = data.history.filter(t => t.version === data.version && t.stepCode === "THAM_DINH_LAI");
+  const turns = data.history.filter(t => t.stepCode === "THAM_DINH_LAI");
   const last = turns[0];
-  if (!last?.scope) return;
-  const decisions = new Set(turns.filter(t => t.round === last.round && t.scope === last.scope &&
+  if (!last?.scope || !reviewedVersion(data.history, data.version, last)) return;
+  const decisions = new Set(turns.filter(t => t.version === last.version && t.round === last.round && t.scope === last.scope &&
     t.outcomeCode === "DONG_Y").map(t => t.roleCode));
   if (!rolesInScope(last.scope).every(role => decisions.has(role))) return;
   return scopeLabels[last.scope] + " · Đợt " + last.round;
@@ -112,9 +119,9 @@ export function getContractProgress(data: ProgressSource): ContractProgress {
   const request = changeRequest(data);
   const locked = !!levelOneVersion && (version === levelOneVersion || negotiating || reassessing || voting || approvedVersion);
   // Sau thương thảo, bản mới và đợt mới vẫn tham chiếu đúng ba kết luận của lần thẩm định đầu.
-  const lock = locked && data.history.find(t => t.version === levelOneVersion &&
-    t.stepCode === "TRUONG_PHONG_KE_TOAN" && t.outcomeCode === "DONG_Y");
-  const initial = lock ? data.history.filter(t => t.version === levelOneVersion && t.round === lock.round) : turns;
+  const lock = locked && data.history.find(t => t.stepCode === "TRUONG_PHONG_KE_TOAN" &&
+    t.outcomeCode === "DONG_Y" && reviewedVersion(data.history, levelOneVersion, t));
+  const initial = lock ? data.history.filter(t => t.version === lock.version && t.round === lock.round) : turns;
   const current: ProgressNode = {
     label: negotiating ? negotiationLabel(phase4?.stage) : comparing ? "Chờ đối chiếu bản quét" : CONTRACT_STATUS[status],
     state: status === "DA_HUY" ? "cancelled" : closed ? "done" : "active",
