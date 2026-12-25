@@ -42,21 +42,27 @@ export async function reviewedContent(tx: Tx, h: RecordState, editingTurnId?: nu
   const author = h.trang_thai === "THUONG_THAO" && editingTurnId && !handed && h.tep_lam_viec_id
     ? await getContractFilePair(tx,h.id,h.company_id,h.tep_lam_viec_id) : undefined;
   const pdf = author?.pdf ?? handed?.pdf ?? version.tep_pdf;
+  const chain = handed?.chain ?? [];
+  const activePdfs = new Set([version.tep_pdf.id,pdf.id,...chain.map(item => item.pdfId)]);
   const all = version.danh_sach_y_kien.flatMap(c => {
     if (author && c.luot_xu_ly_id !== editingTurnId) return [];
     // Ghi chú của nháp đã thay, gỡ hoặc chuyển giao giữ nguyên trên PDF cũ.
-    if (c.tep_id !== version.tep_pdf.id && c.tep_id !== pdf.id) return [];
+    if (!c.tep_id || !activePdfs.has(c.tep_id)) return [];
     if (!c.vi_tri || typeof c.vi_tri !== "object" || !("suggestion" in c.vi_tri)) return [];
     const parsed = storedContractAnchorSchema.safeParse(c.vi_tri);
     if (!parsed.success) throw new ContractFileError("Không đọc được vị trí chỉnh sửa #" + c.id + ". Chưa thay đổi văn bản.");
     if (!mandatoryChange(parsed.data, h.dot_xu_ly)) return [];
     return [{pdfId:c.tep_id, edit:{ id: c.id, anchor: parsed.data, replacement: c.noi_dung }}];
   });
-  // Bản cấp cho Pháp chế đã chứa toàn bộ sửa đổi của bản trình.
-  // Chỉ áp dụng tiếp những đề xuất neo trên PDF được bàn giao.
-  const edits = all.filter(e => e.pdfId === pdf.id).map(e => e.edit);
-  const included = handed && {before:version.tep_nguon.id,after:handed.issued.sourceId,
-    edits:all.filter(e => e.pdfId === version.tep_pdf.id).map(e => e.edit)};
+  // Mỗi lượt tải lên đã kế thừa các sửa đổi trên PDF ngay trước nó.
+  // Chỉ kết xuất phần mới nhất, nhưng xác nhận từng nhóm theo đúng cặp tệp.
+  const onPdf = (id:number) => all.filter(e => e.pdfId === id).map(e => e.edit);
+  const edits = onPdf(pdf.id);
+  const included = chain.map((item,i) => ({
+    before:chain[i-1]?.sourceId ?? version.tep_nguon.id,
+    after:item.issuedId,
+    edits:onPdf(chain[i-1]?.pdfId ?? version.tep_pdf.id),
+  }));
   return { versionId: version.id, source: author?.source ?? handed?.source ?? version.tep_nguon, pdf, edits, included };
 }
 
@@ -154,7 +160,7 @@ export async function withReviewCopy<T>(
       const h = turn.hop_dong;
       const content = await reviewedContent(tx,h,turn.id);
       // Bản riêng chỉ được bàn giao trong giao dịch đóng phiếu bên dưới.
-      const draft = turn.ban_tham_dinh && content.included ? content.source.id : h.tep_lam_viec_id;
+      const draft = turn.ban_tham_dinh && content.included.length ? content.source.id : h.tep_lam_viec_id;
       return reviewSource(tx,{...h,tep_lam_viec_id:draft},content);
     }
     const row = await tx.hop_dong.findFirst({
@@ -212,9 +218,10 @@ export async function commitReviewCopy(
 ) {
   const content = await reviewedContent(tx,h,authorTurnId);
   const current = await reviewSource(tx,h,content);
-  const included = content.included;
-  if (included && content.source.id === h.tep_lam_viec_id)
-    await confirmBatch(tx,user,h,content.versionId,included.edits,included.before,included.after);
+  if (content.source.id === h.tep_lam_viec_id) {
+    for (const {edits,before,after} of content.included)
+      await confirmBatch(tx,user,h,content.versionId,edits,before,after);
+  }
   if (!current && !prepared) return h;
   if (!prepared || !current || !isDeepStrictEqual(current, prepared.snapshot)) throw new ContractFileError(changed);
   if (prepared.file.mime !== current.source.loai_mime || prepared.file.source.sha256 === current.source.sha256)

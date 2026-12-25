@@ -1,8 +1,10 @@
 import type { ContractComment, ContractDetailData, NegotiationChanges } from "@/lib/contract";
+import { reviewWordCopies } from "./contract-view";
 
 export type ChangeOrigin = {
   version: number;
   kind: "legal" | "negotiated" | "draft";
+  draftPdfId?: number;
   changes: NegotiationChanges;
 };
 
@@ -37,11 +39,12 @@ export function contractChangeGroups(data: HistoryData, qrVersion?: number) {
         origin:{version:item.version,kind:"negotiated",changes},notes:[]});
     }
     const legal = (item.version === data.version ? data.legalWord : undefined) ?? item.legalWord;
-    const source = legal?.history;
-    if (!qrVersion && legal?.draft && legal.changes && source) {
+    if (qrVersion) continue;
+    for (const {draft, history:source, role, changes} of reviewWordCopies(legal)) {
+      if (!draft || !changes || !source) continue;
       const key = "turn-" + source.turnId;
-      groups.set(key, {key, role:"Pháp chế", author:source.author, round:source.round, time:source.createdAt,
-        origin:{version:item.version,kind:"legal",changes:legal.changes},notes:[]});
+      groups.set(key, {key, role:role ?? "Pháp chế", author:source.author, round:source.round, time:source.createdAt,
+        origin:{version:item.version,kind:"legal",draftPdfId:draft.pdfId,changes},notes:[]});
     }
   }
   if (data.negotiationDraft && !qrVersion) {

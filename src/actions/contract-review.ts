@@ -553,7 +553,7 @@ async function assertLevelOne(tx: Tx, h: hop_dong, round: Round) {
 async function handOffLegalWord(tx: Tx, h: hop_dong, turn: Awaited<ReturnType<typeof getTurn>>) {
   const state = readLegalWordState(turn.ban_tham_dinh);
   if (!state?.draft) return;
-  if (turn.vai_tro !== "PHAP_CHE" || !["THAM_DINH_PHAP_CHE", "THAM_DINH_LAI"].includes(h.trang_thai))
+  if (!expertReview(h.trang_thai) && h.trang_thai !== "THAM_DINH_LAI")
     throw new ContractReviewError(stale);
   if (state.issued.stamp !== reviewStamp(await reviewedContent(tx, h)))
     throw new ContractReviewError("Có chỉnh sửa mới từ khi tải Word. Hãy lưu nháp về máy, gỡ nháp và tải Word mới để đối chiếu.");
@@ -643,7 +643,7 @@ export async function reviewContract(input: Decision): Promise<ContractSaveResul
         luot: turn.id,
         dot: round.dot_xu_ly,
         ban: h.so_phien_ban_hien_tai,
-        ...(legalFileId && { tep_phap_che: legalFileId }),
+        ...(legalFileId && { tep_tham_dinh: legalFileId }),
         buoc: h.trang_thai,
         vai_tro: turn.vai_tro,
       },
@@ -886,7 +886,7 @@ export async function decideContractTurn(input: TurnDecision): Promise<ContractS
         buoc: h.trang_thai,
         vai_tro: turn.vai_tro,
         pham_vi: scope,
-        ...(legalFileId && { tep_phap_che: legalFileId }),
+        ...(legalFileId && { tep_tham_dinh: legalFileId }),
       },
     );
     return h.id;

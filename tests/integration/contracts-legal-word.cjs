@@ -72,10 +72,10 @@ module.exports = function registerLegalWordTests({
     const zip = await JSZip.loadAsync(bytes);
     let xml = await zip.file("word/document.xml").async("string");
     if (address) xml = xml.replace(address[0], address[1]);
-    assert.ok(xml.includes(`${from} ngày`));
-    zip.file("word/document.xml", xml.replace(`${from} ngày`,
+    assert.ok(xml.replace(/<[^>]+>/g, "").includes(`${from} ngày`));
+    zip.file("word/document.xml", xml.replace(new RegExp(`${from}(?= ngày|</w:t>)`),
       `</w:t></w:r><w:del w:id="1" w:author="PC"><w:r><w:delText>${from}</w:delText></w:r></w:del>` +
-      `<w:ins w:id="2" w:author="PC"><w:r><w:t>${to}</w:t></w:r></w:ins><w:r><w:t xml:space="preserve"> ngày`));
+      `<w:ins w:id="2" w:author="PC"><w:r><w:t>${to}</w:t></w:r></w:ins><w:r><w:t xml:space="preserve">`));
     return zip.generateAsync({ type: "nodebuffer" });
   }
 
@@ -229,7 +229,7 @@ module.exports = function registerLegalWordTests({
     const handed = await detail(chief, id);
     assert.deepEqual([handed.version, handed.round, handed.versions.length, handed.versions[0].id],
       [submitted.version, submitted.round, 1, original.id]);
-    assert.ok(!handed.legalWord.turnId);
+    assert.ok(handed.legalWord.turnId && !handed.legalWord.ownDraft && !handed.legalWord.canUpload);
     assert.equal(handed.legalWord.draft.sourceId, file.sourceId);
     assert.equal(handed.comments.find(c => c.id === legalId).suggestion.canEdit, false);
     assert.equal(handed.legalWord.history.turnId, group.legalWord.turnId);
@@ -588,7 +588,7 @@ module.exports = function registerLegalWordTests({
     ok(await vote(legal, await detail(legal, id), "PHAP_CHE"));
     await checkRecipients(id, chief);
     const handed = await detail(chief, id);
-    assert.ok(!handed.legalWord.turnId);
+    assert.ok(handed.legalWord.turnId && !handed.legalWord.ownDraft && !handed.legalWord.canUpload);
     assert.deepEqual(handed.legalWord.draft, clean);
     assert.equal(handed.comments.find(c => c.id === noteId).pdfId, clean.pdfId);
     assert.deepEqual(handed.versions[0].negotiationChanges, negotiated.negotiationChanges);
@@ -663,6 +663,119 @@ module.exports = function registerLegalWordTests({
     assert.equal(await checkWord(await readWord(legal, id, latest.fileId), true), "Giao hàng tại Hà Nội.Thời hạn là 90 ngày.");
     ok(await vote(legal, await detail(legal, id), "PHAP_CHE"));
     await checkRecipients(id, head);
+  });
+
+  test("HĐ-26 nối ba lượt Word, giữ từng cặp đối chiếu, chốt cả sửa ERP trên từng PDF", async () => {
+    const { head, legal, chief, accounting } = await appraisalSetup();
+    const id = await submitWord(head);
+    const turns = [
+      [legal, "Pháp chế", 30, 40, "Hà Nội", "Huế"],
+      [chief, "Kế toán trưởng", 40, 50, "Huế", "Đà Nẵng"],
+      [accounting, "Trưởng phòng Kế toán", 50, 60, "Đà Nẵng", "Hải Phòng"],
+    ];
+    const pdfs = [];
+    for (const [actor, label, from, to, city, next] of turns) {
+      const start = await detail(actor, id);
+      assert.equal(start.legalWord.sessionRole, label);
+      assert.ok(!start.legalWord.canUpload && !start.legalWord.ownDraft);
+      const { fileId } = ok(await issue(actor, start));
+      const bytes = await readWord(actor, id, fileId);
+      assert.equal(await checkWord(bytes, true), `Giao hàng tại ${city}.Thời hạn là ${from} ngày.`);
+      const issued = await detail(actor, id);
+      assert.ok(issued.legalWord.canUpload);
+      assert.equal(issued.legalWord.draft?.pdfId, pdfs.at(-1));
+      const marked = await trackedDays(bytes, from, to);
+      ok(await upload(actor, issued, marked));
+      let saved = await detail(actor, id);
+      if (actor === chief) {
+        assert.equal((await getFile(head, id, saved.legalWord.draft.sourceId)).status, 404);
+        ok(await discard(actor, saved));
+        const restored = await detail(actor, id);
+        assert.equal(restored.legalWord.draft.pdfId, pdfs[0]);
+        assert.equal(restored.legalWord.role, "Pháp chế");
+        ok(await upload(actor, restored, marked));
+        saved = await detail(actor, id);
+      }
+      const word = saved.legalWord;
+      assert.ok(word.ownDraft);
+      assert.equal(word.role, label);
+      assert.equal(word.issued.sourceId, fileId);
+      assert.deepEqual(word.changes.edits.map(e => [e.anchor.quote,e.replacement]), [[String(from),String(to)]]);
+      assert.deepEqual((word.previous ?? []).map(v => v.draft.pdfId), pdfs);
+      pdfs.push(word.draft.pdfId);
+      assert.equal(await checkWord(await readWord(actor, id, word.draft.sourceId), false),
+        `Giao hàng tại ${city}.Thời hạn là ${to} ngày.`);
+      ok(await suggest(actor, saved, await draftAnchor(saved, city), next));
+      ok(await decide(actor, await detail(actor, id)));
+    }
+    const done = await detail(head, id);
+    assert.equal(done.version, 2);
+    assert.equal(await checkWord(await readWord(head, id, done.workingFile.id), false),
+      "Giao hàng tại Hải Phòng.Thời hạn là 60 ngày.");
+    assert.deepEqual(done.comments.map(c => [c.pdfId,c.suggestion.status]), pdfs.map(pdf => [pdf,"accepted"]));
+    assert.deepEqual(contractChangeGroups(done).map(g => [g.role,g.origin.draftPdfId,g.notes.length]),
+      turns.map(([,role],i) => [role,pdfs[i],1]).reverse());
+    assert.equal(legalSources(done).length, 3);
+    for (const pdfId of pdfs) assert.equal((await previewPdf(head, done, pdfId)).status, 200);
+  });
+
+  test("HĐ-26 Kế toán trưởng trả Word, trình lại giữ sửa của Pháp chế và đúng mốc đối chiếu", async () => {
+    const { head, legal, chief } = await appraisalSetup();
+    const id = await submitWord(head);
+    const first = await detail(legal, id);
+    const note = ok(await suggest(legal, first, await wordAnchor(first, "Hà Nội"), "Huế")).id;
+    ok(await decide(legal, await detail(legal, id)));
+    const { fileId } = ok(await issue(chief, await detail(chief, id)));
+    const bytes = await readWord(chief, id, fileId);
+    assert.equal(await checkWord(bytes, true), "Giao hàng tại Huế.Thời hạn là 30 ngày.");
+    ok(await upload(chief, await detail(chief, id), await changeDays(bytes, 45, true)));
+    const saved = await detail(chief, id);
+    checkChanges(saved, 45);
+    ok(await decide(chief, saved, "return", "Kiểm tra lại thời hạn giao hàng"));
+    const returned = await detail(head, id);
+    assert.equal(returned.workingFile.id, saved.legalWord.draft.sourceId);
+    ok(await send(head, returned, { note: "Đã kiểm tra" }));
+    const next = await detail(legal, id);
+    assert.equal(next.version, first.version + 1);
+    assert.deepEqual(next.comments.map(c => [c.id, c.suggestion.status]), [[note, "accepted"]]);
+    const reissued = ok(await issue(legal, next));
+    assert.equal(await checkWord(await readWord(legal, id, reissued.fileId), true),
+      "Giao hàng tại Huế.Thời hạn là 45 ngày.");
+  });
+
+  test("HĐ-26 thẩm định lại riêng Kế toán nhận Word ở cả hai cấp, khóa khi đồng duyệt", async () => {
+    const ctx = await appraisalSetup();
+    const { head, chief, accounting } = ctx;
+    const base = await reviewedWord(ctx);
+    const { id } = base;
+    const form = new FormData();
+    form.set("contractId", String(id));
+    form.set("revision", String(base.revision));
+    form.set("requestId", randomUUID());
+    form.set("purpose", "negotiated");
+    form.set("file", new File([await changeDays(await readWord(head, id, base.workingFile.id), 45)], "Thương thảo.docx"));
+    ok(await head.as(() => importContractFile(form)));
+    ok(await negotiate(head, await detail(head, id), "KE_TOAN"));
+    const actors = [[chief,"KE_TOAN_TRUONG",45,60],[accounting,"TRUONG_PHONG_KE_TOAN",60,75]];
+    for (const [actor,role,from,to] of actors) {
+      const h = await detail(actor, id);
+      const bytes = await readWord(actor, id, ok(await issue(actor, h)).fileId);
+      ok(await upload(actor, await detail(actor, id), await trackedDays(bytes, from, to)));
+      const saved = await detail(actor, id);
+      assert.deepEqual(saved.legalWord.changes.edits.map(e => [e.anchor.quote,e.replacement]), [[String(from),String(to)]]);
+      ok(await vote(actor, saved, role));
+    }
+    const ready = await detail(head, id);
+    assert.equal(ready.version, 3);
+    assert.equal(await checkWord(await readWord(head, id, ready.workingFile.id), false),
+      "Giao hàng tại Hà Nội.Thời hạn là 75 ngày.");
+    ok(await negotiate(head, ready));
+    for (const [actor,role] of actors) {
+      const h = await detail(actor, id);
+      assert.ok(!h.legalWord?.turnId);
+      const turnId = h.phase4.turns.find(t => t.role === role && t.mine).id;
+      fails(await issue(actor, {...h,legalWord:{turnId}}));
+    }
   });
 
   test("HĐ-26 hồ sơ chỉ có PDF tiếp tục đi theo luồng thẩm định trên ERP", async () => {

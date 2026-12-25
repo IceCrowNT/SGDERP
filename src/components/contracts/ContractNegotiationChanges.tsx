@@ -207,7 +207,7 @@ export function ContractChangeHistory(props: HistoryProps) {
         </button>
         {expanded && <div className="space-y-2 p-2">
           {origin && <ContractNegotiationChanges {...origin.changes} busy={busy}
-            title={origin.kind === "legal" ? "Thay đổi của Pháp chế" : "Thay đổi sau thương thảo"}
+            title={origin.kind === "legal" ? "Thay đổi của " + group.role : "Thay đổi sau thương thảo"}
             activeId={active ? props.activeId : undefined} original={!!active && props.original}
             onCollapse={active ? props.onCollapse : undefined}
             onLocate={(edit,action) => props.onLocate(edit,action,origin)} />}

@@ -226,12 +226,14 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
     // cả lời đáp và số đếm của bản trước khỏi nội dung cần xử lý lần này.
     const authorPdf = canNegotiate && file?.loai_mime === contractWordType && latest?.tep_nguon_id !== file.id
       ? await findContractPdf(tx,h.id,h.company_id,file.khoa_luu_tru) : null;
+    const reviewPdfs = new Map([...legalVersions].map(([id,view]) =>
+      [id,new Set([...(view.previous ?? []),view].map(v => v.draft?.pdfId))]));
     const allComments = h.danh_sach_y_kien.flatMap(c => {
       const history = c.tep_id ? legalFiles.get(c.tep_id) : undefined;
       const authorNote = c.luot_xu_ly?.buoc==="THUONG_THAO";
       const sent = authorNote && c.luot_xu_ly?.quyet_dinh==="GUI_THAM_DINH_LAI";
       const visible = (authorNote && (sent || c.tep_id===authorPdf?.id)) || !c.tep_id || c.tep_id === c.phien_ban.tep_pdf_id || c.tep?.loai_tep === "PHU_LUC" ||
-        c.tep_id === legalVersions.get(c.phien_ban_id)?.draft?.pdfId;
+        reviewPdfs.get(c.phien_ban_id)?.has(c.tep_id);
       if (!visible && !history?.legalHistory) return [];
       // Nếu còn lời đáp thì chỉ gửi dấu giữ chỗ, không để lộ câu đã xóa,
       // vùng neo hay nội dung thay thế trong dữ liệu trả về và bản xuất.

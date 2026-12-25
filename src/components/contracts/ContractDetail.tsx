@@ -40,11 +40,11 @@ import { ContractSigning } from "./ContractSigning";
 import { formatDeadline } from "@/lib/contract-deadlines";
 import { ContractStatusBadge } from "./ContractStatusBadge";
 import { inactiveContractStep } from "./contract-progress";
-import { detailHref, formatAmount, formatContractDate, multiLineSelection, reviewDocumentName } from "./contract-view";
+import { detailHref, formatAmount, formatContractDate, multiLineSelection, reviewDocumentName, reviewWordCopies, reviewWordName } from "./contract-view";
 
 type Props = { data: ContractDetailData };
 type DetailProps = Props & {qrVersion?: number; qrPrintId?: number};
-type Selection = {version:number; printId?:number; legal?:"draft" | "issued" | "submitted"};
+type Selection = {version:number; printId?:number; legal?:"draft" | "issued" | "submitted"; reviewPdfId?:number};
 
 function scrollToContractTop() {
   const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.scrollY > 3 * window.innerHeight;
@@ -141,9 +141,12 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
     if (qrVersion) router.replace(detailHref(id, data.backHref), {scroll:false});
   }, [qrVersion, router, id, data.backHref]);
   const submitted = data.versions.find(v => v.version === version);
-  // Bản đã trình, bản tải về và bản Pháp chế có cùng số phiên bản nhưng khác nội dung, PDF và tọa độ.
+  // Mỗi lượt thẩm định có một cặp PDF trước/sau riêng dù cùng số phiên bản.
   const currentLegal = version === data.version ? data.legalWord : undefined;
-  const legalWord = currentLegal ?? submitted?.legalWord;
+  const latestWord = currentLegal ?? submitted?.legalWord;
+  const reviewCopies = reviewWordCopies(latestWord);
+  const legalWord = selected.reviewPdfId
+    ? reviewCopies.find(word => word.draft?.pdfId === selected.reviewPdfId) : latestWord;
   const legalView = !print && !qrVersion && legalWord?.draft && inspectingVersion === undefined
     ? selected.legal ?? (currentLegal?.draft ? "draft" : "submitted") : "submitted";
   const legalFile = legalView === "submitted" ? undefined : legalWord?.[legalView];
@@ -157,14 +160,13 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const comments = print ? [] : data.comments.filter(c => viewingDraft
     ? !!draftPdfId && c.pdfId === draftPdfId && c.version === data.version
     : c.version === version && (!draftPdfId || c.pdfId !== draftPdfId) &&
-      (!legalWord?.draft || (c.pdfId ?? submitted?.pdfId) === previewId));
+      (!latestWord?.draft || (c.pdfId ?? submitted?.pdfId) === previewId));
+  const currentCopy = currentLegal?.draft ? legalView === "draft" && legalWord === currentLegal : !legalFile;
   const viewingOther = version !== currentVersion || (!!mainPrintId && !print) ||
-    (currentLegal?.draft ? legalView !== "draft" : !!legalFile);
+    !currentCopy;
   const fromQr = !editingDraft && qrVersion === version && qrPrintId === print?.id;
   const readingOldQr = fromQr && viewingOther;
-  // Nháp đã nộp vẫn là bản đang xử lý cho tới khi Pháp chế kết luận.
-  const latest = version > 0 && version === data.version && !readingOldQr && !print && inspectingVersion === undefined &&
-    (currentLegal?.draft ? legalView === "draft" : !legalFile);
+  const latest = version > 0 && version === data.version && !readingOldQr && !print && inspectingVersion === undefined && currentCopy;
   const legacyDraft = !!data.negotiationDraft && data.negotiationDraft.source !== "word";
   const negotiationFile = negotiating && !viewingOther && !print && inspectingVersion === undefined &&
     (stage === "ready" || stage === "external");
@@ -176,7 +178,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const editingNegotiation = editingDraft && canStart && latest;
   const comparingDraft = viewingDraft || editingNegotiation || inspectingVersion === 0;
   const target = inspectingVersion ? data.versions.find(v => v.version === inspectingVersion) : submitted;
-  const changeTitle = legalFile ? "Thay đổi của Pháp chế" : undefined;
+  const changeTitle = legalFile ? "Thay đổi của " + (legalWord?.role ?? "Pháp chế") : undefined;
   const changes = legalFile ? legalWord?.changes : comparingDraft ? data.negotiationDraft : target?.negotiationChanges;
   const activeId = focus && "changeId" in focus ? focus.changeId : undefined;
   const viewingOriginal = editingNegotiation || inspectingVersion !== undefined || legalView === "issued";
@@ -192,8 +194,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const info = fromQr && submitted ? submitted.snapshot : data;
   const canUpload = editable && (data.status === "NHAP" ? !file : !data.mandatoryChanges && !currentLegal?.draft);
 
-  const legalName = legalWord?.turnId ? "Bản Pháp chế · Nháp" : "Bản Pháp chế";
-  const documentName = legalView === "issued" ? "Bản tải về để sửa" : legalFile ? legalName : contractVersionName(data, version);
+  const documentName = legalFile && legalWord ? reviewWordName(legalWord, legalView === "issued") : contractVersionName(data, version);
   const currentName = reviewDocumentName(data);
   const pendingName = stage === "external" ? "Bản sau thương thảo" : "Bản bổ sung";
 
@@ -210,7 +211,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
     }
     return false;
   }
-  function choose(value: number, showComments = false, printId?: number, legal?: Selection["legal"]) {
+  function choose(value: number, showComments = false, printId?: number, legal?: Selection["legal"], reviewPdfId?:number) {
     if (!canLeaveSuggestion()) return;
     setEditingDraft(false);
     setInspectingVersion(undefined);
@@ -226,7 +227,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
       return;
     }
     if (value === 0) preview.showNow();
-    setSelected({version:value, printId, legal});
+    setSelected({version:value, printId, legal, reviewPdfId});
     setFocus(undefined);
     if (showComments) setTab("comments");
   }
@@ -245,6 +246,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   function locateChange(edit: NegotiationEdit, action: ChangeAction, origin?: ChangeOrigin) {
     const comparison = origin?.changes ?? changes;
     const fromLegal = origin ? origin.kind === "legal" : !!legalFile;
+    const reviewPdfId = fromLegal ? origin?.draftPdfId ?? legalWord?.draft?.pdfId : undefined;
     const newVersion = origin?.version ?? (comparingDraft ? 0 : target?.version);
     if (!comparison || newVersion === undefined || !canLeaveSuggestion()) return;
     if (action === "view") {
@@ -252,8 +254,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
       if (!newVersion) preview.showNow();
       setEditingDraft(false);
       setInspectingVersion(undefined);
-      // Cùng phiên bản có thể có cả bản sau thương thảo và bản Pháp chế với hai hệ tọa độ riêng.
-      setSelected({version:newVersion, legal:fromLegal ? "draft" : "submitted"});
+      setSelected({version:newVersion, legal:fromLegal ? "draft" : "submitted", reviewPdfId});
       const anchor = edit.after?.[0];
       setFocus(anchor ? {id:0, target:"document", anchor, changeId:edit.id}
         : {id:0, target:"missing", changeId:edit.id});
@@ -264,7 +265,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
       }
       setEditingDraft(false);
       setInspectingVersion(fromLegal ? undefined : newVersion);
-      setSelected(fromLegal ? {version:newVersion, legal:"issued"} : {version:comparison.baseVersion});
+      setSelected(fromLegal ? {version:newVersion, legal:"issued", reviewPdfId} : {version:comparison.baseVersion});
       setFocus(edit.anchor.rects.length ? {id:0, target:"document", anchor:edit.anchor, changeId:edit.id}
         : {id:0, target:"missing", changeId:edit.id});
     }
@@ -320,7 +321,8 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
       preview.showNow();
       setSelected({version:0});
     } else if (legal?.draft) {
-      setSelected({version:comment.version, legal:comment.pdfId === legal.draft.pdfId ? "draft" : "submitted"});
+      const copy = reviewWordCopies(legal).find(word => word.draft?.pdfId === comment.pdfId);
+      setSelected({version:comment.version, legal:copy ? "draft" : "submitted", reviewPdfId:copy?.draft?.pdfId});
     } else if (comment.anchor) setSelected({version:comment.version});
     if (!comment.anchor) {
       setFocus({id:comment.id, target:"top"});
@@ -498,30 +500,36 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const versionOptions = data.versions.flatMap(item => {
     const v = item.version;
     const legal = (v === data.version ? data.legalWord : undefined) ?? item.legalWord;
-    // Không lặp tệp khi lúc cấp Word chưa có chỉnh sửa nào của cấp trước.
-    const separateIssue = legal?.issued && legal.issued.pdfId !== item.pdfId;
-    const showing = legalView === "issued" && !separateIssue ? "submitted" : legalView;
-    const choice = (kind:NonNullable<Selection["legal"]>, label:string) => ({
-      value:kind + "-" + v, label:multipleLegal && kind !== "submitted" ? label + " · " + contractVersionName(data, v) : label,
-      selected:!print && v === version && kind === showing,
-      current:!draft && !mainPrintId && v === data.version && kind === (data.legalWord?.draft ? "draft" : "submitted"),
-      version:v, kind,
+    const versionName = contractVersionName(data, v);
+    const copies = qrVersion ? [] : reviewWordCopies(legal);
+    const current = !draft && !mainPrintId && v === data.version;
+    const showing = !print && v === version;
+    const choices = copies.flatMap(word => {
+      const reviewPdfId = word.draft?.pdfId;
+      const choice = (kind:"draft" | "issued") => ({
+        value:kind + "-" + v + "-" + reviewPdfId,
+        label:reviewWordName(word, kind === "issued") + (multipleLegal ? " · " + versionName : ""),
+        selected:showing && legalWord === word && kind === legalView,
+        current:current && word === data.legalWord && kind === "draft",
+        version:v, kind, reviewPdfId,
+      });
+      // Không lặp bản trình khi cấp Word chưa có chỉnh sửa nào.
+      return word.issued && word.issued.pdfId !== item.pdfId ? [choice("draft"), choice("issued")] : [choice("draft")];
     });
-    const choices = [choice("submitted", contractVersionName(data, v))];
-    if (legal?.draft && !qrVersion) {
-      if (separateIssue) choices.unshift(choice("issued", "Bản tải về để sửa"));
-      choices.unshift(choice("draft", legal.turnId ? "Bản Pháp chế · Nháp" : "Bản Pháp chế"));
-    }
-    return choices;
+    return [...choices, {
+      value:"submitted-" + v, label:versionName, version:v, kind:"submitted" as const, reviewPdfId:undefined,
+      selected:showing && (legalView === "submitted" || (legalView === "issued" && previewId === item.pdfId)),
+      current:current && !data.legalWord?.draft,
+    }];
   });
   function selectVersion(value:string) {
     const option = versionOptions.find(item => item.value === value);
-    if (option) choose(option.version, false, undefined, option.kind);
+    if (option) choose(option.version, false, undefined, option.kind, option.reviewPdfId);
   }
   const hasVersions = versionOptions.length > 0 && (draft || versionOptions.length > 1 || !!mainPrintId);
   const panelData = {...data,
-    canComment:negotiating ? canComment : data.canComment && !readingOldQr && !print && !viewingOriginal && (!legalWord?.draft || latest),
-    comments:viewingDraft || (qrVersion && legalWord?.draft) ? comments :
+    canComment:negotiating ? canComment : data.canComment && !readingOldQr && !print && !viewingOriginal && (!latestWord?.draft || latest),
+    comments:viewingDraft || (qrVersion && latestWord?.draft) ? comments :
       draftPdfId ? data.comments.filter(c => c.pdfId !== draftPdfId) : data.comments,
   };
   const canDownloadPdf = submitted || preview.status === "ready";
@@ -641,7 +649,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
                   else if (value === "0") choose(0);
                   else selectVersion(value);
                 }}>
-                <SelectTrigger aria-label="Chọn phiên bản" aria-description={file.name} title={file.name}
+                <SelectTrigger aria-label="Chọn phiên bản" aria-description={legalFile ? documentName + " · " + file.name : file.name} title={file.name}
                   className="min-h-10 w-full justify-start gap-0 border-0 px-0.5 font-semibold shadow-none hover:bg-control-hover @min-[6.5rem]/file:gap-1 @min-[6.5rem]/file:px-2">
                   {fileTitle}
                 </SelectTrigger>
@@ -735,7 +743,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
               if (next === "comments" && !replying && focus?.id) setFocus(undefined);
               setTab(next);
             }}
-            legalDraftId={legalWord?.draft?.pdfId} activePdfId={previewId}
+            reviewCopies={reviewCopies} activePdfId={previewId}
             printId={print?.id} onPrintFile={fileId => choose(currentVersion, false, fileId)}
             busy={busy} onEdit={editSuggestion} onReply={replyTo} onDelete={comment => void changeComment(comment)}
             reply={replying && {id:replying.id, form:actionForm}}
@@ -743,7 +751,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
               if (canLeaveSuggestion()) setAction({type:"comment"});
             }} focus={focus}
             onLocate={comment => {
-              if (canLeaveSuggestion(!legalWord?.draft || comments.some(c => c.id === comment.id))) locate(comment);
+              if (canLeaveSuggestion(!latestWord?.draft || comments.some(c => c.id === comment.id))) locate(comment);
             }} />
         </div>
       </div>}
@@ -881,7 +889,7 @@ function InitialStep({data, viewingOther, onAction, goBack, blockedApproval, bus
         {request && <p className="whitespace-pre-line @max-[55rem]:max-h-24 @max-[55rem]:overflow-y-auto">{request.role} · {request.actor || request.recipient} · {request.reason}</p>}
         {next && <p>{next}</p>}
         {returned && data.canEdit && data.workingFile && <p className="text-muted-foreground">
-          {data.legalWord?.draft ? <>Trình lại với bản Pháp chế{data.mandatoryChanges ? " và các chỉnh sửa đã ghi" : ""}.</>
+          {data.legalWord?.draft ? <>Trình lại với {reviewDocumentName(data).replace(/^Bản/, "bản")}{data.mandatoryChanges ? " và các chỉnh sửa đã ghi" : ""}.</>
             : data.mandatoryChanges ? <>Trình lại với toàn bộ {data.mandatoryChanges} chỉnh sửa.</>
             : data.hasSupplementFile ? "Hồ sơ sẽ được duyệt lại từ đầu trên bản bổ sung."
             : "Bạn có thể giải trình khi trình lại hoặc tải bản bổ sung nếu văn bản thay đổi."}

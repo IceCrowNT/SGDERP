@@ -6,7 +6,7 @@ import { ArrowUp, Ban, Check, ChevronRight, Clock3, FileCheck2, Files, FileStack
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { contractVersionName, contractWordType, type ContractComment, type ContractDetailData } from "@/lib/contract";
+import { contractVersionName, contractWordType, type ContractComment, type ContractDetailData, type LegalWordView } from "@/lib/contract";
 import { contractReportPath } from "@/lib/contract-link";
 import { cn } from "@/lib/utils";
 import { AssessmentProgress } from "./ContractAssessment";
@@ -16,7 +16,7 @@ import { ContractSuggestionDiff, suggestionLabel } from "./ContractInlineSuggest
 import type { CommentFocus } from "./ContractPdf";
 import { ContractProgressPanel } from "./ContractProgressPanel";
 import { negotiationLabel, scopeLabels } from "./contract-progress";
-import { commentTone, detailHref, formatAmount, formatContractDate, groupContractComments } from "./contract-view";
+import { commentTone, detailHref, formatAmount, formatContractDate, groupContractComments, reviewWordName } from "./contract-view";
 
 type Props = {
   data: ContractDetailData;
@@ -25,7 +25,7 @@ type Props = {
   version: number;
   versionOptions: {value:string; label:string; selected:boolean}[];
   onSelectVersion: (value:string) => void;
-  legalDraftId?: number;
+  reviewCopies: LegalWordView[];
   activePdfId?: number;
   onVersion: (version: number, showComments?: boolean) => void;
   printId?: number;
@@ -285,7 +285,7 @@ function History({ data }: { data: ContractDetailData }) {
   </div>;
 }
 
-function Discussion({data, version, focus, onComment, onLocate, onEdit, onDelete, onReply, reply, onVersion, busy, legalDraftId, activePdfId}: Props) {
+function Discussion({data, version, focus, onComment, onLocate, onEdit, onDelete, onReply, reply, onVersion, busy, reviewCopies, activePdfId}: Props) {
   const v = version || data.version;
   const submitted = data.versions.find(item => item.version === v);
   const negotiationDraft = !version && data.canNegotiate && data.phase4?.stage === "external";
@@ -327,9 +327,10 @@ function Discussion({data, version, focus, onComment, onLocate, onEdit, onDelete
 
   function renderThread(c: ContractComment, answers: ContractComment[], multipleRoles: boolean) {
     const tone = commentTone(c);
-    const canReply = active && !c.deleted && (!legalDraftId || (c.pdfId ?? submitted?.pdfId) === activePdfId);
+    const canReply = active && !c.deleted && (!reviewCopies.length || (c.pdfId ?? submitted?.pdfId) === activePdfId);
     const editable = canReply && c.suggestion?.canEdit && c.updatedAt;
-    const source = legalDraftId && (c.pdfId === legalDraftId ? "Bản Pháp chế" : contractVersionName(data, v));
+    const copy = reviewCopies.find(word => word.draft?.pdfId === c.pdfId);
+    const source = !!reviewCopies.length && (copy ? reviewWordName(copy) : contractVersionName(data, v));
     return <article key={c.id} data-thread={c.id}
       onClick={event => {
         if (c.deleted || event.defaultPrevented || (event.target as Element).closest("button, a, summary, form")) return;
@@ -351,7 +352,7 @@ function Discussion({data, version, focus, onComment, onLocate, onEdit, onDelete
       {!c.deleted && <div className="flex flex-wrap items-center gap-1">
         <Button variant="ghost" tone={tone} size="sm" onClick={() => onLocate(c)}
           aria-label={(source ? source + " · " : "") + (c.anchor ? `Trang ${c.anchor.page} · Xem vị trí ý kiến của ${c.author}` : `Ý kiến chung của ${c.author} · Về đầu hồ sơ`)}
-          className="gap-1 text-xs has-[>svg]:px-1.5 max-md:min-h-10">
+          className="h-auto min-h-8 max-w-full gap-1 py-1 text-left text-xs whitespace-normal has-[>svg]:px-1.5 max-md:min-h-10">
           {c.anchor ? <Scan aria-hidden /> : <ArrowUp aria-hidden />}
           {source && source + " · "}{c.anchor ? "Trang " + c.anchor.page : "Ý kiến chung"}
         </Button>
@@ -388,7 +389,7 @@ function Discussion({data, version, focus, onComment, onLocate, onEdit, onDelete
   const groups = groupContractComments(items);
   return <div ref={discussion} className="space-y-2 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-semibold">{legalDraftId ? "Ý kiến thẩm định" : "Ý kiến trên " + contractVersionName(data, negotiationDraft ? 0 : v).toLowerCase()}</h2>
+      <h2 className="font-semibold">{reviewCopies.length ? "Ý kiến thẩm định" : "Ý kiến trên " + contractVersionName(data, negotiationDraft ? 0 : v).toLowerCase()}</h2>
       {active && <Button variant="outline" tone="info" size="sm" className="max-md:min-h-10" disabled={busy} onClick={() => onComment()}>
         <MessageCirclePlus aria-hidden />Ý kiến chung
       </Button>}

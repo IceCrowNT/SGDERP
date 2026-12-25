@@ -256,7 +256,7 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
       </DialogHeader>
       {action.type === "submit" && <div className="min-w-0 space-y-2 rounded-lg border bg-muted/40 p-3 text-sm [overflow-wrap:anywhere]">
         <p className="font-medium">{data.legalWord?.draft?.name ?? data.workingFile?.name}</p>
-        {resubmit && <p>Trình lại từ cấp duyệt đầu tiên{data.legalWord?.draft ? " với bản Pháp chế" :
+        {resubmit && <p>Trình lại từ cấp duyệt đầu tiên{data.legalWord?.draft ? " với " + version.replace(/^Bản/, "bản") :
           data.mandatoryChanges ? ` với toàn bộ ${data.mandatoryChanges} chỉnh sửa` : ""}.</p>}
         {data.approvalPath.map((step, i) => <p key={i}>
           {step.role} · {step.name}{step.auto && <span className="text-muted-foreground"> · Tự duyệt</span>}
@@ -286,7 +286,7 @@ export function ContractActionDialog({data, action, onClose, onSaved, onReplyLoc
       {action.type === "return" && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
         {turn ? <>Dừng đợt này và trả hồ sơ cho {data.author} để thương thảo, thẩm định lại.</>
           : <>Hồ sơ sẽ trở về {data.author}. Lần trình lại bắt đầu từ cấp duyệt đầu tiên.</>}
-        {legalDraft && <> Người lập sẽ nhận bản Pháp chế <strong>{legalDraft.name}</strong>.</>}
+        {legalDraft && <> Người lập sẽ nhận <strong>{legalDraft.name}</strong>.</>}
       </p>}
       {assigning && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">
         {data.canRecall && <>Lượt của <strong>{delegatedTo}</strong> sẽ kết thúc. </>}

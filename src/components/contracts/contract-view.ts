@@ -1,8 +1,22 @@
-import { contractVersionName, type ContractAnchor, type ContractComment, type ContractDetailData, type NegotiationChanges } from "@/lib/contract";
+import { contractVersionName, type ContractAnchor, type ContractComment, type ContractDetailData, type LegalWordView, type NegotiationChanges } from "@/lib/contract";
 import type { ContractComparisonIssue } from "@/lib/contract-compare-types";
 
+export function reviewWordCopies(word?: LegalWordView) {
+  return word?.draft ? [...(word.previous ?? []), word].reverse() : [];
+}
+
+export function ownsReviewDraft(word?: LegalWordView) {
+  // Dữ liệu cũ chỉ có lượt Pháp chế và chưa có cờ ownDraft.
+  return !!word?.draft && !!word.turnId && (word.ownDraft ?? (!word.history || word.history.turnId === word.turnId));
+}
+
+export function reviewWordName(word: LegalWordView, issued = false) {
+  if (issued) return "Bản tải về để sửa" + (word.role ? " · " + word.role : "");
+  return "Bản " + (word.role ?? "Pháp chế") + (ownsReviewDraft(word) ? " · Nháp" : "");
+}
+
 export function reviewDocumentName(data: ContractDetailData) {
-  if (data.legalWord?.draft) return data.legalWord.turnId ? "Bản Pháp chế · Nháp" : "Bản Pháp chế";
+  if (data.legalWord?.draft) return reviewWordName(data.legalWord);
   return contractVersionName(data);
 }
 

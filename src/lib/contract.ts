@@ -167,6 +167,11 @@ export type NegotiationChanges = {
 export type LegalWordRequest = {id:number;revision:number;version:number;turnId:number;requestId:string};
 export type LegalWordFile = {sourceId:number;pdfId:number;name:string;size:number;mime:string};
 export type LegalWordView = {
+  role?:string;
+  previous?:LegalWordView[];
+  sessionRole?:string;
+  canUpload?:boolean;
+  ownDraft?:boolean;
   // Lượt nguồn luôn phục vụ lịch sử. turnId chỉ cấp cho người đang xử lý.
   history?:{turnId:number;round:number;author:string;createdAt:string};
   turnId?:number;
@@ -264,6 +269,7 @@ export function archiveHasWarnings(report: ContractComparison) {
 
 export type ContractAttachment = {
   legalSource?: boolean;
+  legalRole?: string;
   legalTracked?: boolean;
   legalHistory?: "previous" | "replaced";
   legalNotes?: ContractComment[];

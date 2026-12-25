@@ -12,7 +12,7 @@ import {
   insertContractFile, insertContractPdf, readContractBytes, renderWordPdf, withPreparedContractFile,
   type PreparedContractFile,
 } from "@/lib/contract-files";
-import { legalWordStateSchema, legalWordTurn, readLegalWordState, type LegalWordState } from "@/lib/contract-legal-state";
+import { legalWordStateSchema, legalWordTurn, reviewWordRole, readLegalWordState, type LegalWordState } from "@/lib/contract-legal-state";
 import { compareLegalWord, prepareIssuedLegalWord, processLegalWordUpload } from "@/lib/contract-legal-word";
 import { renderContractChanges, reviewedContent, reviewStamp } from "@/lib/contract-review-copy";
 import { audit } from "@/lib/contract-turns";
@@ -39,7 +39,7 @@ const uploadSchema = z.object({
     f => f.size > 0 && f.size <= contractFileLimit && /\.docx$/i.test(f.name), fileError,
   ),
 }).strict();
-const stale = "Hồ sơ hoặc lượt Pháp chế đã thay đổi. Hãy mở lại hợp đồng.";
+const stale = "Hồ sơ hoặc lượt thẩm định đã thay đổi. Hãy mở lại hợp đồng.";
 const reissue = "Nội dung đã thay đổi. Hãy tải lại Word để sửa từ bản mới nhất.";
 const unchanged = "Tệp trùng với bản đã trình. Hãy tải lên bản đã sửa hoặc tiếp tục thẩm định trên ERP.";
 
@@ -65,10 +65,10 @@ async function activeTurn(tx: Tx, session: SessionUser, input: LegalWordRequest)
       hop_dong: { so_phien_ban_hien_tai: input.version },
       phien_ban: { tep_nguon: { loai_mime: contractWordType } },
     },
-    select: { hop_dong: true, phien_ban_id: true, ban_tham_dinh: true },
+    select: { vai_tro:true, hop_dong: true, phien_ban_id: true, ban_tham_dinh: true },
   });
   if (!turn) throw new ContractFileError(stale);
-  return { h: turn.hop_dong, user, versionId: turn.phien_ban_id, state: readLegalWordState(turn.ban_tham_dinh) };
+  return { role: turn.vai_tro, h: turn.hop_dong, user, versionId: turn.phien_ban_id, state: readLegalWordState(turn.ban_tham_dinh) };
 }
 
 const done = (revision: number, fileId?: number, duplicate = false) =>
@@ -79,7 +79,8 @@ async function processWord(
 ) {
   const digest = upload && createHash("sha256").update(upload.bytes).digest("hex");
   const run = (prepared?: Prepared) => db.$transaction(async tx => {
-    const { h, user, versionId, state } = await activeTurn(tx, session, input);
+    const { h, user, versionId, state, role } = await activeTurn(tx, session, input);
+    const label = reviewWordRole(role);
     const scope = { company_id: h.company_id, hop_dong_id: h.id };
     if (upload) {
       const prior = await tx.tep_hop_dong.findFirst({
@@ -122,7 +123,7 @@ async function processWord(
     if (operation === "discard") {
       if (!state?.draft) return done(h.phien_ban_ghi, undefined, true);
       // Vẫn gỡ được nháp cũ khi phát sinh chỉnh sửa mới sau lúc tải Word.
-      return save({ issued: state.issued, previous:state.previous }, "Gỡ bản Word nháp của Pháp chế");
+      return save({ issued: state.issued, previous:state.previous }, "Gỡ bản Word nháp của " + label);
     }
 
     const content = await reviewedContent(tx, h);
@@ -141,13 +142,13 @@ async function processWord(
       // Nháp đang dùng phải giữ đúng mốc đã cấp để đối chiếu.
       if (state?.issued.stamp === stamp && (state.issued.trackChanges || state.draft))
         return done(h.phien_ban_ghi, state.issued.sourceId, true);
-      if (!prepared) return { kind: "issue" as const, content, stamp };
+      if (!prepared) return { kind: "issue" as const, content, stamp, role };
       // Giữ mốc Word để đối chiếu. Chỉ dựng PDF mốc khi nhận lại tệp
       // và các chỉnh sửa đã gộp khiến PDF trình không còn khớp.
       const issued = await insertContractFile(tx,user,h.id,randomUUID(),prepared.file);
       return save({ issued: { sourceId:issued.id,pdfId:content.pdf.id,stamp,priorStamp,trackChanges:true,
         ...(content.edits.length && {pendingPreview:true}) },previous:state?.previous },
-        "Cấp bản Word để Pháp chế sửa trên máy",issued.id);
+        "Cấp bản Word để " + label + " sửa trên máy",issued.id);
     }
 
     if (!state) throw new ContractFileError("Hãy chọn Tệp → Tải Word trước khi tải bản đã sửa lên.");
@@ -192,7 +193,7 @@ async function processWord(
       state.draft ? [content.pdf.id,state.draft.pdfId] : [content.pdf.id]);
     return save({ issued, previous, draft: { ...pair, ...(submitted && { submittedSourceId: submitted.id }),
       hasTrackedChanges:prepared.hasTrackedChanges, comparison } },
-      state.draft ? "Thay bản Word nháp của Pháp chế" : "Tải bản Word nháp của Pháp chế", pair.sourceId);
+      state.draft ? "Thay bản Word nháp của " + label : "Tải bản Word nháp của " + label, pair.sourceId);
   }, { timeout: 15000 });
 
   // Kết xuất và đối chiếu ngoài giao dịch. Sau đó khóa và kiểm tra lại
@@ -205,10 +206,10 @@ async function processWord(
     return result;
   };
   if (job.kind === "issue") {
-    const name = `HD-${input.id}-phap-che-v${input.version}.docx`;
+    const name = `HD-${input.id}-${job.role.toLowerCase().replaceAll("_","-")}-v${input.version}.docx`;
     const { content } = job;
     // Gộp đề xuất của các cấp trước thành nội dung Word trước khi bật
-    // theo dõi để những chỉnh sửa đó không hiện lại dưới tên Pháp chế.
+    // theo dõi để những chỉnh sửa đó không hiện lại dưới tên người nhận.
     const bytes = await prepareIssuedLegalWord(content.edits.length
       ? await renderContractChanges(content, "THUONG_THAO")
       : await readContractBytes(content.source));

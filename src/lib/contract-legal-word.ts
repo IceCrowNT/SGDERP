@@ -10,7 +10,7 @@ export {
 
 type IssuedPair = { source: tep_hop_dong; pdf: tep_hop_dong; version: number; versionId: number };
 
-// Mọi lần thay nháp đều đối chiếu với bản thực tế cấp cho lượt Pháp chế.
+// Mọi lần thay nháp đều đối chiếu với bản thực tế cấp cho lượt thẩm định.
 // Bản này có thể đã gộp nhiều chỉnh sửa bắt buộc kể từ khi trình.
 export async function compareLegalWord(base: IssuedPair, bytes: Buffer, preview: Buffer, beforePreview?:Buffer) {
   const metadata = {

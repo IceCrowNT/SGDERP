@@ -9,6 +9,7 @@ import { contractWordType, type ContractDetailData } from "@/lib/contract";
 import { createRequestId } from "@/lib/request-id";
 import { contractSourceForm, contractUploadIssue } from "./ContractFilePicker";
 import { ContractWordOverwriteDialog } from "./ContractWordOverwriteDialog";
+import { ownsReviewDraft } from "./contract-view";
 
 type Operation = "issue" | "upload" | "discard";
 type Props = {
@@ -26,7 +27,10 @@ export function useLegalWordMenu({data, turnId, busy, canStart, setWorking, onSa
   const [pending, setPending] = useState<Operation>();
   const [overwrite, setOverwrite] = useState<{file:File; turnId:number; revision:number}>();
   const {id, version, revision, legalWord} = data;
-  const draft = legalWord?.draft;
+  const draft = ownsReviewDraft(legalWord);
+  const role = legalWord?.sessionRole ?? "Pháp chế";
+  // Bản đã cấp để đối chiếu của người trước không mở thao tác nộp ở lượt mới.
+  const canUpload = legalWord?.canUpload ?? (!!legalWord?.issued && (!legalWord.draft || draft));
   const uploadLabel = draft ? "Thay bản nháp" : "Tải bản Word đã sửa lên";
   // canDelete đối chiếu người tạo, bản đang xem và lượt đang mở ở máy chủ.
   const hasNotes = data.comments.some(c => c.turnId === turnId && c.canDelete && !c.deleted);
@@ -61,13 +65,14 @@ export function useLegalWordMenu({data, turnId, busy, canStart, setWorking, onSa
           const url = URL.createObjectURL(await response.blob());
           const link = document.createElement("a");
           link.href = url;
-          link.download = `HD-${id}-phap-che-v${version}.docx`;
+          const filename = response.headers.get("content-disposition")?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+          link.download = filename ? decodeURIComponent(filename) : `HD-${id}-${role}-v${version}.docx`;
           link.click();
           window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch {
           toast.error("Đã tạo bản Word. Hãy chọn lại “Tải Word”.");
         }
-      } else toast.success(file ? "Đã lưu bản nháp Pháp chế." : "Đã gỡ bản nháp Pháp chế.");
+      } else toast.success((file ? "Đã lưu bản nháp " : "Đã gỡ bản nháp ") + role + ".");
       onSaved(!!file);
     } catch {
       toast.error("Chưa nhận được kết quả. Kiểm tra kết nối và mở lại hồ sơ trước khi thử lại.");
@@ -83,8 +88,8 @@ export function useLegalWordMenu({data, turnId, busy, canStart, setWorking, onSa
     onClick={() => run("issue")}>
     {pending === "issue" ? <Loader2 aria-hidden className="animate-spin" /> : <FileDown aria-hidden />}Tải Word
   </Button>;
-  const actions = (legalWord?.issued || draft) && <>
-    {legalWord?.issued && <>
+  const actions = (canUpload || draft) && <>
+    {canUpload && <>
       <input hidden ref={input} type="file" accept={".docx," + contractWordType} aria-label={uploadLabel}
         onChange={event => {
           const file = event.currentTarget.files?.[0];

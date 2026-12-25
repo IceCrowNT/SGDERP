@@ -101,7 +101,7 @@
 
 ## Giai đoạn 3 — Thẩm định lần đầu
 
-- [x] [Pháp chế tải Word để sửa trên máy](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#lam-viec-word-phap-che) với Track Changes bật sẵn ở lần đầu và mỗi lần thẩm định lại có Pháp chế. Khi nộp lại, ERP giữ tệp nộp, tự chấp nhận toàn bộ dấu sửa trên bản sao, hiển thị khác biệt và cho ghi ý kiến tiếp trên nháp. Khi giao rồi thu hồi, người nộp có thể xem lại tệp ở **Lượt trước**. Khi Pháp chế kết luận, ERP bàn giao bản đã xử lý.
+- [x] [Pháp chế, Kế toán trưởng và Trưởng phòng Kế toán tải Word để sửa trên máy](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#lam-viec-word-phap-che) với Track Changes bật sẵn ở lượt thẩm định lần đầu và thẩm định lại theo phạm vi được chọn. Khi nộp lại, ERP giữ tệp nộp, tự chấp nhận toàn bộ dấu sửa trên bản sao, hiển thị khác biệt và cho ghi ý kiến tiếp trên nháp. Khi giao rồi thu hồi, người nộp có thể xem lại tệp ở **Lượt trước**. Khi từng cấp kết luận, ERP bàn giao bản đã xử lý và giữ lịch sử đối chiếu theo lượt.
 - [x] Pháp chế tự kết luận hoặc giao đích danh. Người đã giao được thu hồi hoặc giao lại khi lượt còn mở và đủ quyền.
 - [x] Ghi nhận ý kiến và người kết luận. Kế toán trưởng duyệt trước Trưởng phòng Kế toán. Hai cấp chỉ nhận theo quyền. Nếu kiêm nhiệm, người đó phải duyệt hai lần riêng.
 - [x] Người thẩm định được [sửa lại câu và lý do](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#đề-xuất-sửa-ngay-cạnh-điều-khoản) của chính mình trong lượt đang mở. Khi xuất bản chỉ áp dụng câu cuối đã lưu tại vị trí gốc. Có thể xem các cụm trùng và quay về mà không đổi vùng sửa.

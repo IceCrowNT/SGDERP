@@ -70,7 +70,7 @@ export function ContractNegotiation({data, phase, tools, viewingOther, goBack, o
         {negotiating && <>
           {(confirming || external || phase.required) && !data.canNegotiate && <p>Người lập · {data.author}</p>}
           {confirming && data.canNegotiate && (data.legalWord?.draft
-            ? <p>Bản Pháp chế{data.mandatoryChanges ? " và các chỉnh sửa đã ghi" : ""} cần xác nhận</p>
+            ? <p>{reviewDocumentName(data)}{data.mandatoryChanges ? " và các chỉnh sửa đã ghi" : ""} cần xác nhận</p>
             : !!data.mandatoryChanges && <p>{data.mandatoryChanges} chỉnh sửa cần xác nhận</p>)}
           {!confirming && !external && data.canNegotiate && <p>{phase.required
             ? "Gửi bản này cho các phòng cần thẩm định lại."

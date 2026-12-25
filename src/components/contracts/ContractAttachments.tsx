@@ -136,7 +136,7 @@ function AttachmentRow({id, file, actions, older}:{id:number; file:ContractAttac
   const Icon = file.preview === "image" ? FileImage : /\.xlsx$/i.test(file.name) ? FileSpreadsheet : FileText;
   const metadata = `${file.author} · ${formatContractDate(file.createdAt, true)}`;
   const historyLabel = file.legalHistory === "previous" ? "Lượt trước" : file.legalHistory === "replaced" ? "Bản trước" : null;
-  const legalLabel = file.legalSource && ["Bản Word Pháp chế", file.legalTracked && "Có Track Changes", historyLabel]
+  const legalLabel = file.legalSource && ["Bản Word " + (file.legalRole ?? "Pháp chế"), file.legalTracked && "Có Track Changes", historyLabel]
     .filter(Boolean).join(" · ");
   const showPreview = !file.legalSource && file.preview;
   return <div>
