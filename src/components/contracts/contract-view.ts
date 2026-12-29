@@ -1,4 +1,5 @@
 import { contractVersionName, type ContractAnchor, type ContractComment, type ContractDetailData, type LegalWordView, type NegotiationChanges } from "@/lib/contract";
+import { scoreComparisonIssue } from "@/lib/contract-compare-score";
 import type { ContractComparisonIssue } from "@/lib/contract-compare-types";
 
 export function reviewWordCopies(word?: LegalWordView) {
@@ -10,9 +11,37 @@ export function ownsReviewDraft(word?: LegalWordView) {
   return !!word?.draft && !!word.turnId && (word.ownDraft ?? (!word.history || word.history.turnId === word.turnId));
 }
 
-export function reviewWordName(word: LegalWordView, issued = false) {
-  if (issued) return "Bản tải về để sửa" + (word.role ? " · " + word.role : "");
+export function reviewWordName(word: LegalWordView) {
   return "Bản " + (word.role ?? "Pháp chế") + (ownsReviewDraft(word) ? " · Nháp" : "");
+}
+
+type ReviewTurn = Pick<ContractDetailData["history"][number],
+  "id" | "version" | "round" | "stepCode" | "outcomeCode" | "role">;
+
+export function reviewWordEntries(legal: LegalWordView | undefined, history: readonly ReviewTurn[],
+  version: number, submittedPdfId: number, versionName: string) {
+  const copies = reviewWordCopies(legal);
+  // Bản cấp lại đúng PDF trước đó chỉ có một dòng. Vẫn giữ cả cặp cho thẻ Thay đổi.
+  const seen = new Set([submittedPdfId]);
+  for (const copy of copies) if (copy.draft) seen.add(copy.draft.pdfId);
+  return copies.flatMap(word => {
+    if (!word.draft) return [];
+    const draft = {kind:"draft" as const, reviewPdfId:word.draft.pdfId, pdfId:word.draft.pdfId, name:reviewWordName(word)};
+    if (!word.issued || seen.has(word.issued.pdfId)) return [draft];
+    seen.add(word.issued.pdfId);
+    // Lịch sử xếp theo ID giảm dần. Chỉ lấy quyết định thực tế trong cùng bản và đợt,
+    // bỏ qua các lần giao lại và thu hồi. Đợt thẩm định lại có thể bắt đầu ở Kế toán.
+    const source = word.history;
+    const prior = source && history.find(t => t.version === version && t.round === source.round &&
+      t.id < source.turnId && (t.outcomeCode === "DONG_Y" || t.outcomeCode === "TU_DUYET") &&
+      t.stepCode !== "DUYET_DONG_THOI");
+    let name = prior ? "Bản " + prior.role : versionName;
+    const role = word.role ?? "Pháp chế";
+    if (word.issuedWithOwnEdits) name += " · Có sửa của " + role;
+    else if (prior && copies.some(c => c.history?.turnId === prior.id)) name += " · Đã gộp chỉnh sửa";
+    else if (!prior) name = "Bản trước khi " + role + " sửa";
+    return [draft, {kind:"issued" as const, reviewPdfId:word.draft.pdfId, pdfId:word.issued.pdfId, name}];
+  });
 }
 
 export function reviewDocumentName(data: ContractDetailData) {
@@ -81,17 +110,27 @@ const issueNames = {
   wrong: "Sai bộ hoặc sai phiên bản", rotation: "Trang bị xoay",
 } satisfies Record<ContractComparisonIssue["kind"], string>;
 
+function reviewItem(issue: ContractComparisonIssue) {
+  const label = issueNames[issue.kind];
+  const title = issue.title?.trim() || (issue.clause === "Mã QR hợp đồng" ? issue.clause : label);
+  return {...issue, ...scoreComparisonIssue(issue), title, label};
+}
+
 // Một dòng mới có cả chữ và tiền chỉ cần kiểm tra một lần. Không gộp các vị trí khác nhau
 // hoặc các nhận xét không có tọa độ (thiếu trang, sai bộ, sai thứ tự…).
 export function pageReviewItems(issues: ContractComparisonIssue[]) {
-  const items = new Map<string | number, ContractComparisonIssue & {label:string}>();
+  const items = new Map<string | number, ReturnType<typeof reviewItem>>();
   issues.forEach((issue, i) => {
-    const {printRect, scanRect, clause, before, after, kind} = issue;
+    const item = reviewItem(issue);
+    const {printRect, scanRect, clause, before, after, kind} = item;
     const key = (printRect || scanRect) && kind !== "signature"
       ? JSON.stringify([printRect, scanRect, clause, before, after]) : i;
     const entry = items.get(key);
-    if (entry) entry.label += ", " + issueNames[kind].toLocaleLowerCase("vi");
-    else items.set(key, {...issue, label:issueNames[kind]});
+    if (!entry) items.set(key, item);
+    else items.set(key, {
+      ...(item.score > entry.score ? item : entry),
+      label: entry.label + ", " + item.label.toLocaleLowerCase("vi"),
+    });
   });
   return [...items.values()];
 }

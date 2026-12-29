@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Clock3 } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock3 } from "lucide-react";
 import { DayPicker } from "react-day-picker";
 import { vi } from "react-day-picker/locale/vi";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ const pageSize = 10;
 const monthButton = "flex size-10 items-center justify-center rounded-md hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
 type Filter = "all" | "week" | Date;
 
-function calendarRows(rows: DeskItem[]) {
+export function calendarRows(rows: DeskItem[]) {
   const undated: DeskItem[] = [];
   const dated: { item: DeskItem; deadline: number; day: string }[] = [];
   const counts = new Map<string, number>();
@@ -75,46 +75,8 @@ export function PersonalCalendar({ rows, following, now, onFollowing }: {
 
   return <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(314px,0.8fr)_minmax(0,2.2fr)]">
     <aside className="contents lg:grid lg:gap-4">
-      <section aria-label="Lịch thời hạn" className={cn(panel, "px-0.5 py-3 min-[360px]:px-3 sm:px-4")}>
-        <DayPicker mode="single" timeZone={timeZone} today={new Date(now)} locale={vi} weekStartsOn={1}
-          month={month} onMonthChange={setMonth} showOutsideDays navLayout="after"
-          selected={filter instanceof Date ? filter : undefined} onSelect={day => pick(day ?? "all")}
-          modifiers={{
-            due: day => counts.has(todayVietnam(day)),
-            overdue: day => todayVietnam(day) < today && counts.has(todayVietnam(day)),
-            upcoming: day => todayVietnam(day) > today && counts.has(todayVietnam(day)),
-          }}
-          modifiersClassNames={{
-            due: "[&_button]:font-semibold [&_button]:after:absolute [&_button]:after:bottom-1 [&_button]:after:left-1/2 [&_button]:after:size-1 [&_button]:after:-translate-x-1/2 [&_button]:after:rounded-full [&_button]:after:bg-current",
-            overdue: "[&_button]:bg-negative/10 [&_button]:text-negative-ink",
-            upcoming: "[&_button]:bg-status-progress-soft [&_button]:text-status-progress-ink",
-          }}
-          labels={{
-            labelNav: () => "Chuyển tháng", labelPrevious: () => "Tháng trước", labelNext: () => "Tháng sau",
-            labelDayButton: (day, state) => {
-              const iso = todayVietnam(day);
-              return [formatCalendarDate(iso), state.today && "Hôm nay", state.due && `${counts.get(iso)} việc đến hạn`].filter(Boolean).join(", ");
-            },
-          }}
-          formatters={{
-            formatCaption: day => `Tháng ${day.getMonth() + 1}, ${day.getFullYear()}`,
-            formatWeekdayName: day => day.getDay() ? `T${day.getDay() + 1}` : "CN",
-          }}
-          classNames={{
-            month: "relative", month_caption: "flex h-10 items-center px-2 font-semibold tracking-tight",
-            nav: "absolute right-0 top-0 flex", button_previous: monthButton, button_next: monthButton,
-            chevron: "size-4 fill-current", month_grid: "mt-2 w-full table-fixed border-separate border-spacing-x-0 border-spacing-y-1",
-            weekday: "h-7 text-xs font-medium text-muted-foreground", day: "p-0 text-center",
-            day_button: "relative h-10 w-full max-w-10 rounded-lg text-sm tabular-nums hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
-            today: "[&_button]:bg-primary [&_button]:font-semibold [&_button]:text-primary-foreground [&_button:hover]:bg-primary/90",
-            selected: "[&_button]:ring-2 [&_button]:ring-nav-selected [&_button]:ring-offset-1 [&_button]:ring-offset-card",
-            outside: "text-muted-foreground",
-          }} />
-        <div className="mt-3 flex items-center justify-between border-t px-2 pt-2">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-2 rounded-full bg-status-progress-ink" />Có hạn việc</span>
-          <Button aria-label="Về hôm nay" variant="ghost" className="h-10 text-nav-selected" onClick={() => pick(new Date(now))}>Hôm nay</Button>
-        </div>
-      </section>
+      <DeadlineCalendar now={now} counts={counts} month={month} setMonth={setMonth}
+        selected={filter instanceof Date ? filter : undefined} pick={day => pick(day ?? "all")} />
 
       {following && <section className={cn(panel, "order-last py-2 lg:order-none")}>
         <div className="flex flex-wrap items-center justify-between gap-x-1 px-4">
@@ -184,4 +146,56 @@ export function PersonalCalendar({ rows, following, now, onFollowing }: {
       </section>
     </div>
   </div>;
+}
+
+export function DeadlineCalendar({ now, counts, month, setMonth, selected, pick, compact }: {
+  compact?: boolean;
+  now: number; counts: Map<string, number>; month: Date; setMonth: (month: Date) => void;
+  selected?: Date; pick: (day?: Date) => void;
+}) {
+  const today = todayVietnam(new Date(now));
+  return (
+      <section aria-label="Lịch thời hạn" className={cn(panel, "px-0.5 py-3 min-[360px]:px-3 sm:px-4")}>
+        {compact && <h2 className={cn(heading, "px-2 pb-1")}><CalendarDays aria-hidden className="size-4 text-nav-ochre" />Lịch cá nhân</h2>}
+        <DayPicker mode="single" timeZone={timeZone} today={new Date(now)} locale={vi} weekStartsOn={1}
+          month={month} onMonthChange={setMonth} showOutsideDays navLayout="after"
+          selected={selected} onSelect={pick}
+          modifiers={{
+            due: day => counts.has(todayVietnam(day)),
+            overdue: day => todayVietnam(day) < today && counts.has(todayVietnam(day)),
+            upcoming: day => todayVietnam(day) > today && counts.has(todayVietnam(day)),
+          }}
+          modifiersClassNames={{
+            due: "[&_button]:font-semibold [&_button]:after:absolute [&_button]:after:bottom-1 [&_button]:after:left-1/2 [&_button]:after:size-1 [&_button]:after:-translate-x-1/2 [&_button]:after:rounded-full [&_button]:after:bg-current",
+            overdue: "[&_button]:bg-negative/10 [&_button]:text-negative-ink",
+            upcoming: "[&_button]:bg-status-progress-soft [&_button]:text-status-progress-ink",
+          }}
+          labels={{
+            labelNav: () => "Chuyển tháng", labelPrevious: () => "Tháng trước", labelNext: () => "Tháng sau",
+            labelDayButton: (day, state) => {
+              const iso = todayVietnam(day);
+              return [formatCalendarDate(iso), state.today && "Hôm nay", state.due && `${counts.get(iso)} việc đến hạn`].filter(Boolean).join(", ");
+            },
+          }}
+          formatters={{
+            formatCaption: day => `Tháng ${day.getMonth() + 1}, ${day.getFullYear()}`,
+            formatWeekdayName: day => day.getDay() ? `T${day.getDay() + 1}` : "CN",
+          }}
+          classNames={{
+            month: "relative", month_caption: "flex h-10 items-center px-2 font-semibold tracking-tight",
+            nav: "absolute right-0 top-0 flex", button_previous: monthButton, button_next: monthButton,
+            chevron: "size-4 fill-current", month_grid: "mt-2 w-full table-fixed border-separate border-spacing-x-0 border-spacing-y-1",
+            weekday: "h-7 text-xs font-medium text-muted-foreground", day: "p-0 text-center",
+            day_button: "relative h-10 w-full max-w-10 rounded-lg text-sm tabular-nums hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+            today: "[&_button]:bg-primary [&_button]:font-semibold [&_button]:text-primary-foreground [&_button:hover]:bg-primary/90",
+            selected: "[&_button]:ring-2 [&_button]:ring-nav-selected [&_button]:ring-offset-1 [&_button]:ring-offset-card",
+            outside: "text-muted-foreground",
+          }} />
+        <div className="mt-3 flex items-center justify-between border-t px-2 pt-2">
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-2 rounded-full bg-status-progress-ink" />Có hạn việc</span>
+          <Button aria-label="Về hôm nay" variant="ghost" className="h-10 text-nav-selected" onClick={() => pick(new Date(now))}>Hôm nay</Button>
+        </div>
+      </section>
+
+  );
 }

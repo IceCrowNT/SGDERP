@@ -9,10 +9,16 @@ const ratio = z.number().min(0).max(1);
 const rect = z.object({ x: ratio, y: ratio, width: ratio, height: ratio }).strict();
 export type ContractRect = z.infer<typeof rect>;
 
+export const comparisonEvidence = z.enum(["clear", "overprint", "obscured", "blurred", "lowQuality",
+  "similar", "accent", "noise", "formatting"]);
 const issue = z.object({
   kind: z.enum(["amount", "date", "text", "missing", "extra", "order", "wrong", "rotation",
     "unreadable", "signature", "uncertain"]),
   clause: z.string().max(180),
+  // Báo cáo cũ, cảnh báo bộ trang và OCR không có các trường do AI cung cấp.
+  title: z.string().max(80).optional(),
+  evidence: comparisonEvidence.optional(),
+  confidence: z.number().int().min(0).max(100).optional(),
   before: z.string().max(600),
   after: z.string().max(600),
   printRect: rect.nullable(),
@@ -48,6 +54,7 @@ export const registerSuggestion = z.object({
 }).strict();
 export type RegisterSuggestion = z.infer<typeof registerSuggestion>;
 export const ContractComparisonSchema = z.object({
+  method: z.enum(["ai", "ocr", "structure"]).optional(),
   suggestions: z.array(registerSuggestion).max(contractRegisterKeys.length).optional(),
   pages: z.array(page).min(1).max(2 * DOCUMENT_LIMITS.pdf.maxPages),
   hasDifferences: z.boolean(),

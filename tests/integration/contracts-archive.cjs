@@ -40,6 +40,9 @@ module.exports = function registerArchiveTests({
       assert.ok(pairs.length > 0);
       assert.equal(content.filter(c => c.type === "input_image").length, pairs.length * 2);
       if (ctx.onCall) await ctx.onCall();
+      if (ctx.invalid) pairs.length = 0;
+      if (ctx.edited) pairs[0].issues.push({ kind: "change", before: "", after: "12.000 VND", changeConfidence: 99,
+        evidence: "clear", title: "Giá trị hợp đồng", clause: "Điều 3" });
       return Response.json({ id: "resp_pc01", status: "completed", usage: { input_tokens: 12, output_tokens: 7 },
         output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ pairs }) }] }] });
     };
@@ -191,6 +194,7 @@ module.exports = function registerArchiveTests({
     const next = await current();
     assert.equal(next.archive.report, null);
     fails(await decide(clerk, missing, "archive", { revision: next.revision, reason: "Bản cũ" }));
+    ctx.edited = true;
     ok(await compare(clerk, next));
     const change = await current();
     const reportId = change.archive.reportId;
@@ -230,7 +234,9 @@ module.exports = function registerArchiveTests({
   });
 
   test("Lưu trữ PC01 · chọn vị trí cùng công ty và lưu khi có cảnh báo mà không cần lý do", async t => {
-    const { clerk, author, current, prints, id } = await setup(t);
+    const ctx = await setup(t);
+    ctx.edited = true;
+    const { clerk, author, current, prints, id } = ctx;
     const createPlace = (name, parent_id = null, active = true) => db.vi_tri.create({ data: {
       company_id: clerk.session.companyId, ten_vi_tri: name, parent_id, dang_su_dung: active,
       loai_vi_tri: parent_id ? "KHU_VUC" : "PHONG",
@@ -242,6 +248,11 @@ module.exports = function registerArchiveTests({
     ok(await compare(clerk, await current()));
     const ready = await current();
     assert.equal(ready.archive.report.hasDifferences, true);
+    const amount = ready.archive.report.pages[0].issues.find(i => i.kind === "amount");
+    assert.equal(amount.confidence, 99);
+    assert.equal(amount.evidence, "clear");
+    assert.equal(amount.title, "Giá trị hợp đồng");
+    assert.equal(amount.clause, "Điều 3");
     assert.deepEqual(ready.archive.locations.map(l => l.label), ["Phòng Kế toán", "Phòng Kế toán / Tủ giấy"]);
     assert.deepEqual((await detail(author, id)).archive.locations, []);
     fails(await decide(clerk, ready, "archive", { locationId: closed.id }));
@@ -332,13 +343,23 @@ module.exports = function registerArchiveTests({
     assert.doesNotMatch(JSON.stringify(log),/23000000|Tên cập nhật|Tủ 3/);
   });
 
+  test("Lưu trữ PC01 · chuyển sang dự phòng khi mất kết nối AI", async t => {
+    const ctx = await setup(t);
+    const { clerk, current, prints } = ctx;
+    ok(await upload(clerk, await current(), prints[0]));
+    ctx.onCall = () => { throw new TypeError("Mất kết nối thử nghiệm"); };
+    ok(await compare(clerk, await current()));
+    assert.equal((await current()).archive.report.method, "ocr");
+  });
+
   test("Lưu trữ PC01 · AI lỗi, thay tệp khi đối chiếu, xác nhận sai khác sau trao đổi", async t => {
     const ctx = await setup(t);
     const { clerk, current, prints, id } = ctx;
     ok(await upload(clerk, await current(), prints[0]));
-    ctx.onCall = () => { throw new Error("Mất kết nối thử nghiệm"); };
+    ctx.invalid = true;
     fails(await compare(clerk, await current()));
     const retry = await current();
+    ctx.invalid = false;
     assert.equal(retry.archive.canCompare, true);
     assert.equal(retry.archive.canDecide, false);
     assert.equal(retry.archive.reports.length, 0);
@@ -351,6 +372,7 @@ module.exports = function registerArchiveTests({
     const replaced = await current();
     assert.notEqual(replaced.archive.scan.id, retry.archive.scan.id);
     assert.equal(replaced.archive.report, null);
+    ctx.edited = true;
     ok(await compare(clerk, replaced));
     const ready = await current();
     assert.equal(ready.archive.reports.length, 1);

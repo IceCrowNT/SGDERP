@@ -42,17 +42,6 @@ function Ask({ chat, large = false }: { chat: DeskChat; large?: boolean }) {
   </div>;
 }
 
-export function AssistantCard({ chat }: { chat: DeskChat }) {
-  return <section className={cn(panel, "space-y-3 p-4")}>
-    <h2 className={heading}><Sparkles aria-hidden className="size-4 text-nav-selected" />Trợ lý AI
-      <Button size="icon-sm" variant="ghost" aria-label="Mở Trợ lý AI" className="ml-auto" onClick={() => chat.onOpen()}>
-        <ArrowUpRight aria-hidden />
-      </Button>
-    </h2>
-    <Ask chat={chat} />
-  </section>;
-}
-
 export function QuickAssistant({ chat, name, today, summary }: {
   chat: DeskChat; name: string; today: string; summary: string;
 }) {

@@ -1,3 +1,4 @@
+import { layoutScore } from "./contract-compare-layout";
 import { contractVersionPath } from "./contract-link";
 import type { PageLine, ReadPage } from "./contract-compare-read";
 import { comparisonFlags, ContractComparisonSchema, ContractCompareError,
@@ -97,7 +98,7 @@ function excerpts(a: string, b: string) {
   const part = (text: string) => short(start < 500 ? text : "…" + text.slice(start - 150));
   return { before: part(a), after: part(b) };
 }
-function compareLines(a: Body, b: Body, issues: Issue[]) {
+function compareLines(a: Body, b: Body, issues: Issue[], fallback: boolean) {
   let clause = "";
   for (const [left, right] of align(a.lines, b.lines)) {
     const old = left?.text ?? "", next = right?.text ?? "";
@@ -108,19 +109,13 @@ function compareLines(a: Body, b: Body, issues: Issue[]) {
     const weak = Math.min(left?.confidence ?? 100, right?.confidence ?? 100) < 70;
     const changed = same ? [] : kinds(old, next);
     if (weak) changed.push("uncertain");
-    for (const kind of changed) {
+    for (const kind of fallback && changed.length ? ["uncertain" as const] : changed) {
       issues.push({
-        ...issue(kind, clause || "Nội dung trang"), ...excerpts(old, next),
+        ...issue(kind, (fallback ? "OCR dự phòng · " : "") + (clause || "Nội dung trang")), ...excerpts(old, next),
         printRect: left?.rect ?? null, scanRect: right?.rect ?? null,
       });
     }
   }
-}
-
-export function comparePageText(print: ReadPage, scan: ReadPage) {
-  const issues: Issue[] = [];
-  compareLines(splitPage(print), splitPage(scan), issues);
-  return issues;
 }
 
 function unreadable(body: Body) {
@@ -138,18 +133,20 @@ function inspect(print: Source, scan: ReadPage, a: Body, b: Body, expected: stri
     issues.push(issue("rotation", "Chiều trang", "Theo bản trình ký", "Kiểm tra chiều trang và quét lại."));
     return;
   }
-  if (unreadable(a) || unreadable(b)) {
-    issues.push(issue("unreadable", "Không đủ chữ để đối chiếu", unreadable(a) ? "Không đọc được bản số." : "",
-      unreadable(b) ? "Trang trống hoặc quá mờ. Hãy quét lại." : ""));
+  const blankPrint = print.layout?.blank ?? unreadable(a);
+  const blankScan = scan.layout?.blank ?? unreadable(b);
+  if (blankPrint || blankScan) {
+    issues.push(issue("unreadable", "Không đủ chữ để đối chiếu", blankPrint ? "Không đọc được bản số." : "",
+      blankScan ? "Trang trống hoặc quá mờ. Hãy quét lại." : ""));
     return;
   }
-  if (similarity(a.grams, b.grams) < 0.22 && !a.lines.every(l => b.lines.some(r => l.text === r.text))) {
+  if (includeText && similarity(a.grams, b.grams) < 0.22 && !a.lines.every(l => b.lines.some(r => l.text === r.text))) {
     issues.push(issue("wrong", "Chưa xác định được hai trang cùng nội dung",
       short(a.lines[0].text), short(b.lines[0].text)));
   }
-  if (includeText) compareLines(a, b, issues);
+  if (includeText) compareLines(a, b, issues, !!(print.raster || scan.raster));
   const caption = (body: Body) => body.footer.map(l => l.text).join(" ");
-  if (caption(a) !== caption(b)) {
+  if (includeText && caption(a) !== caption(b)) {
     const version = (body: Body) => body.footer[0]?.text.match(/V\s*(\d+)$/iu)?.[1]
       ?? (body.footer.length === 4 ? fold(body.footer[1].text) : undefined);
     const before = version(a), after = version(b);
@@ -172,7 +169,9 @@ export function comparePages(originals: Source[], scans: ReadPage[], contractId?
   // trang thiếu đi lệch toàn bộ. Một trang quét chỉ được ghép đúng một lần.
   const candidates = prints.flatMap((a, i) => images.map((b, j) => {
     const matchingQr = expected[i] && scans[j].qr === expected[i];
-    return { i, j, score: similarity(a.grams, b.grams) + (matchingQr ? 1 : 0) };
+    const left = originals[i].layout, right = scans[j].layout;
+    const score = left && right ? layoutScore(left, right) : similarity(a.grams, b.grams);
+    return { i, j, score: score + (matchingQr ? 1 : 0) };
   }));
   candidates.sort((a, b) => b.score - a.score || Math.abs(a.i - a.j) - Math.abs(b.i - b.j));
   const pairs = new Map<number, number>(), unused = new Set(scans.map((_, i) => i));
@@ -195,7 +194,7 @@ export function comparePages(originals: Source[], scans: ReadPage[], contractId?
     else {
       if ([...pairs].some(([x, y]) => (i - x) * (j - y) < 0))
         issues.push(issue("order", "Thứ tự trang", "Trang thứ " + (i + 1) + " trong bộ", "Trang thứ " + (j + 1)));
-      if (scannedText[j] && printedText[i] !== scannedText[j] && printedText.includes(scannedText[j]) &&
+      if (includeText && scannedText[j] && printedText[i] !== scannedText[j] && printedText.includes(scannedText[j]) &&
           scannedText.some((text, index) => index !== j && text === scannedText[j]))
         issues.push(issue("wrong", "Trang quét bị lặp", "Kiểm tra lại trang gốc.", "Nội dung trùng trang khác trong cùng bộ."));
       inspect(print, scans[j], prints[i], images[j], expected[i], issues, includeText);

@@ -147,6 +147,7 @@ async function processWord(
       // và các chỉnh sửa đã gộp khiến PDF trình không còn khớp.
       const issued = await insertContractFile(tx,user,h.id,randomUUID(),prepared.file);
       return save({ issued: { sourceId:issued.id,pdfId:content.pdf.id,stamp,priorStamp,trackChanges:true,
+        includesOwnEdits:stamp !== priorStamp,
         ...(content.edits.length && {pendingPreview:true}) },previous:state?.previous },
         "Cấp bản Word để " + label + " sửa trên máy",issued.id);
     }
@@ -208,8 +209,7 @@ async function processWord(
   if (job.kind === "issue") {
     const name = `HD-${input.id}-${job.role.toLowerCase().replaceAll("_","-")}-v${input.version}.docx`;
     const { content } = job;
-    // Gộp đề xuất của các cấp trước thành nội dung Word trước khi bật
-    // theo dõi để những chỉnh sửa đó không hiện lại dưới tên người nhận.
+    // Bản cấp gồm cả đề xuất đã lưu của người tải. Chỉ bật theo dõi sau khi gộp.
     const bytes = await prepareIssuedLegalWord(content.edits.length
       ? await renderContractChanges(content, "THUONG_THAO")
       : await readContractBytes(content.source));

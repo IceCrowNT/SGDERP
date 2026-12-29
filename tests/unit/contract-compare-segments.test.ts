@@ -58,3 +58,16 @@ test("Gom 100 trang điều khoản theo lô và giữ đủ thứ tự", () => 
   assert.equal(groups.length, 9);
   assert.deepEqual(groups.flat().map(p => p.page), rows.map(p => p.page));
 });
+
+test("Gom chân trang lặp theo tệp và số hợp đồng, giữ từng cặp và tách riêng liên hệ", () => {
+  function footer(n: number, id = 154, number = "03082026/HĐMB/GS-SD") {
+    const left = { ...page(n, ["Điều khoản", number, "Trang " + n + " trong tổng số 8 trang"], 0.74), id };
+    return segmentPage(left, left).filter(p => p.kind === "identity").map(part => ({ ...part, left }));
+  }
+  const seven = Array.from({ length: 7 }, (_, i) => footer(i + 1)).flat();
+  const groups = groupSegments([...seven, ...footer(1, 155), ...footer(8, 154, "12345678/HĐ"),
+    ...footer(1, 154, "MST: 0123456789"), ...footer(2, 154, "MST: 0123456789")]);
+  assert.deepEqual(groups.map(g => g.length), [7, 1, 1, 1, 1]);
+  assert.deepEqual(groups[0].map(p => p.page), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(groupSegments(seven, 3).map(g => g.length), [3, 3, 1]);
+});

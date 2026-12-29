@@ -75,6 +75,7 @@ async function createViaUI(page: Page, code: string) {
   await page.getByLabel("Mã vai trò", { exact: true }).fill(code);
   await page.getByLabel("Tên vai trò", { exact: true }).fill(code);
   await page.getByRole("radiogroup", { name: "Nhân sự và phòng ban" }).getByRole("radio", { name: "Xem", exact: true }).check();
+  await expect(page.getByRole("status").filter({ hasText: "cùng bộ quyền trong ma trận" })).toContainText("STAFF_TEST");
   const sent = page.waitForRequest(isAction);
   await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   const req = await sent;
@@ -411,21 +412,21 @@ test("role membership UI, effective preview, assignment guards and last-admin pr
   await page
     .getByRole("checkbox", { name: "ACCOUNTS_ONLY ACCOUNTS_ONLY", exact: true })
     .check();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Thêm: ACCOUNTS_ONLY")).toBeVisible();
-  await expect(dialog.getByText("Tài khoản đăng nhập: Quản lý", { exact: true })).toBeHidden();
-  await dialog.getByText("Xem quyền tổng hợp", { exact: true }).click();
-  await expect(
-    page
-      .getByRole("dialog")
-      .getByText("Tài khoản đăng nhập: Quản lý", { exact: true }),
-  ).toBeVisible();
+  const preview = page.getByRole("complementary", { name: "Vai trò của tài khoản" });
+  await expect(preview.getByRole("button", { name: "Gỡ ACCOUNTS_ONLY" })).toBeVisible();
+  await expect(preview.getByText("Mới", { exact: true })).toBeVisible();
+  await expect(preview.getByText("Cấp thêm (1)", { exact: true })).toBeVisible();
+  const combined = preview.locator("details").filter({ hasText: "Xem quyền tổng hợp" });
+  const accountGrant = combined.getByText("Tài khoản đăng nhập: Quản lý", { exact: true });
+  await expect(accountGrant).toBeHidden();
+  await combined.locator("summary").click();
+  await expect(accountGrant).toBeVisible();
   const sent = page.waitForRequest(isAction);
   await page
     .getByRole("button", { name: "Lưu phân quyền", exact: true })
     .click();
   const req = await sent;
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(preview.getByText("Quyền hiện tại", { exact: true })).toBeVisible();
   const a = await db.tai_khoan.findUniqueOrThrow({
     where: { id: staff.id },
   });
@@ -609,12 +610,13 @@ test("account assignment tab lists roles and opens a read-only summary on demand
   await expect(row.getByText("STAFF_TEST", { exact: true })).toBeVisible();
   await expect(row.getByText("Nhân sự và phòng ban: Xem", { exact: true })).toHaveCount(0);
   await row.getByRole("button").click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("checkbox")).toHaveCount(1);
-  await expect(dialog.getByRole("checkbox")).toBeDisabled();
-  await expect(dialog.getByRole("button", { name: "Lưu phân quyền" })).toHaveCount(0);
-  await dialog.getByText("Xem quyền tổng hợp").click();
-  await expect(dialog.getByText("Nhân sự và phòng ban: Xem", { exact: true })).toBeVisible();
+  const tab = page.getByRole("tabpanel", { name: "Gán vai trò" });
+  await expect(tab.getByRole("checkbox")).toHaveCount(1);
+  await expect(tab.getByRole("checkbox")).toBeDisabled();
+  await expect(tab.getByRole("button", { name: "Lưu phân quyền" })).toHaveCount(0);
+  const summary = tab.getByRole("complementary", { name: "Vai trò của tài khoản" });
+  await summary.getByText(/^Xem quyền tổng hợp/).click();
+  await expect(summary.getByText("Nhân sự và phòng ban: Xem", { exact: true })).toBeVisible();
 });
 
 test("guided deletion shows linked accounts, permits reassignment, then deletes the unused role", async ({ page, context }) => {
@@ -622,27 +624,33 @@ test("guided deletion shows linked accounts, permits reassignment, then deletes 
   const member = await makeAccount("delete-guided", roleId);
   await signAccount(context, admin);
   await page.goto("/roles");
+  await page.getByRole("searchbox", { name: "Tìm vai trò" }).fill("DELETE_GUIDED");
   await page.getByRole("button", { name: "Xóa vai trò DELETE_GUIDED", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("list", { name: "Tài khoản đang dùng vai trò" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Xác nhận xóa", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: `Đổi vai trò của ${member.ten_dang_nhap}`, exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  const preview = dialog.getByText("Xem quyền tổng hợp", { exact: true });
-  const hrView = dialog.getByText("Nhân sự và phòng ban: Xem", { exact: true });
+  const tab = page.getByRole("tabpanel", { name: "Gán vai trò" });
+  const summary = tab.getByRole("complementary", { name: "Vai trò của tài khoản" });
+  const combined = summary.locator("details").filter({ hasText: "Xem quyền tổng hợp" });
+  const hrView = combined.getByText("Nhân sự và phòng ban: Xem", { exact: true });
   await expect(hrView).toBeHidden();
-  await preview.click();
+  await combined.locator("summary").click();
   await expect(hrView).toBeVisible();
-  const secondRole = dialog.getByRole("checkbox", { name: "STAFF_TEST STAFF_TEST", exact: true });
-  await secondRole.check();
-  await dialog.getByRole("checkbox", { name: "DELETE_GUIDED DELETE_GUIDED", exact: true }).uncheck();
-  await expect(dialog.getByText("Thêm: STAFF_TEST", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Gỡ: DELETE_GUIDED", { exact: true })).toBeVisible();
+  const search = tab.getByRole("searchbox", { name: "Tìm vai trò" });
+  await search.fill("STAFF_TEST");
+  await tab.getByRole("checkbox", { name: "STAFF_TEST STAFF_TEST", exact: true }).check();
+  await search.fill("DELETE_GUIDED");
+  await tab.getByRole("checkbox", { name: "DELETE_GUIDED DELETE_GUIDED", exact: true }).uncheck();
+  await expect(summary.getByRole("button", { name: "Gỡ STAFF_TEST" })).toBeVisible();
+  await expect(summary.getByRole("button", { name: "Khôi phục DELETE_GUIDED" })).toBeVisible();
+  await expect(summary.getByText("Từ STAFF_TEST", { exact: true })).toBeVisible();
   await expect(hrView).toBeVisible();
   await page.getByRole("button", { name: "Lưu phân quyền", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => db.tai_khoan_vai_tro.count({ where: { role_id: roleId } })).toBe(0);
   // Wait for refreshed membership data before opening the second confirmation.
-  const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "DELETE_GUIDED", exact: true }) });
+  await page.getByRole("tab", { name: "Danh sách vai trò" }).click();
+  const card = page.getByRole("region", { name: "DELETE_GUIDED", exact: true });
   await expect(card.getByText("0 tài khoản", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "Xóa vai trò DELETE_GUIDED", exact: true }).click();
   await page.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();

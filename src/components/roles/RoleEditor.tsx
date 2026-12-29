@@ -9,6 +9,7 @@ import { ArrowLeft, Check, ChevronRight, Search } from "lucide-react";
 import { toast } from "sonner";
 import { getRoles, saveRole } from "@/actions/role";
 import { RoleSchema, type RoleInput } from "@/lib/validations/role";
+import { matrixKey } from "./role-browser-data";
 import { matchesSearchText } from "@/lib/search-text";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -165,7 +166,9 @@ function PermissionControl({
 export function RoleEditor({
   role,
   canManage,
+  existing = [],
 }: {
+  existing?: { name: string; code: string; key: string }[];
   role: Role | null;
   canManage: boolean;
 }) {
@@ -217,10 +220,13 @@ export function RoleEditor({
     defaultValues: initial,
   });
   const draft = useWatch({ control: form.control, defaultValue: initial });
-  const changes = permissionChanges(initial, {
+  const grants = {
     ...draft,
     permissions: draft.permissions ?? initial.permissions,
-  });
+  };
+  const changes = permissionChanges(initial, grants);
+  const signature = !role && changes.length ? matrixKey(grants) : "";
+  const matchesExisting = existing.filter(item => item.key === signature);
   const increased = changes.filter((change) => change.increase).length;
   const metadataChanged =
     draft.name !== initial.name ||
@@ -409,6 +415,21 @@ export function RoleEditor({
             />
           </fieldset>
         </details>
+        {matchesExisting.length > 0 && (
+          <div role="status" className="rounded-lg bg-warning/10 p-3 text-sm text-warning-ink [overflow-wrap:anywhere]">
+            <p className="font-medium">Đã có {matchesExisting.length} vai trò cùng bộ quyền trong ma trận</p>
+            <p>{matchesExisting.slice(0, 3).map(item => item.name + " (" + item.code + ")").join(" · ")}</p>
+            {matchesExisting.length > 3 && (
+              <details>
+                <summary className="cursor-pointer py-2">Xem thêm {matchesExisting.length - 3} vai trò</summary>
+                <ul className="max-h-40 overflow-y-auto">
+                  {matchesExisting.slice(3).map(item => <li key={item.code}>{item.name} ({item.code})</li>)}
+                </ul>
+              </details>
+            )}
+            <p>Bạn có thể dùng lại vai trò có sẵn hoặc tiếp tục tạo mới.</p>
+          </div>
+        )}
         <div className="grid flex-1 content-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
           <aside className="min-w-0 space-y-3 rounded-xl border bg-card p-3 lg:self-start">
             <div className="relative">

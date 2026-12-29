@@ -29,13 +29,13 @@ test("dashboard request, department assignment, evidence and acceptance across a
   await signAccount(context, fixture.accounts.requester);
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Hộp việc cá nhân" })).toBeHidden();
-  await page.getByRole("tab", { name: "Đến lượt tôi" }).click();
+  await page.getByRole("tab", { name: "Tổng hợp" }).click();
   const overview = page.getByRole("region", { name: "Hộp việc cá nhân" });
-  await expect(overview.getByRole("link", { name: /^Cần tôi xử lý/ })).toHaveAttribute("aria-current", "page");
-  await overview.getByRole("link", { name: /^Tôi đang theo dõi/ }).click();
-  await expect(overview.getByRole("link", { name: /^Tôi đang theo dõi/ })).toHaveAttribute("aria-current", "page");
+  await expect(overview.getByRole("button", { name: /^Cần tôi xử lý/ })).toHaveAttribute("aria-current", "page");
+  await overview.getByRole("button", { name: /^Tôi đang theo dõi/ }).click();
+  await expect(overview.getByRole("button", { name: /^Tôi đang theo dõi/ })).toHaveAttribute("aria-current", "page");
   await page.goBack();
-  await expect(page.getByRole("tab", { name: "Đến lượt tôi" }))
+  await expect(page.getByRole("tab", { name: "Tổng hợp" }))
     .toHaveAttribute("aria-selected", "true");
   await page
     .getByRole("button", { name: "Giao việc", exact: true })
@@ -74,7 +74,7 @@ test("dashboard request, department assignment, evidence and acceptance across a
   const url = page.url();
   await page.reload();
   await page.getByRole("link", { name: "Về Bàn làm việc" }).click();
-  await expect(page.getByRole("tab", { name: "Đến lượt tôi" }))
+  await expect(page.getByRole("tab", { name: "Tổng hợp" }))
     .toHaveAttribute("aria-selected", "true");
   await signAccount(context, fixture.accounts.worker);
   await page.goto("/?desk=work");
@@ -83,7 +83,7 @@ test("dashboard request, department assignment, evidence and acceptance across a
   await expect(page.getByRole("link", { name: "Về Bàn làm việc" })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe(new URL(url).pathname);
   await page.getByRole("link", { name: "Về Bàn làm việc" }).click();
-  await expect(page.getByRole("tab", { name: "Đến lượt tôi" }))
+  await expect(page.getByRole("tab", { name: "Tổng hợp" }))
     .toHaveAttribute("aria-selected", "true");
   await page.goto(new URL(url).pathname);
   await expect(page.getByRole("link", { name: "Quay lại danh sách" })).toHaveAttribute("href", "/tasks");
@@ -240,7 +240,7 @@ test("unauthorized account has no task access, form errors preserve content, not
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alert").filter({hasText:/quyền|Phiên/})).toContainText(/quyền|Phiên/);
   await page.goto("/");
-  await page.getByRole("tab", { name: "Đến lượt tôi" }).click();
+  await page.getByRole("tab", { name: "Tổng hợp" }).click();
   await expect(
     page.getByRole("button", { name: "Giao việc", exact: true }),
   ).toHaveCount(0);

@@ -17,7 +17,7 @@ export type DeskChat = {
   onSend: (question: string) => boolean;
 };
 
-export type PersonalTab = Exclude<DashboardTab, "ai" | "work">;
+export type PersonalTab = Extract<DashboardTab, "work" | "calendar" | "quick">;
 export type DeskView = PersonalDesk["view"];
 const vietnamHour = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "numeric", hourCycle: "h23" });
 
@@ -38,7 +38,7 @@ export const actions = {
   accept: "Nghiệm thu", supplement: "Bổ sung", other: "Xử lý hợp đồng",
 };
 export type DeskItem = ReturnType<typeof describeRow> & {
-  kind: DeskKind; approval: boolean; action: keyof typeof actions;
+  kind: DeskKind; id: number; updated: number | null; approval: boolean; action: keyof typeof actions;
 };
 
 export function deskItems(data: PersonalDesk, back: string): DeskItem[] {
@@ -46,12 +46,12 @@ export function deskItems(data: PersonalDesk, back: string): DeskItem[] {
   const items = data.rows.map((row): DeskItem => {
     const description = describeRow(row, back, data.now, updated);
     if (row.kind === "plan") {
-      return { ...description, kind: row.kind, approval: false, action: "execute" };
+      return { ...description, kind: row.kind, id: row.item.id, updated: null, approval: false, action: "execute" };
     }
     // Một quy trình có thể có nhiều bước cùng lúc nhưng chỉ chiếm một dòng trong biểu đồ.
     const action = row.approval ? "approve" : row.kind === "payment" ? "supplement"
       : row.kind === "contract" ? "other" : row.taskType ?? "execute";
-    return { ...description, kind: row.kind, approval: !!row.approval, action };
+    return { ...description, kind: row.kind, id: row.id, updated: row.updated, approval: !!row.approval, action };
   });
   if (data.view === "actionable") {
     // Đưa cả hạn kế hoạch vào nhóm ưu tiên, giữ thứ tự Hộp việc đối với các mục còn lại.
@@ -78,4 +78,30 @@ export function groupBySource(rows: DeskItem[]) {
     else groups.set(item.kind, [item]);
   }
   return [...groups.entries()];
+}
+
+export type DeskMode = "list" | "source" | "deadline" | "action";
+
+export function deadlineGroup(row: DeskItem, now: number) {
+  if (row.deadline === null) return "Chưa có hạn";
+  if (row.late) return "Quá hạn";
+  return todayVietnam(new Date(row.deadline)) === todayVietnam(new Date(now)) ? "Đến hạn hôm nay" : "Sắp tới";
+}
+
+// Gom trước khi phân trang để tổng từng nhóm luôn tính cả các dòng ở trang tiếp theo.
+export function groupedDeskRows(items: DeskItem[], mode: DeskMode, now: number, order: "asc" | "desc" | null) {
+  const sorted = order || mode === "deadline" ? [...items].sort((a, b) => {
+    if (a.deadline === null) return b.deadline === null ? 0 : 1;
+    if (b.deadline === null) return -1;
+    return order === "desc" ? b.deadline - a.deadline : a.deadline - b.deadline;
+  }) : items;
+  const groups = new Map<string, DeskItem[]>();
+  for (const row of sorted) {
+    const title = mode === "source" ? sources[row.kind] : mode === "deadline" ? deadlineGroup(row, now)
+      : mode === "action" ? actions[row.action] : "";
+    const group = groups.get(title);
+    if (group) group.push(row);
+    else groups.set(title, [row]);
+  }
+  return Array.from(groups, ([title, rows]) => rows.map(row => ({ row, title, count: rows.length }))).flat();
 }

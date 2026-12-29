@@ -4,13 +4,13 @@
 
 - [x] Chat dashboard là khả năng nền của mọi tài khoản hợp lệ gồm DEFAULT; không cấp grant nghiệp vụ. Chi tiết và kiểm chứng tại [plan AI — 20/11](AI-ASSISTANT-CHECKLIST.md#mở-chatbot-cho-mọi-tài-khoản--20112026).
 
-Cập nhật **23/12/2026**. [Đã kiểm tra hiện tượng tải lại trang trên máy phát triển](#kết-quả-kiểm-tra). Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
+Cập nhật **26/12/2026**. [Đã kiểm tra hiện tượng tải lại trang trên máy phát triển](#kết-quả-kiểm-tra). Đối chiếu code/DB xác nhận profile, dashboard, đổi mật khẩu và avatar dùng các bảng sẵn có; cột cá nhân hóa và hai bảng chat mới do plan AI quản lý; cờ đổi mật khẩu đã có. Chính sách DEFAULT hiện hành ở mục thiết kế DB bên dưới. Số tài khoản và grant tại các mốc backup/reset bên dưới là lịch sử; hiện trạng tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Chi tiết tại [Thiết kế tài khoản và không gian cá nhân](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md).
 
 Rule nghiệp vụ: [PROFILE-DASHBOARD-RULES](../../.agents/rules/PROFILE-DASHBOARD-RULES.md).
 
 Mở rộng đã triển khai ngày 16/11/2026: chat trên dashboard và cá nhân hóa AI trong profile được quản lý tại [Plan trợ lý AI](AI-ASSISTANT-CHECKLIST.md). Profile có hộp cài đặt cá nhân hóa AI, dashboard lưu/mở lại hội thoại; plan AI sở hữu cột/bảng, quyền, lịch sử và nghiệm thu của phần mở rộng này.
 
-Bàn làm việc đang thử nghiệm [sáu tab cá nhân](#đến-lượt-tôi-trên-bàn-làm-việc). Trợ lý AI vẫn mở mặc định. Quyền, hội thoại và tác vụ AI theo [plan Trợ lý AI](AI-ASSISTANT-CHECKLIST.md).
+Bàn làm việc đang thử nghiệm [bốn tab cá nhân](#đến-lượt-tôi-trên-bàn-làm-việc). Trợ lý AI vẫn mở mặc định. Quyền, hội thoại và tác vụ AI theo [plan Trợ lý AI](AI-ASSISTANT-CHECKLIST.md).
 
 ## Đồng bộ giao diện — 09/11/2026
 
@@ -34,25 +34,22 @@ Bàn làm việc đang thử nghiệm [sáu tab cá nhân](#đến-lượt-tôi-
 
 Đã sao lưu nhất quán DB cục bộ trước thay đổi: 73 nhân sự, 61 tài khoản; giữ dữ liệu người dùng vừa bổ sung. Migration `20261105120000_khong_gian_ca_nhan` đã thử toàn chuỗi trên DB tạm và áp dụng local; thêm cờ đổi mật khẩu/DEFAULT, không đổi tài khoản cũ. Đối chiếu sau kiểm thử: toàn bộ bản ghi cũ và grant cũ không đổi; dữ liệu kiểm thử đã dọn.
 
-## Đến lượt tôi trên Bàn làm việc
+<a id="đến-lượt-tôi-trên-bàn-làm-việc"></a>
+## Tổng hợp trên Bàn làm việc
 
-- [x] Biểu tượng của từng dòng trong **Hộp việc của tôi** dùng chung [hình và màu với menu](../../src/components/layout/NavigationIcon.tsx) cho Phiếu giao việc, Kế hoạch năm, Quy trình, Hợp đồng và ĐNTT. ĐNTT dùng biểu tượng của **Tài chính → Hồ sơ đề nghị**. Giữ nguyên quyền, bộ lọc, thời hạn và liên kết hồ sơ.
-- [x] [Kiểm thử điều hướng](../../tests/unit/app-navigation.test.ts) đối chiếu đủ năm nguồn. Trên Chrome với dữ liệu mẫu, đối chiếu nét, màu và hình SVG ở giao diện sáng/tối, kiểm tra liên kết, bàn phím, menu Tài chính, danh sách trống và màn hình 320–390 px. Ảnh lưu cục bộ trong `outputs/hop-viec-20261223/`.
-- [x] Giữ bố cục từng dòng với biểu tượng nhỏ 16 px cạnh tên nguồn. Gỡ lối tắt **Hồ sơ của tôi** trên Bàn làm việc ở cả hai trường hợp có và không có Trợ lý AI. Kiểm tra trên Chrome với dữ liệu mẫu ở 390 và 1440 px, hồ sơ vẫn mở được từ menu tài khoản qua đường dẫn `/profile`.
-- [x] **BLV-01** Giữ **Trợ lý AI** và **Đến lượt tôi**. [Bàn làm việc](../../src/components/layout/DashboardWorkspace.tsx) có thêm cả bốn mẫu đã duyệt. Bản mẫu cục bộ tại `outputs/dashboard-ca-nhan-20261223/index.html` tham khảo cách [SAP My Home](https://help.sap.com/docs/SAP_S4HANA_CLOUD/4fc8d03390c342da8a60f8ee387bca1a/8a60279e8d2041b5ad8d3455fab0f3ef.html) kết hợp việc cần làm và lối tắt cá nhân.
+- [x] **BLV-01** Ngày 25/12/2026 đã gộp Tổng quan, Hộp việc và Đến lượt tôi thành [Tổng hợp](../../src/components/layout/DeskInbox.tsx) theo [mẫu đã chọn](../../outputs/desk-combined-20261225/index.html). Chuyển cách nhóm theo [IBM Carbon](https://www.carbondesignsystem.com/building-blocks/core/components/content-switcher/guidelines) và xem trước theo [Jira](https://support.atlassian.com/jira-software-cloud/docs/preview-work-items-in-jira-search-and-the-list-view/). Có thể xem lại [bốn phương án](../../outputs/desk-unified-20261225/so-sanh.html) và [năm mẫu tham khảo](../../outputs/desk-five-systems-20261225/so-sanh.html).
+- [x] Chỉ số và truy cập nhanh theo quyền, một bảng 10 dòng mỗi trang, biểu đồ tác vụ và lịch hạn việc. Nhấn vào một dòng để xem trước bên phải hoặc trong hộp thoại trên màn hình hẹp. Hợp đồng dùng [hàm đọc riêng](../../src/actions/contract-preview.ts) gọi lại chi tiết có kiểm tra quyền để hiển thị người lập, phòng và tệp kèm theo. Quyết định nghiệp vụ thực hiện tại hồ sơ gốc.
+- [x] **BLV-02** [Hàm đọc theo phiên](../../src/actions/personal-desk.ts) chỉ chạy khi cần. [Hộp việc](../../src/lib/dashboard-inbox.ts) và [Kế hoạch năm](../../src/actions/annual-plan.ts) giữ phạm vi quyền. Chỉ số đầu trang, biểu đồ và lịch dùng toàn bộ việc cần xử lý. Lọc, gom nhóm và xếp thứ tự trước khi phân trang. [Icon nguồn](../../src/components/layout/NavigationIcon.tsx) dùng chung với menu. Giữ chuông ở header và danh sách việc AI đã lưu bên dưới.
 
 | Tab | Đường dẫn | Thao tác chính |
 | --- | --- | --- |
+| Tổng hợp | `/?desk=work` | Mở mặc định ở Cần tôi xử lý, đổi góc nhìn bằng `view` và trang bằng `page`. Nhận lại đường dẫn cũ `overview` và `inbox` kèm `inboxView` |
 | Trợ lý AI | `/` hoặc `/?desk=ai` | Tiếp tục hội thoại và xử lý tệp |
-| Đến lượt tôi | `/?desk=work` | Xem danh sách cũ theo trách nhiệm, bộ lọc `view` và `page` |
-| A · Tổng quan | `/?desk=overview` | Mở các nhóm theo hạn hoặc loại hành động, xem thông báo gần đây |
-| B · Hộp việc | `/?desk=inbox` | Lọc theo trách nhiệm bằng `inboxView`, xem từng nhóm theo phân hệ |
-| C · Lịch cá nhân | `/?desk=calendar` | Chọn ngày, xem bảy ngày tới và nhóm việc chưa có hạn |
-| D · Hỏi nhanh | `/?desk=quick` | Chọn gợi ý hoặc nhập câu hỏi, chủ động gửi vào Trợ lý AI, mở lại hội thoại |
+| Lịch cá nhân | `/?desk=calendar` | Chọn ngày, xem bảy ngày tới và nhóm việc chưa có hạn |
+| Hỏi nhanh | `/?desk=quick` | Chọn gợi ý hoặc nhập câu hỏi, chủ động gửi vào Trợ lý AI, mở lại hội thoại |
 
-- [x] **BLV-02** [Hàm đọc theo phiên](../../src/actions/personal-desk.ts) chỉ chạy khi mở các tab mới. Dùng lại phạm vi của [Hộp việc](../../src/lib/dashboard-inbox.ts) và [Kế hoạch năm](../../src/actions/annual-plan.ts). Tính số liệu trên toàn bộ góc nhìn trước phân trang, mỗi hồ sơ một dòng. Thông báo và lối tắt dùng dữ liệu theo tài khoản. Không thêm sự kiện chuông, bảng, quyền hay cấu hình người dùng.
 - [x] **BLV-03** [Hỏi nhanh](../../src/components/layout/DeskAssistant.tsx) dùng hội thoại hiện tại. Gợi ý chỉ điền ô nhập. Khi người dùng gửi, Trợ lý AI tiếp nhận câu hỏi bằng công cụ và quyền sẵn có. Không đính kèm danh sách trên màn hình, tệp đang chọn hoặc phiếu đang mở ở tab khác.
-- [x] **BLV-01–03** [Kiểm thử hiển thị](../../tests/unit/personal-desk.test.ts) và [điều hướng](../../tests/unit/app-navigation.test.ts) kiểm tra giờ Việt Nam, việc ngoài trang đầu, hồ sơ song song và đường về tab. TypeScript và ESLint trên phạm vi sửa đều đạt. Bộ kiểm thử đơn vị có 433 ca đạt, 3 ca tích hợp LibreOffice được bỏ qua. Kiểm tra thêm 4 tình huống đọc dữ liệu mô phỏng, gồm 58 mục từ năm nguồn và thay đổi quyền. Thử giao diện với dữ liệu và phản hồi AI mô phỏng trên Chrome từ 320 đến 1440 px, gồm chuyển tab giữ bản nhập, lọc, mở danh sách chi tiết, quay lại và tài khoản chưa có nhóm việc phù hợp. Ảnh sáng và tối lưu cục bộ tại `outputs/desk-6/`. Chưa nghiệm thu sáu tab trên dữ liệu vận hành hoặc với model thật.
+- [x] TypeScript, ESLint trong phạm vi mã ứng dụng đã sửa và 32 kiểm thử đơn vị liên quan đạt. Hai [ca Chrome với PostgreSQL riêng](../../tests/e2e/personal-workspace.spec.ts) đạt với 205 nháp, quyền khác nhau trên cùng nhân sự, đường dẫn cũ, tìm kiếm, nhóm, xem trước, điều phối và quay về từ kế hoạch, phiếu giao việc, quy trình. Đã xem [giao diện máy tính](../../outputs/desk-check/desk1440.png) và [điện thoại](../../outputs/desk-check/open390.png) với dữ liệu giả lập trên Chrome sáng/tối từ 320–1440 px. Chưa thử mở tệp của hợp đồng thật ở khung xem trước.
 - [ ] Cá nhân hóa tab mở đầu theo tài khoản ở giai đoạn sau. Hiện chỉ ghi tab trong URL. Đề xuất để sau việc AI tự tổng hợp toàn bộ nguồn, nhất là khi chưa có công cụ đọc Hợp đồng trong chat.
 - [x] Chuông dùng [thiết lập âm báo chung theo tài khoản](NOTIFICATION-MANAGEMENT-CHECKLIST.md#nghiep-vu) trên các trang ERP.
 
@@ -60,9 +57,32 @@ Bàn làm việc đang thử nghiệm [sáu tab cá nhân](#đến-lượt-tôi-
 
 - [x] **Chờ tôi duyệt** hiển thị số hồ sơ Quy trình và ĐNTT đến đúng lượt. Từ dòng ĐNTT có thể mở phiếu và trở về bộ lọc sau khi duyệt hoặc trả bổ sung. Phiếu cần bổ sung hiện ở **Cần tôi xử lý** của người lập. Đã kiểm tra quyền theo bốn cấp duyệt trên PostgreSQL riêng và thao tác mở, trả phiếu, quay lại hàng chờ trên Chrome. [Điều kiện hàng đợi](../../src/lib/dashboard-inbox.ts) · [Kiểm thử ĐNTT](../../tests/integration/payment-request.test.cjs)
 - [x] Góc nhìn **Cần tôi xử lý** gom ticket, bước quy trình và việc kế hoạch được giao cho người có quyền cập nhật. Việc kế hoạch mở đúng hạng mục và giữ đường về bộ lọc, trang của Bàn làm việc. Giữ riêng bản nháp và hàng đợi điều phối theo quyền. Có thể mở chi tiết từng dòng và tạo yêu cầu hỗ trợ ngay tại đây. [Thiết kế các góc nhìn](../THIET-KE-TAI-KHOAN-VA-KHONG-GIAN-CA-NHAN.md#5-dashboard-là-bàn-làm-việc-của-chính-người-dùng)
-- [x] Đọc bảng công việc, hồ sơ, bước xử lý, nhân sự và phòng ban hiện có. Ưu tiên các việc quá hạn hoặc đến hạn trong 72 giờ theo thứ tự hạn, sau đó theo lần cập nhật gần nhất trong nhóm ticket/hồ sơ. Các việc kế hoạch nối tiếp theo hạn và có lối mở danh sách riêng. Mỗi trang tối đa 10 mục. Thao tác xem và lọc chỉ đọc dữ liệu.
+- [x] Đọc bảng công việc, hồ sơ, bước xử lý, nhân sự và phòng ban hiện có. Ưu tiên các việc quá hạn hoặc đến hạn trong 72 giờ theo thứ tự hạn, sau đó theo lần cập nhật gần nhất trong nhóm ticket/hồ sơ. Việc kế hoạch đến hạn trong 72 giờ được xếp chung với các nguồn khác. Mỗi trang tối đa 10 mục. Thao tác xem và lọc chỉ đọc dữ liệu.
 - [x] Kiểm thử trên Chrome với PostgreSQL riêng: cùng tài khoản có việc nghiệm thu quá hạn, hồ sơ đến lượt duyệt và hồ sơ đã gửi chờ người khác. Luồng Chrome ngày 08/12 trên dữ liệu thử riêng mở cả ticket, việc kế hoạch và hồ sơ quy trình từ Hộp việc. Nút về từ hạng mục kế hoạch mở đúng tab, từ hồ sơ đang theo dõi giữ đúng bộ lọc. Đã kiểm tra phạm vi điều phối, tài khoản cùng nhân sự có quyền khác, phân trang 205 hồ sơ và hiển thị ở chiều rộng 390 px.
 - [x] Trong chat, **Việc cần xử lý** có bốn nguồn độc lập gồm ticket, bước quy trình, việc kế hoạch và ĐNTT cần duyệt hoặc phải bổ sung. Mỗi nguồn có số lượng, trang tiếp theo và đường dẫn đúng hồ sơ. Lọc hôm nay, tuần này hoặc quá hạn theo giờ Việt Nam. ĐNTT dùng hạn thanh toán. Khi một nguồn tải lỗi hoặc chưa có trường hạn, thẻ ghi rõ lý do. [Công cụ đọc](../../src/lib/ai-desk-inbox.ts) · [Kiểm thử](../../tests/integration/ai-desk.test.cjs)
+
+- [x] **BLV-04** [Tổng hợp đứng trước Trợ lý AI](../../src/components/layout/DashboardWorkspace.tsx). Giữ tab mở mặc định và các đường dẫn hiện có. Đã thử thứ tự tab, mở mặc định và chuyển sang hộp việc trên Chrome với dữ liệu mô phỏng ở 390 và 1.440 px.
+
+### Tổng quan điều hành · Đang chọn mẫu
+
+**A. Đặc tả yêu cầu**
+
+- [x] **BLV-05** [Bản tham khảo tương tác cục bộ](../../outputs/desk-leadership-20261226/index.html) có bốn cách xem cùng một kỳ của Tập đoàn Sao Đỏ và một trang [Phòng KHĐT](../../outputs/desk-leadership-20261226/phong-ban.png). Số liệu và nhân sự đều là ví dụ. Ưu tiên chọn mẫu cấp tập đoàn trước.
+
+| Mẫu | Thao tác tham khảo |
+| --- | --- |
+| [A · Điều hành](../../outputs/desk-leadership-20261226/A.png) | So kế hoạch với thực tế, chọn phòng hoặc việc trễ theo cách tổ chức thẻ của [SAP Fiori](https://www.sap.com/design-system/fiori-design-web/v1-136/page-types/floorplans/overview-page-ovp/overview-page-card). |
+| [B · So sánh phòng](../../outputs/desk-leadership-20261226/B.png) | Chọn phòng để xem các việc cần hỗ trợ trong cùng kỳ, tham khảo [Power BI](https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-drillthrough). |
+| [C · Quá hạn](../../outputs/desk-leadership-20261226/C.png) | Chọn ô theo phòng và số ngày trễ để lọc danh sách theo [Tableau](https://help.tableau.com/current/pro/desktop/en-gb/actions_filter.htm). |
+| [D · Trọng điểm](../../outputs/desk-leadership-20261226/D.png) | Xem mốc bàn giao và đầu mối của các chương trình theo [Asana](https://help.asana.com/s/article/portfolio-management). |
+
+- [ ] **BLV-06** Hai quyền độc lập dự kiến. **Xem tổng quan công ty** mở số liệu cấp công ty và cho chọn phòng để xem sâu. **Xem tổng quan phòng ban** mở tab mang tên phòng của nhân sự đăng nhập. Khi có cả hai quyền, chọn phòng ở cấp công ty giữ nguyên tab phòng mình.
+
+**B. Thiết kế kỹ thuật**
+
+- [x] **BLV-05** Đã thử trên Chrome với dữ liệu giả lập, từ tập đoàn chọn phòng, mở chi tiết việc, lọc việc trễ trên 7 ngày. Việc quá hạn thuộc số việc đang mở. Chưa kết nối dữ liệu thật, thay đổi DB, cấp quyền hay phát sinh thông báo.
+- [ ] **BLV-06** Khi triển khai, kiểm tra quyền và phạm vi ở máy chủ theo [quy tắc vai trò](../../.agents/rules/ROLE-MANAGEMENT-RULES.md). Lấy công ty và phòng từ phiên đã xác thực. Thử đủ bốn tổ hợp quyền, trường hợp thiếu phòng, truy cập trực tiếp và thay đổi phòng. Chi tiết và thao tác giữ quyền phân hệ gốc. Cần chốt các công ty thành viên được tổng hợp nếu vượt phạm vi một công ty.
+- [ ] Sau khi có nguồn đọc được phân quyền, cân nhắc cho Trợ lý AI tóm tắt các điểm chậm từ số liệu người xem được phép đọc. Số lượng và thời hạn do hệ thống tính.
 
 ## Duy trì đăng nhập trên trình duyệt
 
@@ -178,6 +198,6 @@ Bước vận hành còn lại: người quản lý rà quyền/role đang có t
 ### Điểm vào Công việc — 20/11/2026
 
 - [x] Chat đọc chuông cá nhân, có lọc việc cần xử lý và liên kết mở hồ sơ. Truy cập lại lịch sử kiểm tra tài khoản nhận và quyền xem nguồn còn hiệu lực.
-- [x] Tab **Đến lượt tôi** có nút **Yêu cầu hỗ trợ** và số việc **Cần tôi xử lý**. Chuông công việc dùng chung nằm cạnh tài khoản đăng nhập. Từ chi tiết mở qua form hoặc thông báo, **Về Bàn làm việc** trở lại đúng tab.
+- [x] Tab **Tổng hợp** có nút **Giao việc** và số việc **Cần tôi xử lý**. Chuông công việc dùng chung nằm cạnh tài khoản đăng nhập. Từ chi tiết mở qua form hoặc thông báo, **Về Bàn làm việc** trở lại đúng tab.
 - [x] Tạo yêu cầu theo nhân sự đăng nhập; hạn mặc định trống, lỗi giữ nội dung. Backend/DB và kết quả kiểm chứng tại [plan Công việc](TASK-MANAGEMENT-CHECKLIST.md); không thêm bảng dashboard.
 - [ ] Cấp quyền pilot và dùng thử theo kế hoạch Công việc.

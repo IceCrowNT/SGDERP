@@ -20,7 +20,7 @@ export function dashboardReturnHref(
   if (view && (inboxViews.includes(view) || ["execute", "sent", "blocked"].includes(view))) {
     query.set("view", view);
   }
-  // Hộp việc lọc độc lập để khi chuyển thẻ không làm đổi danh sách Đến lượt tôi.
+  // Giữ bộ lọc của đường dẫn Hộp việc cũ khi mở lại tab Tổng hợp.
   const inboxView = params.get("inboxView");
   if (desk === "inbox" && inboxView && inboxViews.includes(inboxView)) query.set("inboxView", inboxView);
   for (const name of ["page", "aiChat", "aiWork"]) {

@@ -70,9 +70,11 @@ export type AnnualItem = {
   canUpdate: boolean;
   canSplit: boolean;
   source: string | null;
+  sourceNote?: string | null;
   workflowTemplate: AnnualWorkflowTemplate | null;
 };
 export type AnnualPlanDetail = AnnualPlanSummary & {
+  sourceLabel?: string | null;
   canSubmit: boolean;
   canReview: boolean;
   returnReason: string | null;

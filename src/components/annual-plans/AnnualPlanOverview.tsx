@@ -166,9 +166,12 @@ export function AnnualPlanOverview({ data, year }: { data: AnnualPlanIndex; year
               </Link>}
             </div>
             <span className="text-sm text-muted-foreground"><span className="sr-only">Cập nhật kết quả · </span>{updateTime(plan.latestUpdate)}</span>
-            {plan.canApprove
-              ? <span aria-hidden="true" className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary">Mở để duyệt <ArrowRight className="size-4" /></span>
-              : <ArrowRight aria-hidden="true" className="hidden size-4 lg:block" />}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild variant="outline" className="relative z-10 min-h-10">
+                <Link href={detailHref(plan.id) + "&view=overview"} aria-label={`Tổng quan · ${plan.department}`}>Tổng quan</Link>
+              </Button>
+              {plan.canApprove && <span aria-hidden="true" className="text-xs font-medium text-primary">Mở để duyệt</span>}
+            </div>
           </div>;
         })}
       </div>)}

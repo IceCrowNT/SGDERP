@@ -263,6 +263,7 @@ export async function getAnnualPlan(planId: number): Promise<AnnualResult<Annual
       select: {
         ...summarySelect,
         version: true,
+        nguon: true,
         tai_lieu_nguon_id: true,
         ly_do_tra_lai: true,
         nguoi_duyet: { select: { ten_hien_thi: true } },
@@ -343,6 +344,9 @@ export async function getAnnualPlan(planId: number): Promise<AnnualResult<Annual
         sourcePoints: settings ? (i.diem_nguon?.toNumber() ?? null) : null,
         points: full ? (i.diem_phan_bo?.toNumber() ?? null) : null,
         source: settings ? sourceLabel(i.nguon) : null,
+        // Chỉ hiện lưu ý đối chiếu cho người được xem nguồn của chính mục này.
+        sourceNote: settings && i.nguon && typeof i.nguon === "object" && !Array.isArray(i.nguon)
+          && typeof i.nguon.note === "string" ? i.nguon.note : null,
         workflowTemplate: full && i.mau_quy_trinh ? templateChoice(i.mau_quy_trinh) : null,
         needsReassignment: settings && i.nguoi_thuc_hien_id !== null && !eligible.has(i.nguoi_thuc_hien_id),
         childCount: scope === "ancestor" ? 0 : (counts.get(i.id)?.count ?? 0),
@@ -375,6 +379,7 @@ export async function getAnnualPlan(planId: number): Promise<AnnualResult<Annual
     const info = summary(a, p, items, access);
     return {
       ...info,
+      sourceLabel: managed || a.all || review ? sourceLabel(p.nguon) : null,
       canSubmit: managed && p.trang_thai === "NHAP",
       canReview: info.canApprove,
       returnReason: p.ly_do_tra_lai,

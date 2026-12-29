@@ -99,7 +99,7 @@ export function useContractAttachments({data, busy, setWorking, onSaved}: Props)
 
 type Actions = {busy:boolean; choose:(previousId?:number) => void; remove:(fileId:number) => void};
 
-function AttachmentList({id, files, actions}:{id:number; files:ContractAttachment[]; actions?:Actions}) {
+export function AttachmentList({id, files, actions}:{id:number; files:ContractAttachment[]; actions?:Actions}) {
   const groups = new Map<string,ContractAttachment[]>();
   for (const file of files) {
     const group = groups.get(file.groupId);

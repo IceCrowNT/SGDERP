@@ -11,7 +11,8 @@ const upload = pair.extend({
   hasTrackedChanges:z.boolean().optional(),
 });
 export const legalWordStateSchema = z.object({
-  issued:pair.extend({pendingPreview:z.literal(true).optional(), priorStamp:z.string().length(64).optional(), stamp:z.string().length(64), trackChanges:z.literal(true).optional()}),
+  issued:pair.extend({pendingPreview:z.literal(true).optional(), priorStamp:z.string().length(64).optional(), stamp:z.string().length(64),
+    trackChanges:z.literal(true).optional(), includesOwnEdits:z.boolean().optional()}),
   draft:upload.extend({comparison:wordComparisonSchema}).optional(),
   // Chỉ giữ các mã tệp của lần nộp trước, không nhân bản kết quả đối chiếu.
   previous:z.array(upload).optional(),
@@ -20,6 +21,13 @@ export type LegalWordState = z.infer<typeof legalWordStateSchema>;
 
 export function readLegalWordState(raw:unknown): LegalWordState | null {
   return raw == null ? null : legalWordStateSchema.parse(raw);
+}
+
+// Khi nộp, hai mốc được đặt lại để kiểm tra lần thay nháp sau.
+// Với hồ sơ cũ có priorStamp, bản đã gộp sửa của người tải bị bỏ cờ cấp lại Word.
+export function issuedWithOwnEdits({issued}: LegalWordState) {
+  return issued.includesOwnEdits ?? (issued.priorStamp !== undefined &&
+    (issued.stamp !== issued.priorStamp || !issued.trackChanges));
 }
 
 type Tx = Prisma.TransactionClient;
@@ -179,6 +187,7 @@ export async function legalWordViews(tx: Tx, h: RecordKey & {dot_xu_ly:number}, 
     const {previous = [], ...last} = prior ?? {};
     versions.set(turn.phien_ban_id,{
       ...session, role, previous: last.draft ? [...previous,last] : undefined,
+      issuedWithOwnEdits:state?.draft && issuedWithOwnEdits(state),
       history:uploaded && {turnId:turn.id,round:turn.dot_xu_ly,author:turn.nhan_su_nhan.ho_ten,
         createdAt:uploaded.created_at.toISOString()},
       issued:describe(state?.issued),draft:describe(state?.draft),

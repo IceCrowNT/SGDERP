@@ -1,8 +1,25 @@
 # Lộ trình triển khai Hợp đồng PC01
 
-**Sao Đỏ Group · 23/12/2026** · [Kế hoạch chi tiết](plans/CONTRACT-MANAGEMENT-CHECKLIST.md) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Thiết kế dữ liệu](THIET-KE-HOP-DONG.md)
+**Sao Đỏ Group · 28/12/2026** · [Kế hoạch chi tiết](plans/CONTRACT-MANAGEMENT-CHECKLIST.md) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Thiết kế dữ liệu](THIET-KE-HOP-DONG.md)
 
 ## Tổng quan lộ trình
+
+Bản thử có **6 giai đoạn**, **12 quyền** và **8 bảng dữ liệu**. KHĐT có hai luồng duyệt nội bộ. Ba cấp thẩm định làm lần lượt, còn bốn vai trò duyệt cuối cùng xem một bản chỉ đọc.
+
+### Công cụ theo lượt xử lý
+
+| Người đang xử lý | Ghi ý kiến và sửa trên ERP | Nộp lại Word, xử lý Track Changes và xem khác biệt | Quyết định chính |
+| --- | --- | --- | --- |
+| Trưởng phòng, Trưởng bộ phận, Ban QLDA | Có | Không | Duyệt nội bộ hoặc trả bổ sung |
+| Pháp chế | Có | Có | Thẩm định, trả bổ sung, giao hoặc thu hồi việc theo quyền |
+| Kế toán trưởng → Trưởng phòng Kế toán | Có | Có ở cả hai cấp | Thẩm định theo thứ tự, có thể trả bổ sung |
+| Người lập sau thương thảo | Có | Có | Chọn bên thẩm định lại khi có thay đổi hoặc chuyển duyệt khi giữ nguyên |
+| Bốn vai trò duyệt cuối | Chỉ đọc | Không | Duyệt hoặc từ chối. Đủ 4/4 chuyển sang ký nháy |
+| Người lưu trữ | Xem bản đã ký | Nhập bản quét theo quyền | Đối chiếu, cập nhật sổ và quyết định lưu trữ |
+
+Các thao tác Word cần nguồn DOCX. Thẩm định lại dùng cùng bộ công cụ với lần đầu. Khi chọn cả hai phòng, Pháp chế thực hiện trước hai cấp Kế toán.
+
+### Tình trạng từng giai đoạn
 
 | Giai đoạn | Nội dung | Trạng thái |
 | --- | --- | --- |
@@ -17,9 +34,9 @@
 | [4.3](#giai-doan-4-3) | Phiên bản, đối chiếu Word tải lên hoặc sửa trong ERP sau thương thảo, chọn luồng duyệt KHĐT | ✅ Đã triển khai trên ERP local |
 | [4.4](#giai-doan-4-4) | Tự chốt sau thẩm định, tải Word đã gộp và tải PDF có QR theo nhu cầu | ✅ Đã triển khai trên ERP local |
 | [5](#giai-doan-5) | Ký nháy, QR và trình ký | ✅ Đã triển khai trên ERP local |
-| [6](#giai-doan-6) | Số hóa, AI đối chiếu và lưu trữ | ✅ Đã chạy đối chiếu ảnh với OpenAI trên bản sao HĐ-18 · Chờ thử trọn luồng lưu trữ |
+| [6](#giai-doan-6) | Số hóa, AI đối chiếu và lưu trữ | ✅ Đã chạy đối chiếu ảnh với OpenAI trên bản sao HĐ-18 và HĐ-21 · Chờ thử trọn luồng lưu trữ |
 
-**Phạm vi kiểm chứng.** Sáu giai đoạn đã có trên bản thử. Còn thử OpenAI thật, rà quyền vận hành và kiểm tra trọn luồng in, ký, quét giấy thực tế. [Kiểm tra lại các lượt bàn giao](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#kiem-tra-luong-pc01) đạt 24/24 ca qua các lần chạy.
+**Phạm vi kiểm chứng.** Sáu giai đoạn đã có trên bản thử. Còn thử trọn luồng bằng OpenAI thật, rà quyền vận hành và kiểm tra trọn luồng in, ký, quét giấy thực tế. [Kiểm tra lại các lượt bàn giao](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#kiem-tra-luong-pc01) đạt 24/24 ca qua các lần chạy.
 
 **[HĐ-21](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) · Đã có cài đặt hạn từng bước.** Lượt mới dùng mặc định 1 ngày duyệt, 2 ngày thẩm định hoặc thời lượng riêng đã lưu. Tin giao việc hiện hạn của người nhận. [Chuông ERP](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) nhắc trước hạn và quá hạn, mỗi mốc một lần cho người còn lượt.
 
@@ -40,7 +57,7 @@
 ### 1.2. Phân quyền
 
 - [x] Bổ sung nhóm Hợp đồng tại Vai trò và phân quyền.
-- [x] Cho phép cấp riêng quyền lập, đọc toàn bộ, quản lý hợp đồng, thẩm định Pháp chế, giao việc thẩm định, duyệt Kế toán trưởng, duyệt Trưởng phòng Kế toán, nhập bản quét và lưu trữ.
+- [x] [12 quyền Hợp đồng](../src/lib/role-catalog.ts#L64) gồm lập, đọc toàn bộ, quản lý hợp đồng, duyệt KHĐT, duyệt Ban QLDA, thẩm định Pháp chế, giao việc thẩm định, duyệt Kế toán trưởng, duyệt Trưởng phòng Kế toán, nhập bản quét, quản lý lưu trữ và cài đặt hạn xử lý.
 - [x] Kiểm tra phạm vi từng hồ sơ theo người lập, người tham gia, người đang đến lượt và công ty hiện tại.
 
 ### 1.3. Sổ hợp đồng
@@ -166,8 +183,17 @@
 
 ## Giai đoạn 6 — Số hóa, đối chiếu và lưu trữ
 
-- [x] Kế toán phụ trách lưu trữ hoặc người được phân công nhập bản quét. ERP ghép trang với bộ đã ký nháy, hiển thị tiến độ theo nhóm AI và trả kết quả theo trang. Trợ lý Hợp đồng so [từng cặp vùng ảnh](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky) bằng các phiên OpenAI độc lập. Giữ riêng cảnh báo QR, ký nháy và vùng chưa rõ.
-- [x] Hiển thị hai bản cạnh nhau, chỉ rõ điều khoản, số tiền, ngày tháng khác nhau, trang thiếu và vùng không đọc được.
+- [x] Kế toán phụ trách lưu trữ hoặc người được phân công nhập bản quét. ERP ghép trang với bộ đã ký nháy, hiển thị tiến độ theo nhóm AI và trả kết quả theo mức ưu tiên kèm vị trí từng trang. Trợ lý Hợp đồng so [từng cặp vùng ảnh](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky) bằng các phiên OpenAI độc lập. Chỉ dùng OCR cho cả bộ khi không kết nối được AI. Giữ riêng cảnh báo QR, ký nháy và vùng chưa rõ.
+- [x] Hiển thị hai bản cạnh nhau, chỉ rõ điều khoản, số tiền, ngày tháng khác nhau, trang thiếu và vùng không đọc được. Chọn trong ba nhóm Có thay đổi, Mờ hoặc không rõ và Nghi lỗi nhận dạng để xem điểm ưu tiên, lý do và độ tin cậy AI nếu có.
+
+| Nhóm | Điểm ưu tiên | Ví dụ |
+| --- | --- | --- |
+| Có thay đổi | 90–100 | Sai số, khác câu chữ rõ ràng, thiếu hoặc thừa trang |
+| Mờ hoặc không rõ | 50–89 | Nét chữ bị đè, vùng bị che, mã QR không đọc được |
+| Nghi lỗi nhận dạng | 1–49 | Dễ nhầm ký tự, dấu thanh, nhiễu ảnh hoặc định dạng |
+
+Điểm dùng để xếp thứ tự kiểm tra. Độ tin cậy AI lấy mức thấp hơn giữa tự đánh giá khả năng đọc vùng ảnh và nhận định về sai khác. ERP tách chữ ký, con dấu và trang không có cảnh báo ra khỏi số mục cần kiểm tra. [Ảnh minh họa trên bản sao HĐ-21](../outputs/hd21-compare-audit/hd21-desktop.png).
+
 - [x] Khi phát hiện sai khác, gửi thông báo chỉ xem cho Pháp chế và hai cấp Kế toán. Các bên trao đổi trực tiếp với người phụ trách lưu trữ.
 - [x] Kế toán phụ trách lưu trữ quyết định lưu, chờ xác nhận lại hoặc hủy. Khi lưu, chỉ cần tích xác nhận đã nhận đủ bản giấy đã ký. Nơi lưu và ghi chú đều tùy chọn. Giữ hồ sơ, tệp, báo cáo và lịch sử cả khi hủy.
 - [x] Bổ sung dữ liệu sổ khi lưu trữ từ gợi ý có nguồn trên bản quét hoặc nhập tay. Sau khi hoàn thành, người lập còn quyền lập, người có quyền lưu trữ trong phạm vi hồ sơ hoặc người quản lý hợp đồng cùng công ty có thể [cập nhật thông tin](../src/components/contracts/ContractRegisterEditDialog.tsx) và xem lịch sử mà vẫn giữ nguyên bộ đã ký.

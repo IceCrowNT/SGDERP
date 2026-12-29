@@ -1,274 +1,119 @@
 "use client";
-import { TASK_LABELS, type TaskAction } from "@/lib/support-task-permissions";
-import { useState, useTransition, useSyncExternalStore } from "react";
+
+import { useMemo, useState, useTransition, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ShieldCheck, Plus, Search, Users, LockKeyhole, SlidersHorizontal, ArrowRight, KeyRound, Trash2 } from "lucide-react";
-import {
-  getRoles,
-  deleteRole,
-  assignAccountRoles,
-} from "@/actions/role";
-import { assignedGroups } from "./permission-groups";
-import {
-  ROLE_MODULES,
-  LEVEL_LABELS,
-  WORKFLOW_LABELS,
-  type WorkflowAction,
-  AI_LABELS,
-  type AiAction,
-  ANNUAL_PLAN_LABELS,
-  type AnnualPlanAction,
-  CONTRACT_LABELS,
-  type ContractAction,
-} from "@/lib/role-catalog";
-import type { PermissionLevel } from "@/lib/auth";
+import { ShieldCheck, Plus, Users, ArrowRight, KeyRound } from "lucide-react";
+import { deleteRole } from "@/actions/role";
+import { RoleAssignment } from "./RoleAssignment";
+import { RoleBrowser } from "./RoleBrowser";
+import { indexRole, type Role, type RoleData } from "./role-browser-data";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-type Data = Extract<Awaited<ReturnType<typeof getRoles>>, { success: true }>;
-type Role = Data["roles"][number];
-type Account = Data["accounts"][number];
-function effective(roles: Role[]) {
-  const levels: Record<string, PermissionLevel> = {};
-  for (const role of roles)
-    for (const [module, level] of Object.entries(role.permissions)) {
-      if (
-        level === "MANAGE" ||
-        (level === "VIEW" && levels[module] !== "MANAGE")
-      )
-        levels[module] = level;
-    }
-  return levels;
-}
-function PermissionSummary({
-  levels,
-  actions = [],
-  ai = [],
-  tasks = [],
-  annualPlans = [],
-  contracts = [],
-}: {
-  actions?: WorkflowAction[];
-  ai?: AiAction[];
-  tasks?: TaskAction[];
-  annualPlans?: AnnualPlanAction[];
-  contracts?: ContractAction[];
-  levels: Record<string, PermissionLevel>;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {tasks.map(a => <Badge key={a} variant="secondary">Công việc: {TASK_LABELS[a]}</Badge>)}
-      {annualPlans.map(a => <Badge key={a} variant="secondary">{ANNUAL_PLAN_LABELS[a]}</Badge>)}
-      {contracts.map(a => <Badge key={a} variant="secondary">Hợp đồng · {CONTRACT_LABELS[a]}</Badge>)}
-      {ai.map(a => <Badge key={a} variant="secondary">{AI_LABELS[a]}</Badge>)}
-      {actions.map((a) => (
-        <Badge key={a} variant="secondary">
-          Quy trình: {WORKFLOW_LABELS[a]}
-        </Badge>
-      ))}
-      {ROLE_MODULES.map((m) =>
-        levels[m.code] && levels[m.code] !== "NONE" ? (
-          <Badge variant="secondary" key={m.code}>
-            {m.label}: {m.code === "DOCUMENT_COLLAB" ? "Chỉnh sửa" : LEVEL_LABELS[levels[m.code]]}
-          </Badge>
-        ) : null,
-      )}
-      {!tasks.length && !actions.length && !ai.length && !annualPlans.length && !contracts.length &&
-        !ROLE_MODULES.some(
-          (m) => levels[m.code] && levels[m.code] !== "NONE",
-        ) && (
-          <span className="text-sm text-muted-foreground">
-            Không có quyền nghiệp vụ trong ma trận.
-          </span>
-        )}
-    </div>
-  );
-}
+
 const subscribe = () => () => {};
-export function RoleManager({ data, initialAccountId }: { data: Data; initialAccountId?: number }) {
+export function RoleManager({ data, initialAccountId }: { data: RoleData; initialAccountId?: number }) {
   const ready = useSyncExternalStore(
     subscribe,
     () => true,
     () => false,
   );
-  const [search, setSearch] = useState("");
+  const entries = useMemo(() => data.roles.map(indexRole), [data.roles]);
+  const [accountId, setAccountId] = useState(initialAccountId);
+  const [tab, setTab] = useState(data.accounts.some((a) => a.id === initialAccountId) ? "accounts" : "roles");
   const [removing, setRemoving] = useState<Role | null>(null);
-  const [account, setAccount] = useState<Account | null>(() => data.accounts.find(a => a.id === initialAccountId) ?? null);
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
   const router = useRouter();
-  const matches = (value: string) =>
-    value
-      .toLocaleLowerCase("vi")
-      .includes(search.trim().toLocaleLowerCase("vi"));
+  function showAccount(id: number) {
+    setAccountId(id);
+    setTab("accounts");
+  }
   return (
-    <div className="space-y-6 min-w-0">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <Tabs value={tab} onValueChange={setTab} className="min-w-0 gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <ShieldCheck className="text-primary" />
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <ShieldCheck className="shrink-0 text-primary" />
             Vai trò và phân quyền
           </h1>
-          <p className="text-muted-foreground mt-2 text-sm">
+          <p className="mt-1 text-sm text-muted-foreground">
             {data.roles.length} vai trò · {data.accounts.length} tài khoản
           </p>
         </div>
-        {data.canManage && (
-          <Button asChild className="h-10">
-            <Link href="/roles?role=new"><Plus />Thêm vai trò</Link>
-          </Button>
-        )}
-      </div>
-      <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-label="Tổng quan vai trò">
-        {[
-          { label: "Vai trò tùy chỉnh", value: data.roles.filter((r) => !r.system).length, icon: SlidersHorizontal },
-          { label: "Vai trò hệ thống", value: data.roles.filter((r) => r.system).length, icon: LockKeyhole },
-          { label: "Tài khoản đã gán vai trò", value: data.accounts.filter((a) => a.roleIds.length > 0).length, icon: Users },
-        ].map(({ label, value, icon: Icon }) => (
-          <div key={label} className="flex flex-col items-start gap-2 rounded-xl border bg-card p-3 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
-            <span className="hidden rounded-xl bg-primary/10 p-3 text-primary sm:block"><Icon className="size-5" aria-hidden="true" /></span>
-            <div><p className="text-2xl font-semibold tabular-nums">{value}</p><p className="text-xs text-muted-foreground sm:text-sm">{label}</p></div>
-          </div>
-        ))}
-      </div>
-      <details className="rounded-xl border bg-muted/20 px-4 py-3 text-sm">
-        <summary className="cursor-pointer font-medium focus-visible:outline-ring">Cách cấp quyền và xóa vai trò</summary>
-        <div className="mt-3 space-y-3">
-          <ol className="flex flex-wrap items-center gap-2" aria-label="Quan hệ phân quyền">
-            <li className="flex items-center gap-2"><Users className="size-4" aria-hidden="true" />Tài khoản</li>
-            <li className="flex items-center gap-2"><ArrowRight className="size-4" aria-hidden="true" /><ShieldCheck className="size-4" aria-hidden="true" />Vai trò</li>
-            <li className="flex items-center gap-2"><ArrowRight className="size-4" aria-hidden="true" /><KeyRound className="size-4" aria-hidden="true" />Quyền sử dụng</li>
-          </ol>
-          <p className="text-muted-foreground">Vai trò tùy chỉnh được xóa sau khi gỡ khỏi mọi tài khoản. Vai trò hệ thống được giữ lại.</p>
-          <p className="text-muted-foreground">Chức vụ và người phụ trách phòng được quản lý riêng. Quyền nhân sự áp dụng trong công ty; quyền quy trình còn phụ thuộc hồ sơ và người được giao.</p>
-          {data.canManage && <Link href="/workflows" className="inline-flex items-center gap-2 text-primary">Mở quy trình <ArrowRight className="size-4" aria-hidden="true" /></Link>}
+        <div className="flex flex-wrap items-center gap-3">
+          <TabsList className="max-w-full group-data-[orientation=horizontal]/tabs:h-auto">
+            <TabsTrigger value="roles" disabled={!ready} className="min-h-10 px-2 text-xs sm:px-3 sm:text-sm">
+              Danh sách vai trò
+            </TabsTrigger>
+            <TabsTrigger value="accounts" disabled={!ready} className="min-h-10 px-2 text-xs sm:px-3 sm:text-sm">
+              Gán vai trò
+            </TabsTrigger>
+          </TabsList>
+          {data.canManage && tab === "roles" && (
+            <Button asChild className="h-10">
+              <Link href="/roles?role=new">
+                <Plus />
+                Thêm vai trò
+              </Link>
+            </Button>
+          )}
         </div>
-      </details>
-      <div className="relative max-w-xl">
-        <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
-        <Input
-          className="pl-9 h-10"
-          aria-label="Tìm vai trò hoặc tài khoản"
-          placeholder="Tìm tên, mã vai trò hoặc tài khoản…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
       </div>
-      <Tabs defaultValue={initialAccountId ? "accounts" : "roles"}>
-        <TabsList>
-          <TabsTrigger value="roles" disabled={!ready}>
-            Danh sách vai trò
-          </TabsTrigger>
-          <TabsTrigger value="accounts" disabled={!ready}>
-            Gán vai trò
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="roles" className="grid grid-cols-1 gap-4 mt-4 lg:grid-cols-2 2xl:grid-cols-3">
-          {data.roles
-            .filter((r) => matches(`${r.name} ${r.code}`))
-            .map((role) => (
-              <section
-                key={role.id}
-                className="flex min-w-0 flex-col rounded-xl border bg-card p-4"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="rounded-lg bg-muted p-2 text-primary"><ShieldCheck className="size-5" aria-hidden="true" /></span>
-                  <div className="min-w-0 flex-1">
-                    <h2 className="font-semibold break-words"><Link className="hover:underline" href={`/roles?role=${role.id}`}>{role.name}</Link></h2>
-                    <p className="text-xs text-muted-foreground break-all">{role.code}</p>
-                  </div>
-                  {role.system && <Badge variant="secondary" className="shrink-0"><LockKeyhole className="size-3" aria-hidden="true" /> Hệ thống</Badge>}
-                </div>
-                <div className="my-4 flex items-center gap-2 text-sm text-muted-foreground">
-                  <Users className="size-4" aria-hidden="true" />
-                  {role.accountCount} tài khoản
-                </div>
-                <p className="text-sm">{assignedGroups(role).join(" · ") || "Chưa cấp quyền trong ma trận"}</p>
-                {role.description && (
-                  <details className="mt-3 text-sm text-muted-foreground">
-                    <summary className="cursor-pointer focus-visible:outline-ring">Mô tả vai trò</summary>
-                    <p className="mt-2 break-words">{role.description}</p>
-                  </details>
-                )}
-                <div className="mt-auto pt-4">
-                  <div className="flex flex-wrap gap-2 border-t pt-3">
-                    <Button asChild variant="outline" className="h-10">
-                      <Link href={`/roles?role=${role.id}`} aria-label={`${data.canManage ? "Sửa" : "Xem"} vai trò ${role.name}`}>
-                        <SlidersHorizontal aria-hidden="true" />{data.canManage ? "Sửa quyền" : "Xem quyền"}
-                      </Link>
-                    </Button>
-                    {data.canManage && !role.system && (
-                      <Button
-                        variant="outline"
-                        tone="danger"
-                        className="h-10"
-                        disabled={!ready}
-                        onClick={() => { setError(""); setRemoving(role); }}
-                        aria-label={`Xóa vai trò ${role.name}`}
-                      >
-                        <Trash2 className="size-4" aria-hidden="true" /> Xóa
-                      </Button>
-                    )}
-                  </div>
-                  {role.system && <p className="mt-2 text-xs text-muted-foreground">Vai trò hệ thống · Không thể xóa</p>}
-                </div>
-              </section>
-            ))}
-          {!data.roles.some((r) => matches(`${r.name} ${r.code}`)) && (
-            <p className="p-6 text-muted-foreground">Không tìm thấy vai trò.</p>
-          )}
-        </TabsContent>
-        <TabsContent value="accounts" className="space-y-3 mt-4">
-          {data.accounts
-            .filter((a) => matches(`${a.name} ${a.username}`))
-            .map((a) => (
-              <section
-                className="rounded-xl border bg-card p-4 space-y-3"
-                key={a.id}
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
-                  <div>
-                    <h2 className="font-semibold">{a.name}</h2>
-                    <p className="text-sm text-muted-foreground">
-                      {a.username} ·{" "}
-                      {a.active ? "Được đăng nhập" : "Đang khóa / đã nghỉ việc"}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    className="h-10"
-                    onClick={() => setAccount(a)}
-                    aria-label={`Vai trò của ${a.username}`}
-                  >
-                    {data.canManage ? "Chỉnh sửa" : "Xem vai trò"}
-                  </Button>
-                </div>
-                <p className="text-sm">
-                  {data.roles
-                    .filter((r) => a.roleIds.includes(r.id))
-                    .map((r) => r.name)
-                    .join(" · ") || "Chưa gán vai trò"}
-                </p>
-              </section>
-            ))}
-          {!data.accounts.some((a) => matches(`${a.name} ${a.username}`)) && (
-            <p className="p-6 text-muted-foreground">
-              Không tìm thấy tài khoản.
+      {/* Giữ bộ lọc và nháp của từng tài khoản khi chuyển tab. */}
+      <TabsContent value="roles" forceMount className="min-w-0 space-y-4 data-[state=inactive]:hidden">
+        <RoleBrowser
+          entries={entries}
+          data={data}
+          onAccount={showAccount}
+          onRemove={(role) => {
+            setError("");
+            setRemoving(role);
+          }}
+        />
+        <details className="rounded-xl border bg-muted/20 px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-medium focus-visible:outline-ring">
+            Cách cấp quyền và xóa vai trò
+          </summary>
+          <div className="mt-3 space-y-3">
+            <ol className="flex flex-wrap items-center gap-2" aria-label="Quan hệ phân quyền">
+              <li className="flex items-center gap-2">
+                <Users className="size-4" aria-hidden="true" />
+                Tài khoản
+              </li>
+              <li className="flex items-center gap-2">
+                <ArrowRight className="size-4" aria-hidden="true" />
+                <ShieldCheck className="size-4" aria-hidden="true" />
+                Vai trò
+              </li>
+              <li className="flex items-center gap-2">
+                <ArrowRight className="size-4" aria-hidden="true" />
+                <KeyRound className="size-4" aria-hidden="true" />
+                Quyền sử dụng
+              </li>
+            </ol>
+            <p className="text-muted-foreground">
+              Vai trò tùy chỉnh được xóa sau khi gỡ khỏi mọi tài khoản. Vai trò hệ thống được giữ lại.
             </p>
-          )}
-        </TabsContent>
-      </Tabs>
+            <p className="text-muted-foreground">
+              Chức vụ và người phụ trách phòng được quản lý riêng. Quyền nhân sự áp dụng trong công ty; quyền quy
+              trình còn phụ thuộc hồ sơ và người được giao.
+            </p>
+            {data.canManage && (
+              <Link href="/workflows" className="inline-flex items-center gap-2 text-primary">
+                Mở quy trình <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+        </details>
+      </TabsContent>
+      <TabsContent value="accounts" forceMount className="min-w-0 data-[state=inactive]:hidden">
+        <RoleAssignment active={tab === "accounts"} data={data} accountId={accountId} onAccount={setAccountId}>
+          {(selection) => <RoleBrowser entries={entries} data={data} selection={selection} />}
+        </RoleAssignment>
+      </TabsContent>
       <Dialog
         open={Boolean(removing)}
         onOpenChange={(open) => {
@@ -286,12 +131,30 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
           </DialogHeader>
           {removing && removing.accountCount > 0 && (
             <ul className="space-y-2" aria-label="Tài khoản đang dùng vai trò">
-              {data.accounts.filter((a) => a.roleIds.includes(removing.id)).map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-                  <div className="min-w-0"><p className="font-medium break-words">{a.name}</p><p className="text-sm text-muted-foreground break-all">{a.username}</p></div>
-                  <Button variant="outline" className="h-10" onClick={() => { setRemoving(null); setAccount(a); }} aria-label={`Đổi vai trò của ${a.username}`}>Đổi vai trò</Button>
-                </li>
-              ))}
+              {data.accounts
+                .filter((a) => a.roleIds.includes(removing.id))
+                .map((a) => (
+                  <li
+                    key={a.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium break-words">{a.name}</p>
+                      <p className="text-sm text-muted-foreground break-all">{a.username}</p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      className="h-10"
+                      onClick={() => {
+                        setRemoving(null);
+                        showAccount(a.id);
+                      }}
+                      aria-label={`Đổi vai trò của ${a.username}`}
+                    >
+                      Đổi vai trò
+                    </Button>
+                  </li>
+                ))}
             </ul>
           )}
           {error && (
@@ -300,11 +163,7 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
             </p>
           )}
           <div className="flex gap-2 justify-end">
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => setRemoving(null)}
-            >
+            <Button variant="outline" disabled={pending} onClick={() => setRemoving(null)}>
               Hủy
             </Button>
             <Button
@@ -333,136 +192,6 @@ export function RoleManager({ data, initialAccountId }: { data: Data; initialAcc
           </div>
         </DialogContent>
       </Dialog>
-      <Dialog
-        open={Boolean(account)}
-        onOpenChange={(open) => {
-          if (!open) setAccount(null);
-        }}
-      >
-        <DialogContent className="w-[95vw] sm:max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Vai trò của tài khoản</DialogTitle>
-            <DialogDescription>
-              {account?.name} · {account?.username}
-            </DialogDescription>
-          </DialogHeader>
-          {account && (
-            <AssignmentForm
-              account={account}
-              roles={data.roles}
-              canManage={data.canManage}
-              done={() => {
-                setAccount(null);
-                router.refresh();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-function AssignmentForm({
-  account,
-  roles,
-  canManage,
-  done,
-}: {
-  account: Account;
-  roles: Role[];
-  canManage: boolean;
-  done: () => void;
-}) {
-  const [ids, setIds] = useState(account.roleIds);
-  const [pending, start] = useTransition();
-  const [error, setError] = useState("");
-  const selected = roles.filter(role => ids.includes(role.id));
-  const added = selected.filter(role => !account.roleIds.includes(role.id));
-  const removed = roles.filter(role => account.roleIds.includes(role.id) && !ids.includes(role.id));
-  const changed = added.length > 0 || removed.length > 0;
-  const retained = new Set(selected.flatMap(role => role.retainedPermissions));
-
-  return (
-    <div className="space-y-4">
-      <div className="grid gap-x-4 sm:grid-cols-2">
-        {(canManage ? roles : selected).map(role => (
-          <label key={role.id} className="flex min-h-10 items-center gap-3 py-1 text-sm">
-            <Checkbox
-              aria-label={`${role.name} ${role.code}`}
-              checked={ids.includes(role.id)}
-              disabled={!canManage || pending}
-              onCheckedChange={checked => setIds(current =>
-                checked === true ? [...current, role.id] : current.filter(id => id !== role.id)
-              )}
-            />
-            <span className="min-w-0 break-words">
-              {role.name}
-              {role.code !== role.name && (
-                <span className="ml-2 text-xs text-muted-foreground">{role.code}</span>
-              )}
-            </span>
-          </label>
-        ))}
-        {!canManage && !selected.length && <p className="text-sm text-muted-foreground">Chưa gán vai trò</p>}
-      </div>
-      <div aria-live="polite" className="space-y-1 text-sm">
-        {added.length > 0 && <p><strong>Thêm:</strong> {added.map(role => role.name).join(", ")}</p>}
-        {removed.length > 0 && <p><strong>Gỡ:</strong> {removed.map(role => role.name).join(", ")}</p>}
-      </div>
-      <details className="rounded-lg border px-3 py-2 text-sm">
-        <summary className="cursor-pointer font-medium">Xem quyền tổng hợp</summary>
-        <div className="mt-3 space-y-2">
-          {changed && <p className="text-muted-foreground">Quyền dự kiến sau khi lưu</p>}
-          <PermissionSummary
-            levels={effective(selected)}
-            tasks={[...new Set(selected.flatMap(role => role.taskActions))]}
-            annualPlans={[...new Set(selected.flatMap(role => role.annualPlanActions))]}
-            contracts={[...new Set(selected.flatMap(role => role.contractActions))]}
-            ai={[...new Set(selected.flatMap(role => role.aiActions))]}
-            actions={[...new Set(selected.flatMap(role => role.workflowActions))]}
-          />
-          {retained.size > 0 && <p className="text-muted-foreground">Kèm {retained.size} quyền ngoài ma trận.</p>}
-        </div>
-      </details>
-      {!account.active && (
-        <p className="text-sm text-muted-foreground">
-          Tài khoản đang ngừng truy cập. Gán vai trò không mở lại tài khoản.
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" disabled={pending} onClick={done}>
-          Đóng
-        </Button>
-        {canManage && (
-          <Button
-            disabled={pending || !changed}
-            onClick={() =>
-              start(async () => {
-                setError("");
-                const r = await assignAccountRoles({
-                  accountId: account.id,
-                  roleIds: ids,
-                  version: account.version,
-                });
-                if (!r.success) {
-                  setError(r.message);
-                  toast.error(r.message);
-                  return;
-                }
-                toast.success(r.message);
-                done();
-              })
-            }
-          >
-            {pending ? "Đang lưu…" : "Lưu phân quyền"}
-          </Button>
-        )}
-      </div>
-    </div>
+    </Tabs>
   );
 }

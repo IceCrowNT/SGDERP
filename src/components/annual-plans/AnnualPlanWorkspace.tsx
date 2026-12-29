@@ -21,6 +21,7 @@ import { AnnualLinkedWorkflows } from "./AnnualLinkedWorkflows";
 import { AnnualPlanSuggestions } from "./AnnualPlanSuggestions";
 import { AnnualInlineAssignee } from "./AnnualInlineAssignee";
 import { AnnualPlanTimeline, AnnualTimelineHeading } from "./AnnualPlanTimeline";
+import { AnnualPlanDashboard } from "./AnnualPlanDashboard";
 import { annualReturnHref, returnLabel } from "@/lib/return-navigation";
 
 const pendingEditNotice = "Kế hoạch đang chờ Giám đốc duyệt nên không thể thêm, sửa hoặc xóa hạng mục.";
@@ -92,6 +93,7 @@ export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDe
   const today = useSyncExternalStore(subscribeVietnamDay, todayVietnam, () => initialToday);
   const params = useSearchParams();
   const selectedId = Number(params.get("item"));
+  const overview = params.get("view") === "overview";
   const returnHref = annualReturnHref(params.get("returnTo"), plan.id);
   const workListLabel = returnHref?.startsWith("/tasks/department") ? "Về Việc phòng ban" : "Về Việc của tôi";
   const backLabel = returnHref ? returnLabel(returnHref, workListLabel) : "Kế hoạch năm";
@@ -155,6 +157,12 @@ export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDe
     if (id) url.searchParams.set("item", String(id)); else url.searchParams.delete("item");
     window.history.replaceState(null, "", url.pathname + url.search);
   }
+  function changeView() {
+    const url = new URL(window.location.href);
+    if (overview) url.searchParams.delete("view");
+    else url.searchParams.set("view", "overview");
+    window.history.pushState(null, "", url.pathname + url.search);
+  }
   function saved(r: AnnualMutationData) {
     setCommand(null);
     if (r.itemId && command?.kind === "createItem") openItem(r.itemId);
@@ -183,8 +191,9 @@ export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDe
     <header className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0">
       <div className="mb-1 flex flex-wrap items-center gap-2"><span className="text-sm text-muted-foreground">{plan.department} · {plan.year}</span><PlanStatus status={plan.status} /></div>
       <h1 className="break-words text-2xl font-semibold tracking-tight">{plan.title}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{plan.total} đầu việc · {plan.done} hoàn thành</p>
+      {!overview && <p className="mt-1 text-sm text-muted-foreground">{plan.total} đầu việc{active && plan.progress.unreported < plan.total && ` · ${plan.done} hoàn thành`}</p>}
     </div><div className="flex flex-wrap gap-2">
+      <Button variant="outline" onClick={changeView}>{overview ? <ListTodo /> : <Layers />}{overview ? "Bảng kế hoạch" : "Tổng quan"}</Button>
       {showPlanEdits && <Button variant="outline" {...planEditLock} onClick={() => setCommand({ ...planRef, kind: "editPlan", requestId: createRequestId(), title: plan.title })}><Pencil />Đổi tên</Button>}
       {plan.canSubmit && <Button tone="info" onClick={() => setCommand({ ...planRef, kind: "submitPlan", requestId: createRequestId() })}>Trình giám đốc duyệt</Button>}
       {plan.canReview && <>
@@ -193,12 +202,13 @@ export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDe
       </>}
     </div></header>
     {plan.returnReason && draft && <p className="rounded-lg border border-warning-ink/30 bg-warning-ink/5 p-3 text-sm"><strong>Yêu cầu bổ sung: </strong>{plan.returnReason}</p>}
-    {pending && <div className="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">
+    {pending && !overview && <div className="space-y-1 rounded-lg border bg-muted/30 p-3 text-sm">
       <p id="plan-edit-notice">{plan.canManage ? pendingEditNotice : "Kế hoạch đang chờ Giám đốc duyệt."}</p>
       {plan.canManage && <p>Khi người duyệt chọn <strong>Trả bổ sung</strong>, bạn có thể chỉnh sửa lại bản nháp.</p>}
       {plan.submitter && <p className="text-muted-foreground">Người trình: {plan.submitter}</p>}
     </div>}
     {active && plan.reviewer && <p className="text-sm text-muted-foreground">Người duyệt: {plan.reviewer}</p>}
+    {overview ? <AnnualPlanDashboard plan={plan} onOpen={openItem} /> : <>
     <div className="flex flex-wrap items-center gap-2">
       <div className="relative min-w-40 max-w-md flex-1"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
         <Input type="search" className="h-10 pl-9" aria-label="Tìm mục kế hoạch" placeholder="Tìm công việc hoặc người phụ trách" value={query} onChange={e => setQuery(e.target.value)} /></div>
@@ -248,6 +258,7 @@ export function AnnualPlanWorkspace({ plan, initialToday }: { plan: AnnualPlanDe
           </div>}
         </li>;
       })}</ul></div> : <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">{filtered ? "Không có mục phù hợp với bộ lọc." : "Chưa có mục kế hoạch trong phạm vi xem."}</p>}
+    </>}
     {plan.documentId && <Link href={`/documents/${plan.documentId}`} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">Mở tài liệu nguồn <ArrowUpRight className="size-4" /></Link>}
     <Sheet open={selectedId > 0} onOpenChange={open => { if (!open) openItem(null); }}>
       <SheetContent className="w-full overflow-y-auto pb-6 sm:max-w-2xl">

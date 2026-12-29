@@ -168,6 +168,7 @@ export type LegalWordRequest = {id:number;revision:number;version:number;turnId:
 export type LegalWordFile = {sourceId:number;pdfId:number;name:string;size:number;mime:string};
 export type LegalWordView = {
   role?:string;
+  issuedWithOwnEdits?:boolean;
   previous?:LegalWordView[];
   sessionRole?:string;
   canUpload?:boolean;

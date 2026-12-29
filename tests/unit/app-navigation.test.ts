@@ -95,7 +95,7 @@ test("annual item back links restore the originating work view and pagination", 
   }
 });
 
-test("sáu thẻ Bàn làm việc giữ hội thoại và lọc Hộp việc độc lập với Đến lượt tôi", () => {
+test("Bốn tab và hai đường dẫn cũ giữ hội thoại, bộ lọc và trang khi trở về Bàn làm việc", () => {
   for (const tab of ["ai", "work", "overview", "inbox", "calendar", "quick"]) {
     assert.ok(isDashboardTab(tab));
     const params = new URLSearchParams({ desk: tab, view: "sent", inboxView: "approve", page: "2", aiChat: "new", aiWork: "8", other: "no" });

@@ -21,3 +21,39 @@ test("Cùng chữ ở vị trí khác hoặc không có tọa độ vẫn đư�
   const items = pageReviewItems([amount, {...amount,scanRect:{...rect,y:0.6}}, noRect, noRect]);
   assert.equal(items.length, 4);
 });
+
+test("Mọi thay đổi rõ đều đỏ, kể cả một dấu. Cùng vị trí giữ cảnh báo ưu tiên cao nhất", () => {
+  const text = {...amount, kind:"text" as const, before:"Bà Mình", after:"Bà Minh"};
+  const review = (issue: ContractComparisonIssue) => pageReviewItems([issue])[0];
+  assert.equal(review(text).score, 90);
+  assert.equal(review({...text, before:"Hạn thanh toán", after:"Kỳ thanh toán"}).score, 95);
+  for (const kind of ["missing","extra","order","wrong","date","amount"] as const) {
+    assert.equal(review({...amount,kind}).score, 100);
+  }
+  for (const after of ["Bản 8", "Bản thứ 2", ""]) {
+    assert.equal(review({...text,before:"Bản 2",after}).score, 100);
+  }
+  const items = pageReviewItems([{...amount,kind:"uncertain",evidence:"blurred"}, amount]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].group, "change");
+  assert.equal(items[0].title, "Số tiền");
+});
+
+test("Độ tin cậy không phải điểm ưu tiên. Không gán phần trăm giả cho QR, chữ ký, OCR và báo cáo cũ", () => {
+  const issue = {...amount,kind:"uncertain" as const};
+  for (const [evidence,score] of [["overprint",89],["obscured",80],["blurred",70],["lowQuality",55],
+    ["similar",45],["accent",35],["noise",25],["formatting",10]] as const) {
+    const [item] = pageReviewItems([{...issue,evidence,confidence:0}]);
+    assert.equal(item.score, score);
+    assert.equal(item.group, score >= 50 ? "unclear" : "recognition");
+    assert.equal(item.confidence, 0);
+  }
+  const items = pageReviewItems([{...issue,clause:"Mã QR hợp đồng"}, {...issue,kind:"signature"},
+    {...issue,clause:"OCR dự phòng · Điều 2"}, {...issue,clause:"Cần xem lại vùng ảnh · AI 75%"},
+    {...issue,clause:"Điều 5 · AI 85%"}]);
+  assert.deepEqual(items.map(i => i.confidence), [null,null,null,75,null]);
+  assert.equal(items[0].score, 60);
+  assert.equal(items[1].score, 0);
+  assert.equal(items[2].clause, "Điều 2");
+  assert.equal(items[3].clause, "");
+});

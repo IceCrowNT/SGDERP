@@ -110,10 +110,9 @@ module.exports = function registerNegotiationDraftTests({
     const pc = await detail(legal, id);
     ok(await suggest(legal, pc, await wordAnchor(pc, "12 Nguyễn Trãi"), "18 Lê Lợi"));
     for (const actor of [legal, chief, accounting]) ok(await decide(actor, await detail(actor, id)));
-    const before = await detail(head, id);
-    assert.equal(before.phase4.stage,"ready");
-
     const sealed = await detail(head, id);
+    assert.equal(sealed.phase4.stage, "ready");
+    assert.deepEqual([pc.version, sealed.version], [1, 2]);
     const base = sealed.versions[0];
     const original = await bytes(base.sourceId);
     const pdf = await bytes(base.pdfId);
@@ -121,7 +120,7 @@ module.exports = function registerNegotiationDraftTests({
     const deadline = await wordAnchor(sealed, "30 ngày");
     const firstEdit = save(address, "20 Lê Lợi");
     fails(await change(reader, sealed, firstEdit));
-    fails(await change(head, sealed, { ...firstEdit, version: before.version }));
+    fails(await change(head, sealed, { ...firstEdit, version: pc.version }));
     assert.equal(ok(await change(head, sealed, firstEdit)).changed, true);
     const one = await detail(head, id);
     assert.deepEqual([one.phase4.stage, one.version, one.versions.length], ["external", sealed.version, sealed.versions.length]);

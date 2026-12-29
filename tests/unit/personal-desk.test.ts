@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PersonalDesk } from "../../src/actions/personal-desk";
-import { deskItems, greetingAt, groupBySource, urgentItems } from "../../src/components/layout/personal-desk";
+import { deskItems, greetingAt, groupBySource, groupedDeskRows, urgentItems } from "../../src/components/layout/personal-desk";
 
 const now = Date.parse("2026-12-23T09:00:00+07:00");
 const back = "/?desk=inbox&inboxView=actionable&aiChat=8";
@@ -53,4 +53,22 @@ test("Hồ sơ nhiều nhánh chỉ nằm trong một nhóm tác vụ, liên k�
     const query = new URL(item.href, "https://erp.invalid").searchParams;
     assert.equal(query.get(item.kind === "contract" ? "back" : "returnTo"), back);
   }
+});
+
+test("Tổng hợp nhóm trước khi chia trang, xếp hồ sơ chưa có hạn sau cùng", () => {
+  const rows = deskItems({ ...initial, rows: [
+    ...Array.from({ length: 11 }, (_, i) => ({ ...record, kind: "workflow" as const, id: i + 1, approval: true })),
+    { ...record, kind: "task", id: 12, deadline: now - 1 },
+    { ...record, kind: "task", id: 13, deadline: now + 1 },
+    { ...record, kind: "task", id: 14, deadline: now + 86400000 },
+  ] }, back);
+  const bySource = groupedDeskRows(rows, "source", now, null);
+  assert.deepEqual(bySource.slice(10).map(r => r.count), [11, 11, 11, 11]);
+  assert.equal(groupedDeskRows(rows, "action", now, null).filter(r => r.title === "Duyệt").length, 11);
+  const byDate = groupedDeskRows(rows, "deadline", now, null);
+  assert.deepEqual([...new Set(byDate.map(g => g.title))], ["Quá hạn", "Đến hạn hôm nay", "Sắp tới", "Chưa có hạn"]);
+  const desc = groupedDeskRows(rows, "list", now, "desc");
+  assert.deepEqual(desc.slice(0, 3).map(r => r.row.id), [14, 13, 12]);
+  assert.equal(desc.at(-1)?.row.deadline, null);
+  assert.equal(rows[0].id, 12);
 });

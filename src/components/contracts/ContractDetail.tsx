@@ -40,7 +40,7 @@ import { ContractSigning } from "./ContractSigning";
 import { formatDeadline } from "@/lib/contract-deadlines";
 import { ContractStatusBadge } from "./ContractStatusBadge";
 import { inactiveContractStep } from "./contract-progress";
-import { detailHref, formatAmount, formatContractDate, multiLineSelection, reviewDocumentName, reviewWordCopies, reviewWordName } from "./contract-view";
+import { detailHref, formatAmount, formatContractDate, multiLineSelection, reviewDocumentName, reviewWordCopies, reviewWordEntries } from "./contract-view";
 
 type Props = { data: ContractDetailData };
 type DetailProps = Props & {qrVersion?: number; qrPrintId?: number};
@@ -194,7 +194,6 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const info = fromQr && submitted ? submitted.snapshot : data;
   const canUpload = editable && (data.status === "NHAP" ? !file : !data.mandatoryChanges && !currentLegal?.draft);
 
-  const documentName = legalFile && legalWord ? reviewWordName(legalWord, legalView === "issued") : contractVersionName(data, version);
   const currentName = reviewDocumentName(data);
   const pendingName = stage === "external" ? "Bản sau thương thảo" : "Bản bổ sung";
 
@@ -492,36 +491,33 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   }
 
   const stepData = previewBlocked ? {...data, submitBlockedReason:previewBlocked} : data;
-  const fileTitle = file && <>
-    <FileText aria-hidden className="size-5 shrink-0 text-transfer-ink" />
-    <span className="hidden truncate @min-[6.5rem]/file:block">{legalFile ? documentName : file.name}</span>
-  </>;
   const multipleLegal = data.versions.filter(item => item.legalWord?.draft).length > 1;
   const versionOptions = data.versions.flatMap(item => {
     const v = item.version;
     const legal = (v === data.version ? data.legalWord : undefined) ?? item.legalWord;
     const versionName = contractVersionName(data, v);
-    const copies = qrVersion ? [] : reviewWordCopies(legal);
     const current = !draft && !mainPrintId && v === data.version;
     const showing = !print && v === version;
-    const choices = copies.flatMap(word => {
-      const reviewPdfId = word.draft?.pdfId;
-      const choice = (kind:"draft" | "issued") => ({
-        value:kind + "-" + v + "-" + reviewPdfId,
-        label:reviewWordName(word, kind === "issued") + (multipleLegal ? " · " + versionName : ""),
-        selected:showing && legalWord === word && kind === legalView,
-        current:current && word === data.legalWord && kind === "draft",
-        version:v, kind, reviewPdfId,
-      });
-      // Không lặp bản trình khi cấp Word chưa có chỉnh sửa nào.
-      return word.issued && word.issued.pdfId !== item.pdfId ? [choice("draft"), choice("issued")] : [choice("draft")];
-    });
+    const entries = reviewWordEntries(qrVersion ? undefined : legal, data.history, v, item.pdfId, versionName);
+    const choices = entries.map(({kind, reviewPdfId, pdfId, name}) => ({
+      value:kind + "-" + v + "-" + reviewPdfId,
+      label:multipleLegal && !name.startsWith(versionName + " · ") ? name + " · " + versionName : name,
+      selected:showing && previewId === pdfId,
+      current:current && kind === "draft" && pdfId === data.legalWord?.draft?.pdfId,
+      version:v, kind, reviewPdfId,
+    }));
     return [...choices, {
       value:"submitted-" + v, label:versionName, version:v, kind:"submitted" as const, reviewPdfId:undefined,
       selected:showing && (legalView === "submitted" || (legalView === "issued" && previewId === item.pdfId)),
       current:current && !data.legalWord?.draft,
     }];
   });
+  const selectedOption = versionOptions.find(item => item.selected);
+  const documentName = selectedOption?.label ?? contractVersionName(data, version);
+  const fileTitle = file && <>
+    <FileText aria-hidden className="size-5 shrink-0 text-transfer-ink" />
+    <span className="hidden truncate @min-[6.5rem]/file:block">{legalFile ? documentName : file.name}</span>
+  </>;
   function selectVersion(value:string) {
     const option = versionOptions.find(item => item.value === value);
     if (option) choose(option.version, false, undefined, option.kind, option.reviewPdfId);
@@ -643,7 +639,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
               if (canLeaveSuggestion()) setAction({type:"comment", anchor});
             }}
             fileSelector={<h2 className="@container/file min-w-10 flex-1 text-sm font-semibold">
-              {hasVersions ? <Select disabled={busy} value={print ? "print-" + print.id : versionOptions.find(item => item.selected)?.value ?? "0"}
+              {hasVersions ? <Select disabled={busy} value={print ? "print-" + print.id : selectedOption?.value ?? "0"}
                 onValueChange={value => {
                   if (value.startsWith("print-")) choose(currentVersion, false, Number(value.slice(6)));
                   else if (value === "0") choose(0);

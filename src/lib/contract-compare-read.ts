@@ -1,3 +1,4 @@
+import { pageLayout, type PageLayout } from "./contract-compare-layout";
 import type { CompareProgressSink } from "./contract-compare-progress";
 import { access } from "node:fs/promises";
 import path from "node:path";
@@ -15,6 +16,8 @@ export type ReadPage = {
   page: number;
   // Chỉ có trong lần so ảnh trên máy chủ. Không ghi vào báo cáo.
   image?: Buffer;
+  layout?: PageLayout;
+  raster?: boolean;
   lines: PageLine[];
   qr: string | null;
   rotated: boolean;
@@ -175,6 +178,7 @@ async function readImage(worker: Worker, canvas: Canvas) {
 }
 
 export async function readComparisonPages(prints: ContractPrint[], scan: Buffer, deadline: number, keepImages = false, progress?: CompareProgressSink) {
+  const endPages = new Set<number>();
   let remainingBytes = keepImages ? 8 * files.maxBytes : 0;
   let worker: Worker | undefined;
   async function read(bytes: Buffer, remaining: number, file: number) {
@@ -203,30 +207,38 @@ export async function readComparisonPages(prints: ContractPrint[], scan: Buffer,
         const fullImage = ops.fnArray.some((op, i) => (op === OPS.paintImageXObject &&
           Number(ops.argsArray[i][1]) * Number(ops.argsArray[i][2]) > 300_000) ||
           (op === OPS.setTextRenderingMode && ops.argsArray[i][0] === 3));
-        const ocr = fullImage || !native.some(l => l.rect.y < 0.8 || l.rect.x < 0.3) ||
+        const raster = fullImage || !native.some(l => l.rect.y < 0.8 || l.rect.x < 0.3) ||
           native.some(l => !visible(l.rect, canvas, pixels));
-        const lines = rows(ocr ? await readImage(worker ??= await openOcr(), canvas) : native);
+        // Khi giữ ảnh để AI đọc, tuyệt đối không mở worker OCR.
+        const ocr = raster && !keepImages;
+        const lines = rows(ocr ? await readImage(worker ??= await openOcr(), canvas) : raster ? [] : native);
         // Giữ ảnh sau khi đã xóa QR đọc được. Với QR mờ, che góc
         // dành cho mã hợp đồng và mã nhân sự, tránh cắt vào dòng chữ.
         let image: Buffer | undefined;
+        let layout: PageLayout | undefined;
         if (remainingBytes > 0) {
           const ctx = canvas.getContext("2d");
           const bottom = lines.filter(l => l.rect.y + l.rect.height > 0.835);
           const left = codes.qr ? 0 : 0.13;
-          const right = bottom.some(l => /người lập ký nháy/iu.test(l.text)) ? 0.9 : 1;
+          const last = file ? page === doc.numPages : endPages.has(page);
+          const right = raster ? (last ? 0.87 : 1) : bottom.some(l => /người lập ký nháy/iu.test(l.text)) ? 0.9 : 1;
           if (bottom.every(l => l.rect.x >= left && l.rect.x + l.rect.width <= right)) {
             ctx.fillStyle = "white";
-            ctx.fillRect(0, canvas.height * 0.835, canvas.width * left, canvas.height);
-            ctx.fillRect(canvas.width * right, canvas.height * 0.835, canvas.width, canvas.height);
-            const bytes = ocr ? canvas.toBuffer("image/jpeg", 98) : canvas.toBuffer("image/png");
+            const maskY = canvas.height * (raster && !view.rotation && view.height > view.width ? 0.89 : 0.835);
+            ctx.fillRect(0, maskY, canvas.width * left, canvas.height);
+            ctx.fillRect(canvas.width * right, maskY, canvas.width, canvas.height);
+            layout = pageLayout(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+            const bytes = raster ? canvas.toBuffer("image/jpeg", 98) : canvas.toBuffer("image/png");
             if (bytes.length <= remainingBytes) {
               image = bytes;
               remainingBytes -= bytes.length;
             }
           }
         }
-        result.push({ page, lines, ...codes, ...(image && { image }), landscape: view.width > view.height, ocr,
-          direction: ocr ? undefined : direction, ink: inkArea(canvas, pixels) });
+        if (keepImages && !image)
+          throw new ContractCompareError("Không đủ ảnh an toàn để đối chiếu trang " + page + ". Hãy kiểm tra khổ trang và dung lượng PDF.");
+        result.push({ page, lines, ...codes, layout, raster, ...(image && { image }), landscape: view.width > view.height, ocr,
+          direction: raster ? undefined : direction, ink: inkArea(canvas, pixels) });
         proxy.cleanup();
       }
       return result;
@@ -239,6 +251,7 @@ export async function readComparisonPages(prints: ContractPrint[], scan: Buffer,
     for (const [index, print] of prints.entries()) {
       const pages = await read(print.bytes, pdf.maxPages - originals.length, index + 1);
       originals.push(...pages.map(page => ({ ...page, id: print.id })));
+      endPages.add(originals.length);
     }
     if (!originals.length) throw new ContractCompareError("Chưa có bản ký nháy để đối chiếu.");
     return { originals, scans: await read(scan, pdf.maxPages, 0) };

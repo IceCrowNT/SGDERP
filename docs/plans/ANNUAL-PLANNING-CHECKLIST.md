@@ -1,6 +1,6 @@
 # Kế hoạch năm — MVP
 
-**11/12/2026 · Bản dùng thử trên SGDERP local.** Trưởng phòng lập kế hoạch theo từng mục. Giám đốc duyệt toàn bộ bản trình trước khi giao việc có hiệu lực. Đợt thử dùng sheet `2026` của HCNS. [Quy tắc nghiệp vụ](../../.agents/rules/ANNUAL-PLANNING-RULES.md) · [Báo cáo đối chiếu trước triển khai](../strategy/DANH-GIA-KE-HOACH-NAM-MVP.md)
+**28/12/2026 · Bản dùng thử trên SGDERP local.** Trưởng phòng lập kế hoạch theo từng mục. Giám đốc duyệt toàn bộ bản trình trước khi giao việc có hiệu lực. Đã có [tổng quan cho từng kế hoạch](#tong-quan-tung-ke-hoach) và đối chiếu kế hoạch BQL dự án 2026. [Quy tắc nghiệp vụ](../../.agents/rules/ANNUAL-PLANNING-RULES.md) · [Báo cáo đối chiếu trước triển khai](../strategy/DANH-GIA-KE-HOACH-NAM-MVP.md)
 
 ## A. Đặc tả yêu cầu
 
@@ -100,6 +100,7 @@ Tháng tô màu và chu kỳ từ nguồn giữ dưới dạng diễn giải. Ch
 | KH14 | Tổng quan theo năm thể hiện bước soạn hoặc duyệt, tổng hợp tiến trình từng nhánh theo quyền xem và mở đúng việc có hiệu lực cần theo dõi. Quá hạn căn cứ vào ngày hạn cụ thể. Việc đã xong hoặc đã gỡ ra khỏi hai danh sách theo dõi công việc. |
 | KH15 | Lịch thực tế của việc trong phạm vi xem hiển thị đúng khi bắt đầu, đóng, mở lại và quá hạn. Việc có duy nhất ngày hoàn thành hiện một mốc. |
 | KH16 | Chọn hoặc bỏ mẫu của phòng trong bản nháp. Sau duyệt, hạng mục liệt kê đúng hồ sơ theo mẫu, năm và quyền xem, gồm hồ sơ của phòng gửi khác và nhiều phiên bản mẫu. Mở lại được hồ sơ gốc. |
+| KH17 | Chọn Tổng quan từ danh sách hoặc bảng kế hoạch, xem lịch và số việc theo nhóm, lọc đến từng mục. Tách kết quả đã báo khỏi đầu ra dự kiến. Khi không có cập nhật, không suy tỷ lệ hoàn thành. |
 
 ### A.6. Các phiên bản tiếp theo
 
@@ -200,7 +201,7 @@ HCNS, KHĐT và Ban QLDA dùng script cục bộ từ tệp nguồn đã đối 
 - [x] Chuông dùng JWT và PostgreSQL thật trên DB thử. Đã kiểm tra đến đúng người, gộp riêng bốn nguồn, mở đúng mục, bộ lọc cần xử lý, đọc theo tài khoản và thu hồi quyền. [Kiểm thử chuông](../../tests/integration/annual-plan-notifications.test.cjs)
 - [x] Đã đối chiếu lần nhập thử HCNS số 1 với 7 nhóm, 22 việc và tổng 100 điểm. Ngày 11/12/2026 đã dọn ba kế hoạch dùng thử trên DB local gồm HCNS 2026–2027 (ID 1, 2) và Ban QLDA KCN Nam Đình Vũ 2026 (ID 3). Đã phục hồi thử [bản sao trước khi dọn](../../outputs/bao-tri-ke-hoach-20261211/truoc-khi-xoa.dump). Sau khi xóa 49 thông báo, 70 hạng mục và 3 kế hoạch, đã kiểm tra đủ 182 bản ghi nhật ký với nội dung khớp bản sao và các trigger bảo vệ đang hoạt động.
 - [x] Đã nhập lại riêng kế hoạch HCNS 2026 từ sheet `2026` của F02 vào bản nháp ID 4. Đã kiểm tra 7 nhóm, 22 đầu việc có lịch nguồn, tổng 100 điểm nguồn, 30 nhật ký nhập mới. Bản nháp đang chờ trưởng phòng rà nội dung, phân công và phân bổ điểm.
-- [x] Đã nhập hai bản nháp 2026 tiếp theo trên DB local và đọc lại để đối chiếu từng mục với nguồn. KHĐT (ID 5) có 4 nhóm và 33 việc cả cha lẫn con, gồm 16 đầu việc chính. Ban QLDA KCN Nam Đình Vũ (ID 6) có 8 nhóm và 65 việc cả cha lẫn con, gồm 23 đầu việc chính. Cả hai có nhật ký nhập cho từng dòng, đang ở trạng thái Nháp, chưa phân công, phân bổ điểm hay gửi thông báo.
+- [x] Đã nhập hai bản nháp 2026 tiếp theo trên DB local và đọc lại để đối chiếu từng mục với nguồn. KHĐT (ID 5) có 4 nhóm và 33 việc cả cha lẫn con, gồm 16 đầu việc chính. Ban QLDA KCN Nam Đình Vũ (ID 6) có 8 nhóm và 65 việc cả cha lẫn con, gồm 23 đầu việc chính. Cả hai có nhật ký nhập cho từng dòng. Khi nhập, cả hai là bản nháp.
 - [x] Chrome với ba tài khoản giả đã chạy qua nhập tay nhóm/việc, trình, duyệt, hai danh sách, chia việc con và cập nhật kết quả. Đã mở chi tiết ở chiều rộng 390 px và kiểm tra trở về đúng danh sách với bộ lọc đang dùng.
 - [x] Kiểm tra TypeScript, ESLint và 18 ca điều hướng/phân quyền. Build Webpack trên bản sao dự án có các route kế hoạch, cá nhân và phòng ban. Next.js 16.4.0 đang phát cảnh báo bảo mật của phiên bản hiện dùng.
 - [x] Đối chiếu dữ liệu local bằng truy vấn chỉ đọc. Bản nháp HCNS 2026 có người phụ trách đủ quyền lập/trình và có người duyệt độc lập đủ quyền. Tài khoản đủ cả năm quyền, ngoài phạm vi phụ trách phòng, thấy danh sách trống trước khi phòng trình. Đã kiểm tra bốn cách hiện hướng dẫn danh sách trống theo quyền, TypeScript và ESLint đạt.
@@ -221,6 +222,15 @@ HCNS, KHĐT và Ban QLDA dùng script cục bộ từ tệp nguồn đã đối 
 - [ ] KH10 · Demo trả bổ sung. Dùng hạng mục đã hết kỳ mà không có việc phát sinh. Kiểm tra hạng mục chỉ sang chờ sau khi trưởng phòng xác nhận và báo xong. Tổng giám đốc trả kèm lý do → trưởng phòng thấy lý do, bổ sung và trình lại → Tổng giám đốc nhận thông báo và duyệt. Kiểm tra mã hạng mục giữ nguyên và lịch sử có đủ cả hai lượt xét.
 - [ ] KH10 · Sau demo, kiểm thử gián đoạn kết nối và gửi lại cùng yêu cầu để bảo đảm mỗi quyết định chỉ được ghi một lần.
 - [ ] KH11 · Sau demo, đối chiếu một hồ sơ hợp đồng đã hủy với lịch sử thực hiện. Hai nhân sự có kết quả, một lượt chờ dừng, tổng hồ sơ hủy bằng một kể cả khi cùng nguồn được hiển thị ở nhiều nơi.
+
+<a id="tong-quan-tung-ke-hoach"></a>
+
+#### KH17 · Tổng quan từng kế hoạch
+
+- [x] [Tổng quan](../../src/components/annual-plans/AnnualPlanDashboard.tsx) tại `/plans/[id]?view=overview` đọc cùng dữ liệu và quyền với bảng chi tiết. [Thống kê](../../src/lib/annual-plan-dashboard.ts) dùng các mục còn hiển thị. Đọc nhãn nguồn và ghi chú theo quyền xem nguồn. Không thêm bảng, quyền, sự kiện hay thông báo. Bố cục và lọc theo [mẫu A, B và C](PROFILE-DASHBOARD-CHECKLIST.md#tổng-quan-điều-hành--đang-chọn-mẫu).
+- [x] Ngày 28/12/2026 đối chiếu kế hoạch số 6 với bản trích từ PDF F03 trùng mã SHA-256. Khớp 73 dòng gồm 8 nhóm, 23 đầu việc chính và 42 việc con. 43 việc có lịch tháng riêng, 16 việc có đầu ra dự kiến. Không có trạng thái hoặc kết quả thực hiện ở cả 65 việc. Đã trình ngày 26/12, đang Chờ duyệt.
+- [x] TypeScript, ESLint và 14 kiểm thử đơn vị kế hoạch đạt, gồm [kiểm thử tổng quan](../../tests/unit/annual-plan-dashboard.test.ts). Chrome với dữ liệu đọc từ DB và quyền mô phỏng, thử lọc tháng, chọn nhóm, mở mục, xem ghi chú và chuyển về bảng ở 320, 390, 1440 px. [Máy tính](../../outputs/bql-20261228/dashboard-1440.png) · [Điện thoại](../../outputs/bql-20261228/dark-390.png)
+- [ ] Đối chiếu kết quả với báo cáo thực hiện BQL 2026. Sáu mục nguồn cần rà gồm điểm nhóm Môi trường, mã trùng và mốc thời gian khác nhau. Người có quyền xét duyệt xử lý bản trình theo quy trình hiện hành.
 
 ### B.7. Checklist và bằng chứng
 

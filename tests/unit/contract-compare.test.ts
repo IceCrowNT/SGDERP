@@ -102,8 +102,7 @@ test("Sai khác ảnh có tọa độ riêng, kiểm tra cả khi lớp OCR trù
 test("Lệch dòng nhận diện không gửi nguyên trang, thiếu trang giữ chặn", async () => {
   const { originals, scans, report } = visual(["Phạm vi hợp đồng", "Bà Minh"], ["Phạm vi hợp đồng"]);
   const fail = async () => assert.fail("Không được gửi ảnh");
-  const result = await compareRegions(report, originals, scans, fail);
-  assert.ok(result.pages[0].issues.some(i => i.clause.includes("Chưa tách")));
+  await assert.rejects(compareRegions(report, originals, scans, fail), /Chưa tách/);
   const missing = comparePages(originals, [], 1, 2, false);
   const states: CompareProgress[] = [];
   assert.equal((await compareRegions(missing, originals, [], fail, p => states.push(p))).blocked, true);
@@ -222,6 +221,14 @@ test("Đọc lại ảnh trang tiếng Việt cục bộ dù có lớp chữ ẩ
   const input = [{ id: 45, bytes: await signed(45) }];
   const scan = await raster(await signed(45, "79,000,000"));
   const states: CompareProgress[] = [];
+  const online = await readComparisonPages(input, scan, Date.now() + 60_000, true);
+  assert.equal(online.scans[0].ocr, false);
+  assert.deepEqual(online.scans[0].lines, []);
+  const structure = comparePages(online.originals, online.scans, 8, 18, false);
+  const checked = await compareRegions(structure, online.originals, online.scans, async group =>
+    JSON.stringify({pairs:group.map((_, i) => ({ ...pair, pair:i+1 }))}));
+  assert.equal(checked.blocked, false);
+  assert.equal(checked.hasDifferences, false);
   const pages = await readComparisonPages(input, scan, Date.now() + 60_000, false, p => states.push(p));
   assert.deepEqual(states, [
     { stage:"read", source:"print", file:1, page:1, total:1 },
@@ -231,7 +238,7 @@ test("Đọc lại ảnh trang tiếng Việt cục bộ dù có lớp chữ ẩ
   assert.equal(pages.scans[0].qr, "/contracts/8?versionId=18&fileId=45");
   const report = comparePages(pages.originals, pages.scans, 8, 18);
   assert.equal(report.blocked, false);
-  const found = report.pages[0].issues.find(i => i.kind === "amount");
+  const found = report.pages[0].issues.find(i => i.kind === "uncertain" && i.clause.startsWith("OCR dự phòng"));
   assert.ok(found);
   assert.match(found.before, /78,000,000/u);
   assert.match(found.after, /79,000,000/u);
@@ -293,15 +300,14 @@ test("Đối chiếu đúng dòng ký nháy cũ và tên nghiệp vụ mới, ch
   }
 });
 
-test("Kiểm tra chéo khi AI bỏ sót dấu tên riêng, số hoặc phủ định, bỏ qua khoảng cách sau danh xưng", async () => {
+test("Không bổ sung cảnh báo từ lớp chữ khi AI đã đối chiếu ảnh", async () => {
   const { originals, scans, report } = visual(
     ["Bà Nguyễn Thị Mình", "Bà : Tạ Hiếu Giang", "Bên A phải chịu phí", "Tài khoản: 12345678"],
     ["Bà Nguyễn Thị Minh", "Bà: Tạ Hiếu Giang", "Bên A không chịu phí", "Tài khoản: 12345679"]);
   const result = await compareRegions(report, originals, scans, async group => JSON.stringify({
     pairs: group.map((_, i) => ({ ...pair, pair: i + 1 })),
   }));
-  const checks = result.pages[0].issues.filter(i => i.clause.startsWith("OCR"));
-  assert.deepEqual(checks.map(i => i.after), ["Bà Nguyễn Thị Minh", "Bên A không chịu phí", "Tài khoản: 12345679"]);
+  assert.deepEqual(result.pages[0].issues, report.pages[0].issues);
   assert.equal(result.hasDifferences, false);
 });
 
@@ -382,4 +388,21 @@ test("Loại ngày mở đầu, đơn giá, số mâu thuẫn, giá từ tệp p
   }),undefined,{ten_cong_ty:"Công ty mẫu",ma_so_thue:null});
   assert.equal(result.suggestions,undefined);
   assert.equal(result.hasDifferences,false);
+});
+
+test("So ảnh lưu riêng độ tin cậy thấp hơn giữa đọc và so sánh, phân biệt dấu thật và nghi đọc sai", async () => {
+  const { originals, scans, report } = visual(["Bà Mình"], ["Bà Minh"]);
+  const issue = {kind:"change", evidence:"clear", before:"Mình", after:"Minh", title:"Họ tên", clause:"Điều 1", changeConfidence:100};
+  const run = (fields: object) => compareRegions(report, originals, scans, async () =>
+    JSON.stringify({pairs:[{...pair, issues:[{...issue,...fields}]}]}));
+  const confirmed = ContractComparisonSchema.parse(await run({}));
+  assert.equal(confirmed.hasDifferences, true);
+  assert.equal(confirmed.pages[0].issues.at(-1)?.confidence, 98);
+  const unclear = await run({changeConfidence:79});
+  assert.equal(unclear.hasDifferences, false);
+  assert.equal(unclear.pages[0].issues.at(-1)?.confidence, 79);
+  assert.equal(unclear.pages[0].issues.at(-1)?.evidence, "accent");
+  assert.equal((await run({evidence:"accent"})).hasDifferences, false);
+  await assert.rejects(run({evidence:"unsupported"}));
+  await assert.rejects(run({changeConfidence:101}));
 });

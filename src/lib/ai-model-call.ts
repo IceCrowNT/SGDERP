@@ -128,7 +128,8 @@ export async function callAiProvider(options: {
       throw new AiError(reason === "timeout"
         ? "AI chưa trả lời xong trong thời gian chờ. Bạn có thể gửi lại hoặc chia yêu cầu thành từng phần. Lượt trước có thể đã phát sinh phí."
         : reason === "invalid_json" ? "Dịch vụ AI trả về dữ liệu không đọc được. Bạn có thể thử lại; lượt trước có thể đã phát sinh phí."
-        : "Không nhận được phản hồi đầy đủ từ AI do lỗi kết nối. Bạn có thể thử lại; lượt trước có thể đã phát sinh phí.");
+        : "Không nhận được phản hồi đầy đủ từ AI do lỗi kết nối. Bạn có thể thử lại; lượt trước có thể đã phát sinh phí.",
+        reason === "invalid_json" ? undefined : "AI_UNAVAILABLE");
     }
     if (!response.ok) {
       // Nhà cung cấp có thể chỉ trả mã HTTP.
@@ -144,7 +145,8 @@ export async function callAiProvider(options: {
           "image_too_large", "missing_required_parameter", "invalid_value", "invalid_request_error",
           "unsupported_parameter", "context_length_exceeded"].includes(providerCode) && { providerCode }),
       }) });
-      throw new AiError(aiProviderError(response.status, providerError));
+      throw new AiError(aiProviderError(response.status, providerError),
+        [408, 500, 502, 503, 504].includes(response.status) ? "AI_UNAVAILABLE" : undefined);
     }
     const raw = responseSchema.safeParse(responseBody);
     if (!raw.success) throw new AiError("Phản hồi AI không hợp lệ; chưa xác nhận được kết quả cuối cùng.");

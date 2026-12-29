@@ -29,6 +29,7 @@ export function trackComparison(user: SessionUser, input: Target) {
   return {
     get ai() { return ai; },
     update(progress: CompareProgress) {
+      if (progress.stage === "read") ai = false;
       if (progress.stage === "ai") ai = true;
       // Các phiên AI chạy song song. Ghi lần lượt và đổi tên để không đọc dở JSON.
       // Lỗi hiển thị tiến độ không được làm hỏng lượt đối chiếu.

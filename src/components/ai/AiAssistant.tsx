@@ -1,7 +1,7 @@
 "use client";
 import { AI_LIMITS } from "@/lib/ai-config";
 
-import { useCallback, useEffect, useLayoutEffect, useEffectEvent, useRef, useState, useTransition, type ReactNode, type FormEvent, Fragment } from "react";
+import { useCallback, useEffect, useLayoutEffect, useEffectEvent, useRef, useState, useTransition, type FormEvent, Fragment } from "react";
 import Link from "next/link";
 import { AiExtensionPanel } from "./AiExtensionPanel";
 import type { ExtensionCard } from "@/lib/ai-extension";
@@ -129,7 +129,7 @@ function WorkspaceDivider({ visible }: { visible: boolean }) {
   </div>;
 }
 
-export function AiAssistant({ settings, workflow, profile, canSaveToLibrary = false }: { profile: DeskProfile; canSaveToLibrary?: boolean; settings: Pick<AiSettingsView, "hasKey" | "model" | "enabled">; workflow: ReactNode }) {
+export function AiAssistant({ settings, profile, canSaveToLibrary = false }: { profile: DeskProfile; canSaveToLibrary?: boolean; settings: Pick<AiSettingsView, "hasKey" | "model" | "enabled"> }) {
   const [quickText, setQuickText] = useState("");
   const params = useSearchParams();
   const taskReturnHref = dashboardReturnHref("ai", params);
@@ -918,5 +918,5 @@ export function AiAssistant({ settings, workflow, profile, canSaveToLibrary = fa
       return true;
     },
   };
-  return <DashboardWorkspace profile={profile} chat={quick} assistant={assistant} aiWorks={workBoard}>{workflow}</DashboardWorkspace>;
+  return <DashboardWorkspace profile={profile} chat={quick} assistant={assistant} aiWorks={workBoard} />;
 }

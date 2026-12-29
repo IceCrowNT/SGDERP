@@ -7,7 +7,7 @@ export const scanField = z.strictObject({
   field:z.enum(contractRegisterKeys), value:z.string().max(255), quote:z.string().max(400),
   confidence:z.int().min(0).max(100),
 });
-export type ScanCandidate = z.infer<typeof scanField> & {page:number; region:string};
+export type ScanCandidate = z.infer<typeof scanField> & {page:number; region:string; reviewOnly?:boolean};
 type Company = Parameters<typeof extractContractText>[2];
 
 const fold = (s:string) => s.normalize("NFC").toLowerCase().replace(/\s+/gu,"");
@@ -43,7 +43,7 @@ export function scanSuggestions(candidates:ScanCandidate[], pages:string[], comp
     if (!list?.length || new Set(list.map(c => fold(c.value))).size > 1) continue;
     const {value,quote,page,confidence} = list.sort((a,b) => b.confidence-a.confidence || a.page-b.page)[0];
     const source = known[field];
-    const auto = confidence >= 90 && !!source && fold(source.value) === fold(value)
+    const auto = !list.some(c => c.reviewOnly) && confidence >= 90 && !!source && fold(source.value) === fold(value)
       && source.location === "Trang " + page;
     const item = registerSuggestion.safeParse({field,value,quote,page,auto});
     if (item.success) suggestions.push(item.data);

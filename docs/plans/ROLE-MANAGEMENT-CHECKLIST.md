@@ -1,6 +1,6 @@
 # Kế hoạch quản lý vai trò và phân quyền
 
-Cập nhật ngày **24/12/2026**. Bản đầu đã triển khai và đã qua kiểm tra kỹ thuật. Nghiệm thu vận hành với nhóm người dùng thực tế còn chờ. **Tạm hoãn** [đề xuất quản lý danh sách vai trò lớn](#tra-vai-tro).
+Cập nhật ngày **25/12/2026**. Đã triển khai [giao diện quản lý danh sách vai trò lớn](#tra-vai-tro) tại `/roles`. Giữ nguyên máy chủ và cơ sở dữ liệu. Chờ nghiệm thu với người dùng thực tế.
 
 Rule nghiệp vụ: [ROLE-MANAGEMENT-RULES](../../.agents/rules/ROLE-MANAGEMENT-RULES.md).
 
@@ -113,7 +113,7 @@ Mỗi vai trò thuộc một công ty; hệ thống kiểm tra tài khoản và 
 
 <a id="tra-vai-tro"></a>
 
-**Quản lý danh sách vai trò lớn · Đã lưu đề xuất, chưa duyệt triển khai.** Giữ nguyên trang `/roles` hiện tại. Khi có nhiều vai trò chỉ cấp một hoặc hai thao tác, quản trị viên thường biết việc cần giao nhưng khó nhớ tên vai trò.
+**Quản lý danh sách vai trò lớn · Đã triển khai phần giao diện.** Khi có nhiều vai trò chỉ cấp một hoặc hai thao tác, quản trị viên thường biết việc cần giao nhưng khó nhớ tên vai trò.
 
 - **Danh sách vai trò** dùng bảng gọn, lọc theo 9 nhóm quyền hiện có, vai trò liên phân hệ, vai trò chưa gán hoặc vai trò hệ thống. Giữ trang cấu hình quyền riêng.
 - **Gán vai trò** đặt danh sách tìm chọn bên trái, các vai trò đã chọn và quyền thay đổi bên phải. Trên điện thoại dùng một cột với nút mở phần đã chọn.
@@ -123,7 +123,7 @@ Mỗi vai trò thuộc một công ty; hệ thống kiểm tra tài khoản và 
 | --- | --- |
 | VT-01 · Tìm vai trò | Lọc phân hệ, tìm không dấu theo tên, mã hoặc quyền. Chọn một quyền cụ thể thì chỉ hiện vai trò cấp quyền đó, ưu tiên ít quyền kèm theo. Vai trò có nhiều phân hệ xuất hiện ở từng bộ lọc phù hợp và chỉ tính một lần trong tổng. |
 | VT-02 · Gán vai trò | Chọn đúng tài khoản bằng họ tên và tên đăng nhập. Đổi bộ lọc vẫn giữ lựa chọn. Trước khi lưu thấy quyền tăng, mất và quyền vẫn do vai trò khác cấp. Phân biệt quyền trong ma trận với điều kiện xử lý từng hồ sơ. |
-| VT-03 · Giảm trùng lặp | Khi tạo vai trò, đề xuất chỉ ra vai trò đã có cùng tập quyền để quản trị viên cân nhắc dùng lại. Không tự gộp, chặn tạo hoặc gán quyền. |
+| VT-03 · Giảm trùng lặp | Khi tạo vai trò, nếu bộ quyền đã chọn trùng với vai trò có sẵn trong ma trận và vai trò đó không có quyền ngoài ma trận, hiển thị tên và mã để cân nhắc dùng lại. Không tự gộp, chặn tạo hoặc gán quyền. |
 
 Tham khảo [SAP IAM Information System](https://help.sap.com/docs/SAP_S4HANA_CLOUD/53e36b5493804bcdb3f6f14de8b487dd/82d17cfdb0f3464b9735e4ded705f71f.html) về tra cứu quan hệ giữa quyền truy cập, vai trò và người dùng, [Azure RBAC](https://learn.microsoft.com/en-us/azure/role-based-access-control/role-assignments-portal) về lọc vai trò khi gán và [IBM Carbon](https://carbondesignsystem.com/components/data-table/usage/) về bảng có tìm kiếm và lọc. Thứ tự ưu tiên theo quyền đi kèm là đề xuất cho Sao Đỏ.
 
@@ -264,16 +264,19 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 ### Giao diện và khả năng sử dụng
 
-**Mẫu cục bộ cho [đề xuất quản lý danh sách vai trò lớn](#tra-vai-tro)** · [27 vai trò](../../outputs/roles-proposal-20261224/index.html) · [250 vai trò](../../outputs/roles-proposal-20261224/250.html)
+**Kiểm chứng [quản lý danh sách vai trò lớn](#tra-vai-tro)**
 
-- [x] VT-01–02. Dựng mẫu riêng tại `outputs/roles-proposal-20261224/` bằng dữ liệu giả lập. Trên Chrome đã kiểm tra tìm không dấu, phân trang, mở quyền chi tiết, giữ lựa chọn khi lọc, hoàn tác và lưu thử trong bộ nhớ. Đã kiểm tra 320–1380 px, giao diện sáng và tối. Thử danh sách 250 vai trò tìm thấy 3 vai trò cấp quyền Thẩm định pháp chế. Kết quả chỉ kiểm chứng giao diện mẫu.
-- [ ] Nếu được duyệt, dùng lại [nhóm quyền](../../src/components/roles/permission-groups.ts) và [dữ liệu vai trò](../../src/actions/role.ts). Kiểm tra mức quyền bao hàm, quyền cần đi kèm, quyền ngoài ma trận, thứ tự vai trò chính và người chỉ được xem. Giữ kiểm tra quyền và ghi lịch sử hiện hành. Chưa cần thay đổi DB hay tạo thông báo mới.
-- [ ] Đo thời gian và lượng dữ liệu của `getRoles()` trước khi quyết định tách truy vấn vai trò, tài khoản và phân trang phía máy chủ. Hiện máy chủ trả cả hai danh sách.
-- [ ] VT-03. So sánh đầy đủ phạm vi và quyền ngoài ma trận trước khi kết luận hai vai trò trùng nhau. Chức năng này chưa có trong mẫu.
+- [x] VT-01. [Danh sách](../../src/components/roles/RoleBrowser.tsx) dùng lại [nhóm quyền](../../src/components/roles/permission-groups.ts). Lọc và phân trang 12 vai trò mỗi trang ở trình duyệt. Hiển thị quyền rộng hơn khi tìm quyền Xem, tính cả quyền ngoài ma trận trong số quyền đi kèm.
+- [x] VT-02. [Gán vai trò](../../src/components/roles/RoleAssignment.tsx) giữ nháp riêng từng tài khoản khi đổi bộ lọc, tài khoản hoặc tab trong trang. So sánh quyền trước và sau, chỉ ra nguồn còn cấp, nhắc quyền cần có kèm theo. Dùng lại thao tác lưu, quyền và nhật ký hiện hành. Không có sự kiện cần gửi thông báo mới.
+- [x] VT-03. [Trang tạo](../../src/components/roles/RoleEditor.tsx) so sánh từng mức và thao tác với dữ liệu có sẵn. Chỉ gợi ý khi đã chọn quyền. Không kết luận tương đương về phạm vi hồ sơ.
+- [x] [Kiểm thử tra cứu và gán](../../tests/unit/role-browser.test.ts), TypeScript, ESLint. Thử component thật trên Chrome với 250 vai trò giả lập, giao diện sáng và tối, 320–1380 px. Kiểm tra tìm không dấu, phân trang, lọc quyền, giữ nháp, khôi phục, chỉ xem và cảnh báo trùng. Mô phỏng phản hồi lưu, không ghi vào hệ thống đang chạy.
+- [ ] Chạy lại kiểm thử tích hợp với PostgreSQL thử nghiệm cho trang mới và nghiệm thu thực tế.
+- [ ] Nếu mở rộng phạm vi máy chủ, đối chiếu cờ vai trò chính. [getRoles](../../src/actions/role.ts) trả danh sách ID không kèm cờ chính, thao tác lưu chọn ID đầu. Giao diện giữ thứ tự các ID đã nhận còn được chọn và nối vai trò mới vào cuối.
+- [ ] Đo thời gian và lượng dữ liệu của `getRoles()` trước khi quyết định tách truy vấn và phân trang phía máy chủ. Hiện máy chủ trả cả hai danh sách.
 
 **Giao diện đang chạy**
 
-- Danh sách vai trò dùng thẻ, tên các phân hệ được cấp và số tài khoản thực tế; người quản lý sửa được ma trận quyền DEFAULT tại đây.
+- Danh sách vai trò hiển thị quyền, phân hệ và số tài khoản. Người quản lý sửa được ma trận quyền DEFAULT tại trang cấu hình.
 - Xóa vai trò tùy chỉnh hiển thị các tài khoản đang sử dụng và có lối sang đổi vai trò; chỉ cho xác nhận khi đã hết gán.
 - Ô chọn nhân sự khi tạo hoặc sửa tài khoản hỗ trợ tìm không dấu, lưu đúng ID và không nhận chữ nhập tự do.
 - Desktop và mobile không được tràn ngang; thông tin kỹ thuật như ID, version và metadata không cần thiết không hiển thị cho người dùng.

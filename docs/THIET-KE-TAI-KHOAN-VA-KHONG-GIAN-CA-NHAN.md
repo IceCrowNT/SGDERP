@@ -75,11 +75,11 @@ Mở **Hồ sơ của tôi** từ menu tài khoản ở góc phải. Bố cục 
 
 ## 5. Dashboard là bàn làm việc của chính người dùng
 
-Trong [sáu tab của Bàn làm việc](plans/PROFILE-DASHBOARD-CHECKLIST.md#đến-lượt-tôi-trên-bàn-làm-việc), Trợ lý AI mở mặc định. Tab **Đến lượt tôi** đặt hộp việc cá nhân lên đầu, tiếp đến là công việc AI đã lưu. Chuyển góc nhìn giữ hội thoại và bản nhập.
+Trong [bốn tab của Bàn làm việc](plans/PROFILE-DASHBOARD-CHECKLIST.md#đến-lượt-tôi-trên-bàn-làm-việc), Trợ lý AI mở mặc định. Tab **Tổng hợp** đặt hộp việc cá nhân lên đầu, tiếp đến là công việc AI đã lưu. Chuyển góc nhìn giữ hội thoại và bản nhập.
 
 | Góc nhìn | Nội dung |
 | --- | --- |
-| Cần tôi xử lý | Ticket đến lượt nhận, thực hiện, bổ sung, nghiệm thu và bước quy trình đang giao đúng người, đủ quyền. Trong nhóm này, ticket quá hạn hoặc đến hạn trong 72 giờ được ưu tiên. Tiếp đến là việc kế hoạch chưa xong được giao cho nhân sự có quyền cập nhật, sắp theo hạn. Có liên kết mở riêng toàn bộ việc kế hoạch. |
+| Cần tôi xử lý | Ticket đến lượt nhận, thực hiện, bổ sung, nghiệm thu và bước quy trình đang giao đúng người, đủ quyền. Có cả việc kế hoạch chưa xong giao cho nhân sự có quyền cập nhật, hợp đồng và đề nghị thanh toán đến lượt. Các việc quá hạn hoặc đến hạn trong 72 giờ được ưu tiên theo hạn. |
 | Tôi đang theo dõi | Ticket hoặc hồ sơ đang mở do mình gửi, kèm người hoặc phòng đang giữ việc. Hồ sơ song song liệt kê các bước đang chờ. |
 | Đã kết thúc | Kết quả trong 30 ngày của hồ sơ mình gửi hoặc tham gia. Ticket bị từ chối có thể được quản lý phân công lại và đổi nhóm. |
 | Điều phối | Theo quyền quản lý, các ticket chờ nhận hoặc bị từ chối thuộc phòng mình phụ trách và hồ sơ quy trình có bước tạm dừng thuộc công ty. |

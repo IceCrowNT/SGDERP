@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Eye, CheckCheck, FilePenLine, Inbox, Layers3, RefreshCw, Sparkles, UserRoundCheck, UsersRound } from "lucide-react";
+import { createPortal } from "react-dom";
+import { CalendarDays, FilePenLine, RefreshCw, Sparkles } from "lucide-react";
 import { getPersonalDesk, type PersonalDeskResult } from "@/actions/personal-desk";
 import { TaskCreate } from "@/components/tasks/TaskCreate";
 import { Button } from "@/components/ui/button";
@@ -9,25 +10,23 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from "@/components/ui/skeleton";
 import { dashboardReturnHref } from "@/lib/return-navigation";
 import { cn } from "@/lib/utils";
-import { AssistantCard, QuickAssistant } from "./DeskAssistant";
-import { Count, DeskPages, heading, panel } from "./DeskList";
-import { DeskNotices } from "./DeskNotices";
-import { Overview, QuickGroups, Shortcuts, SourceGroups } from "./DeskOverview";
+import { QuickAssistant } from "./DeskAssistant";
+import { Count, DeskPages, panel } from "./DeskList";
+import { DeskInbox } from "./DeskInbox";
+import { QuickGroups, Shortcuts } from "./DeskOverview";
 import { PersonalCalendar } from "./PersonalCalendar";
-import { deskItems, greetingAt, urgentItems, type DeskChat, type DeskItem, type DeskProfile, type DeskView, type PersonalTab } from "./personal-desk";
+import { deskItems, urgentItems, type DeskChat, type DeskItem, type DeskProfile, type DeskView, type PersonalTab } from "./personal-desk";
 
 type Props = {
   tab: PersonalTab;
+  toolbar: HTMLDivElement | null;
   query: URLSearchParams;
   profile: DeskProfile;
   chat?: DeskChat;
   openInbox: (view: DeskView) => void;
 };
 
-const viewIcons = {
-  actionable: Inbox, approve: UserRoundCheck, following: Eye,
-  ended: CheckCheck, draft: FilePenLine, coordination: UsersRound,
-};
+const legacyViews = new Map<string, DeskView>([["sent", "following"], ["execute", "actionable"], ["blocked", "coordination"]]);
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "full" });
 
 // Chỉ gọi khi mở các thẻ mới. Đổi bộ lọc nhanh cũng không để kết quả cũ ghi đè góc nhìn hiện tại.
@@ -47,21 +46,24 @@ function useDeskView(view: DeskView | null, version: number) {
   return result?.key === key ? result.value : undefined;
 }
 
-export default function PersonalDashboard({ tab, profile, chat, openInbox, query }: Props) {
+export default function PersonalDashboard({ tab, profile, chat, openInbox, query, toolbar }: Props) {
   const [version, setVersion] = useState(0);
   const [detail, setDetail] = useState<{ title: string; rows: DeskItem[] } | null>(null);
-  const selected = query.get("inboxView");
-  const view = tab === "inbox" && selected && Object.hasOwn(viewIcons, selected) ? selected as DeskView : "actionable";
-  const back = dashboardReturnHref(tab, query);
-  const main = useDeskView(view, version);
+  const selected = query.get("desk") === "inbox" ? query.get("inboxView") : query.get("view");
+  // Các chỉ số đầu trang luôn tính trên toàn bộ việc đến lượt mình.
+  const main = useDeskView("actionable", version);
   const data = main?.success ? main.data : undefined;
+  const requested = legacyViews.get(selected ?? "") ?? selected;
+  const view = tab === "work" ? data?.filters.find(f => f.key === requested)?.key ?? "actionable" : "actionable";
+  const origin = new URLSearchParams(query);
+  if (tab === "work") origin.set("view", view);
+  const back = dashboardReturnHref(tab, origin);
   const followingCount = data?.filters.find(f => f.key === "following")?.count;
   const needFollowing = (tab === "calendar" || tab === "quick") && !!followingCount;
-  const extra = useDeskView(needFollowing ? "following" : null, version);
+  const extra = useDeskView(needFollowing ? "following" : view !== "actionable" ? view : null, version);
   const rows = useMemo(() => data ? deskItems(data, back) : [], [data, back]);
-  const following = useMemo(() => extra?.success && extra.data.view === "following"
-    ? deskItems(extra.data, back) : undefined, [extra, back]);
-
+  const otherRows = useMemo(() => extra?.success ? deskItems(extra.data, back) : undefined, [extra, back]);
+  const following = needFollowing ? otherRows : undefined;
   useEffect(() => {
     const refresh = () => setVersion(n => n + 1);
     window.addEventListener("sdg:notifications-updated", refresh);
@@ -78,21 +80,18 @@ export default function PersonalDashboard({ tab, profile, chat, openInbox, query
   const { now, filters, annualError } = data;
   const incomplete = !!annualError && data.view === "actionable";
   const draft = filters.find(f => f.key === "draft");
-  const active = filters.find(f => f.key === data.view);
   const name = profile.fullName.trim().split(/\s+/).slice(-2).join(" ");
-  const greeting = greetingAt(now);
   const today = dateFormat.format(now);
   const { late, today: due } = urgentItems(rows, now);
   const unavailable = "Chưa có nhóm công việc phù hợp với tài khoản của bạn.";
   const summary = !data.available ? unavailable : incomplete ? "Chưa tải đủ các việc cần xử lý." :
     "Bạn có " + rows.length + " việc cần xử lý · " + late.length + " quá hạn · " + due.length + " đến hạn hôm nay.";
   const datedCount = rows.filter(r => r.deadline !== null).length;
-  const notices = <DeskNotices userId={profile.userId} back={back} />;
   const controls = <div className="flex flex-wrap items-center gap-2">
     <Button variant="ghost" size="icon" aria-label="Tải lại dữ liệu" title="Tải lại dữ liệu" onClick={() => setVersion(n => n + 1)}>
       <RefreshCw aria-hidden className="size-4 text-muted-foreground" />
     </Button>
-    {tab === "overview" || tab === "quick" ? draft && <Button variant="outline" className="bg-card" onClick={() => openInbox("draft")}>
+    {tab === "work" || tab === "quick" ? draft && <Button aria-label={draft.title + " " + draft.count} aria-pressed={view === "draft"} variant="outline" className="bg-card" onClick={() => openInbox("draft")}>
       <FilePenLine aria-hidden />Bản nháp <Count value={draft.count} />
     </Button> : chat && <Button variant="outline" className="bg-card" onClick={() => chat.onOpen()}>
       <Sparkles aria-hidden />Trợ lý AI
@@ -100,59 +99,34 @@ export default function PersonalDashboard({ tab, profile, chat, openInbox, query
     {data.canCreate && <TaskCreate returnHref={back} />}
   </div>;
 
-  return <div className="min-h-full min-w-0 space-y-4 rounded-xl bg-muted/40 p-2 [overflow-wrap:anywhere] sm:p-4">
+  return <div className={cn("min-w-0 space-y-4 [overflow-wrap:anywhere]", tab !== "work" && "min-h-full rounded-xl bg-muted/40 p-2 sm:p-4")}>
     {annualError && <p role="alert" className="text-sm text-warning-ink">
       Việc kế hoạch · {annualError} {incomplete && "Thống kê chỉ gồm các nguồn đã tải."} {retry}
     </p>}
     {needFollowing && extra && !extra.success && <p role="alert" className="text-sm text-warning-ink">
       Chưa tải được việc đang theo dõi. {retry}
     </p>}
-    {tab !== "quick" && <header className="flex flex-wrap items-center justify-between gap-3">
+    {tab === "work" && toolbar && createPortal(<>
+      <span className="hidden items-center gap-2 text-[13px] text-muted-foreground 2xl:flex"><CalendarDays className="size-4"/>{today}</span>
+      {controls}
+    </>, toolbar)}
+    {tab === "calendar" && <header className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-          {tab === "calendar" ? "Lịch công việc của " + name : tab === "overview" ? greeting + ", " + name : "Hộp việc của " + name}
-        </h2>
+        <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">Lịch công việc của {name}</h2>
         <p className="mt-1 text-[13px] text-muted-foreground">{today}
-          {tab === "calendar" && data.available ? " · " + datedCount + " việc có hạn · " + (rows.length - datedCount) + " việc chưa có hạn" :
-            profile.departmentName && " · " + profile.departmentName}
+          {data.available && " · " + datedCount + " việc có hạn · " + (rows.length - datedCount) + " việc chưa có hạn"}
         </p>
       </div>{controls}
     </header>}
     {!data.available && tab !== "quick" && <>
       <p className={cn(panel, "p-4 text-sm text-muted-foreground")}>{unavailable}</p>
-      {tab === "inbox" && <Shortcuts />}
-      {tab === "overview" && <div className="grid gap-4 md:grid-cols-2">
-        {chat && <AssistantCard chat={chat} />}{notices}
-      </div>}
+      {tab === "work" && <Shortcuts />}
     </>}
-    {tab === "overview" && data.available && <Overview rows={rows} now={now} followingCount={followingCount} show={show} openInbox={openInbox}>
-      {chat && <AssistantCard chat={chat} />}{notices}
-    </Overview>}
-    {tab === "inbox" && data.available && <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(255px,0.9fr)_minmax(0,3fr)]">
-      <aside className="grid min-w-0 gap-4">
-        <nav className={cn(panel, "space-y-1 p-3")} aria-label="Lọc theo trách nhiệm">
-          {filters.map(f => {
-            const Icon = viewIcons[f.key];
-            return <Button key={f.key} variant="ghost" aria-pressed={data.view === f.key}
-              onClick={() => openInbox(f.key)} className={cn("h-10 w-full justify-start gap-2.5 px-3 font-normal",
-                data.view === f.key && "bg-primary/10 font-medium text-nav-selected")}>
-              <Icon aria-hidden />{f.title}
-              {!(annualError && f.key === "actionable") && <span className="ml-auto font-semibold tabular-nums">{f.count}</span>}
-            </Button>;
-          })}
-        </nav>
-        <div className="hidden lg:block">{notices}</div>
-        {chat && <div className="hidden lg:block"><AssistantCard chat={chat} /></div>}
-      </aside>
-      <section className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-          <h2 className={heading}>{active?.title} {!incomplete && <Count value={rows.length} />}</h2>
-          <span className="flex items-center gap-2 text-[13px] text-muted-foreground"><Layers3 className="size-4" aria-hidden />Nhóm theo phân hệ</span>
-        </div>
-        <SourceGroups rows={rows} show={show} view={data.view} />
-        <Shortcuts />
-      </section>
-    </div>}
+    {tab === "work" && data.available && <>
+      {extra && !extra.success && <p role="alert" className="text-sm text-warning-ink">{extra.message} {retry}</p>}
+      <DeskInbox data={data} rows={rows} current={view === "actionable" ? rows : otherRows}
+        view={view} query={query} openInbox={openInbox} failed={!!extra && !extra.success} />
+    </>}
     {tab === "calendar" && data.available && <PersonalCalendar rows={rows} now={now} following={following ?? (followingCount === 0 ? [] : undefined)}
       onFollowing={() => openInbox("following")} />}
     {tab === "quick" && chat && <QuickAssistant name={name} today={today} summary={summary} chat={chat} />}

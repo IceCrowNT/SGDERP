@@ -124,6 +124,7 @@ module.exports = function registerLegalWordTests({
     assert.equal(ok(await upload(legal, issued, submitted, { requestId })).fileId, saved.fileId);
     const reviewing = await detail(legal, id);
     assert.equal(reviewing.revision, saved.revision);
+    assert.equal(reviewing.legalWord.issuedWithOwnEdits, false);
     assert.equal(reviewing.legalWord.draft.sourceId, saved.fileId);
     assert.deepEqual(reviewing.legalWord.changes.edits.map(e => [e.anchor.quote, e.replacement, e.after?.[0].page]),
       [["Đà Nẵng", "Hải Phòng", 1], ["20", "45", 1]]);
@@ -463,6 +464,25 @@ module.exports = function registerLegalWordTests({
     return detail(head, id);
   }
 
+  test("HĐ-26 bản cấp giữ dấu vết sửa của Pháp chế trước khi tải Word kể cả sau khi nộp",async()=>{
+    const {direct,head,legal,chief}=await appraisalSetup();
+    const id=await submitWord(direct);
+    ok(await decide(head,await detail(head,id)));
+    const group=await detail(legal,id);
+    ok(await suggest(legal,group,await wordAnchor(group,"Hà Nội"),"Hải Phòng"));
+    const {fileId}=ok(await issue(legal,await detail(legal,id)));
+    const bytes=await readWord(legal,id,fileId);
+    assert.equal(await checkWord(bytes,true),"Giao hàng tại Hải Phòng.Thời hạn là 30 ngày.");
+    ok(await upload(legal,await detail(legal,id),await changeDays(bytes,45)));
+    const saved=await detail(legal,id);
+    assert.equal(saved.legalWord.issuedWithOwnEdits,true);
+    assert.equal(saved.comments.length,0);
+    ok(await decide(legal,saved));
+    const next=await detail(chief,id);
+    assert.equal(next.legalWord.issuedWithOwnEdits,true);
+    assert.match(await wordXml(next.legalWord.draft.sourceId),/Hải Phòng.*45 ngày/s);
+  });
+
   test("Ghi đè Pháp chế chỉ dọn nháp của mình dù thêm sửa sau khi tải Word",async()=>{
     const {legal,second,head,chief,accounting}=await appraisalSetup();
     const id=await submitWord(head);
@@ -475,6 +495,7 @@ module.exports = function registerLegalWordTests({
     fails(await upload(legal,active,changed));
     ok(await upload(legal,await detail(legal,id),changed));
     const submitted=await detail(legal,id);
+    assert.equal(submitted.legalWord.issuedWithOwnEdits,false);
     assert.deepEqual(submitted.comments.map(c=>c.id),[keep]);
     for(const actor of [legal,chief,accounting]) ok(await decide(actor,await detail(actor,id)));
     const returned=await detail(head,id);
