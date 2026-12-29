@@ -2,11 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { hop_dong, Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
-import { contractWordAnchorError, reviewFileName } from "@/lib/contract";
+import { contractWordAnchorError, versionFileName } from "@/lib/contract";
 import { contractScopes } from "./contract-access";
 import { db } from "@/lib/db";
 import {
-  assertContractOfficeClosed, ContractFileError, contractWordType, editableContract,
+  assertContractOfficeClosed, ContractFileError, contractWordType, editableContract, firstContractFileName,
   getContractFilePair, insertContractFile, readContractBytes, withPreparedContractFile, type PreparedContractFile,
 } from "@/lib/contract-files";
 import { applyContractPdfSuggestions, ContractPdfSuggestionError } from "@/lib/contract-pdf-suggestion";
@@ -182,7 +182,9 @@ export async function withReviewCopy<T>(
   });
   if (!snapshot) return persist();
   const word = snapshot.source.loai_mime === contractWordType;
-  const name = reviewFileName("HD-" + request.id, snapshot.round, request.step === "BO_SUNG") + (word ? ".docx" : ".pdf");
+  const original = await firstContractFileName(db, session.companyId, request.id);
+  const step = request.negotiate ? "THAM_DINH_LAI" : request.step === "BO_SUNG" ? "TRINH_DUYET" : "THUONG_THAO";
+  const name = versionFileName(original, snapshot.sourceVersion + 1, step, snapshot.source.loai_mime);
   const bytes = await renderContractChanges(snapshot, request.step);
   const result = await withPreparedContractFile({ name, bytes }, async (file,preview) => {
     const comparison = request.negotiate && word && preview

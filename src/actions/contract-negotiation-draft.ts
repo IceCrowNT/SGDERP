@@ -6,9 +6,9 @@ import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { getSession, type SessionUser } from "@/lib/auth";
-import type { NegotiationEdit } from "@/lib/contract";
+import { contractFileName, type NegotiationEdit } from "@/lib/contract";
 import {
-  assertContractOfficeClosed, ContractFileError, contractWordType, editableContract, getContractSource,
+  assertContractOfficeClosed, ContractFileError, contractWordType, editableContract, firstContractFileName, getContractSource,
   insertContractFile, type PreparedContractFile, withPreparedContractFile,
 } from "@/lib/contract-files";
 import { renderContractChanges } from "@/lib/contract-review-copy";
@@ -131,7 +131,9 @@ export async function saveNegotiationDraft(input: unknown): Promise<Result> {
         versionId:base.id, source:base.tep_nguon, pdf:base.tep_pdf,
         edits:changes.map(({anchor, replacement, bookmark}, index) => ({id:index + 1, anchor, replacement, bookmark})),
       }, "THUONG_THAO", paragraphs);
-      await withPreparedContractFile({ name:`${row.ma}-sau-thuong-thao-dot-${row.dot_xu_ly}.${extension}`, bytes },
+      const original = await firstContractFileName(db, row.company_id, row.id);
+      const name = contractFileName(original, v.version, "Nhap-sau-thuong-thao", extension);
+      await withPreparedContractFile({ name, bytes },
         async (prepared, pdf) => {
           // Dàn lại một mục có thể làm dịch chuyển mọi mục phía sau. Xác minh lại cả nhóm ngoài giao dịch.
           let located: NegotiationEdit[];

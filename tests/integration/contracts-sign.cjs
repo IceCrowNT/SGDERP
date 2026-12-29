@@ -175,6 +175,7 @@ module.exports = function registerSigningTests({
     assert.deepEqual(received.signing.files, done.signing.files);
     const files = await signedFiles(id);
     assert.equal(files.length, 3);
+    assert.equal(files[0].ten_tep_goc, waiting.versions.at(-1).name.replace(/\.(pdf|docx)$/i, "-V" + waiting.version + "-Trinh-ky.pdf"));
     assert.equal(files[0].id, pdfId);
     assert.notEqual(pdfId, waiting.versions[0].pdfId);
     assert.deepEqual(done.signing.files, files.map(f => ({

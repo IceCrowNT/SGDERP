@@ -17,7 +17,11 @@ export const contractOfficeKey = (data: Claims) => "pc01-" + data.lease;
 // Không dùng lại vé của phiên soạn thảo cũ dù tệp đầu tiên cũng là bản đem đi thương thảo.
 const issuer = "sdg-contract-negotiation";
 
+// Tạm ngừng mở Word trong PC01 do lỗi dàn trang. Phiên đã mở vẫn được trả bản lưu.
+export const contractOfficeEditingEnabled = false;
+
 export function contractOfficeConfigured() {
+  if (!contractOfficeEditingEnabled) return false;
   try {
     officeEnvironment();
     officeCapabilityKey();

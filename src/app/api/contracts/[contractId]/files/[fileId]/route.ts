@@ -6,7 +6,8 @@ import { getSession } from "@/lib/auth";
 import { contractScopes, createdContracts } from "@/lib/contract-access";
 import { attachmentPreview } from "@/lib/contract-attachments";
 import { Prisma } from "@prisma/client";
-import { contractWordType, getContractFilePair, readContractBytes } from "@/lib/contract-files";
+import { contractWordType, firstContractFileName, firstVersionTurn, getContractFilePair, readContractBytes } from "@/lib/contract-files";
+import { contractFileName, versionFileName } from "@/lib/contract";
 import { db } from "@/lib/db";
 import { negotiationPdf, negotiationPdfVersion } from "@/lib/contract-negotiation-pdf";
 import { ContractPdfQrError } from "@/lib/contract-pdf-qr";
@@ -53,7 +54,10 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
           h.trang_thai==="THAM_DINH_LAI" || h.trang_thai==="THUONG_THAO")) return null;
         const content = await reviewedContent(tx,h,turnId);
         if (content.source.id!==fileId) return null;
-        return {file:row,versionId:null,content};
+        const original = await firstContractFileName(tx, user.companyId, contractId);
+        const name = contractFileName(original, h.so_phien_ban_hien_tai,
+          h.trang_thai === "THUONG_THAO" ? "Dang-thuong-thao" : "Dang-tham-dinh", "docx");
+        return {file:row,versionId:null,content,name};
       }
       if (row?.loai_tep === "TAI_LIEU_KEM") {
         // Chỉ mở bản PDF qua tệp gốc còn hiệu lực trong chính hồ sơ này.
@@ -69,6 +73,18 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
         ? (await getContractFilePair(tx, contractId, user.companyId, fileId)).pdf : row;
       const versionId = file?.loai_mime === "application/pdf" && !["KY_NHAY", "BAN_KY"].includes(file.loai_tep)
         ? await negotiationPdfVersion(tx, user.companyId, contractId, file.id) : null;
+      if (file && (file.loai_tep === "LAM_VIEC" || file.loai_tep === "PDF_TRINH")) {
+        const version = await tx.phien_ban_hop_dong.findFirst({
+          where: { company_id: user.companyId, hop_dong_id: contractId,
+            OR: [{ tep_nguon_id: file.id }, { tep_pdf_id: file.id }] },
+          select: { so_phien_ban: true, danh_sach_luot_xu_ly: firstVersionTurn },
+        });
+        if (version && version.so_phien_ban > 1) {
+          const original = await firstContractFileName(tx, user.companyId, contractId);
+          return { file, versionId, name: versionFileName(original, version.so_phien_ban,
+            version.danh_sach_luot_xu_ly[0]?.buoc, file.loai_mime) };
+        }
+      }
       return { file, versionId };
     }, { isolationLevel: "RepeatableRead" });
     if (!result) return denied();
@@ -92,7 +108,7 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
         warning = error.message + " ERP giữ nguyên tệp.";
       }
     }
-    const filename = encodeURIComponent(file.ten_tep_goc).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16));
+    const filename = encodeURIComponent(result.name ?? file.ten_tep_goc).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16));
     return new Response(new Uint8Array(bytes), { headers: {
       "Content-Type": file.loai_mime, "Content-Length": String(bytes.length),
       ...(warning && { "X-Contract-QR-Warning": encodeURIComponent(warning) }),

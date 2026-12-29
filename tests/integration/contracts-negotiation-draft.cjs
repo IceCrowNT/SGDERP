@@ -113,6 +113,8 @@ module.exports = function registerNegotiationDraftTests({
     const sealed = await detail(head, id);
     assert.equal(sealed.phase4.stage, "ready");
     assert.deepEqual([pc.version, sealed.version], [1, 2]);
+    assert.equal(pc.versions[0].name, "Thử nhận sửa.docx");
+    assert.equal(sealed.workingFile.name, "Thử nhận sửa-V2-Hoan-thanh-tham-dinh.docx");
     const base = sealed.versions[0];
     const original = await bytes(base.sourceId);
     const pdf = await bytes(base.pdfId);
@@ -171,6 +173,13 @@ module.exports = function registerNegotiationDraftTests({
     assert.equal(review.status, "THAM_DINH_LAI");
     assert.equal(review.versions.length, sealed.versions.length + 1);
     assert.equal(review.versions[0].sourceId, two.workingFile.id);
+    assert.deepEqual(review.versions.map(v => v.name), [
+      "Thử nhận sửa-V3-Sau-thuong-thao.docx", "Thử nhận sửa-V2-Hoan-thanh-tham-dinh.docx", "Thử nhận sửa.docx",
+    ]);
+    for (const version of review.versions) {
+      const response = await previewPdf(legal, review, version.pdfId);
+      assert.ok(decodeURIComponent(response.headers.get("content-disposition")).endsWith(version.name.replace(/\.docx$/, ".pdf")));
+    }
     assert.equal((await previewPdf(legal, review, two.workingFile.id)).status, 200);
     assert.equal((await previewPdf(head, review, one.workingFile.id)).status, 404);
     assert.deepEqual(review.versions[0].negotiationChanges, draftChanges);

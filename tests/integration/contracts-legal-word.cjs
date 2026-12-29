@@ -178,6 +178,7 @@ module.exports = function registerLegalWordTests({
     const { fileId } = ok(await issue(legal, group));
     const issued = await detail(legal, id);
     assert.equal(issued.legalWord.issued.sourceId, fileId);
+    assert.equal(issued.legalWord.issued.name, original.name.replace(/\.docx$/, "-V1-Phap-che.docx"));
     assert.equal(issued.fileCount,group.fileCount+1);
     assert.equal(issued.legalWord.issued.pdfId,original.pdfId);
     assert.notEqual(fileId, original.sourceId);
@@ -256,6 +257,10 @@ module.exports = function registerLegalWordTests({
     assert.equal(ready.mandatoryChanges, 0);
     const done = await detail(direct, id);
     assert.deepEqual([done.phase4.stage, done.versions.length, done.versions[1].id], ["ready", 2, original.id]);
+    const filename = original.name.replace(/\.docx$/, "-V2-Hoan-thanh-tham-dinh.docx");
+    assert.equal(done.versions[0].name, filename);
+    const wordResponse = await getFile(direct, id, done.versions[0].sourceId);
+    assert.ok(decodeURIComponent(wordResponse.headers.get("content-disposition")).endsWith(filename));
     assert.deepEqual(done.comments.map(c => c.suggestion?.status), ["accepted", undefined, "accepted", "accepted"]);
     assert.deepEqual(done.comments.map(c => c.pdfId), [original.pdfId, file.pdfId, file.pdfId, file.pdfId]);
     const groups = contractChangeGroups(done);
@@ -422,6 +427,7 @@ module.exports = function registerLegalWordTests({
     ok(await send(direct, returned, { note: "Đã bổ sung" }));
     await checkRecipients(id, head);
     const next = await detail(head, id);
+    assert.equal(next.versions[0].name, original.name.replace(/\.docx$/, "-V2-Bo-sung.docx"));
     assert.deepEqual([next.round, next.version, next.versions.length], [submitted.round + 1, submitted.version + 1, 2]);
     assert.deepEqual([next.versions[0].sourceId, next.versions[0].pdfId, next.versions[1].id],
       [file.sourceId, file.pdfId, original.id]);

@@ -7,9 +7,9 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import type { z } from "zod";
 import { getSession } from "@/lib/auth";
-import type { ContractSaveResult } from "@/lib/contract";
+import { contractFileName, type ContractSaveResult } from "@/lib/contract";
 import { ContractReviewError, recipientsByGrant } from "@/lib/contract-approval";
-import { ContractFileError, contractWordType, readContractBytes, renderWordPdf, withStoredFiles } from "@/lib/contract-files";
+import { ContractFileError, contractWordType, firstContractFileName, readContractBytes, renderWordPdf, withStoredFiles } from "@/lib/contract-files";
 import { assertRoundVotes, roundVoteFields } from "@/lib/contract-negotiation";
 import { ContractPdfQrError } from "@/lib/contract-pdf-qr";
 import { renderContractSignPdf } from "@/lib/contract-sign-pdf";
@@ -88,7 +88,7 @@ async function signingState(tx: Tx, user: Actor, input: Input) {
   if (recipients.length !== input.recipientCount)
     throw new ContractReviewError("Danh sách người nhận đã thay đổi. Mở lại hợp đồng để kiểm tra trước khi ký nháy.");
   return {
-    duplicate: false as const, h, turn, round, recipients,
+    duplicate: false as const, h, turn, round, recipients, original: await firstContractFileName(tx, h.company_id, h.id),
     files: [version.tep_pdf, ...version.danh_sach_tep_kem],
   };
 }
@@ -117,7 +117,8 @@ async function issue(user: Actor, input: Input, origin: string) {
       prints.push({
         ...key(state.h), ...await store(rendered), id: ids[index].id, loai_tep: "KY_NHAY",
         phien_ban_da_duyet_id: input.versionId, loai_mime: pdf, tai_khoan_tao_id: user.userId,
-        ten_tep_goc: state.h.ma + "-trinh-ky-dot-" + state.h.dot_xu_ly + suffix + ".pdf",
+        ten_tep_goc: index ? state.h.ma + "-trinh-ky-dot-" + state.h.dot_xu_ly + suffix + ".pdf"
+          : contractFileName(state.original, state.h.so_phien_ban_hien_tai, "Trinh-ky", "pdf"),
         ma_yeu_cau: index ? randomUUID() : input.requestId,
       });
     }

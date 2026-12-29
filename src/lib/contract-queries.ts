@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { contractSubmissionIssue, internalApprovalPath, isKhdtDepartment, missingInternalRecipient, ContractReviewError, internalReview, expertReview, legalAssignmentState, nextExpertStep, legalRecipients, managerLabels, recipientsByGrant, reviewRole } from "@/lib/contract-approval";
 import { contractPdfStatus } from "@/lib/contract-preview";
-import { findContractPdf, getContractFilePair, readContractBytes } from "@/lib/contract-files";
+import { findContractPdf, firstVersionTurn, getContractFilePair, readContractBytes } from "@/lib/contract-files";
 import { contractOfficeConfigured } from "@/lib/contract-office";
 import { recoverNegotiationEdits } from "@/lib/contract-negotiation-anchors";
 import { mandatoryChange, negotiationStage } from "@/lib/contract-suggestions";
@@ -14,7 +14,7 @@ import { canCreateAppendix, canEditContractRegister, contractScopes, lifecycleAc
 import { attachmentPreview, attachmentTurn } from "@/lib/contract-attachments";
 import { archiveSteps, archiveView } from "@/lib/contract-archive";
 import { usesTurnDecision, negotiationView, reviewScope } from "@/lib/contract-negotiation";
-import { CONTRACT_STATUS, contractWordType, type ContractComment, type ContractDetailData, type ContractQuery, type ContractRegisterData, type ContractRow, type ContractStatus } from "@/lib/contract";
+import { CONTRACT_STATUS, contractWordType, versionFileName, type ContractComment, type ContractDetailData, type ContractQuery, type ContractRegisterData, type ContractRow, type ContractStatus } from "@/lib/contract";
 import { contractBackHref, isWordComparison, negotiationChanges, parseContractQuery, storedContractAnchorSchema, type ContractParams } from "@/lib/validations/contract";
 
 const pageSize = 20;
@@ -157,6 +157,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
         },
         danh_sach_phien_ban: {
           select: {id:true, tep_nguon_id:true, tep_pdf_id:true, thong_tin_chot:true,
+            danh_sach_luot_xu_ly: firstVersionTurn,
             tep_pdf:{select:{sha256:true}},
             tep_nguon:{select:{id:true,sha256:true,ten_tep_goc:true,loai_mime:true,kich_thuoc:true,thay_doi_thuong_thao:true}},
             so_phien_ban:true, created_at:true, tom_tat_thay_doi:true, nhan_su_chot:{select:{ho_ten:true}}},
@@ -185,6 +186,11 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
     const nextRecipientCount = canReview && user.employeeId && expertReview(h.trang_thai)
       ? (await nextExpertStep(tx,h)).recipients.length : 0;
     const file = h.tep_lam_viec;
+    const original = h.danh_sach_phien_ban.at(-1)?.tep_nguon.ten_tep_goc;
+    const versionNames = new Map(h.danh_sach_phien_ban.map(v => [
+      v.tep_nguon_id, versionFileName(original ?? v.tep_nguon.ten_tep_goc, v.so_phien_ban,
+        v.danh_sach_luot_xu_ly[0]?.buoc, v.tep_nguon.loai_mime),
+    ]));
     const canEdit = authorTurn && !negotiating;
     const canNegotiate = authorTurn && negotiating;
     const latest = h.danh_sach_phien_ban.find(v => v.so_phien_ban === h.so_phien_ban_hien_tai);
@@ -378,7 +384,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
         phase4?.turns.filter(turn => turn.mine).sort((a,b) => a.id - b.id)[0]?.role : undefined,
       canEditNegotiationWord,
       negotiationDraft: canNegotiate && draftChanges ? negotiationChanges(draftChanges) : undefined,
-      workingFile:showFile && file ? {id:file.id,pdfId:authorPdf?.id,name:file.ten_tep_goc,mime:file.loai_mime,size:file.kich_thuoc,pdfStatus} : null,
+      workingFile:showFile && file ? {id:file.id,pdfId:authorPdf?.id,name:versionNames.get(file.id) ?? file.ten_tep_goc,mime:file.loai_mime,size:file.kich_thuoc,pdfStatus} : null,
       comments:visibleComments,
       taxCode:h.ma_so_thue_doi_tac ?? "", signedOn:day(h.ngay_ky), validFrom:day(h.ngay_hieu_luc), validTo:day(h.ngay_het_han),
       registerHistory: h.trang_thai === "HOAN_THANH" ? registerHistory(h) : undefined,
@@ -388,7 +394,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       versions:h.danh_sach_phien_ban.map(v=>({id:v.id,sourceId:v.tep_nguon_id,pdfId:v.tep_pdf_id,
         legalWord:legalVersions.get(v.id),
         negotiationChanges:negotiationChanges(v.tep_nguon.thay_doi_thuong_thao),
-        name:v.tep_nguon.ten_tep_goc,mime:v.tep_nguon.loai_mime,size:v.tep_nguon.kich_thuoc,
+        name:versionNames.get(v.tep_nguon_id)!,mime:v.tep_nguon.loai_mime,size:v.tep_nguon.kich_thuoc,
         snapshot:Object.fromEntries(Object.entries(v.thong_tin_chot ?? {}).filter(([k,value])=>
           ["title","number","type","partner","taxCode","amount","currency","signedOn","validFrom","validTo"].includes(k)
           && typeof value==="string")) as Record<string,string>,

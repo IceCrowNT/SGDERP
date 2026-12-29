@@ -92,7 +92,7 @@ export function ContractRegister({ data }: { data: ContractRegisterData }) {
                       <span className="flex items-center justify-between gap-1">
                         <time dateTime={row.createdAt} className="tabular-nums"><span className="@min-[52rem]:hidden">Ngày lập · </span>{formatContractDate(row.createdAt)}</time>
                         {row.canEditRegister ? <ContractRegisterEditDialog id={row.id} compact />
-                          : row.lifecycle && row.revision !== undefined
+                          : row.lifecycle && row.lifecycle !== "stop" && row.revision !== undefined
                           ? <ContractLifecycleMenu id={row.id} code={row.code} revision={row.revision} action={row.lifecycle} backHref={backHref} />
                           : <ChevronRight className="pointer-events-none absolute top-4 right-3 size-4 group-hover:text-transfer-ink @min-[52rem]:static" aria-hidden />}
                       </span>

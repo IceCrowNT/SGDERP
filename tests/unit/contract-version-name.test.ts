@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contractVersionName } from "../../src/lib/contract";
+import { contractFileName, contractVersionName, contractWordType, versionFileName } from "../../src/lib/contract";
+
+test("Tệp đầu giữ tên gốc, bản sau có số riêng và giai đoạn tạo bản", () => {
+  const original = "HĐ mua bán 03.08.26.DOCX";
+  assert.equal(versionFileName(original, 1, "TRINH_DUYET", contractWordType), original);
+  assert.equal(versionFileName(original, 1, "TRINH_DUYET", "application/pdf"), "HĐ mua bán 03.08.26.pdf");
+  assert.equal(versionFileName("Gốc.PDF", 1, "TRINH_DUYET", "application/pdf"), "Gốc.PDF");
+  assert.equal(versionFileName(original, 2, "TRINH_DUYET", contractWordType), "HĐ mua bán 03.08.26-V2-Bo-sung.docx");
+  assert.equal(versionFileName(original, 2, "THUONG_THAO", contractWordType), "HĐ mua bán 03.08.26-V2-Hoan-thanh-tham-dinh.docx");
+  assert.equal(versionFileName(original, 3, "THAM_DINH_LAI", "application/pdf"), "HĐ mua bán 03.08.26-V3-Sau-thuong-thao.pdf");
+  assert.equal(versionFileName("Gốc.PDF", 4, "THUONG_THAO", contractWordType), "Gốc-V4-Hoan-thanh-tham-dinh.docx");
+});
+
+test("Tên dài chỉ rút gọn phần đầu, giữ số bản, giai đoạn và đuôi tệp", () => {
+  for (const stem of ["a", "Đề nghị", "📄"]) {
+    const name = contractFileName(stem.repeat(200) + ".docx", 12, "Trinh-ky", "pdf");
+    assert.ok(name.length <= 200 && Buffer.byteLength(name) <= 255);
+    assert.equal(decodeURIComponent(encodeURIComponent(name)), name);
+    assert.match(name, /-V12-Trinh-ky\.pdf$/);
+  }
+});
 
 const turn = (version: number, outcomeCode: string) => ({ version, outcomeCode });
 const seal = (version: number) => turn(version, "CHOT_THUONG_THAO");

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { contractOfficeFile, contractOfficeKey, contractTicket, officeCheck, officeOpen } from "@/lib/contract-office";
+import { contractOfficeEditingEnabled, contractOfficeFile, contractOfficeKey, contractTicket, officeCheck, officeOpen } from "@/lib/contract-office";
 import { OfficeError, officeEnvironment, signOfficePayload } from "@/lib/shared/onlyoffice";
 import { documentAreas } from "@/lib/document-library";
 import {
@@ -104,6 +104,8 @@ export async function openContractOffice(input: unknown) {
   try {
     const user = await getSession();
     if (!user?.employeeId) return failure(null);
+    if (!contractOfficeEditingEnabled)
+      throw new OfficeError("Tạm dừng sửa Word trực tiếp. Hãy tải Word về máy, chỉnh sửa rồi tải lại.");
     const env = officeEnvironment();
     const { contractId, fileId, mobile } = parsed.data;
     if (mobile && process.env.OFFICE_MOBILE_EDIT_ENABLED !== "true")

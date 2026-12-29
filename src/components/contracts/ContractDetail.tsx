@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from "@/components/ui/select";
-import { archiveHasWarnings, CONTRACT_STATUS, contractVersionName, contractWordAnchorError, contractWordType, reviewFileName, type ContractAnchor, type ContractComment, type ContractDetailData, type NegotiationEdit } from "@/lib/contract";
+import { archiveHasWarnings, CONTRACT_STATUS, contractVersionName, contractWordAnchorError, contractWordType, type ContractAnchor, type ContractComment, type ContractDetailData, type NegotiationEdit } from "@/lib/contract";
 import { contractVersionPath } from "@/lib/contract-link";
 import { returnLabel } from "@/lib/return-navigation";
 import { contractSuggestionText } from "@/lib/validations/contract";
@@ -469,7 +469,8 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
         const url = URL.createObjectURL(await response.blob());
         const link = document.createElement("a");
         link.href = url;
-        link.download = reviewFileName(data.code, data.round, false) + ".pdf";
+        const filename = response.headers.get("content-disposition")?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+        link.download = filename ? decodeURIComponent(filename) : data.code + ".pdf";
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         const warning = response.headers.get("X-Contract-QR-Warning");
@@ -583,7 +584,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
           </Button>
           <span className="inline-flex items-center gap-0.5 text-muted-foreground">
             {data.code}{data.isAppendix && " · Phụ lục"}
-            {data.lifecycle && <ContractLifecycleMenu id={id} code={data.code} revision={revision}
+            {data.lifecycle && data.lifecycle !== "stop" && <ContractLifecycleMenu id={id} code={data.code} revision={revision}
               action={data.lifecycle} beforeAction={canLeaveSuggestion} />}
           </span>
           <ContractStatusBadge status={data.status} />

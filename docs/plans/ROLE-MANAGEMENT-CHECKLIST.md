@@ -1,6 +1,6 @@
 # Kế hoạch quản lý vai trò và phân quyền
 
-Cập nhật ngày **25/12/2026**. Đã triển khai [giao diện quản lý danh sách vai trò lớn](#tra-vai-tro) tại `/roles`. Giữ nguyên máy chủ và cơ sở dữ liệu. Chờ nghiệm thu với người dùng thực tế.
+Cập nhật ngày **29/12/2026**. Đã triển khai [giao diện quản lý danh sách vai trò lớn](#tra-vai-tro) tại `/roles`. Giữ nguyên máy chủ và cơ sở dữ liệu. Chờ nghiệm thu với người dùng thực tế.
 
 Rule nghiệp vụ: [ROLE-MANAGEMENT-RULES](../../.agents/rules/ROLE-MANAGEMENT-RULES.md).
 
@@ -288,7 +288,7 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 <a id="quan-ly-hop-dong"></a>
 
-- [x] **Quản lý hợp đồng.** Đã tạo riêng vai trò HD_QUAN_LY trên DB cục bộ của công ty Sao Đỏ, chỉ cấp CONTRACT.MANAGE, chưa gán tài khoản. [Quyền theo hồ sơ](../../.agents/rules/CONTRACT-MANAGEMENT-RULES.md#quyền-đọc-hợp-đồng) dùng chung với sổ và chi tiết. Đạt 5 ca quản lý vai trò và 8 ca phạm vi trên PostgreSQL thử có dữ liệu nền HR.VIEW.
+- [x] **Quản lý hợp đồng.** Đã tạo riêng vai trò HD_QUAN_LY trên DB cục bộ của công ty Sao Đỏ, chỉ cấp CONTRACT.MANAGE, chưa gán tài khoản. [Quyền theo hồ sơ](../../.agents/rules/CONTRACT-MANAGEMENT-RULES.md#quyền-đọc-hợp-đồng) dùng chung với sổ và chi tiết. Đạt 5 ca quản lý vai trò và 8 ca phạm vi trên PostgreSQL thử có dữ liệu nền HR.VIEW. Đã cập nhật mô tả hai quyền lập và quản lý theo [trạng thái nút dừng hồ sơ](CONTRACT-MANAGEMENT-CHECKLIST.md#dung-ho-so). Giữ nguyên phân quyền.
 - [x] Nhóm Hợp đồng tại `/roles` có 12 quyền độc lập, gồm [Quản lý hợp đồng](CONTRACT-MANAGEMENT-CHECKLIST.md#quyền-đọc-từng-hợp-đồng) và hai ô duyệt nội bộ theo [HĐ-17](CONTRACT-MANAGEMENT-CHECKLIST.md#tham-dinh-khdt). Phần mô tả nêu rõ hai quyền này dùng khi KHĐT chọn [Qua Ban QLDA](CONTRACT-MANAGEMENT-CHECKLIST.md#chon-luong-khdt). [Migration](../../prisma/migrations/20261219090000_pc01_khdt/migration.sql) chỉ thêm vào danh mục quyền, quản trị viên tự chọn vai trò nhận từng quyền. Đã kiểm tra [ma trận](../../tests/unit/role-permissions.test.ts), 5/5 [ca phân quyền trên DB riêng](../../tests/integration/contracts-roles.test.cjs) và [lượt duyệt KHĐT](../../tests/integration/contracts-khdt.cjs), gồm thu hồi trên phiên đang mở và giữ quyền khi lưu biểu mẫu cũ. Quyền [Cài đặt hạn xử lý hợp đồng](SYSTEM-SETTINGS-CHECKLIST.md#han-va-nhac-viec) độc lập với quyền xử lý. Chỉ thêm vào danh mục, không tự gán.
 
 - [x] Từ thẻ AI có thể rà trước trạng thái đăng nhập, danh sách vai trò của một tài khoản hoặc một mức quyền của vai trò. Công việc, Quy trình, Kế hoạch năm và AI hỗ trợ cấp/gỡ từng quyền thao tác. Kiểm tra quyền hiện hành, phiên bản, quản trị viên cuối và ghi audit trong nghiệp vụ hiện có. Chrome trên DB thử đã xác nhận khóa tài khoản từ dashboard và hiển thị cùng biên nhận trước và sau khi tải lại.

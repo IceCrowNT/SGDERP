@@ -1,6 +1,6 @@
 # Lộ trình triển khai Hợp đồng PC01
 
-**Sao Đỏ Group · 28/12/2026** · [Kế hoạch chi tiết](plans/CONTRACT-MANAGEMENT-CHECKLIST.md) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Thiết kế dữ liệu](THIET-KE-HOP-DONG.md)
+**Sao Đỏ Group · 29/12/2026** · [Kế hoạch chi tiết](plans/CONTRACT-MANAGEMENT-CHECKLIST.md) · [Quy tắc nghiệp vụ](../.agents/rules/CONTRACT-MANAGEMENT-RULES.md) · [Thiết kế dữ liệu](THIET-KE-HOP-DONG.md)
 
 ## Tổng quan lộ trình
 
@@ -40,7 +40,7 @@ Các thao tác Word cần nguồn DOCX. Thẩm định lại dùng cùng bộ c�
 
 **[HĐ-21](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) · Đã có cài đặt hạn từng bước.** Lượt mới dùng mặc định 1 ngày duyệt, 2 ngày thẩm định hoặc thời lượng riêng đã lưu. Tin giao việc hiện hạn của người nhận. [Chuông ERP](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) nhắc trước hạn và quá hạn, mỗi mốc một lần cho người còn lượt.
 
-- [x] [HĐ-23](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#dung-ho-so) · Cất và làm tiếp nháp chưa trình. Người lập và quản lý hợp đồng cùng được dừng hồ sơ đã trình trước ký nháy. Tra cứu lại bằng bộ lọc trạng thái.
+- [x] [HĐ-23](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#dung-ho-so) · Cất và làm tiếp nháp chưa trình. Tạm ẩn **Dừng hồ sơ** trước ký nháy. Giữ bộ lọc tra cứu hồ sơ đã dừng.
 - [x] [HĐ-25](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#xoa-y-kien) · Xóa và hoàn tác ý kiến, ghi chú hoặc đề xuất của chính mình khi còn lượt.
 - **Bảng và bố cục phức tạp.** Tải Word về máy, chỉnh sửa rồi tải lại theo quyền của bước. ERP tiếp tục đối chiếu nội dung sau khi nộp.
 
@@ -156,9 +156,9 @@ Các thao tác Word cần nguồn DOCX. Thẩm định lại dùng cùng bộ c�
 
 ## Giai đoạn 4.3 — Phiên bản và quyền sửa sau thẩm định
 
-- [x] Bắt đầu từ bản soạn thảo. Trình lại văn bản đã sửa tăng số phiên bản nội bộ. Giải trình giữ nguyên văn bản chỉ tăng đợt.
+- [x] Bắt đầu từ bản soạn thảo. Trình lại văn bản đã sửa tăng số phiên bản nội bộ. Giải trình giữ nguyên văn bản chỉ tăng đợt. [Tên tệp](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#phien-ban-nghiep-vu) giữ tên gốc và thêm số phiên bản, giai đoạn từ bản thứ hai.
 - [x] Dùng **Bản hoàn thành thẩm định** để thương thảo. Nháp sửa trực tiếp trên ERP hoặc tệp mới tải lên là **Bản sau thương thảo**. Giữ nguồn và ý kiến của từng phiên bản.
-- [x] Giữ nguyên thì đồng duyệt. Có thay đổi thì chọn **Sửa trên ERP**, **Sửa Word** hoặc **Tải tệp lên** và gửi thẩm định lại theo phạm vi đã chọn. Tệp Word tải lên và bản lưu từ ONLYOFFICE được [so sánh với bản Word chốt cùng lượt](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#vi-tri-thuong-thao). Thẻ **Thay đổi** nhóm các chỉnh sửa Word và ERP theo người và lượt xử lý để đối chiếu và tìm đúng đoạn trên từng bản. Người thẩm định bôi đen trực tiếp trên bản sau thương thảo để góp ý và theo dõi trao đổi trong **Ý kiến**. [Ví dụ hai lần trả bổ sung và cách xử lý PDF](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#phien-ban-nghiep-vu).
+- [x] Giữ nguyên thì đồng duyệt. Có thay đổi thì chọn **Sửa trên ERP** hoặc **Tải tệp lên** và gửi thẩm định lại theo phạm vi đã chọn. Tạm tắt **Sửa Word** bằng ONLYOFFICE để tránh đổi bố cục. Tệp Word tải lên được [so sánh với bản Word chốt cùng lượt](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#vi-tri-thuong-thao). Thẻ **Thay đổi** nhóm các chỉnh sửa Word và ERP theo người và lượt xử lý để đối chiếu và tìm đúng đoạn trên từng bản. Người thẩm định bôi đen trực tiếp trên bản sau thương thảo để góp ý và theo dõi trao đổi trong **Ý kiến**. [Ví dụ hai lần trả bổ sung và cách xử lý PDF](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#phien-ban-nghiep-vu).
 
 <a id="giai-doan-4-4"></a>
 
@@ -200,17 +200,20 @@ Các thao tác Word cần nguồn DOCX. Thẩm định lại dùng cùng bộ c�
 
 - [ ] **Lần dùng thử 5** — Rà quyền lưu trữ, thử trọn quy trình với máy quét và giấy thực tế, bộ giấy khớp và có thay đổi, kết nối OpenAI thật. Xem [cách dùng và giới hạn](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky).
 
-## Việc cần nghiệm thu trước khi vận hành
+## Theo dõi trong quá trình dùng thử và kiểm tra VPS
 
 | Phạm vi | Cách kiểm tra |
 | --- | --- |
 | HĐ-26 · Word | Cho Pháp chế và Kế toán thử hợp đồng dài có ảnh, bảng và ngắt trang. So bản do ERP gộp với bản Accept All trong Word. |
 | HĐ-01, HĐ-12, HĐ-13 · Đọc và đối chiếu | Thử OpenAI thật với mẫu được phép dùng. In, ký, quét và đối chiếu cả bộ khớp lẫn bộ có sai khác. |
 | HĐ-08 đến HĐ-10 · Quyền và bàn giao | Rà người nhận, quyền xem giữa các phòng, thẩm định lại nhiều vòng, đồng duyệt 4/4 và lưu trữ theo phân công thực tế. |
-| HĐ-21, HĐ-23 · Nhắc hạn và dừng hồ sơ | Thử nhắc đúng giờ trên máy chủ dùng chung, dừng sát lúc duyệt hoặc ký và kiểm tra chuông của người nhận. |
-| Hiệu năng và kết nối | Đo thời gian mở tệp, lưu và xuất PDF. Kiểm tra mất kết nối, giữ vị trí đang đọc khi chuyển bước và rà cảnh báo bảo mật trước vận hành. |
+| HĐ-21 · Nhắc hạn | Thử nhắc đúng giờ trên máy chủ dùng chung và kiểm tra chuông của người nhận. |
+| Hiệu năng và kết nối | Đo thời gian mở tệp, lưu và xuất PDF. Kiểm tra mất kết nối và giữ vị trí đang đọc khi chuyển bước. |
+| VPS | Kiểm tra bản triển khai, cảnh báo khi dựng ứng dụng, sao lưu và phục hồi trên môi trường máy chủ. |
 
 ## Hướng mở rộng sau bản thử
+
+HĐ-23 · Xem xét tạm dừng, thông báo cho người liên quan và phục hồi hồ sơ đúng bước. Phương án Trưởng phòng duyệt còn chờ quyết định.
 
 | Hạng mục | Ưu tiên đề xuất |
 | --- | --- |

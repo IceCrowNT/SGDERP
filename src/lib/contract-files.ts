@@ -32,6 +32,19 @@ type FileDigest = Pick<tep_hop_dong, "khoa_luu_tru" | "sha256" | "kich_thuoc">;
 type StoreFile = (bytes: Buffer) => Promise<FileDigest>;
 type Tx = Prisma.TransactionClient;
 
+export async function firstContractFileName(tx: Tx, companyId: number, contractId: number) {
+  const first = await tx.phien_ban_hop_dong.findFirstOrThrow({
+    where: { company_id: companyId, hop_dong_id: contractId, so_phien_ban: 1 },
+    select: { tep_nguon: { select: { ten_tep_goc: true } } },
+  });
+  return first.tep_nguon.ten_tep_goc;
+}
+
+// Lượt đầu của từng phiên bản xác định giai đoạn tạo bản, kể cả khi mở lại lịch sử.
+export const firstVersionTurn = {
+  orderBy: { id: "asc" }, take: 1, select: { buoc: true },
+} satisfies Prisma.luot_xu_ly_hop_dongFindManyArgs;
+
 export async function readContractBytes(file: FileDigest) {
   let bytes: Buffer;
   try { bytes = await readFile(diskPath(file.khoa_luu_tru)); }

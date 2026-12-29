@@ -4,7 +4,8 @@ const { randomUUID } = require("node:crypto");
 const { test } = require("node:test");
 const { Document, Packer, Paragraph } = require("docx");
 const { openContractOffice, contractOfficeStatus, discardContractOffice } = require("../../src/actions/contract-files.ts");
-const { readContractBytes } = require("../../src/lib/contract-files.ts");
+const { contractOfficeLease, readContractBytes, startContractOfficeLease } = require("../../src/lib/contract-files.ts");
+const { contractOfficeKey, contractTicket } = require("../../src/lib/contract-office.ts");
 const { signOfficePayload } = require("../../src/lib/shared/onlyoffice.ts");
 const { GET: source } = require("../../src/app/api/office/contracts/source/route.ts");
 const { POST: callback } = require("../../src/app/api/office/contracts/callback/route.ts");
@@ -14,6 +15,16 @@ const word = days => Packer.toBuffer(new Document({ sections: [{ children: [
 ] }] }));
 const args = h => ({ contractId: h.id, fileId: h.workingFile.id, revision: h.revision, mobile: false });
 const open = (actor, h) => actor.as(() => openContractOffice(args(h)));
+// Tạo lại vé của một phiên đã mở trước khi tạm tắt trình sửa Word.
+async function existingSession({ session: user }, h) {
+  const { contractId, fileId } = args(h);
+  const lease = await startContractOfficeLease(contractId, fileId);
+  const data = { contractId, fileId, lease, companyId: user.companyId, userId: user.userId,
+    employeeId: user.employeeId, version: user.sessionVersion ?? 0 };
+  const url = async purpose => `http://app.test/api/office/contracts/${purpose}?ticket=${await contractTicket(data, purpose)}`;
+  return { lease, config: { document: { key: contractOfficeKey(data), url: await url("source") },
+    editorConfig: { callbackUrl: await url("callback") } } };
+}
 const read = session => source(new Request(session.config.document.url));
 const check = (h, session) => ({ contractId: h.id, fileId: h.workingFile.id, lease: session.lease });
 const url = "http://office.test/cache/files/document/negotiated.docx";
@@ -29,7 +40,7 @@ async function notify(session, status) {
 module.exports = function registerNegotiationOfficeTests({
   db, appraisalSetup, ok, fails, draft, detail, send, decide, uploadWordFile, negotiate, previewPdf, importPdf,
 }) {
-  test("Word sau thương thảo chỉ mở đúng lượt, lưu bản sao qua callback và đối chiếu lại với bản chốt", async t => {
+  test("Word sau thương thảo tạm tắt mở phiên mới, vẫn nhận bản lưu của phiên cũ và đối chiếu với bản chốt", async t => {
     const env = { OFFICE_PUBLIC_URL: "http://office.test", OFFICE_INTERNAL_URL: "http://office.test",
       OFFICE_APP_URL: "http://app.test", OFFICE_JWT_SECRET: randomUUID() };
     for (const [key, value] of Object.entries(env)) {
@@ -48,14 +59,19 @@ module.exports = function registerNegotiationOfficeTests({
     const state = async (h, session) => ok(await head.as(() => contractOfficeStatus(check(h, session)))).state;
     fails(await open(author, sealed));
     fails(await open(head, first));
-    const closed = ok(await open(head, sealed));
+    assert.equal(sealed.canEditNegotiationWord, false);
+    const blocked = await open(head, sealed);
+    fails(blocked);
+    assert.match(blocked.error, /Tạm dừng sửa Word trực tiếp/);
+    assert.ok(!await contractOfficeLease(id, sealed.workingFile.id));
+    const closed = await existingSession(head, sealed);
     assert.equal(await notify(closed, 4), 0);
     assert.equal(await state(sealed, closed), "closed");
     assert.equal((await detail(head, id)).revision, sealed.revision);
 
-    const discarded = ok(await open(head, sealed));
+    const discarded = await existingSession(head, sealed);
     ok(await head.as(() => discardContractOffice({ ...check(sealed, discarded), confirm: true })));
-    const session = ok(await open(head, sealed));
+    const session = await existingSession(head, sealed);
     assert.equal((await read(discarded)).status, 404);
     assert.equal(await notify(discarded, 2), 1);
     assert.equal(await state(sealed, session), "pending");
@@ -79,7 +95,9 @@ module.exports = function registerNegotiationOfficeTests({
     assert.equal(edited.phase4.stage, "external");
     assert.equal((await previewPdf(head, edited, edited.workingFile.id)).status, 200);
     assert.equal((await previewPdf(legal, edited, edited.workingFile.id)).status, 404);
-    const next = ok(await open(head, edited));
+    assert.equal(edited.canEditNegotiationWord, false);
+    fails(await open(head, edited));
+    const next = await existingSession(head, edited);
     assert.deepEqual(Buffer.from(await (await read(next)).arrayBuffer()), bytes);
     bytes = await word(60);
     assert.equal(await notify(next, 2), 0);

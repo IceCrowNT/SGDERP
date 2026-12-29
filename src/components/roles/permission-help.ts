@@ -46,9 +46,9 @@ export const moduleHelp = {
 } satisfies ModuleHelp;
 
 export const contractHelp: Record<ContractAction, string> = {
-  CREATE: "Lập hồ sơ, dừng hồ sơ của mình trước khi ký nháy và cập nhật thông tin sổ sau khi hoàn thành. Người lập cần đang làm việc và có phòng công tác.",
+  CREATE: "Lập hồ sơ và cập nhật thông tin sổ của hồ sơ mình lập sau khi hoàn thành. Người lập cần đang làm việc và có phòng công tác. Nút dừng hồ sơ của mình trước khi ký nháy đang tạm ẩn.",
   READ_ALL: "Xem mọi hồ sơ trong công ty, kể cả hồ sơ chưa tham gia. Quyền này không cho phép sửa, duyệt hoặc lưu trữ.",
-  MANAGE: "Xem toàn bộ hợp đồng trong công ty, dừng hồ sơ đã trình trước khi ký nháy và cập nhật thông tin sổ sau khi hoàn thành.",
+  MANAGE: "Xem toàn bộ hợp đồng trong công ty và cập nhật thông tin sổ sau khi hoàn thành. Nút dừng hồ sơ đã trình trước khi ký nháy đang tạm ẩn.",
   KHDT_APPROVE: "Nhận lượt đầu khi phòng KHĐT chọn Qua Ban QLDA. Duyệt để chuyển đến Ban QLDA hoặc trả người lập bổ sung.",
   BQLDA_APPROVE: "Nhận lượt thứ hai khi phòng KHĐT chọn Qua Ban QLDA. Duyệt để chuyển đến Pháp chế hoặc trả người lập bổ sung.",
   LEGAL_REVIEW: "Thẩm định hồ sơ được giao đích danh. Để nhận cả lượt chung của Pháp chế, cần thêm quyền Giao việc thẩm định.",

@@ -58,8 +58,27 @@ export function contractVersionName(data: VersionContext, version = data.version
   return numberedName("Bản sau thương thảo", version - first - completed.size);
 }
 
-export function reviewFileName(code: string, round: number, supplement: boolean) {
-  return code + (supplement ? "-bo-sung-dot-" : "-hoan-thanh-tham-dinh-dot-") + round;
+// Luôn lấy gốc từ tệp trình đầu tiên, không nối thêm hậu tố vào tên của bản trước.
+export function contractFileName(original: string, version: number, stage: string, extension: "docx" | "pdf") {
+  const suffix = `-V${version}-${stage}.${extension}`;
+  const stem = original.replace(/\.(docx|pdf)$/i, "").normalize("NFC");
+  // Giữ trọn hậu tố trong giới hạn tên ERP (200 ký tự) và hệ thống tệp (255 byte).
+  const encoder = new TextEncoder();
+  let prefix = "", bytes = encoder.encode(suffix).length;
+  for (const char of stem) {
+    bytes += encoder.encode(char).length;
+    if (bytes > 255 || prefix.length + char.length + suffix.length > 200) break;
+    prefix += char;
+  }
+  return (prefix.trimEnd() || "Hop-dong") + suffix;
+}
+
+export function versionFileName(original: string, version: number, firstStep: string | undefined, mime: string) {
+  const word = mime === contractWordType;
+  if (version === 1) return word ? original : original.replace(/\.docx$/i, ".pdf");
+  const stage = firstStep === "THUONG_THAO" ? "Hoan-thanh-tham-dinh"
+    : firstStep === "THAM_DINH_LAI" ? "Sau-thuong-thao" : "Bo-sung";
+  return contractFileName(original, version, stage, word ? "docx" : "pdf");
 }
 
 export const contractPreviewQuietMs = 5_000;

@@ -1,6 +1,6 @@
 # Kế hoạch nhân sự, phòng ban và tài khoản
 
-Cập nhật: **17/12/2026**. Nền chức năng đã triển khai, đang ở mức thử nghiệm. Đã đối chiếu `/employees`, `/departments`, actions HR và DB: hồ sơ/cơ cấu, người phụ trách và FK vị trí đều có; số liệu hiện tại tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Các con số backup/reset trong biên bản bên dưới là lịch sử, không phải trạng thái vận hành cố định.
+Cập nhật: **29/12/2026**. Nền chức năng đã triển khai, đang ở mức thử nghiệm. Đã đối chiếu `/employees`, `/departments`, actions HR và DB: hồ sơ/cơ cấu, người phụ trách và FK vị trí đều có; số liệu hiện tại tại [bảng đối chiếu](README.md#đối-chiếu-plan-với-code-và-db). Các con số backup/reset trong biên bản bên dưới là lịch sử, không phải trạng thái vận hành cố định.
 
 Rule nghiệp vụ: [HR-RULES](../../.agents/rules/HR-RULES.md).
 
@@ -81,7 +81,7 @@ Rule nghiệp vụ: [HR-RULES](../../.agents/rules/HR-RULES.md).
 
 ## Việc tiếp theo
 
-- [x] Ghi nhận yêu cầu ngày 09/12/2026 tại [plan Ngày công và đơn xin nghỉ](HR-ATTENDANCE-CHECKLIST.md): quản lý công từng người, lập đơn có ngày/lý do và tự ghi nhận tác động công. Chỉ lưu kế hoạch; loại nghỉ, lịch, nguồn công và thẩm quyền chờ chốt. Chưa triển khai tính năng/DB.
+- [x] Đã cập nhật [kế hoạch ngày công và đơn xin nghỉ](HR-ATTENDANCE-CHECKLIST.md) theo luồng đơn phép ngày 29/12/2026. Đề xuất làm đơn phép trước, giữ nhu cầu tự ghi nhận tác động công theo loại nghỉ ở giai đoạn sau. Chưa triển khai hoặc cấp quyền.
 - [x] Đối chiếu ngày 09/12/2026 xác nhận hồ sơ chưa có giới tính; người phụ trách đã yêu cầu bổ sung ở lượt tiếp theo. Triển khai và kiểm chứng theo [mục giới tính](#giới-tính-nhân-sự--09122026).
 
 - [x] Ghi nhận nhu cầu quản lý KPI từng nhân sự ngày 19/11/2026; đã rà rule HR, plan và tìm trong mã nguồn/schema, chưa thấy chức năng KPI cá nhân. KPI cá nhân nằm ngoài phạm vi bản đầu của [báo cáo tuần](WEEKLY-REPORT-CHECKLIST.md). Hiện ở bước khảo sát nhu cầu, chưa chốt thiết kế hoặc triển khai.
