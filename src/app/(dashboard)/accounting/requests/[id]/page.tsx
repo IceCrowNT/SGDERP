@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getPaymentRequest, getPaymentRequestFormContext } from "@/actions/payment-request";
 import { PaymentRequestEditor } from "@/components/accounting/PaymentRequestEditor";
-import { PaymentRequestLayout } from "@/components/accounting/PaymentRequestLayout";
+import { paymentListPaths, PaymentRequestLayout } from "@/components/accounting/PaymentRequestLayout";
 import { dashboardOrigin } from "@/lib/return-navigation";
-import { getSession } from "@/lib/auth";
+import { getSession, hasPermission } from "@/lib/auth";
 import { PaymentReview } from "@/components/accounting/PaymentReview";
 import { editablePayment, paymentId } from "@/lib/payment-request";
 
@@ -21,9 +21,14 @@ export default async function PaymentRequestPage({ params,searchParams }: { para
   if (!detail) notFound();
   const query = await searchParams;
   const deskHref = dashboardOrigin(query.returnTo) ?? undefined;
-  const context = detail.isOwner && editablePayment(detail.status) && query.view!=="review" ? await getPaymentRequestFormContext() : null;
-  return <PaymentRequestLayout current={detail.code} deskHref={deskHref} received={!detail.isOwner} progress={detail}>
-    {context ? <PaymentRequestEditor context={context} deskHref={deskHref} detail={detail} key={detail.id}/> :
-      <PaymentReview key={detail.version} deskHref={deskHref} detail={detail}/>}
+  const submittedHref = query.returnTo === paymentListPaths.submitted && hasPermission(session, "PAYMENT_VIEW_ALL")
+    ? paymentListPaths.submitted : undefined;
+  const listHref = submittedHref ?? (detail.isOwner ? paymentListPaths.mine : paymentListPaths.received);
+  const returnHref = deskHref ?? submittedHref;
+  const context = detail.isOwner && editablePayment(detail.status) && query.view !== "review"
+    ? await getPaymentRequestFormContext(detail.id) : null;
+  return <PaymentRequestLayout current={detail.code} deskHref={deskHref} listHref={listHref} progress={detail}>
+    {context ? <PaymentRequestEditor context={context} returnHref={returnHref} detail={detail} key={detail.id}/> :
+      <PaymentReview key={detail.version} returnHref={returnHref} detail={detail}/>}
   </PaymentRequestLayout>;
 }

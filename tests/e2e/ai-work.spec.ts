@@ -31,7 +31,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => db.$disconnect());
 
 test("preview includes real before/after, persists on reload and commits only after approval", async ({ page, context }) => {
-  await signAccount(context, manager); await page.goto("/");
+  await signAccount(context, manager); await page.goto("/?desk=ai");
   const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
   const { record, card } = await propose(page);
   await expect(card).toContainText("36 tháng (3 năm)"); await expect(card).toContainText("60 tháng (5 năm)");
@@ -51,7 +51,7 @@ test("preview includes real before/after, persists on reload and commits only af
 });
 
 test("stale snapshot requires refresh and another click; adjustment cancels old approval", async ({ page, context }) => {
-  await signAccount(context, manager); await page.goto("/");
+  await signAccount(context, manager); await page.goto("/?desk=ai");
   const { record, card } = await propose(page, 48);
   const category = await db.loai_tai_san.findFirstOrThrow({ where: { company_id: manager.company_id, ma_loai: "PRINTER" } });
   await db.loai_tai_san.update({ where: { id: category.id }, data: { khau_hao_mac_dinh_thang: 24 } });
@@ -68,7 +68,7 @@ test("stale snapshot requires refresh and another click; adjustment cancels old 
 });
 
 test("mobile and dark mode keep table scroll local; cancel survives reload", async ({ page, context }) => {
-  await signAccount(context, manager); await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/");
+  await signAccount(context, manager); await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/?desk=ai");
   const { card } = await propose(page, 48);
   await expect(card.getByRole("region", { name: "Bảng khấu hao trước và sau" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

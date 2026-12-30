@@ -88,6 +88,7 @@ export type AnnualPlanDetail = AnnualPlanSummary & {
   documentId: number | null;
 };
 export type AnnualWorkRow = {
+  completedAt?: number | null;
   id: number;
   planId: number;
   title: string;
@@ -99,7 +100,7 @@ export type AnnualWorkRow = {
   status: AnnualStatus | null;
   needsReassignment: boolean;
 };
-export type AnnualWorkList = { rows: AnnualWorkRow[]; total: number; page: number; pageSize: number };
+export type AnnualWorkList = { openTotal?: number; completedTotal?: number; rows: AnnualWorkRow[]; total: number; page: number; pageSize: number };
 export type AnnualHistory = {
   id: number;
   actor: string;

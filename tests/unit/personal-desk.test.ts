@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PersonalDesk } from "../../src/actions/personal-desk";
-import { deskItems, greetingAt, groupBySource, groupedDeskRows, urgentItems } from "../../src/components/layout/personal-desk";
+import { allDeskItems, deskItems, greetingAt, groupBySource, groupedDeskRows, urgentItems } from "../../src/components/layout/personal-desk";
 
 const now = Date.parse("2026-12-23T09:00:00+07:00");
 const back = "/?desk=inbox&inboxView=actionable&aiChat=8";
@@ -71,4 +71,40 @@ test("Tổng hợp nhóm trước khi chia trang, xếp hồ sơ chưa có hạn
   assert.deepEqual(desc.slice(0, 3).map(r => r.row.id), [14, 13, 12]);
   assert.equal(desc.at(-1)?.row.deadline, null);
   assert.equal(rows[0].id, 12);
+});
+
+test("Tất cả tính một lần phiếu tự gửi chờ nghiệm thu, giữ hồ sơ trùng số ở nguồn khác", () => {
+  const href = "/?desk=work&view=all";
+  const ticket = { ...record, kind: "task" as const, taskType: "accept" as const };
+  const mine = deskItems({ ...initial, rows: [ticket] }, href);
+  const sent = deskItems({ ...initial, view: "following", rows: [ticket, { ...record, kind: "workflow" }] }, href);
+  const ended = deskItems({ ...initial, view: "ended", rows: [
+    { ...ticket, id: 14, deadline: now - 1000, steps: ["Hoàn thành"] },
+  ] }, href);
+  const rows = allDeskItems(mine, sent, ended);
+  assert.deepEqual(rows.map(row => row.key), ["task-12", "workflow-12", "task-14"]);
+  assert.deepEqual(rows.map(row => row.view), ["actionable", "following", "ended"]);
+  assert.equal(rows[0].action, "accept");
+  assert.equal(rows[2].late, false);
+  assert.equal(rows[2].deadline, null);
+  assert.equal(groupedDeskRows(rows, "deadline", now, null).at(-1)?.title, "Đã kết thúc");
+  for (const row of rows) assert.equal(new URL(row.href, "https://erp.invalid").searchParams.get("returnTo"), href);
+  assert.equal(allDeskItems([], [], []).length, 0);
+});
+
+test("Thẻ đã hoàn thành giữ tỷ lệ, mốc hoàn tất và không gắn cờ quá hạn", () => {
+  const progress = { done: 2, total: 2, percent: 100 };
+  const rows = deskItems({ ...initial, view: "completed", rows: [
+    { ...record, kind: "task", deadline: now - 60000, progress },
+    { kind: "plan", progress, item: { id: 32, planId: 8, title: "Việc năm", plan: "KH", department: "HCNS",
+      parent: null, assignee: null, status: "HOAN_THANH", needsReassignment: false, due: "2026-12-01", completedAt: now } },
+  ] }, "/?desk=work&view=completed");
+  assert.equal(rows[1].steps[0], "Hoàn thành");
+  for (const row of rows) {
+    assert.equal(row.progress?.percent, 100);
+    assert.equal(row.late, false);
+    assert.equal(row.deadline, null);
+    assert.equal(row.updated, now);
+    assert.ok(row.when);
+  }
 });

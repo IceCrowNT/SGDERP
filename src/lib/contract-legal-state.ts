@@ -1,7 +1,8 @@
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { contractWordType, expertRoles, finalRoleLabels, type ContractAttachment, type LegalWordFile, type LegalWordView } from "./contract";
-import { readContractBytes } from "./contract-files";
+import { contractVersionInfo, firstVersionTurn, reviewOrigin } from "./contract-version";
+import { readContractBytes, firstContractFileName } from "./contract-files";
 import { hasLegalWordTrackedChanges } from "./contract-word-revisions";
 import { negotiationChanges, wordComparisonSchema } from "@/lib/validations/contract";
 
@@ -11,7 +12,10 @@ const upload = pair.extend({
   hasTrackedChanges:z.boolean().optional(),
 });
 export const legalWordStateSchema = z.object({
-  issued:pair.extend({pendingPreview:z.literal(true).optional(), priorStamp:z.string().length(64).optional(), stamp:z.string().length(64),
+  issued:pair.extend({
+    // Ghi nguồn lúc cấp để thay nháp, gỡ ý kiến hoặc chuyển bước vẫn giữ đúng tên.
+    origin:z.object({role:z.string().nullable(),merged:z.boolean()}).optional(),
+    pendingPreview:z.literal(true).optional(), priorStamp:z.string().length(64).optional(), stamp:z.string().length(64),
     trackChanges:z.literal(true).optional(), includesOwnEdits:z.boolean().optional()}),
   draft:upload.extend({comparison:wordComparisonSchema}).optional(),
   // Chỉ giữ các mã tệp của lần nộp trước, không nhân bản kết quả đối chiếu.
@@ -61,11 +65,11 @@ export async function activeLegalWord(tx: Tx, h: RecordKey & {dot_xu_ly:number},
   const turns = await tx.luot_xu_ly_hop_dong.findMany({
     where: {...readableTurns(h,pending),dot_xu_ly:h.dot_xu_ly,phien_ban_id:versionId,
       ban_tham_dinh:{path:["draft","sourceId"],gt:0}},
-    orderBy:{id:"asc"},select:{ban_tham_dinh:true},
+    orderBy:{id:"asc"},select:{ban_tham_dinh:true,vai_tro:true},
   });
   const chain = turns.flatMap(turn => {
     const state = readLegalWordState(turn.ban_tham_dinh);
-    return state?.draft ? [{sourceId:state.draft.sourceId,pdfId:state.draft.pdfId,issuedId:state.issued.sourceId}] : [];
+    return state?.draft ? [{role:turn.vai_tro,sourceId:state.draft.sourceId,pdfId:state.draft.pdfId,issuedId:state.issued.sourceId}] : [];
   });
   const latest = chain.at(-1);
   if (!latest) return;
@@ -76,11 +80,61 @@ export async function activeLegalWord(tx: Tx, h: RecordKey & {dot_xu_ly:number},
   return {source,pdf,chain};
 }
 
+// Không cho tên bản cấp phụ thuộc vào người đang đăng nhập. Chỉ nhãn
+// nháp riêng thay đổi khi người xử lý bàn giao bản đã sửa.
+const namingSelect = {
+  id:true, vai_tro:true, phien_ban_id:true, dot_xu_ly:true, ban_tham_dinh:true,
+  phien_ban:{select:{so_phien_ban:true,tep_pdf_id:true,danh_sach_luot_xu_ly:firstVersionTurn}},
+} as const;
+type NamingTurn = Prisma.luot_xu_ly_hop_dongGetPayload<{select:typeof namingSelect}>;
+type NamingItem = {turn:NamingTurn; state:LegalWordState|null};
+
+async function reviewNames(tx: Tx, h: RecordKey, items: NamingItem[], mine: ReadonlySet<number>, original?: string) {
+  const names = new Map<number, ReturnType<typeof contractVersionInfo>>();
+  if (!items.some(item => item.state)) return names;
+  const root = original ?? await firstContractFileName(tx,h.company_id,h.id);
+  // Hồ sơ cũ chưa ghi nguồn. Tìm lần sửa trên PDF đầu vào trong cùng bản
+  // và đợt, bỏ qua ghi chú thường, lần giao việc và cấp chỉ đồng ý.
+  const legacy = items.filter(({state})=>state && !state.issued.origin);
+  const edits = legacy.length ? await tx.y_kien_hop_dong.findMany({
+    where:{company_id:h.company_id,hop_dong_id:h.id,phien_ban_id:{in:legacy.map(i=>i.turn.phien_ban_id)},
+      parent_id:null,trang_thai:{not:"DA_XOA"},vi_tri:{path:["suggestion"],not:Prisma.AnyNull}},
+    select:{phien_ban_id:true,tep_id:true,luot_xu_ly:{select:{id:true,dot_xu_ly:true,vai_tro:true,quyet_dinh:true}}},
+    orderBy:{id:"asc"},
+  }) : [];
+  const prior = new Map<string,{role:string;pdfId:number;turnId:number}>();
+  for (const {turn,state} of items) {
+    if (!state) continue;
+    const key = turn.phien_ban_id + "/" + turn.dot_xu_ly;
+    const before = prior.get(key);
+    const input = {original:root,version:turn.phien_ban.so_phien_ban,
+      firstStep:turn.phien_ban.danh_sach_luot_xu_ly[0]?.buoc};
+    const pdfId = before?.pdfId ?? turn.phien_ban.tep_pdf_id;
+    const origin = state.issued.origin ?? reviewOrigin(before?.role, edits.flatMap(edit=>{
+      const source = edit.luot_xu_ly;
+      if (!source || source.id >= turn.id || source.id < (before?.turnId ?? 0) ||
+        source.dot_xu_ly !== turn.dot_xu_ly || edit.phien_ban_id !== turn.phien_ban_id || edit.tep_id !== pdfId ||
+        source.quyet_dinh !== "DONG_Y") return [];
+      return [{turnId:source.id,role:source.vai_tro}];
+    }));
+    const issued = contractVersionInfo({...input,review:{...origin,ownRole:issuedWithOwnEdits(state) ? turn.vai_tro : undefined}});
+    names.set(state.issued.sourceId,issued);
+    // Nếu chỉ bật Track Changes, PDF vẫn thuộc bản trước.
+    if (state.issued.pdfId !== pdfId) names.set(state.issued.pdfId,issued);
+    if (!state.draft) continue;
+    const draft = contractVersionInfo({...input,review:{role:turn.vai_tro,merged:false,draft:mine.has(turn.id)}});
+    names.set(state.draft.sourceId,draft);
+    names.set(state.draft.pdfId,draft);
+    prior.set(key,{role:turn.vai_tro,pdfId:state.draft.pdfId,turnId:turn.id});
+  }
+  return names;
+}
+
 // Dùng cùng phạm vi khi hiển thị danh sách và khi tải trực tiếp theo ID.
 async function visibleLegalFiles(tx: Tx, h: RecordKey, mine: ReadonlySet<number>,
   options: {requestedId?:number; legacy?:Map<number,()=>Promise<boolean>>}) {
   const {requestedId,legacy} = options;
-  const select = {id:true,vai_tro:true,phien_ban_id:true,dot_xu_ly:true,ban_tham_dinh:true,
+  const select = {...namingSelect,
     tai_khoan_nhan_id:true,nhan_su_nhan_id:true,nhan_su_nhan:{select:{ho_ten:true}}} as const;
   const turns = await tx.luot_xu_ly_hop_dong.findMany({
     where:{...readableTurns(h,mine),phien_ban:{tep_nguon:{loai_mime:contractWordType}}},
@@ -144,13 +198,23 @@ async function visibleLegalFiles(tx: Tx, h: RecordKey, mine: ReadonlySet<number>
   return {items,files,attachments};
 }
 
-export async function canReadLegalFile(tx: Tx, h: RecordKey, mine: ReadonlySet<number>, fileId:number, preview = false) {
+export async function legalFileAccess(tx: Tx, h: RecordKey, mine: ReadonlySet<number>, fileId:number, preview = false) {
   const direct = await tx.luot_xu_ly_hop_dong.findFirst({
     where: {...readableTurns(h,mine), AND:{OR:["issued","draft"].flatMap(key =>
       ["sourceId","pdfId"].map(field => ({ban_tham_dinh:{path:[key,field],equals:fileId}})))}},
-    select:{id:true},
+    select:namingSelect,orderBy:{id:"asc"},
   });
-  if (direct) return true;
+  if (direct) {
+    const state = readLegalWordState(direct.ban_tham_dinh);
+    const earlier = !state?.issued.origin ? await tx.luot_xu_ly_hop_dong.findMany({
+      where:{...readableTurns(h,mine),phien_ban_id:direct.phien_ban_id,dot_xu_ly:direct.dot_xu_ly,id:{lt:direct.id}},
+      select:namingSelect,orderBy:{id:"asc"},
+    }) : [];
+    const items = earlier.map(turn=>({turn,state:readLegalWordState(turn.ban_tham_dinh)}));
+    items.push({turn:direct,state});
+    const names = await reviewNames(tx,h,items,mine);
+    return {turnId:direct.id, info:names.get(fileId)};
+  }
   // Tệp nộp và lịch sử chỉ tải nguyên bản. PDF của nháp cũ không phải bản xem của tệp gốc.
   if (preview) return false;
   const {attachments} = await visibleLegalFiles(tx,h,mine,{requestedId:fileId});
@@ -158,11 +222,14 @@ export async function canReadLegalFile(tx: Tx, h: RecordKey, mine: ReadonlySet<n
 }
 
 export async function legalWordViews(tx: Tx, h: RecordKey & {dot_xu_ly:number}, versionId:number | undefined,
-  mine: ReadonlySet<number>, legacy?:Map<number,()=>Promise<boolean>>) {
+  mine: ReadonlySet<number>, legacy?:Map<number,()=>Promise<boolean>>, original?:string) {
   const {items,files,attachments} = await visibleLegalFiles(tx,h,mine,{legacy});
+  const names = await reviewNames(tx,h,items,mine,original);
   function describe(pair?:{sourceId:number;pdfId:number}):LegalWordFile | undefined {
     const source = files.find(f => f.id === pair?.sourceId);
-    if (pair && source) return {sourceId:source.id,pdfId:pair.pdfId,name:source.ten_tep_goc,
+    const info = pair && names.get(pair.sourceId);
+    if (pair && source && info) return {sourceId:source.id,pdfId:pair.pdfId,name:info.wordName,
+      label:info.label,pdfName:info.pdfName,
       size:source.kich_thuoc,mime:source.loai_mime};
   }
   const versions = new Map<number, LegalWordView>();
@@ -187,6 +254,7 @@ export async function legalWordViews(tx: Tx, h: RecordKey & {dot_xu_ly:number}, 
     const {previous = [], ...last} = prior ?? {};
     versions.set(turn.phien_ban_id,{
       ...session, role, previous: last.draft ? [...previous,last] : undefined,
+      draftLabel:state?.draft && names.get(state.draft.sourceId)?.displayLabel,
       issuedWithOwnEdits:state?.draft && issuedWithOwnEdits(state),
       history:uploaded && {turnId:turn.id,round:turn.dot_xu_ly,author:turn.nhan_su_nhan.ho_ten,
         createdAt:uploaded.created_at.toISOString()},

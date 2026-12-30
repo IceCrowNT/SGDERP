@@ -81,7 +81,8 @@ Rule nghiệp vụ: [HR-RULES](../../.agents/rules/HR-RULES.md).
 
 ## Việc tiếp theo
 
-- [x] Đã cập nhật [kế hoạch ngày công và đơn xin nghỉ](HR-ATTENDANCE-CHECKLIST.md) theo luồng đơn phép ngày 29/12/2026. Đề xuất làm đơn phép trước, giữ nhu cầu tự ghi nhận tác động công theo loại nghỉ ở giai đoạn sau. Chưa triển khai hoặc cấp quyền.
+- [x] Ngày 30/12/2026 đã [nhập ngày vào làm theo bảng 2026](HR-ATTENDANCE-CHECKLIST.md#doi-chieu-hcns) cho 59 hồ sơ trên DB cục bộ, không thay đổi tình trạng làm việc hay tài khoản. [Quản lý nghỉ phép](HR-ATTENDANCE-CHECKLIST.md#phep-nam) có trang riêng tại `/hr/leave`, cho sửa ngày vào làm trên hồ sơ gốc, cập nhật ngày nghỉ và xuất Excel theo quyền riêng. Phần vượt quỹ phép tự tính vào Không lương. Giai đoạn sau cộng phần từ đơn duyệt đủ bước với ngày nhập tay.
+- [ ] Xem xét [nhóm công ty thành viên do HCNS theo dõi](HR-ATTENDANCE-CHECKLIST.md#don-vi-thanh-vien) cho Xây dựng và Petrol. Tách số người theo công ty, giữ hồ sơ không cần tài khoản. Chưa tạo đơn vị hoặc chuyển người.
 - [x] Đối chiếu ngày 09/12/2026 xác nhận hồ sơ chưa có giới tính; người phụ trách đã yêu cầu bổ sung ở lượt tiếp theo. Triển khai và kiểm chứng theo [mục giới tính](#giới-tính-nhân-sự--09122026).
 
 - [x] Ghi nhận nhu cầu quản lý KPI từng nhân sự ngày 19/11/2026; đã rà rule HR, plan và tìm trong mã nguồn/schema, chưa thấy chức năng KPI cá nhân. KPI cá nhân nằm ngoài phạm vi bản đầu của [báo cáo tuần](WEEKLY-REPORT-CHECKLIST.md). Hiện ở bước khảo sát nhu cầu, chưa chốt thiết kế hoặc triển khai.

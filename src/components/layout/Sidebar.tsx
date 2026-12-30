@@ -13,6 +13,7 @@ import { canTask } from "@/lib/support-task-permissions"
 import { canAdministerAi, canAnnualPlan, canManageDeadlines, hasContractBusinessGrant } from "@/lib/role-catalog"
 import {
   LayoutDashboard,
+  CalendarDays,
   Users,
   Building2,
   FolderKanban,
@@ -77,6 +78,7 @@ export const menuGroups: MenuGroup[] = [
       { label: "Tổng quan nhân sự", href: "/hr", icon: LayoutDashboard },
       { label: "Hồ sơ nhân sự", href: "/employees", icon: Users },
       { label: "Cơ cấu phòng ban", href: "/departments", icon: Building2 },
+      { label: "Quản lý nghỉ phép", href: "/hr/leave", icon: CalendarDays },
     ],
   },
   ...demoModules.map((module): MenuGroup => {
@@ -143,6 +145,7 @@ export function getVisibleMenuGroups(session?: SessionUser | null) {
     if (group.id === "annual-plans") return plan;
     if (item.href === "/system") return canViewSystemOverview(session);
     if (item.href === "/accounts") return canManageAccounts(session);
+    if (item.href === "/hr/leave") return session.permissions.HR_LEAVE === "MANAGE";
     if (item.href === "/settings/ai") return canAdministerAi(session);
     if (item.href === "/settings/deadlines") return canManageDeadlines(session);
     const moduleCode = item.requiredModule ?? group.requiredModule;

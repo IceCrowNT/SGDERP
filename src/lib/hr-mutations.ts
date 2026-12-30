@@ -17,10 +17,10 @@ export async function employeeInitialSecret(custom?: string) {
 }
 
 // All changes to the HR hierarchy and account links use the same lock ordering.
-export async function lockHr(tx: Tx, session: SessionUser) {
+export async function lockHr(tx: Tx, session: SessionUser, permission: "HR" | "HR_LEAVE" = "HR") {
   await tx.$queryRaw`SELECT id FROM chung.cong_ty WHERE id = ${session.companyId} FOR UPDATE`;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(260126, ${session.companyId}::int)`;
-  return currentActor(tx, session, "HR");
+  return currentActor(tx, session, permission);
 }
 
 export async function writeHrEmployee(

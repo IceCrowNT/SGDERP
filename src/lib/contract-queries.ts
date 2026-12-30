@@ -1,3 +1,4 @@
+import { contractVersionInfo } from "./contract-version";
 import { registerHistory } from "./contract-register";
 import type { Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
@@ -10,11 +11,11 @@ import { mandatoryChange, negotiationStage } from "@/lib/contract-suggestions";
 import { db } from "@/lib/db";
 import { legalWordViews } from "@/lib/contract-legal-state";
 import { hasContractBusinessGrant } from "@/lib/role-catalog";
-import { canCreateAppendix, canEditContractRegister, contractScopes, lifecycleAction } from "@/lib/contract-access";
+import { canCreateAppendix, canEditContractRegister, contractScopes, isContractCreator, lifecycleAction } from "@/lib/contract-access";
 import { attachmentPreview, attachmentTurn } from "@/lib/contract-attachments";
 import { archiveSteps, archiveView } from "@/lib/contract-archive";
 import { usesTurnDecision, negotiationView, reviewScope } from "@/lib/contract-negotiation";
-import { CONTRACT_STATUS, contractWordType, versionFileName, type ContractComment, type ContractDetailData, type ContractQuery, type ContractRegisterData, type ContractRow, type ContractStatus } from "@/lib/contract";
+import { CONTRACT_STATUS, contractWordType, contractVersionName, type ContractComment, type ContractDetailData, type ContractQuery, type ContractRegisterData, type ContractRow, type ContractStatus } from "@/lib/contract";
 import { contractBackHref, isWordComparison, negotiationChanges, parseContractQuery, storedContractAnchorSchema, type ContractParams } from "@/lib/validations/contract";
 
 const pageSize = 20;
@@ -187,10 +188,12 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       ? (await nextExpertStep(tx,h)).recipients.length : 0;
     const file = h.tep_lam_viec;
     const original = h.danh_sach_phien_ban.at(-1)?.tep_nguon.ten_tep_goc;
-    const versionNames = new Map(h.danh_sach_phien_ban.map(v => [
-      v.tep_nguon_id, versionFileName(original ?? v.tep_nguon.ten_tep_goc, v.so_phien_ban,
-        v.danh_sach_luot_xu_ly[0]?.buoc, v.tep_nguon.loai_mime),
-    ]));
+    const versionNames = new Map(h.danh_sach_phien_ban.map(v => {
+      const info = contractVersionInfo({original:original ?? v.tep_nguon.ten_tep_goc,version:v.so_phien_ban,
+        firstStep:v.danh_sach_luot_xu_ly[0]?.buoc});
+      return [v.id, {name:v.tep_nguon.loai_mime === contractWordType ? info.wordName : info.pdfName, pdfName:info.pdfName}];
+    }));
+    const workingVersion = h.danh_sach_phien_ban.find(v=>v.tep_nguon_id === file?.id);
     const canEdit = authorTurn && !negotiating;
     const canNegotiate = authorTurn && negotiating;
     const latest = h.danh_sach_phien_ban.find(v => v.so_phien_ban === h.so_phien_ban_hien_tai);
@@ -225,9 +228,9 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
     }
     const archive = archiveStep && latest && signing?.files.length ? await archiveView(tx, {
       company_id:h.company_id,hop_dong_id:h.id,phien_ban_id:latest.id,dot_xu_ly:h.dot_xu_ly,
-    }, h.trang_thai, scopes.pendingTurnIds, reportId) : undefined;
+    }, h.trang_thai, scopes.pendingTurnIds, reportId, isContractCreator(user, h) ? user.userId : undefined) : undefined;
     if (reportId !== undefined && !archive) return null;
-    const {versions:legalVersions, handed, attachments:legalFiles} = await legalWordViews(tx,h,latest?.id,scopes.pendingTurnIds,legacyUploads);
+    const {versions:legalVersions, handed, attachments:legalFiles} = await legalWordViews(tx,h,latest?.id,scopes.pendingTurnIds,legacyUploads,original);
     // Ý kiến trên nháp chưa bàn giao có cùng quyền đọc với nháp. Tách
     // cả lời đáp và số đếm của bản trước khỏi nội dung cần xử lý lần này.
     const authorPdf = canNegotiate && file?.loai_mime === contractWordType && latest?.tep_nguon_id !== file.id
@@ -384,7 +387,8 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
         phase4?.turns.filter(turn => turn.mine).sort((a,b) => a.id - b.id)[0]?.role : undefined,
       canEditNegotiationWord,
       negotiationDraft: canNegotiate && draftChanges ? negotiationChanges(draftChanges) : undefined,
-      workingFile:showFile && file ? {id:file.id,pdfId:authorPdf?.id,name:versionNames.get(file.id) ?? file.ten_tep_goc,mime:file.loai_mime,size:file.kich_thuoc,pdfStatus} : null,
+      workingFile:showFile && file ? {id:file.id,pdfId:authorPdf?.id,name:workingVersion ? versionNames.get(workingVersion.id)!.name
+        : legalWord?.draft?.sourceId === file.id ? legalWord.draft.name : file.ten_tep_goc,mime:file.loai_mime,size:file.kich_thuoc,pdfStatus} : null,
       comments:visibleComments,
       taxCode:h.ma_so_thue_doi_tac ?? "", signedOn:day(h.ngay_ky), validFrom:day(h.ngay_hieu_luc), validTo:day(h.ngay_het_han),
       registerHistory: h.trang_thai === "HOAN_THANH" ? registerHistory(h) : undefined,
@@ -394,7 +398,7 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       versions:h.danh_sach_phien_ban.map(v=>({id:v.id,sourceId:v.tep_nguon_id,pdfId:v.tep_pdf_id,
         legalWord:legalVersions.get(v.id),
         negotiationChanges:negotiationChanges(v.tep_nguon.thay_doi_thuong_thao),
-        name:versionNames.get(v.tep_nguon_id)!,mime:v.tep_nguon.loai_mime,size:v.tep_nguon.kich_thuoc,
+        ...versionNames.get(v.id)!,mime:v.tep_nguon.loai_mime,size:v.tep_nguon.kich_thuoc,
         snapshot:Object.fromEntries(Object.entries(v.thong_tin_chot ?? {}).filter(([k,value])=>
           ["title","number","type","partner","taxCode","amount","currency","signedOn","validFrom","validTo"].includes(k)
           && typeof value==="string")) as Record<string,string>,
@@ -418,6 +422,8 @@ export async function loadContractDetail(user: SessionUser, id: number, back?: u
       }),
     };
   }, {isolationLevel: "RepeatableRead", timeout:15000});
+  // Tên giai đoạn có thể đổi sau khi chốt dù bản trình giữ nguyên tệp gốc.
+  if (detail) for (const item of detail.versions) item.label = contractVersionName(detail,item.version);
   // Tệp cũ chưa có cờ Track Changes. Đọc DOCX sau khi nhả kết nối DB,
   // lần lượt để hồ sơ nhiều bản không phải giải nén tất cả cùng lúc.
   if (detail?.attachments && legacyUploads.size) {

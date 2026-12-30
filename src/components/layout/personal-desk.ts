@@ -1,24 +1,12 @@
 import type { PersonalDesk } from "@/actions/personal-desk";
+import type { StepProgress } from "@/lib/shared/step-progress";
 import { describeRow } from "@/components/tasks/desk-row";
 import type { DashboardTab } from "@/lib/return-navigation";
 import { todayVietnam } from "@/lib/shared/date";
 
 export type DeskProfile = { userId: number; fullName: string; departmentName?: string | null };
-export type DeskChat = {
-  recent: { id: number; title: string; updatedAt: string }[];
-  archivedList: boolean;
-  historyMessage?: string;
-  conversation: string;
-  limit: number;
-  blocked: string;
-  text: string;
-  onChange: (text: string) => void;
-  onOpen: (id?: number | "new") => void;
-  onSend: (question: string) => boolean;
-};
-
-export type PersonalTab = Extract<DashboardTab, "work" | "calendar" | "quick">;
-export type DeskView = PersonalDesk["view"];
+export type PersonalTab = Extract<DashboardTab, "work" | "calendar">;
+export type DeskView = PersonalDesk["view"] | "all";
 const vietnamHour = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "numeric", hourCycle: "h23" });
 
 export function greetingAt(now: number) {
@@ -37,16 +25,27 @@ export const actions = {
   approve: "Duyệt", execute: "Thực hiện", receive: "Nhận việc",
   accept: "Nghiệm thu", supplement: "Bổ sung", other: "Xử lý hợp đồng",
 };
+
+// Nhãn, lát biểu đồ và chấm chú thích cùng lấy màu theo tác vụ, kể cả khi các dòng đổi thứ tự.
+export const actionTones = {
+  approve: { ink: "text-status-pending-ink", background: "bg-status-pending-soft" },
+  execute: { ink: "text-status-progress-ink", background: "bg-status-progress-soft" },
+  receive: { ink: "text-muted-foreground", background: "bg-muted" },
+  accept: { ink: "text-status-complete-ink", background: "bg-status-complete-soft" },
+  supplement: { ink: "text-warning-ink", background: "bg-warning/10" },
+  other: { ink: "text-accent dark:text-accent-foreground", background: "bg-accent/10 dark:bg-accent" },
+} satisfies Record<keyof typeof actions, { ink: string; background: string }>;
+
 export type DeskItem = ReturnType<typeof describeRow> & {
-  kind: DeskKind; id: number; updated: number | null; approval: boolean; action: keyof typeof actions;
+  progress?: StepProgress; view: PersonalDesk["view"]; kind: DeskKind; id: number; updated: number | null; approval: boolean; action: keyof typeof actions;
 };
 
 export function deskItems(data: PersonalDesk, back: string): DeskItem[] {
-  const updated = data.view === "ended" || data.view === "draft";
+  const updated = data.view === "ended" || data.view === "completed" || data.view === "draft";
   const items = data.rows.map((row): DeskItem => {
-    const description = describeRow(row, back, data.now, updated);
+    const description = { ...describeRow(row, back, data.now, updated), progress: row.progress, view: data.view };
     if (row.kind === "plan") {
-      return { ...description, kind: row.kind, id: row.item.id, updated: null, approval: false, action: "execute" };
+      return { ...description, kind: row.kind, id: row.item.id, updated: row.item.completedAt ?? null, approval: false, action: "execute" };
     }
     // Một quy trình có thể có nhiều bước cùng lúc nhưng chỉ chiếm một dòng trong biểu đồ.
     const action = row.approval ? "approve" : row.kind === "payment" ? "supplement"
@@ -60,6 +59,17 @@ export function deskItems(data: PersonalDesk, back: string): DeskItem[] {
     items.sort((a, b) => priority(a) - priority(b));
   }
   return items;
+}
+
+// Một phiếu mình gửi có thể cũng đến lượt mình nghiệm thu. Ưu tiên dòng cần xử lý.
+export function allDeskItems(actionable: DeskItem[], following: DeskItem[], ended: DeskItem[]) {
+  const unique = new Map<string, DeskItem>();
+  for (const group of [actionable, following, ended]) {
+    for (const row of group) {
+      if (!unique.has(row.key)) unique.set(row.key, row.view === "ended" ? { ...row, deadline: null } : row);
+    }
+  }
+  return [...unique.values()];
 }
 
 export function urgentItems(rows: DeskItem[], now: number) {
@@ -83,6 +93,7 @@ export function groupBySource(rows: DeskItem[]) {
 export type DeskMode = "list" | "source" | "deadline" | "action";
 
 export function deadlineGroup(row: DeskItem, now: number) {
+  if (row.view === "ended" || row.view === "completed") return "Đã kết thúc";
   if (row.deadline === null) return "Chưa có hạn";
   if (row.late) return "Quá hạn";
   return todayVietnam(new Date(row.deadline)) === todayVietnam(new Date(now)) ? "Đến hạn hôm nay" : "Sắp tới";

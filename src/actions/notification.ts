@@ -43,7 +43,7 @@ const contractNoticeFields = {
         { buoc: { in: ["THAM_DINH_LAI","DUYET_DONG_THOI"] }, trang_thai: "DA_XU_LY" },
         { quyet_dinh: { in: ["NHAP_BAN_QUET","DOI_CHIEU","LOI_DOI_CHIEU"] }, trang_thai: "DA_CHUYEN_GIAO" },
       ] },
-      orderBy: { ket_thuc_luc: "desc" }, select: { ...versionTurnFields.select, buoc:true, dot_xu_ly:true },
+      orderBy: [{ ket_thuc_luc: "desc" }, { id: "desc" }], select: { ...versionTurnFields.select, buoc:true, dot_xu_ly:true },
     },
   } },
 } satisfies Prisma.thong_bao_cong_viecSelect;
@@ -74,6 +74,8 @@ function contractNotice(
     actionLabel = scanIds.has(h.id) ? "Kế toán giao bạn nhập lại bản quét" : "Đã đối chiếu · Kế toán kiểm tra để lưu";
   if (h.trang_thai === "CHO_XAC_NHAN_LAI")
     actionLabel = "Kế toán chờ xác nhận lại sau trao đổi";
+  if (last?.dot_xu_ly === h.dot_xu_ly && last.quyet_dinh === "NHAP_BAN_QUET" && !scanIds.has(h.id))
+    actionLabel = "Đã nhận bản quét · Chờ kết quả đối chiếu";
   if (last?.dot_xu_ly === h.dot_xu_ly && last.quyet_dinh === "LOI_DOI_CHIEU")
     actionLabel = "Chưa đối chiếu được bản quét · Cần thử lại";
   if (h.trang_thai === "THUONG_THAO") {

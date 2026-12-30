@@ -12,6 +12,7 @@ datasource db {
 // CORE & TENANT (Công ty thành viên / Chi nhánh trong Tập đoàn)
 // -----------------------------------------------------------------------------
 model cong_ty {
+  danh_sach_phep_nam phep_nam_nhan_su[]
   cau_hinh_han_hop_dong cau_hinh_han_hop_dong[]
   danh_sach_han_hop_dong han_xu_ly_hop_dong[]
   danh_sach_hop_dong            hop_dong[]
@@ -366,7 +367,26 @@ model phong_ban {
 // -----------------------------------------------------------------------------
 // IDENTITY & HR PROFILE (Định danh tài khoản & Hồ sơ nhân sự)
 // -----------------------------------------------------------------------------
+model phep_nam_nhan_su {
+  id            Int      @id @default(autoincrement())
+  company_id    Int
+  employee_id   Int
+  nam           Int
+  // Khóa 1–12, giá trị là số ngày nghỉ phép. Không có khóa nghĩa là chưa ghi nhận.
+  theo_thang    Json     @default("{}")
+  khong_luong   Decimal? @db.Decimal(4, 1)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  cong_ty       cong_ty  @relation(fields: [company_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  nhan_su       nhan_su  @relation(fields: [employee_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([company_id, nam, employee_id])
+  @@index([employee_id, company_id])
+  @@schema("chung")
+}
+
 model nhan_su {
+  danh_sach_phep_nam phep_nam_nhan_su[]
   danh_sach_hop_dong_lap            hop_dong[]
   danh_sach_phien_ban_hop_dong      phien_ban_hop_dong[]
   danh_sach_luot_hop_dong_nhan      luot_xu_ly_hop_dong[] @relation("hd_luot_nhan_su_nhan")

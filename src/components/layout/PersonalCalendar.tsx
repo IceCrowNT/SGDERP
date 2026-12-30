@@ -80,13 +80,13 @@ export function PersonalCalendar({ rows, following, now, onFollowing }: {
 
       {following && <section className={cn(panel, "order-last py-2 lg:order-none")}>
         <div className="flex flex-wrap items-center justify-between gap-x-1 px-4">
-          <h2 className={heading}>Tôi đang theo dõi <Count value={following.length} /></h2>
+          <h2 className={heading}>Việc khởi tạo <Count value={following.length} /></h2>
           {following.length > 0 && <Button variant="ghost" size="sm" className="h-10 min-w-10 px-1 text-xs text-muted-foreground" onClick={onFollowing}>
             <span className="max-[360px]:sr-only">Xem tất cả</span><ArrowRight aria-hidden className="size-3.5" />
           </Button>}
         </div>
         {following.length ? <DeskList rows={following.slice(0, 2)} /> :
-          <p className="px-4 py-3 text-sm text-muted-foreground">Bạn chưa có việc đang theo dõi.</p>}
+          <p className="px-4 py-3 text-sm text-muted-foreground">Bạn chưa có việc đã gửi còn mở.</p>}
       </section>}
     </aside>
 

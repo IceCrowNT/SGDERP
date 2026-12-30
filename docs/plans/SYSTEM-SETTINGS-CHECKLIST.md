@@ -1,6 +1,6 @@
 # Cài đặt hệ thống
 
-Cập nhật **22/12/2026**. Đã triển khai tổng quan quản trị và cài đặt AI. Đã có [hạn từng bước Hợp đồng](#han-va-nhac-viec). Đã có mã phát nhắc Hợp đồng. [Cài đặt nguyên tắc và thiết bị](NOTIFICATION-MANAGEMENT-CHECKLIST.md) đang ở bước đề xuất. [Quy tắc cài đặt](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
+Cập nhật **30/12/2026**. Đã triển khai tổng quan quản trị và cài đặt AI. Đã có [hạn từng bước Hợp đồng](#han-va-nhac-viec). Đã có mã phát nhắc Hợp đồng. [Cài đặt nguyên tắc và thiết bị](NOTIFICATION-MANAGEMENT-CHECKLIST.md) đang ở bước đề xuất. [Quy tắc cài đặt](../../.agents/rules/SYSTEM-SETTINGS-RULES.md).
 
 Mục lục: [A. Đặc tả yêu cầu](#a-đặc-tả-yêu-cầu) · [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật) · [Thiết kế DB cần giữ](#thiết-kế-db-cần-giữ) · [Kiểm chứng](#kiểm-chứng).
 
@@ -40,7 +40,7 @@ Quyền quản trị kết nối độc lập quyền dùng chat và tài sản/
 
 **Bước 1 · Hạn từng bước PC01.** Đã triển khai [HĐ-21](CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01) theo công ty. Đã có [tác vụ nhắc PC01](NOTIFICATION-MANAGEMENT-CHECKLIST.md#phat-nhac). Gửi điện thoại, lịch nghỉ lễ và các nguồn khác để sau.
 
-**Cài đặt → Thông báo → Hợp đồng.** Quyền `CONTRACT / MANAGE_DEADLINES / ALL` mở [trang cài đặt](../../src/app/(dashboard)/settings/deadlines/page.tsx). Chỉnh độc lập 11 thời lượng theo 4 nhóm. Xem thử bằng bước, đơn vị và giờ bàn giao dùng cùng phép tính với hồ sơ. Giá trị mặc định có hiệu lực ngay với lượt mới. Sửa cấu hình giữ nguyên lượt đã giao.
+**Cài đặt → Thông báo → Hợp đồng.** Quyền `CONTRACT / MANAGE_DEADLINES / ALL` mở [trang cài đặt](../../src/app/(dashboard)/settings/deadlines/page.tsx). Chỉnh độc lập 12 thời lượng theo 5 nhóm. Nhóm Lưu trữ có mục Kiểm tra bản quét mặc định 2 ngày làm việc từ lần nhập gần nhất. Xem thử bằng bước, đơn vị và giờ bàn giao dùng cùng phép tính với hồ sơ. Giá trị mặc định có hiệu lực ngay với lượt mới. Sửa cấu hình giữ nguyên lượt đã giao.
 
 **Phạm vi dùng chung dự kiến.** Mỗi phân hệ xác định hạn, người xử lý, lúc dừng và hồ sơ đích. [Quản lý thông báo](NOTIFICATION-MANAGEMENT-CHECKLIST.md) phụ trách kiểm tra mốc, chống trùng và chuyển tin tới các kênh. Nguồn có thể chỉ cung cấp mốc nhắc theo kỳ.
 
@@ -131,7 +131,8 @@ Thiết kế DB đợt này: mở rộng `ket_noi_ai` với `ten_ket_noi` và `l
 
 ### Kiểm chứng
 
-- [x] HĐ-21 · Chrome mô phỏng 390 px hiển thị đủ 11 ô, lưu và đọc lại trên 1300 px. Đã thử hai phiên cùng sửa và đối chiếu, kiểm tra ô tự cập nhật và ô giữ nội dung nhập. [Máy tính](../../outputs/pc01-deadline-Zp0LyJ/desktop-default.png) · [Điện thoại](../../outputs/pc01-deadline-Zp0LyJ/mobile-default.png). Tài khoản chỉ quản lý hạn mở được Thông báo, tài khoản chỉ đọc hợp đồng bị từ chối. Chưa kiểm tra thiết bị thật.
+- [x] HĐ-21 · [Xem thử hạn kiểm tra bản quét](../../src/components/settings/ContractDeadlineSettings.tsx) theo giờ tải lên gần nhất. [Chrome 320, 390 và 1100 px](../../outputs/pc01-scan-settings.Io9u1K/) với lưu mô phỏng. [Thử lưu DB tách biệt](../../tests/integration/contracts-archive.cjs) đổi 2 thành 3 ngày và thay bản quét.
+- [x] HĐ-21 · Chrome mô phỏng 390 px ở bản cũ 11 ô, lưu và đọc lại trên 1300 px. Đã thử hai phiên cùng sửa và đối chiếu, kiểm tra ô tự cập nhật và ô giữ nội dung nhập. [Máy tính](../../outputs/pc01-deadline-Zp0LyJ/desktop-default.png) · [Điện thoại](../../outputs/pc01-deadline-Zp0LyJ/mobile-default.png). Tài khoản chỉ quản lý hạn mở được Thông báo, tài khoản chỉ đọc hợp đồng bị từ chối. Chưa kiểm tra thiết bị thật.
 
 - [x] Tổng quan quản trị (02/12/2026): Chrome trên DB thử riêng. Tìm tài khoản và mở đúng hộp quyền ở chế độ chỉ đọc. Tài khoản chỉ xem nhật ký thấy một vùng và bị chặn khi vào cài đặt AI. Tài khoản có quyền xem mức sử dụng AI vào được qua cả hai đường dẫn. Nhật ký của công ty thử có 27 sự kiện khớp trong tuần, 28 ở mọi thời điểm; tìm, lọc phân hệ và chuyển trang giữ đúng phạm vi công ty. Trang tổng quan vừa chiều rộng 390 px. TypeScript, lint và 15 kiểm thử điều hướng đạt.
 

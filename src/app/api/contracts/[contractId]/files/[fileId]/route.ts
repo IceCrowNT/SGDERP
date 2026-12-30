@@ -1,13 +1,14 @@
 import { reviewedContent, renderContractChanges } from "@/lib/contract-review-copy";
 import { expertReview, internalReview } from "@/lib/contract-approval";
 import { z } from "zod";
-import { canReadLegalFile } from "@/lib/contract-legal-state";
+import { legalFileAccess } from "@/lib/contract-legal-state";
 import { getSession } from "@/lib/auth";
 import { contractScopes, createdContracts } from "@/lib/contract-access";
 import { attachmentPreview } from "@/lib/contract-attachments";
 import { Prisma } from "@prisma/client";
 import { contractWordType, firstContractFileName, firstVersionTurn, getContractFilePair, readContractBytes } from "@/lib/contract-files";
-import { contractFileName, versionFileName } from "@/lib/contract";
+import { contractFileName } from "@/lib/contract";
+import { contractVersionInfo, reviewOrigin } from "@/lib/contract-version";
 import { db } from "@/lib/db";
 import { negotiationPdf, negotiationPdfVersion } from "@/lib/contract-negotiation-pdf";
 import { ContractPdfQrError } from "@/lib/contract-pdf-qr";
@@ -28,7 +29,12 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
   try {
     const result = await db.$transaction(async tx => {
       const { all, pendingTurnIds } = await contractScopes(tx, user, contractId);
-      const legalFile = await canReadLegalFile(tx, {id:contractId,company_id:user.companyId}, pendingTurnIds, fileId, preview);
+      const legalFile = await legalFileAccess(tx, {id:contractId,company_id:user.companyId}, pendingTurnIds, fileId, preview);
+      // Bản thẩm định có thể dùng chung tệp với V tiếp theo. Chỉ nhận ngữ
+      // cảnh đã được kiểm tra theo quyền, không nhận tên từ trình duyệt.
+      const review = typeof legalFile === "object" ? legalFile : undefined;
+      const reviewId = params.get("review");
+      if (reviewId !== null && (!review || reviewId !== String(review.turnId))) return null;
       // Các bản nháp đã thay và chưa từng trình không được công khai qua ID đoán được.
       const row = await tx.tep_hop_dong.findFirst({ where: {
         id: fileId, company_id: user.companyId, hop_dong_id: contractId, hop_dong: all,
@@ -55,8 +61,10 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
         const content = await reviewedContent(tx,h,turnId);
         if (content.source.id!==fileId) return null;
         const original = await firstContractFileName(tx, user.companyId, contractId);
-        const name = contractFileName(original, h.so_phien_ban_hien_tai,
-          h.trang_thai === "THUONG_THAO" ? "Dang-thuong-thao" : "Dang-tham-dinh", "docx");
+        const name = h.trang_thai === "THUONG_THAO"
+          ? contractFileName(original,h.so_phien_ban_hien_tai,"Dang-thuong-thao","docx")
+          : contractVersionInfo({original,version:h.so_phien_ban_hien_tai,firstStep:content.naming.firstStep,
+              review:reviewOrigin(content.naming.previousRole,content.naming.edits)}).wordName;
         return {file:row,versionId:null,content,name};
       }
       if (row?.loai_tep === "TAI_LIEU_KEM") {
@@ -74,16 +82,20 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
       const versionId = file?.loai_mime === "application/pdf" && !["KY_NHAY", "BAN_KY"].includes(file.loai_tep)
         ? await negotiationPdfVersion(tx, user.companyId, contractId, file.id) : null;
       if (file && (file.loai_tep === "LAM_VIEC" || file.loai_tep === "PDF_TRINH")) {
+        const reviewName = file.loai_mime === contractWordType ? review?.info?.wordName : review?.info?.pdfName;
+        if (reviewId && reviewName) return { file, versionId, name: reviewName };
         const version = await tx.phien_ban_hop_dong.findFirst({
           where: { company_id: user.companyId, hop_dong_id: contractId,
             OR: [{ tep_nguon_id: file.id }, { tep_pdf_id: file.id }] },
           select: { so_phien_ban: true, danh_sach_luot_xu_ly: firstVersionTurn },
         });
-        if (version && version.so_phien_ban > 1) {
+        if (version) {
           const original = await firstContractFileName(tx, user.companyId, contractId);
-          return { file, versionId, name: versionFileName(original, version.so_phien_ban,
-            version.danh_sach_luot_xu_ly[0]?.buoc, file.loai_mime) };
+          const info = contractVersionInfo({original,version:version.so_phien_ban,
+            firstStep:version.danh_sach_luot_xu_ly[0]?.buoc});
+          return {file, versionId, name:file.loai_mime === contractWordType ? info.wordName : info.pdfName};
         }
+        if (reviewName) return {file,versionId,name:reviewName};
       }
       return { file, versionId };
     }, { isolationLevel: "RepeatableRead" });

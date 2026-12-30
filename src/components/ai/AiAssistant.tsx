@@ -13,7 +13,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowDown, FilePenLine, History, Loader2, Maximize2, MessageSquarePlus, Minimize2, PanelRight, Paperclip, RefreshCw, Send, X } from "lucide-react";
 import { DashboardWorkspace, openAssistant } from "@/components/layout/DashboardWorkspace";
-import type { DeskChat, DeskProfile } from "@/components/layout/personal-desk";
+import type { DeskProfile } from "@/components/layout/personal-desk";
 import { AiOfficePanel } from "@/components/ai/AiOfficePanel";
 import { AiChatActions } from "@/components/ai/AiChatActions";
 import { AiChatFailure } from "@/components/ai/AiChatFailure";
@@ -130,7 +130,6 @@ function WorkspaceDivider({ visible }: { visible: boolean }) {
 }
 
 export function AiAssistant({ settings, profile, canSaveToLibrary = false }: { profile: DeskProfile; canSaveToLibrary?: boolean; settings: Pick<AiSettingsView, "hasKey" | "model" | "enabled"> }) {
-  const [quickText, setQuickText] = useState("");
   const params = useSearchParams();
   const taskReturnHref = dashboardReturnHref("ai", params);
   const selectedWorkId = Number(params.get("aiWork")) || null;
@@ -314,7 +313,10 @@ export function AiAssistant({ settings, profile, canSaveToLibrary = false }: { p
         if (id) {
           const detail = await getAiChat({ id }); if (!mounted) return;
           if (!detail.success) { setError(detail.message); return; }
-          setConversationId(id); setConversationFiles(detail.attachments); setConversationTitle(detail.chat.title); rememberChat(id); setTranscript({ messages: detail.messages, nextCursor: detail.nextCursor }); setArchived(detail.chat.archived); setRunning(detail.running);
+          setConversationId(id); setConversationFiles(detail.attachments); setConversationTitle(detail.chat.title);
+          // Tải lịch sử ngầm trên Tổng hợp không được biến đường dẫn trang chủ thành liên kết chat.
+          if (chosen || new URLSearchParams(window.location.search).get("desk") === "ai") rememberChat(id);
+          setTranscript({ messages: detail.messages, nextCursor: detail.nextCursor }); setArchived(detail.chat.archived); setRunning(detail.running);
         }
       } catch { if (mounted) setError("Chưa tải được lịch sử chat. Hãy tải lại danh sách."); }
       finally { if (mounted) setChatLoading(false); }
@@ -533,7 +535,7 @@ export function AiAssistant({ settings, profile, canSaveToLibrary = false }: { p
     updateReadingPosition();
   }, [messages, pending, sendFailure, conversationId, mobilePanel, hasPanel, panelExpanded]);
   const sendBlocked = saving || documentLocked || uploading || pending || Boolean(draft) || chatLoading || changingHistory || running || archived;
-  const sendMessage = ({ message: typed, job }: z.infer<typeof schema>, selected = selectedLibraryFile, fromDesk = false) => {
+  const sendMessage = ({ message: typed, job }: z.infer<typeof schema>, selected = selectedLibraryFile) => {
     if (sendBlocked || sending.current) return;
     const message = selected ? [`Tôi chọn tệp “${selected.title}”.`, typed.trim()].filter(Boolean).join("\n") : typed;
     if (message.length > AI_LIMITS.chat.messageChars) {
@@ -543,8 +545,8 @@ export function AiAssistant({ settings, profile, canSaveToLibrary = false }: { p
     const librarySelection = selected ? { messageId: selected.messageId, documentId: selected.documentId } : undefined;
     // A transport failure keeps its id; resubmission cannot charge for the same request twice.
     const attachmentIds = attachments.map(f => f.id).sort((a,b) => a-b);
-    // Người hỏi từ Bàn làm việc không thấy phiếu đang mở trong khung chat.
-    const focusedSupportTaskId = !fromDesk && !selected && showTask && taskId ? taskId : undefined;
+    // Chỉ gửi kèm mã phiếu đang xem khi câu hỏi không gắn với tệp đã chọn.
+    const focusedSupportTaskId = !selected && showTask && taskId ? taskId : undefined;
     const request = failed?.message === message && failed.job === job && failed.focusedSupportTaskId === focusedSupportTaskId
       && failed.librarySelection?.messageId === librarySelection?.messageId && failed.librarySelection?.documentId === librarySelection?.documentId
       && JSON.stringify(failed.attachmentIds) === JSON.stringify(attachmentIds)
@@ -877,46 +879,10 @@ export function AiAssistant({ settings, profile, canSaveToLibrary = false }: { p
       {draft?.kind === "location" && <LocationForm rows={draft.rows} editing={{ row: draft.row ?? undefined, parentId: draft.row?.parent_id ?? draft.values.parentId }} initialValues={draft.values} onBusy={setSaving} onCancel={() => setEditing(false)} onSaved={saved} />}
     </DialogContent></Dialog>
   </section></div>;
-  // Hỏi nhanh dùng chính phiên chat đang mở. Không đính kèm tệp hoặc gửi nhầm bản nhập ở thẻ khác.
-  const composing = Boolean(messageValue?.trim() || attachments.length || selectedLibraryFile);
-  const quick: DeskChat = {
-    recent: chats.slice(0, 3),
-    archivedList,
-    historyMessage: historyError || (historyLoading || chatLoading ? "Đang tải hội thoại…" : undefined),
-    conversation: conversationTitle,
-    limit: AI_LIMITS.chat.messageChars,
-    text: quickText,
-    onChange: setQuickText,
-    blocked: !settings.enabled || !settings.hasKey ? "Kết nối AI chưa sẵn sàng."
-      : composing ? "Bạn có nội dung chưa gửi ở Trợ lý AI."
-      : archived ? "Hội thoại đã lưu trữ. Hãy mở hội thoại mới."
-      : sendBlocked ? "Trợ lý AI đang bận hoặc còn bản nháp cần xử lý." : "",
-    onOpen(id) {
-      if (id !== undefined && id !== conversationId) {
-        if (historyBusy || composing) {
-          toast.info("Hãy hoàn tất nội dung đang soạn hoặc đang xử lý trước khi đổi hội thoại.");
-          return;
-        }
-        if (!taskGuard.current()) return;
-        if (id === "new") startNewChat();
-        else {
-          changeWork(null);
-          setShowFiles(false);
-          void readConversation(id);
-        }
-      }
-      setPanelExpanded(false);
-      setMobilePanel(false);
-      openAssistant();
-    },
-    onSend(question) {
-      if (!question.trim() || quick.blocked || sending.current) return false;
-      form.setValue("message", question.trim());
-      quick.onOpen();
-      void form.handleSubmit(values => sendMessage({ ...values, job: "GENERAL" }, null, true))();
-      setQuickText("");
-      return true;
-    },
-  };
-  return <DashboardWorkspace profile={profile} chat={quick} assistant={assistant} aiWorks={workBoard} />;
+  function openFromCalendar() {
+    setPanelExpanded(false);
+    setMobilePanel(false);
+    openAssistant();
+  }
+  return <DashboardWorkspace profile={profile} onOpenAssistant={openFromCalendar} assistant={assistant} aiWorks={workBoard} />;
 }

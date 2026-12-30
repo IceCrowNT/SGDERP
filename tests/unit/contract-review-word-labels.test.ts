@@ -1,44 +1,50 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {reviewWordEntries} from "../../src/components/contracts/contract-view";
-import type { LegalWordView } from "../../src/lib/contract";
+import { reviewWordEntries } from "../../src/components/contracts/contract-view";
+import { contractVersionInfo, reviewOrigin } from "../../src/lib/contract-version";
 
-function file(pdfId:number) {
-  return {sourceId:pdfId+100, pdfId, name:"test.docx", size:100, mime:"application/pdf"};
-}
-function word(role:string, turnId:number, before:number, after:number, round=1):LegalWordView {
-  return {role, history:{turnId,round,author:"Người thử",createdAt:""}, issued:file(before), draft:file(after)};
-}
-function turn(id:number, role:string, outcomeCode="DONG_Y", round=1, version=1, stepCode="THAM_DINH_PHAP_CHE") {
-  return {id, role, outcomeCode, round, version, stepCode};
-}
-const pc=word("Pháp chế",5,2,3);
-const ktt=word("Kế toán trưởng",7,3,4);
-const tpkt=word("Trưởng phòng Kế toán",8,4,5);
-const history=[turn(7,"Kế toán trưởng"),turn(5,"Pháp chế"),turn(4,"Pháp chế","GIAO_LAI"),
-  turn(3,"Ban QLDA","DONG_Y",1,1,"CHO_DUYET_BQLDA"),turn(2,"Trưởng phòng KHĐT")];
-const entries=(copy: LegalWordView, turns=history)=>reviewWordEntries(copy,turns,1,1,"Bản soạn thảo");
+const source = {original:"Hợp đồng xe.docx",version:1};
+const first = reviewOrigin(undefined, []);
+const pc = reviewOrigin("PHAP_CHE", []);
 
-test("Lấy bước đã duyệt thực tế, bỏ qua giao lại, không gán nhầm bản đã gộp sửa",()=>{
-  assert.equal(entries(pc)[1].name,"Bản Ban QLDA");
-  assert.equal(entries(pc,[turn(3,"Trưởng phòng","TU_DUYET")])[1].name,"Bản Trưởng phòng");
-  assert.equal(entries({...pc,issuedWithOwnEdits:true})[1].name,"Bản Ban QLDA · Có sửa của Pháp chế");
-  assert.equal(entries(ktt)[1].name,"Bản Pháp chế");
-  assert.equal(entries(tpkt)[1].name,"Bản Kế toán trưởng");
+test("Bản gốc, bản cấp và bản sửa có tên theo nguồn, không phụ thuộc người tải", () => {
+  const submitted = contractVersionInfo(source);
+  assert.equal(submitted.wordName, source.original);
+  assert.equal(submitted.pdfName,"Hợp đồng xe.pdf");
+  const issued = contractVersionInfo({...source,review:first});
+  assert.equal(issued.label,"Bản soạn thảo");
+  assert.equal(issued.wordName,"Hợp đồng xe-V1-Soan-thao.docx");
+  const handed = contractVersionInfo({...source,review:pc});
+  assert.equal(handed.label,"Bản Pháp chế");
+  assert.equal(handed.wordName,"Hợp đồng xe-V1-Phap-che.docx");
+  assert.equal(handed.pdfName,"Hợp đồng xe-V1-Phap-che.pdf");
+  assert.equal(contractVersionInfo({...source,review:{...pc,draft:true}}).displayLabel,"Bản Pháp chế · Nháp");
 });
 
-test("Cùng PDF chỉ xuất hiện một lần, vẫn giữ bản có sửa thêm và nhãn nháp",()=>{
-  const rows=entries({...tpkt,turnId:8,ownDraft:true,previous:[pc,ktt]});
-  assert.deepEqual(rows.map(x=>[x.pdfId,x.name]),[
-    [5,"Bản Trưởng phòng Kế toán · Nháp"],[4,"Bản Kế toán trưởng"],[3,"Bản Pháp chế"],[2,"Bản Ban QLDA"]]);
-  assert.equal(entries({...pc,issued:file(1)}).length,1);
-  assert.equal(entries({...ktt,issued:file(9),previous:[pc]})[1].name,"Bản Pháp chế · Đã gộp chỉnh sửa");
+test("Sửa gộp theo người sửa gần nhất, tách phần sửa thêm của người tải", () => {
+  const edits = [{turnId:2,role:"DUYET_KHDT"},{turnId:3,role:"DUYET_BQLDA"},{turnId:5,role:"PHAP_CHE"}];
+  const review = reviewOrigin(undefined,edits,5);
+  const info = contractVersionInfo({...source,review:{...review,ownRole:"PHAP_CHE"}});
+  assert.equal(info.label,"Bản Ban QLDA · Có sửa của Pháp chế");
+  assert.equal(info.wordName,"Hợp đồng xe-V1-Ban-qlda-Co-sua-Phap-che.docx");
+  const merged = reviewOrigin("PHAP_CHE",[{turnId:7,role:"KE_TOAN_TRUONG"}]);
+  assert.equal(contractVersionInfo({...source,review:merged}).label,"Bản Kế toán trưởng · Đã gộp chỉnh sửa");
+  assert.equal(contractVersionInfo({...source,review:reviewOrigin("KE_TOAN_TRUONG",[])}).wordName,
+    "Hợp đồng xe-V1-Ke-toan-truong.docx");
 });
 
-test("Thẩm định lại riêng Kế toán không kế thừa tên Pháp chế đợt hay phiên bản cũ",()=>{
-  const copy={...word("Kế toán trưởng",12,9,10,2),issuedWithOwnEdits:true};
-  const rows=reviewWordEntries(copy,[turn(11,"Pháp chế","DONG_Y",2,1),
-    turn(10,"Pháp chế","DONG_Y",1,2),turn(9,"Người lập","GUI_THAM_DINH_LAI",2,2)],2,8,"Bản sau thương thảo");
-  assert.equal(rows[1].name,"Bản sau thương thảo · Có sửa của Kế toán trưởng");
-  assert.equal(entries({...pc,history:undefined})[1].name,"Bản trước khi Pháp chế sửa");
+test("Thẩm định lại bắt đầu từ giai đoạn của bản nguồn và giữ số V", () => {
+  const base = {...source,version:3,firstStep:"THAM_DINH_LAI",review:first};
+  assert.equal(contractVersionInfo(base).wordName,"Hợp đồng xe-V3-Sau-thuong-thao.docx");
+  assert.equal(contractVersionInfo({...base,firstStep:"THUONG_THAO"}).pdfName,"Hợp đồng xe-V3-Hoan-thanh-tham-dinh.pdf");
+  assert.equal(contractVersionInfo({...base,firstStep:"TRINH_DUYET"}).label,"Bản soạn thảo lần 3");
+});
+
+test("Bộ chọn dùng nhãn máy chủ và chỉ hiện mỗi PDF một lần", () => {
+  const file = (pdfId:number,label:string) => ({pdfId,label,sourceId:pdfId+100,name:"test.docx",size:10,mime:"application/pdf"});
+  const previous = [{draft:file(3,"Bản Pháp chế"),issued:file(2,"Bản Ban QLDA")}];
+  const current = {draftLabel:"Bản Kế toán trưởng · Nháp",draft:file(4,"Bản Kế toán trưởng"),issued:file(3,"Bản Pháp chế"),previous};
+  assert.deepEqual(reviewWordEntries(current,1).map(x=>[x.pdfId,x.name]),[
+    [4,"Bản Kế toán trưởng · Nháp"],[3,"Bản Pháp chế"],[2,"Bản Ban QLDA"]]);
+  assert.equal(reviewWordEntries(previous[0],2).length,1);
 });

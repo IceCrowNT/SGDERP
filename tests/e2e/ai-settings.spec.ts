@@ -31,7 +31,7 @@ async function save(page: Page) {
   await expect(form(page).getByRole("button", { name: "Lưu cài đặt", exact: true })).toBeEnabled();
 }
 async function ask(page: Page, model: string) {
-  await page.goto("/");
+  await page.goto("/?desk=ai");
   await chat(page).getByRole("textbox", { name: "Yêu cầu AI" }).fill("Kiểm tra kết nối");
   await chat(page).getByRole("button", { name: "Gửi yêu cầu", exact: true }).click();
   await expect(chat(page)).toContainText(`Đang dùng ${model}`);
@@ -52,7 +52,7 @@ test("settings navigation respects grants; configuration moved from chat and sav
     await page.goto(path); await expect(page.getByRole("heading", { name: "Chưa có quyền truy cập cài đặt" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Quản trị AI", exact: true })).toHaveCount(0);
   }
-  await signAccount(context, manager); await page.goto("/"); await expect(chat(page)).toBeVisible();
+  await signAccount(context, manager); await page.goto("/?desk=ai"); await expect(chat(page)).toBeVisible();
   await expect(chat(page).getByRole("button", { name: "Cài đặt AI", exact: true })).toHaveCount(0);
   await page.goto("/system");
   await page.getByRole("main").getByRole("link", { name: "Quản trị AI", exact: true }).click();
@@ -81,9 +81,9 @@ test("model change preserves key; rotation and pause apply to chat without resta
   await form(page).getByLabel("API key mới", { exact: true }).fill("sk-ui-only-key-SECOND-2222"); await save(page);
   expect((await current()).phien_ban_khoa).toBe(before.phien_ban_khoa + 1); await expect(form(page)).toContainText("••••2222");
   await form(page).getByRole("checkbox", { name: "Cho phép sử dụng kết nối" }).uncheck(); await save(page);
-  await page.goto("/"); await expect(chat(page)).toContainText("đang tạm dừng"); await expect(chat(page).getByRole("textbox", { name: "Yêu cầu AI" })).toHaveCount(0);
+  await page.goto("/?desk=ai"); await expect(chat(page)).toContainText("đang tạm dừng"); await expect(chat(page).getByRole("textbox", { name: "Yêu cầu AI" })).toHaveCount(0);
   await open(page); await form(page).getByRole("checkbox", { name: "Cho phép sử dụng kết nối" }).check(); await save(page);
-  await page.goto("/"); await expect(chat(page).getByRole("textbox", { name: "Yêu cầu AI" })).toBeEnabled();
+  await page.goto("/?desk=ai"); await expect(chat(page).getByRole("textbox", { name: "Yêu cầu AI" })).toBeEnabled();
 });
 
 test("failed check keeps saved configuration; mobile light/dark form fits and discard clears typed key", async ({ page, context }) => {
@@ -115,7 +115,7 @@ test("two tabs detect stale data and explicit reload picks up the new configurat
 
 test("AI-only operator can configure but not chat or grant roles; replayed action denies an ungranted admin", async ({ page, context }) => {
   await signAccount(context, operator); await open(page); await expect(page.getByRole("link", { name: "Phân quyền vai trò", exact: true })).toHaveCount(0);
-  await page.goto("/"); await expect(chat(page)).toHaveCount(0);
+  await page.goto("/?desk=ai"); await expect(chat(page)).toHaveCount(0);
   await signAccount(context, other); await page.goto("/settings/ai");
   const body = await (await page.request.post("/settings/ai", { headers: { "Next-Action": checkRequest.headers()["next-action"], "Content-Type": checkRequest.headers()["content-type"] }, data: JSON.stringify([{target: (await current()).id, version: (await current()).updated_at.toISOString(), apiKey: "sk-ui-only-key-FIRST-1111"}]) })).text();
   expect(body).toContain('"success":false'); expect(body).not.toContain("sk-ui-only-key");

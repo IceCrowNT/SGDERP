@@ -5,11 +5,15 @@ import {
 } from "../../src/lib/contract-deadlines";
 import { canManageDeadlines, hasContractBusinessGrant } from "../../src/lib/role-catalog";
 
-test("11 thời lượng độc lập, không cấp kèm quyền nghiệp vụ", () => {
+test("12 thời lượng độc lập, không cấp kèm quyền nghiệp vụ", () => {
   const values = Object.values(defaultDeadlineDays);
-  assert.equal(values.length, 11);
+  assert.equal(values.length, 12);
   assert.equal(values.filter(x => x === 1).length, 5);
-  assert.equal(values.filter(x => x === 2).length, 6);
+  assert.equal(values.filter(x => x === 2).length, 7);
+  assert.equal(defaultDeadlineDays.CHO_LUU_TRU, 2);
+  assert.equal(deadlineKey("CHO_LUU_TRU", "NHAP_BAN_QUET"), undefined);
+  assert.equal(deadlineKey("CHO_BAN_QUET", "VAN_THU"), undefined);
+  assert.equal(deadlineKey("CHO_LUU_TRU", "VAN_THU"), "CHO_LUU_TRU");
   assert.equal(deadlineKey("THAM_DINH_LAI", "PHAP_CHE"), "LAI_PHAP_CHE");
   assert.equal(deadlineKey("DUYET_DONG_THOI", "PHAP_CHE"), "DUYET_DONG_THOI");
   assert.equal(deadlineKey("THUONG_THAO", "NGUOI_LAP"), undefined);

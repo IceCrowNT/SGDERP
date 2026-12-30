@@ -12,6 +12,9 @@ const { getContractRegisterEdit, updateContractRegister } = require("../../src/a
 const { GET: progress } = require("../../src/app/api/contracts/[contractId]/compare-progress/route.ts");
 const { storeAiSecret } = require("../../src/lib/ai-secret-store.ts");
 const { getAccountNotifications } = require("../../src/actions/notification.ts");
+const { saveDeadlineSettings } = require("../../src/actions/contract-deadlines.ts");
+const { defaultDeadlineDays, contractDueAt } = require("../../src/lib/contract-deadlines.ts");
+const { runContractReminders } = require("../../src/lib/contract-reminders.ts");
 
 module.exports = function registerArchiveTests({
   db, appraisalSetup, ok, fails, detail, toNegotiation, approve, sign, attach, archiveUser, signedFiles,
@@ -88,6 +91,92 @@ module.exports = function registerArchiveTests({
     return Buffer.from(await doc.save());
   }
 
+  test("Lưu trữ PC01 · người lập nhập, thay bộ thiếu, thử lại và nhắc đúng Kế toán từ lần nhập cuối", async t => {
+    const ctx = await setup(t, true);
+    const {author, clerk, secondClerk, delegate, id, prints} = ctx;
+    const other = await ctx.account("Người khác", ctx.team, ["CREATE","READ_ALL"]);
+    const manager = await ctx.account("Cài đặt", ctx.team, ["MANAGE_DEADLINES"]);
+    const own = () => detail(author, id);
+    const open = () => db.han_xu_ly_hop_dong.findMany({where:{hop_dong_id:id,ket_thuc_luc:null}});
+    const initial = await own();
+    assert.equal(initial.archive.canUpload, true);
+    assert.equal(initial.archive.canAssign, false);
+    assert.deepEqual(await open(), []);
+    assert.equal((await detail(other,id)).archive.canUpload, false);
+    fails(await upload(other, initial, prints[0]));
+    await setRole(author, false);
+    fails(await upload(author, initial, prints[0]));
+    await setRole(author, true);
+    const requestId = randomUUID();
+    const first = ok(await upload(author, initial, prints[0], {requestId}));
+    assert.equal(ok(await upload(author, initial, prints[0], {requestId})).pdfId, first.pdfId);
+    const before = await own();
+    assert.equal(before.archive.canCompare, true);
+    assert.equal(before.pending, false);
+    assert.equal((await open()).length, 1);
+    const [old] = await open();
+    assert.equal(old.so_ngay, 2);
+    assert.equal(old.bat_dau_luc.toISOString(), before.archive.scan.createdAt);
+    assert.deepEqual(old.den_han_luc, contractDueAt(old.bat_dau_luc, 2, false));
+    const notice = async actor => ok(await actor.as(() => getAccountNotifications(1, actor.id))).rows
+      .find(row => row.targetId === id && !row.reportId);
+    assert.match((await notice(clerk)).actionLabel, /Đã nhận bản quét.*Hạn/);
+    fails(await compare(other,before));
+    ok(await compare(author,before));
+    const blocked = await own();
+    assert.equal(blocked.archive.report.blocked, true);
+    assert.equal(blocked.archive.canUpload, true);
+    assert.equal(blocked.archive.canDecide, false);
+    const days = {...defaultDeadlineDays,CHO_LUU_TRU:3};
+    ok(await manager.as(() => saveDeadlineSettings({version:null,days})));
+    const full = await bundle(prints);
+    ok(await upload(author, blocked, full));
+    const submitted = await own();
+    const [limit] = await open();
+    assert.notEqual(limit.id, old.id);
+    assert.equal(limit.so_ngay, 3);
+    assert.equal(limit.bat_dau_luc.toISOString(), submitted.archive.scan.createdAt);
+    assert.deepEqual(limit.den_han_luc, contractDueAt(limit.bat_dau_luc, 3, false));
+    assert.ok((await db.han_xu_ly_hop_dong.findUniqueOrThrow({where:{id:old.id}})).ket_thuc_luc);
+    ctx.invalid = true;
+    fails(await compare(author,submitted));
+    ctx.invalid = false;
+    assert.equal((await own()).archive.canCompare, true);
+    const job = randomUUID();
+    const read = actor => actor.as(() => progress(new Request(
+      `http://app.test/api/contracts/${id}/compare-progress?scanId=${submitted.archive.scan.id}&requestId=${job}`),
+    {params:Promise.resolve({contractId:String(id)})}));
+    ctx.onCall = async () => {
+      assert.equal((await read(other)).status,404);
+      for (let i=0;i<50;i++) {
+        if ((await read(author)).status === 200) return;
+        await new Promise(resolve => setTimeout(resolve,20));
+      }
+      assert.fail("Người lập chưa đọc được tiến độ.");
+    };
+    ok(await compare(author, submitted,{requestId:job}));
+    const reviewed = await own();
+    assert.equal(reviewed.archive.report.blocked,false);
+    assert.equal(reviewed.archive.canUpload,false);
+    assert.equal(reviewed.archive.canDecide,false);
+    assert.equal(reviewed.archive.reports.length,2);
+    fails(await upload(author,reviewed,full));
+    fails(await decide(author,reviewed,"archive"));
+    fails(await decide(author,reviewed,"hold",{reason:"Kiểm tra"}));
+    fails(await decide(author,reviewed,"assign",{accountId:delegate.id,employeeId:delegate.employee}));
+    assert.match((await notice(secondClerk)).actionLabel,/Đã đối chiếu.*Hạn/);
+    assert.equal((await open()).length,1);
+    assert.equal((await open())[0].id,limit.id);
+    assert.equal((await ctx.current()).deadlines[0].due,limit.den_han_luc.toISOString());
+    const remind = async now => (await runContractReminders({companyId:author.session.companyId,now}))
+      .map(r=>r.accountId).sort((a,b)=>a-b);
+    assert.deepEqual(await remind(limit.nhac_luc),[clerk.id,secondClerk.id]);
+    assert.deepEqual(await remind(limit.nhac_luc),[]);
+    ok(await decide(clerk,reviewed,"archive"));
+    assert.deepEqual(await open(),[]);
+    assert.deepEqual(await remind(new Date(+limit.den_han_luc+1)),[]);
+  });
+
   test("Lưu trữ PC01 · giao đúng người, hồ sơ khớp, khóa tệp, hoàn thành một lần", async t => {
     const ctx = await setup(t, true);
     const { clerk, secondClerk, delegate, reader, current, id, prints } = ctx;
@@ -116,6 +205,11 @@ module.exports = function registerArchiveTests({
     assert.equal(submitted.revision, first.revision);
     assert.equal(submitted.archive.scan.id, first.pdfId);
     assert.equal(submitted.archive.canDecide, false);
+    assert.equal((await detail(ctx.author,id)).archive.canCompare,false);
+    fails(await compare(ctx.author,submitted));
+    assert.equal((await db.luot_xu_ly_hop_dong.findFirstOrThrow({
+      where:{hop_dong_id:id,vai_tro:"NHAP_BAN_QUET",trang_thai:"CHO_XU_LY"},
+    })).han_xu_ly_id,null);
     fails(await compare(reader, submitted));
     fails(await compare(delegate, submitted, { scanId: first.pdfId + 1 }));
     const comparisonId = randomUUID();

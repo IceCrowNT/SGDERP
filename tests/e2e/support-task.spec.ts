@@ -28,15 +28,16 @@ test("dashboard request, department assignment, evidence and acceptance across a
   page.on("pageerror", (e) => errors.push(e.message));
   await signAccount(context, fixture.accounts.requester);
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Hộp việc cá nhân" })).toBeHidden();
-  await page.getByRole("tab", { name: "Tổng hợp" }).click();
+  await expect(page.getByRole("region", { name: "Hộp việc cá nhân" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Giao việc", exact: true })).toHaveCount(0);
   const overview = page.getByRole("region", { name: "Hộp việc cá nhân" });
   await expect(overview.getByRole("button", { name: /^Cần tôi xử lý/ })).toHaveAttribute("aria-current", "page");
-  await overview.getByRole("button", { name: /^Tôi đang theo dõi/ }).click();
-  await expect(overview.getByRole("button", { name: /^Tôi đang theo dõi/ })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: /^Việc khởi tạo/ }).click();
+  await expect(overview.getByRole("button", { name: "Bỏ lọc Việc khởi tạo" })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("tab", { name: "Tổng hợp" }))
     .toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Lịch cá nhân" }).click();
   await page
     .getByRole("button", { name: "Giao việc", exact: true })
     .click();
@@ -74,7 +75,7 @@ test("dashboard request, department assignment, evidence and acceptance across a
   const url = page.url();
   await page.reload();
   await page.getByRole("link", { name: "Về Bàn làm việc" }).click();
-  await expect(page.getByRole("tab", { name: "Tổng hợp" }))
+  await expect(page.getByRole("tab", { name: "Lịch cá nhân" }))
     .toHaveAttribute("aria-selected", "true");
   await signAccount(context, fixture.accounts.worker);
   await page.goto("/?desk=work");
@@ -577,7 +578,7 @@ test("the header bell alerts once for a new task, honors sound preferences, and 
 test("tự giao việc hiện thông báo nhận việc ngay khi gửi", async ({ page, context }) => {
   const title = "Tự giao việc " + randomUUID();
   await signAccount(context, fixture.accounts.requester);
-  await page.goto("/?desk=work");
+  await page.goto("/?desk=calendar");
   await page.getByRole("button", { name: "Giao việc", exact: true }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Tiêu đề", { exact: true }).fill(title);

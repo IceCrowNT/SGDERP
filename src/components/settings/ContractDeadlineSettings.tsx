@@ -12,7 +12,7 @@ import {
 } from "@/lib/contract-deadlines";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -96,12 +96,13 @@ export function ContractDeadlineSettings({ initial, initialHandoff }: { initial:
                 </span>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <p className="text-sm">Số ngày làm việc tính từ lúc bàn giao từng bước.</p>
+                <p className="text-sm">Số ngày làm việc cho từng bước xử lý.</p>
                 <FormRequiredHint />
               </div>
             </div>
             <div className="grid gap-x-6 gap-y-5 @min-[36rem]/steps:grid-cols-2">
-              {groups.map(({ group, steps }) => <fieldset key={group} disabled={busy} className="min-w-0 space-y-2">
+              {groups.map(({ group, steps }) => <fieldset key={group} disabled={busy}
+                className={cn("min-w-0 space-y-2", steps[0]?.key === "LAI_PHAP_CHE" && "@min-[36rem]/steps:row-span-2")}>
                 <legend className="mb-2 w-full border-b pb-2 text-sm font-semibold text-transfer-ink">{group}</legend>
                 {steps.map(({ key, label }) => <FormField key={key} control={form.control} name={key} render={({ field }) => (
                   <FormItem className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
@@ -115,6 +116,9 @@ export function ContractDeadlineSettings({ initial, initialHandoff }: { initial:
                         onChange={event => field.onChange(event.currentTarget.valueAsNumber)}
                         onFocus={() => selectStep(key)} />
                     </FormControl>
+                    {key === "CHO_LUU_TRU" && <FormDescription className="col-span-full">
+                      Hạn của Kế toán tính từ lần tải lên gần nhất.
+                    </FormDescription>}
                     {field.value !== settings.days[key] && <p className="col-span-full text-right text-xs text-muted-foreground">
                       Đang áp dụng {settings.days[key]} ngày
                     </p>}
@@ -166,6 +170,7 @@ function DeadlinePreview({ selected, selectStep, days, initialHandoff }: {
   const [project, setProject] = useState(false);
   const id = useId();
   const step = deadlineSteps.find(item => item.key === selected)!;
+  const startLabel = selected === "CHO_LUU_TRU" ? "Lần tải bản quét lên gần nhất" : "Thời điểm bàn giao";
   const canChoose = usesFullSaturday(selected, true) !== usesFullSaturday(selected, false);
   const saturday = usesFullSaturday(selected, project);
   const due = previewDeadline(selected, days ?? 0, handoff, project);
@@ -195,7 +200,7 @@ function DeadlinePreview({ selected, selectStep, days, initialHandoff }: {
         </Select>
       </div>
       <div className="grid min-w-0 gap-2">
-        <Label htmlFor={id + "-handoff"}>Thời điểm bàn giao</Label>
+        <Label htmlFor={id + "-handoff"}>{startLabel}</Label>
         <Input id={id + "-handoff"} type="datetime-local" className="h-10 max-w-full dark:scheme-dark"
           value={handoff} onChange={event => setHandoff(event.target.value)} />
       </div>
@@ -217,7 +222,7 @@ function DeadlinePreview({ selected, selectStep, days, initialHandoff }: {
           <time dateTime={due.toISOString()} className="mt-1 block font-semibold tabular-nums">
             <span className="block text-xl">{timeFormat.format(due)}</span>{dateFormat.format(due)}
           </time>
-        </> : <p>{handoff ? "Kiểm tra số ngày và thời điểm bàn giao." : "Nhập thời điểm bàn giao để xem hạn."}</p>}
+        </> : <p>{handoff ? "Kiểm tra số ngày và thời điểm bắt đầu." : "Nhập thời điểm bắt đầu để xem hạn."}</p>}
       </div>
       <p className="text-sm text-muted-foreground">Tính theo giờ Việt Nam, bỏ Chủ nhật. Thứ Bảy {saturday ? "tính cả ngày" : "chỉ tính từ 07:30 đến 11:30"}. Chưa trừ ngày lễ, Tết.</p>
     </Card>

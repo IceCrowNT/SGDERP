@@ -40,10 +40,7 @@ export async function firstContractFileName(tx: Tx, companyId: number, contractI
   return first.tep_nguon.ten_tep_goc;
 }
 
-// Lượt đầu của từng phiên bản xác định giai đoạn tạo bản, kể cả khi mở lại lịch sử.
-export const firstVersionTurn = {
-  orderBy: { id: "asc" }, take: 1, select: { buoc: true },
-} satisfies Prisma.luot_xu_ly_hop_dongFindManyArgs;
+export { firstVersionTurn } from "./contract-version";
 
 export async function readContractBytes(file: FileDigest) {
   let bytes: Buffer;

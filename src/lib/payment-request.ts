@@ -42,7 +42,10 @@ const signerTitles = {
   KE_TOAN_TRUONG: "Kế toán trưởng", GIAM_DOC_TAI_CHINH: "Giám Đốc Tài Chính", GIAM_DOC: "Tổng Giám Đốc",
 } as const;
 
-type PaymentProgress = Pick<PaymentRequestDetail, "status"> & Partial<Pick<PaymentRequestDetail, "decisions" | "submissionCount">>;
+type PaymentProgress = Pick<PaymentRequestDetail, "status"> & {
+  submissionCount?: number;
+  decisions?: Pick<PaymentDecision, "round" | "step" | "decision">[];
+};
 
 export function usesFinanceDirector(progress: PaymentProgress) {
   // Requests already at final approval when the new stage was introduced keep their original signature block.

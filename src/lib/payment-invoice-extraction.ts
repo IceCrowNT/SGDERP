@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { paymentSopScope } from "./payment-request-access";
-import type { SessionUser } from "@/lib/auth";
+import { hasPermission, type SessionUser } from "@/lib/auth";
 import { readPaymentFile } from "@/lib/payment-request-storage";
 import { lineSchema, paymentId, type InvoiceReading, type SupplierBank } from "@/lib/payment-request";
 import {
@@ -36,6 +36,8 @@ const extraction = z.object({
 type Source = {id: number; version: number};
 export async function extractPaymentInvoices(s: SessionUser, source: Source | null, uploads: File[] = [], omitted: number[] = [], selectedSopId?: number):
   Promise<{data: InvoiceReading; error?: never} | {error: string; data?: never}> {
+  if (!source && !hasPermission(s, "PAYMENT_CREATE", "MANAGE"))
+    return {error: "Bạn chưa được cấp quyền tạo ĐNTT."};
   if (source && (!paymentId.safeParse(source.id).success || !paymentId.safeParse(source.version).success))
     return {error: "Mã hoặc phiên bản phiếu không hợp lệ."};
   const where = source && {

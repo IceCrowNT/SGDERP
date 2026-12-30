@@ -183,7 +183,7 @@ Các thao tác Word cần nguồn DOCX. Thẩm định lại dùng cùng bộ c�
 
 ## Giai đoạn 6 — Số hóa, đối chiếu và lưu trữ
 
-- [x] Kế toán phụ trách lưu trữ hoặc người được phân công nhập bản quét. ERP ghép trang với bộ đã ký nháy, hiển thị tiến độ theo nhóm AI và trả kết quả theo mức ưu tiên kèm vị trí từng trang. Trợ lý Hợp đồng so [từng cặp vùng ảnh](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky) bằng các phiên OpenAI độc lập. Chỉ dùng OCR cho cả bộ khi không kết nối được AI. Giữ riêng cảnh báo QR, ký nháy và vùng chưa rõ.
+- [x] Người lập được nhập bản quét của hồ sơ mình và xem kết quả. Kế toán vẫn có thể nhập hoặc giao nhập thay và nhận [hạn kiểm tra từ lần tải gần nhất](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01). ERP ghép trang với bộ đã ký nháy, hiển thị tiến độ theo nhóm AI và trả kết quả theo mức ưu tiên kèm vị trí từng trang. Trợ lý Hợp đồng so [từng cặp vùng ảnh](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#doi-chieu-ban-ky) bằng các phiên OpenAI độc lập. Chỉ dùng OCR cho cả bộ khi không kết nối được AI. Giữ riêng cảnh báo QR, ký nháy và vùng chưa rõ.
 - [x] Hiển thị hai bản cạnh nhau, chỉ rõ điều khoản, số tiền, ngày tháng khác nhau, trang thiếu và vùng không đọc được. Chọn trong ba nhóm Có thay đổi, Mờ hoặc không rõ và Nghi lỗi nhận dạng để xem điểm ưu tiên, lý do và độ tin cậy AI nếu có.
 
 | Nhóm | Điểm ưu tiên | Ví dụ |

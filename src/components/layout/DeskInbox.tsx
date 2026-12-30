@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, CalendarClock, ChevronRight, CircleAle
 import type { PersonalDesk } from "@/actions/personal-desk";
 import { empty } from "@/components/tasks/desk-row";
 import { Button } from "@/components/ui/button";
+import { DeskProgress } from "@/components/ui/desk-progress";
 import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,7 +13,7 @@ import { matchesSearchText } from "@/lib/search-text";
 import { formatCalendarDate, todayVietnam } from "@/lib/shared/date";
 import { cn } from "@/lib/utils";
 import { Count, DeskPagination, heading, panel } from "./DeskList";
-import { Distribution, Metrics, Shortcuts } from "./DeskOverview";
+import { Distribution, Metrics } from "./DeskOverview";
 import { ActionTag, DeskPreview } from "./DeskPreview";
 import { NavigationIcon, workIcons } from "./NavigationIcon";
 import { calendarRows, DeadlineCalendar } from "./PersonalCalendar";
@@ -53,7 +54,8 @@ export function DeskInbox({ data, rows, current, view, query, openInbox, failed 
   const trigger = useRef<HTMLButtonElement | null>(null);
   const { counts } = useMemo(() => calendarRows(rows), [rows]);
   const mine = view === "actionable" || view === "approve";
-  const updated = view === "draft" || view === "ended";
+  const finished = view === "ended" || view === "completed";
+  const updated = view === "draft" || finished;
   const activeMode = (!mine && mode === "action") || (updated && mode === "deadline") ? "list" : mode;
   const filter = view === "actionable" ? narrow : null;
   const day = filter && "date" in filter ? todayVietnam(filter.date) : "";
@@ -99,28 +101,32 @@ export function DeskInbox({ data, rows, current, view, query, openInbox, failed 
     setSelection(undefined);
     trigger.current?.focus({ preventScroll: true });
   }
-  const top = filters.filter(f => ["actionable", "following", "ended"].includes(f.key));
+  const top = [
+    { key: "all" as const, title: "Tất cả", count: undefined },
+    ...filters.filter(f => f.key === "actionable" || f.key === "ended"),
+  ];
   const active = filters.find(f => f.key === view);
   const sort = order ?? (activeMode === "deadline" ? "asc" : null);
   const SortIcon = sort === "asc" ? ArrowUp : sort === "desc" ? ArrowDown : ArrowUpDown;
-  const grid = cn("grid min-w-0 items-center gap-x-3 px-4", mine
+  const showAction = mine || view === "all";
+  const grid = cn("grid min-w-0 items-center gap-x-3 px-4", showAction
     ? "@[700px]:grid-cols-[minmax(0,1fr)_6.6rem_minmax(8.5rem,0.5fr)_9rem_1rem]"
     : "@[700px]:grid-cols-[minmax(0,1fr)_minmax(10rem,0.8fr)_9rem_1rem]");
-  return <div className="space-y-4" ref={ref}>
+  return <div className="@container/desk space-y-4" ref={ref}>
     <Metrics rows={rows} now={now} followingCount={filters.find(f => f.key === "following")?.count}
+      completedCount={filters.find(f => f.key === "completed")?.count}
       onPick={key => key === "today" || key === "late" ? pick("actionable", { due: key === "today" ? "Đến hạn hôm nay" : "Quá hạn" }) : pick(key)} />
-    <Shortcuts />
     <div className={cn("grid min-w-0 items-start gap-4", wide && "grid-cols-[minmax(0,7fr)_minmax(340px,3fr)]")}>
       <section ref={inbox} className={cn(panel, "@container overflow-hidden")} aria-label="Hộp việc cá nhân">
         <div className="flex flex-wrap items-center justify-between gap-x-3 border-b px-4">
           <h2 className={cn(heading, "py-3")}>Hộp việc của tôi</h2>
           <nav className="flex max-w-full gap-4 overflow-x-auto @max-[480px]:w-full @max-[480px]:justify-between @max-[480px]:gap-1" aria-label="Góc nhìn hộp việc">
             {top.map(f => <Button key={f.key} variant="ghost" aria-current={view === f.key ? "page" : undefined}
-              onClick={() => pick(f.key)} aria-label={f.title + " " + f.count}
+              onClick={() => pick(f.key)} aria-label={f.count === undefined ? f.title : f.title + " " + f.count}
               className={cn("h-11 gap-1 rounded-none border-b-2 px-0 text-xs @[480px]:gap-2 @[480px]:text-[13px] hover:bg-transparent @[700px]:h-14",
                 view === f.key ? "border-primary text-nav-selected" : "border-transparent text-muted-foreground")}>
-              <span className="@[480px]:hidden">{f.key === "actionable" ? "Cần xử lý" : f.key === "following" ? "Theo dõi" : "Đã kết thúc"}</span>
-              <span className="hidden @[480px]:inline">{f.title}</span><Count value={f.count} />
+              <span className="@[480px]:hidden">{f.key === "actionable" ? "Cần xử lý" : f.title}</span>
+              <span className="hidden @[480px]:inline">{f.title}</span>{f.count !== undefined && <Count value={f.count} />}
             </Button>)}
           </nav>
         </div>
@@ -152,18 +158,20 @@ export function DeskInbox({ data, rows, current, view, query, openInbox, failed 
           </div>
         </div>
         {(label || !top.some(f => f.key === view)) && <div className="px-4 pb-3">
-          <Button size="sm" variant="secondary" onClick={() => pick("actionable")}>{label || active?.title}<X /></Button>
+          <Button size="sm" variant="secondary" aria-label={`Bỏ lọc ${label || active?.title}`} onClick={() => pick("actionable")}>{label || active?.title}<X /></Button>
         </div>}
         <div className={cn(grid, "min-h-10 border-y bg-muted/60 text-[13px] font-medium text-muted-foreground @max-[700px]:py-1")}>
           <span className="hidden @[700px]:block">Công việc / Hồ sơ</span>
-          {mine && <span className="hidden @[700px]:block">Tác vụ</span>}
-          <span className="hidden @[700px]:block">{view === "ended" ? "Kết quả" : "Bước xử lý"}</span>
+          {showAction && <span className="hidden @[700px]:block">{view === "all" ? "Trách nhiệm" : "Tác vụ"}</span>}
+          <span className="hidden @[700px]:block">{finished ? "Kết quả" : view === "all" ? "Bước xử lý / Kết quả" : "Bước xử lý"}</span>
           <Button variant="ghost" size="sm" className="justify-start px-0 text-[13px]" onClick={() => { setOrder(sort === "asc" ? "desc" : "asc"); move(1); }}>
             {updated ? "Cập nhật" : "Thời hạn"}<SortIcon className="size-3.5" />
           </Button>
         </div>
         {!current ? !failed && <Skeleton className="m-3 h-36" /> : !visible.length ?
-          <p role="status" className="p-5 text-sm text-muted-foreground">{term || filter ? "Không có mục phù hợp." : empty[view]}</p> :
+          <p role="status" className="p-5 text-sm text-muted-foreground">{term || filter ? "Không có mục phù hợp." :
+            view === "all" ? "Hộp việc cá nhân đang trống." :
+            view === "completed" ? "Chưa có việc hoàn thành trong 30 ngày qua." : empty[view]}</p> :
           <ul>{visible.map(({ row, title, count }, i) => <li key={row.key} className="border-b">
             {title && title !== visible[i - 1]?.title && <h3 className="flex items-center gap-2 border-b bg-muted/30 px-4 py-2 text-sm font-semibold">{title}<Count value={count} /></h3>}
             <Button variant="ghost" aria-expanded={chosen === row}
@@ -175,11 +183,18 @@ export function DeskInbox({ data, rows, current, view, query, openInbox, failed 
                   <NavigationIcon {...workIcons[row.kind]} className="size-4" />{row.source}
                 </span>
               </span>
-              {mine && <span className="col-start-1 @[700px]:col-auto"><ActionTag row={row} /></span>}
-              <span className="col-start-1 text-[13px] @[700px]:col-auto">{row.steps.join(" · ") || "Chờ xác định bước xử lý"}</span>
+              {showAction && <span className="col-start-1 @[700px]:col-auto">
+                {row.view === "ended" || row.view === "following"
+                  ? <span className="text-xs font-medium text-muted-foreground">{row.view === "ended" ? "Đã kết thúc" : "Đã gửi"}</span>
+                  : <ActionTag row={row} />}
+              </span>}
+              <span className="col-start-1 min-w-0 text-[13px] @[700px]:col-auto">
+                {row.steps.join(" · ") || "Chờ xác định bước xử lý"}
+                <DeskProgress progress={row.progress} />
+              </span>
               <span className={cn("col-start-1 flex items-center gap-1.5 text-[13px] text-muted-foreground @[700px]:col-auto",
                 row.late ? "font-medium text-negative-ink" : !updated && deadlineGroup(row, now) === "Đến hạn hôm nay" && "font-medium text-warning-ink")}>
-                {row.late && <CircleAlert aria-hidden className="size-3.5" />}{row.when || "Chưa có hạn"}
+                {row.late && <CircleAlert aria-hidden className="size-3.5" />}{view === "all" && row.view === "ended" ? "—" : row.when || "Chưa có hạn"}
               </span>
               <ChevronRight aria-hidden className="col-start-2 row-start-1 text-muted-foreground @[700px]:col-auto @[700px]:row-auto" />
             </Button>
@@ -189,7 +204,7 @@ export function DeskInbox({ data, rows, current, view, query, openInbox, failed 
             {sorted.length} mục <span className="flex items-center gap-2"><PanelRight className="size-4" />{chosen ? "Nhấn Esc để đóng xem trước" : "Chọn một dòng để xem trước"}</span>
           </div>}
       </section>
-      {chosen && <DeskPreview row={chosen} view={view} wide={wide} close={close} />}
+      {chosen && <DeskPreview row={chosen} view={chosen.view} wide={wide} close={close} />}
       <div className={cn("grid min-w-0 gap-4", !wide && "sm:grid-cols-2", wide && chosen && "hidden")}>
         <Distribution rows={rows} onPick={action => pick("actionable", { action })} />
         <DeadlineCalendar compact now={now} counts={counts} month={month} setMonth={setMonth}

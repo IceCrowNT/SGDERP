@@ -7,14 +7,18 @@ import type { ContractRow } from "./contract";
 
 type Scope = Prisma.hop_dongWhereInput;
 
+export function isContractCreator(user: SessionUser, h: {tai_khoan_lap_id:number; nhan_su_lap_id:number}) {
+  return user.isActiveEmployee && user.contractActions?.includes("CREATE") === true &&
+    h.tai_khoan_lap_id === user.userId && h.nhan_su_lap_id === user.employeeId;
+}
+
 // Dùng sau khi lọc phạm vi đọc. Quyền sửa sổ không cấp quyền duyệt lưu.
 export function canEditContractRegister(user: SessionUser, h: {
   trang_thai: string; tep_luu_tru_id: number | null; tai_khoan_lap_id: number; nhan_su_lap_id: number;
 }) {
   if (h.trang_thai !== "HOAN_THANH" || !h.tep_luu_tru_id || !user.isActiveEmployee || !user.employeeId) return false;
   if (user.contractActions?.includes("ARCHIVE") || user.contractActions?.includes("MANAGE")) return true;
-  return h.tai_khoan_lap_id === user.userId && h.nhan_su_lap_id === user.employeeId &&
-    user.contractActions?.includes("CREATE") === true;
+  return isContractCreator(user, h);
 }
 
 // Chỉ gọi với hồ sơ đã lọc theo phạm vi đọc của người lập phụ lục.

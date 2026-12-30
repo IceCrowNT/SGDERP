@@ -66,7 +66,7 @@ export function useLegalWordMenu({data, turnId, busy, canStart, setWorking, onSa
           const link = document.createElement("a");
           link.href = url;
           const filename = response.headers.get("content-disposition")?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-          link.download = filename ? decodeURIComponent(filename) : `HD-${id}-${role}-v${version}.docx`;
+          link.download = filename ? decodeURIComponent(filename) : `HD-${id}-V${version}.docx`;
           link.click();
           window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch {

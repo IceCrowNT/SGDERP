@@ -143,6 +143,7 @@ export const tools = [
 export function canUse(s: SessionUser, job: AiJob, name: string) {
   if (!tools.some((tool) => tool.name === name)) return false;
   if (name.startsWith("prepare_") && job === "LOOKUP") return false;
+  if (name === "prepare_payment_draft") return hasPermission(s, "PAYMENT_CREATE", "MANAGE");
   return (
     !name.includes("accounting_sop") ||
     hasPermission(s, "ACCOUNTING_SOP", name.startsWith("prepare_") ? "MANAGE" : "VIEW")

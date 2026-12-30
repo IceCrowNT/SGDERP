@@ -14,6 +14,7 @@ import { getContractProgress, inactiveContractStep, type ContractProgress } from
 type Props = {
   data: ContractDetailData;
   viewingVersion: number;
+  viewingLabel?: string;
   children: ReactNode;
 };
 
@@ -59,7 +60,7 @@ function ExpandedProgressHeader({ data, progress }: { data: ContractDetailData; 
 const tabStyle = "h-10 px-2 text-xs data-[state=active]:text-transfer-ink @min-[22rem]:px-3.5 @min-[22rem]:text-sm md:h-8";
 const sizeStyle = "min-h-10 gap-1.5 text-xs has-[>svg]:px-1.5 @min-[22rem]:text-sm md:min-h-8";
 
-function ProgressViews({ data, viewingVersion, children, expanded, action }: Props & {
+function ProgressViews({ data, viewingVersion, viewingLabel, children, expanded, action }: Props & {
   expanded: boolean;
   action: ReactNode;
 }) {
@@ -76,7 +77,7 @@ function ProgressViews({ data, viewingVersion, children, expanded, action }: Pro
     <TabsContent value="diagram" className={cn("min-h-0 min-w-0 overflow-y-auto", !expanded && "pt-3")}>
       {expanded && <ExpandedProgressHeader data={data} progress={progress} />}
       {viewingVersion !== data.version && <p className="px-3 pb-3 text-xs text-muted-foreground @min-[25rem]:px-4">
-        Đang xem {viewingVersion ? contractVersionName(data, viewingVersion).toLowerCase()
+        Đang xem {viewingVersion ? (viewingLabel ?? contractVersionName(data, viewingVersion)).toLowerCase()
           : data.phase4?.stage === "external" ? "bản sau thương thảo chưa trình" : "bản bổ sung chưa trình"}.
         Sơ đồ hiển thị tiến độ của bản đã trình gần nhất.
       </p>}

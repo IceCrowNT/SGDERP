@@ -43,7 +43,7 @@ Mỗi chức năng có một nơi chính để quản lý; lối tắt từ nơi
 | Tài chính | Menu mở hồ sơ đề nghị, SOP theo quyền và nhà cung cấp. Hai bản mẫu Khách hàng và Dự án tạm ẩn khỏi menu, còn mở được từ liên kết cũ. | [Phạm vi bản mẫu](DEPARTMENT-DEMO-CHECKLIST.md) |
 | Nhân sự và 3D | Nhân sự chứa hồ sơ/cơ cấu; Bản đồ 3D là điểm vào cấp cao nhất, ngay sau Bàn làm việc | Bỏ nhóm Không gian làm việc; giữ LOCATIONS độc lập HR |
 | Quản trị hệ thống | `/system` tổng quan theo quyền; tài khoản, vai trò, vị trí, Quản trị AI và nhật ký. Bấm tên nhóm vào tổng quan, hover mở tác vụ; [plan sở hữu](SYSTEM-SETTINGS-CHECKLIST.md#dashboard-quản-trị) | Vị trí là danh mục nền; chỉ cần LOCATIONS, không yêu cầu quyền admin |
-| Dashboard / Bàn làm việc | Đã bỏ banner/card/biểu đồ/lối tắt lặp, đổi điểm vào thành Bàn làm việc | Trợ lý AI mở mặc định. Tab **Đến lượt tôi** tập hợp các mục cá nhân có thể xử lý từ Công việc, Quy trình, ĐNTT và Hợp đồng. [Bố cục và lộ trình](AI-ASSISTANT-CHECKLIST.md#đề-xuất-dashboard-là-không-gian-làm-việc-với-agent--17112026) đã kiểm chứng đợt 1 |
+| Dashboard / Bàn làm việc | [Tổng hợp](PROFILE-DASHBOARD-CHECKLIST.md#đến-lượt-tôi-trên-bàn-làm-việc) mở mặc định | Hộp việc cá nhân, Trợ lý AI theo quyền và Lịch cá nhân |
 | Công việc | Bấm tên phân hệ mở tổng quan. Menu con dẫn thẳng tới việc cá nhân và việc phòng ban. | [Quyền và cách đọc số liệu](TASK-MANAGEMENT-CHECKLIST.md#a3-giao-diện-và-form) |
 
 Đợt 18/11 áp dụng đánh giá khung chung đã được người phụ trách duyệt. Chưa phải kiểm toán UX toàn ứng dụng hoặc nghiệm thu bố cục riêng từng phân hệ.

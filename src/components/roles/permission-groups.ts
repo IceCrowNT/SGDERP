@@ -31,9 +31,11 @@ type Grants = Pick<RoleInput, ActionField> & {
 
 const sections = {
   HR: "Nhân sự",
+  HR_LEAVE: "Nhân sự",
   ASSETS: "Tài sản & vật tư",
   INVENTORY: "Tài sản & vật tư",
-  ACCOUNTING_REQUEST: "Kế toán",
+  PAYMENT_CREATE: "Kế toán",
+  PAYMENT_VIEW_ALL: "Kế toán",
   ACCOUNTING_SOP: "Kế toán",
   SUPPLIERS: "Kế toán",
   PAYMENT_ACCOUNTANT: "Kế toán",
@@ -169,13 +171,13 @@ export function currentLevel(
   return row.module.levels.some((option) => option === level) ? level : "NONE";
 }
 
-export function isApproval(row: PermissionRow) {
+export function isPaymentPermission(row: PermissionRow) {
   return row.type === "module" && row.module.code.startsWith("PAYMENT_");
 }
 
 export function levelText(row: PermissionRow, level: PermissionLevel) {
   if (level === "NONE") return "Không cấp";
-  if (row.type === "action" || isApproval(row)) return "Cấp";
+  if (row.type === "action" || isPaymentPermission(row)) return "Cấp";
   return row.id === "DOCUMENT_COLLAB" && level === "MANAGE"
     ? "Chỉnh sửa"
     : LEVEL_LABELS[level];

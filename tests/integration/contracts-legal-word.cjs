@@ -43,8 +43,8 @@ module.exports = function registerLegalWordTests({
     form.set("file", new File([bytes], "Pháp chế đã sửa.docx", { type: contractWordType }));
     return actor.as(() => uploadLegalWord({ ...input(h), ...extra }, form));
   };
-  const getFile = (actor, id, fileId) => actor.as(() =>
-    download(new Request("http://app.test/file"), {
+  const getFile = (actor, id, fileId, query = "") => actor.as(() =>
+    download(new Request("http://app.test/file" + query), {
       params: Promise.resolve({ contractId: String(id), fileId: String(fileId) }),
     }));
   async function readWord(actor, id, fileId) {
@@ -95,6 +95,46 @@ module.exports = function registerLegalWordTests({
     assert.deepEqual([change.anchor.quote, change.replacement], ["30", String(days)]);
     assert.equal(change.after?.[0].page, 1);
   }
+
+  test("HĐ-26 tên theo người sửa, cấp chỉ duyệt và xem lại cùng tệp sau chốt", async () => {
+    const {direct, head, legal, chief, accounting} = await appraisalSetup();
+    const id = await submitWord(direct);
+    ok(await decide(head,await detail(head,id)));
+    const before = await detail(legal,id);
+    const original = before.versions[0].name;
+    const name = suffix => original.replace(/\.docx$/i, suffix);
+    async function filename(actor,fileId,query) {
+      const res = await getFile(actor,id,fileId,query);
+      assert.equal(res.status,200);
+      return decodeURIComponent(res.headers.get("content-disposition").split("''")[1]);
+    }
+    const issued = ok(await issue(legal,before));
+    assert.equal(await filename(legal,issued.fileId),name("-V1-Soan-thao.docx"));
+    const clean = await changeDays(await readWord(legal,id,issued.fileId),45);
+    ok(await upload(legal,await detail(legal,id),clean));
+    const own = await detail(legal,id);
+    assert.equal(own.legalWord.draftLabel,"Bản Pháp chế · Nháp");
+    ok(await decide(legal,own));
+    for (const actor of [chief,accounting]) {
+      const h = await detail(actor,id);
+      assert.equal(h.versions.length,1);
+      assert.equal(h.legalWord.draftLabel,"Bản Pháp chế");
+      assert.equal(h.legalWord.draft.name,name("-V1-Phap-che.docx"));
+      const copy = ok(await issue(actor,h));
+      assert.equal(await filename(actor,copy.fileId),h.legalWord.draft.name);
+      assert.equal(await filename(actor,h.legalWord.draft.pdfId),name("-V1-Phap-che.pdf"));
+      ok(await decide(actor,await detail(actor,id)));
+    }
+    const done = await detail(direct,id);
+    const [v2,v1] = done.versions;
+    assert.equal(v1.name,original);
+    assert.equal(v1.legalWord.draft.sourceId,v2.sourceId);
+    assert.equal(await filename(direct,v2.sourceId),name("-V2-Hoan-thanh-tham-dinh.docx"));
+    const context = "?review=" + v1.legalWord.history.turnId;
+    assert.equal(await filename(direct,v2.sourceId,context),name("-V1-Phap-che.docx"));
+    assert.equal(await filename(direct,v2.pdfId,context+"&preview=1"),name("-V1-Phap-che.pdf"));
+    assert.equal((await getFile(direct,id,v2.sourceId,"?review=0")).status,404);
+  });
 
   test("HĐ-26 Pháp chế nhận đủ hai sửa của Ban QLDA, nộp sửa thường và Track Changes trong cùng một tệp", async () => {
     const { account, direct, dept, legal, second, reader, assistant, chief } = await appraisalSetup();
@@ -178,7 +218,7 @@ module.exports = function registerLegalWordTests({
     const { fileId } = ok(await issue(legal, group));
     const issued = await detail(legal, id);
     assert.equal(issued.legalWord.issued.sourceId, fileId);
-    assert.equal(issued.legalWord.issued.name, original.name.replace(/\.docx$/, "-V1-Phap-che.docx"));
+    assert.equal(issued.legalWord.issued.name, original.name.replace(/\.docx$/, "-V1-Truong-phong.docx"));
     assert.equal(issued.fileCount,group.fileCount+1);
     assert.equal(issued.legalWord.issued.pdfId,original.pdfId);
     assert.notEqual(fileId, original.sourceId);

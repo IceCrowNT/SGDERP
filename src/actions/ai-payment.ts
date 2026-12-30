@@ -18,7 +18,7 @@ export async function openPaymentExtension(input: unknown) {
     if (data.mode === "draft" && result?.id) {
       const detail = await getPaymentRequest(result.id);
       if (!detail) return { type: "error" as const, message: "Phiếu đã lưu không còn trong phạm vi bạn được xem." };
-      const context = detail.isOwner && editablePayment(detail.status) ? await getPaymentRequestFormContext() : null;
+      const context = detail.isOwner && editablePayment(detail.status) ? await getPaymentRequestFormContext(detail.id) : null;
       return { type: "savedDraft" as const, result, detail, context };
     }
     if (result) return { type: "result" as const, result };

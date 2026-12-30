@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Building2, CircleHelp, ContactRound, Target, UserCheck, UserMinus, Users } from "lucide-react";
+import { ArrowRight, Building2, CalendarDays, CircleHelp, ContactRound, Target, UserCheck, UserMinus, Users } from "lucide-react";
 import { getSession, hasPermission } from "@/lib/auth";
 import { getHrOverviewData } from "@/lib/hr-overview";
 import { EmptyPanel } from "@/components/ui/feature-overview";
@@ -12,6 +12,8 @@ export const metadata: Metadata = { title: "Tổng quan nhân sự | SDG ERP" };
 export default async function HrPage() {
   const session = await getSession();
   if (!session) redirect("/login");
+  const canManageLeave = hasPermission(session, "HR_LEAVE", "MANAGE");
+  if (canManageLeave && !hasPermission(session, "HR")) redirect("/hr/leave");
   if (!hasPermission(session, "HR")) return <EmptyPanel title="Không thể truy cập tổng quan nhân sự" description="Bạn chưa được cấp quyền xem nhân sự." />;
   const { totals, departmentCount, rows, unassigned } = await getHrOverviewData(session.companyId);
   const maxCount = Math.max(1, ...rows.map(r => r.count));
@@ -43,6 +45,7 @@ export default async function HrPage() {
         {[
           { href: "/employees", name: "Hồ sơ nhân sự", description: "Tra cứu người, thông tin và tình trạng làm việc.", icon: ContactRound },
           { href: "/departments", name: "Cơ cấu phòng ban", description: "Xem đơn vị, bộ phận và người phụ trách.", icon: Building2 },
+          ...(canManageLeave ? [{ href: "/hr/leave", name: "Quản lý nghỉ phép", description: "Cập nhật ngày vào làm, theo dõi phép năm và xuất Excel.", icon: CalendarDays }] : []),
           { href: "/hr#kpi", name: "KPI nhân sự · Bản mẫu", description: "Xem bố cục đánh giá và chỉ tiêu bằng dữ liệu minh họa.", icon: Target },
         ].map(item => <Link key={item.href} href={item.href} className="group block rounded-xl border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-ring">
           <div className="flex items-center justify-between"><item.icon aria-hidden="true" className="size-6 text-primary" /><ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" /></div>

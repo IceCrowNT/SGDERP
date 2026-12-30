@@ -36,10 +36,10 @@ type EmbeddedEditor = {
   onBusy: (busy: boolean) => void;
   onReload?: () => void;
 };
-export function PaymentRequestEditor({ context, detail, deskHref, chat, embedded }: {
+export function PaymentRequestEditor({ context, detail, returnHref, chat, embedded }: {
   context: PaymentRequestFormContext;
   detail?: PaymentRequestDetail;
-  deskHref?: string;
+  returnHref?: string;
   chat?: ChatDraft;
   embedded?: EmbeddedEditor;
 }) {
@@ -271,7 +271,7 @@ export function PaymentRequestEditor({ context, detail, deskHref, chat, embedded
       if (embedded) { embedded.onSaved(); return; }
       const query = new URLSearchParams();
       if (nextAction === "preview") query.set("view", "review");
-      if (deskHref) query.set("returnTo", deskHref);
+      if (returnHref) query.set("returnTo", returnHref);
       router.replace(paymentRequestsPath + "/" + cursor.id + (query.size ? "?" + query : ""));
       router.refresh();
     } catch {

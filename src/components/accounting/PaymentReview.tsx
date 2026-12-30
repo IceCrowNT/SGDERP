@@ -22,7 +22,7 @@ type EmbeddedReview = {
   onReload: () => void;
 };
 
-export function PaymentReview({ detail: r, deskHref, embedded }: { detail: PaymentRequestDetail; deskHref?: string; embedded?: EmbeddedReview }) {
+export function PaymentReview({ detail: r, returnHref, embedded }: { detail: PaymentRequestDetail; returnHref?: string; embedded?: EmbeddedReview }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const lock = useRef(false);
@@ -56,7 +56,7 @@ export function PaymentReview({ detail: r, deskHref, embedded }: { detail: Payme
         }
         if (embedded) embedded.onDecided();
         else {
-          router.replace(deskHref ?? ("/accounting/requests/" + r.id));
+          router.replace(returnHref ?? ("/accounting/requests/" + r.id));
           router.refresh();
         }
       } catch {
@@ -112,7 +112,7 @@ export function PaymentReview({ detail: r, deskHref, embedded }: { detail: Payme
             {embedded ? <Button type="button" variant="outline" onClick={embedded.onEdit} disabled={busy || embedded.disabled}>
               Chỉnh sửa
             </Button> : <Button variant="outline" asChild>
-              <Link href={"/accounting/requests/" + r.id + (deskHref ? "?returnTo=" + encodeURIComponent(deskHref) : "")}>
+              <Link href={"/accounting/requests/" + r.id + (returnHref ? "?returnTo=" + encodeURIComponent(returnHref) : "")}>
                 Quay lại chỉnh sửa
               </Link>
             </Button>}

@@ -4,12 +4,14 @@ export type PermissionLevel = "NONE" | "VIEW" | "MANAGE";
 
 // Only functions whose server guards are implemented belong in this matrix.
 export const ROLE_MODULES = [
+  { code: "HR_LEAVE", label: "Quản lý nghỉ phép", description: "Cập nhật ngày vào làm, ngày nghỉ và xuất báo cáo phép trong công ty", levels: ["NONE", "MANAGE"] },
   { code: "SUPPLIERS", label: "Quản lý nhà cung cấp", description: "Cập nhật thông tin và tài khoản ngân hàng của nhà cung cấp", levels: ["NONE", "MANAGE"] },
+  { code: "PAYMENT_CREATE", label: "Tạo ĐNTT", description: "Lập đề nghị thanh toán mới", levels: ["NONE", "MANAGE"] },
   { code: "PAYMENT_ACCOUNTANT", label: "Duyệt ĐNTT · Kế toán", description: "Duyệt hoặc trả bổ sung ở bước Kế toán", levels: ["NONE", "MANAGE"] },
   { code: "PAYMENT_CHIEF", label: "Duyệt ĐNTT · Kế toán trưởng", description: "Duyệt hoặc trả bổ sung ở bước Kế toán trưởng", levels: ["NONE", "MANAGE"] },
   { code: "PAYMENT_CFO", label: "Duyệt ĐNTT · Giám Đốc Tài Chính", description: "Duyệt hoặc trả bổ sung ở bước Giám Đốc Tài Chính", levels: ["NONE", "MANAGE"] },
   { code: "PAYMENT_DIRECTOR", label: "Duyệt ĐNTT · Tổng Giám Đốc", description: "Duyệt hoặc trả bổ sung ở bước Tổng Giám Đốc", levels: ["NONE", "MANAGE"] },
-  { code: "ACCOUNTING_REQUEST", label: "Tiếp nhận đề nghị thanh toán", description: "Xem hồ sơ đã gửi đến kế toán trong công ty", levels: ["NONE", "VIEW"] },
+  { code: "PAYMENT_VIEW_ALL", label: "Xem toàn bộ ĐNTT", description: "Xem mọi phiếu đã trình và chứng từ trong công ty", levels: ["NONE", "VIEW"] },
   { code: "ACCOUNTING_SOP", label: "SOP kế toán", description: "Bộ mẫu và danh mục chứng từ của Kế toán", levels: ["NONE", "VIEW", "MANAGE"] },
   { code: "DOCUMENT_COLLAB", label: "Cộng tác tài liệu phòng", description: "Kết hợp quyền Xem tài liệu để đăng và chỉnh sửa trong phòng hiện tại", levels: ["NONE", "MANAGE"] },
   { code: "DOCUMENTS", label: "Tài liệu", description: "Tra cứu thư viện công ty, phòng hiện tại và cá nhân", levels: ["NONE", "VIEW", "MANAGE"] },

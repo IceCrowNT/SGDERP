@@ -406,10 +406,10 @@ export async function getAnnualWorkList(
 }
 
 // Lịch cá nhân cần cả các hạn ở trang sau. Những góc nhìn khác chỉ cần tổng số.
-export async function getAnnualDeskWork(includeRows: boolean): Promise<AnnualResult<AnnualWorkList>> {
-  const parsed = z.boolean().safeParse(includeRows);
+export async function getAnnualDeskWork(includeRows: boolean, completed = false): Promise<AnnualResult<AnnualWorkList>> {
+  const parsed = z.object({ includeRows: z.boolean(), completed: z.boolean() }).safeParse({ includeRows, completed });
   if (!parsed.success) return { success: false, message: "Bộ lọc không hợp lệ." };
-  return annualWorkList("mine", { state: "open" }, parsed.data ? "all" : "count");
+  return annualWorkList("mine", { state: parsed.data.completed ? "done" : "open" }, parsed.data.includeRows ? "all" : "count");
 }
 
 function annualWorkList(
@@ -444,10 +444,21 @@ function annualWorkList(
       deleted_at: null,
       AND: constraints,
     };
+    // Chỉ giới hạn 30 ngày trên Bàn làm việc. Danh sách của phân hệ vẫn xem được cả năm.
+    const recent = { hoan_thanh_luc: { gte: new Date(Date.now() - 30 * 86_400_000) } };
+    if (output !== "page" && state === "done") Object.assign(where, recent);
     const total = await tx.muc_ke_hoach.count({ where });
+    const deskCounts = output === "page" ? {} : state === "done" ? {
+      completedTotal: total,
+      openTotal: await tx.muc_ke_hoach.count({ where: { ...personalAnnualScope(a),
+        OR: [{ trang_thai: null }, { trang_thai: { not: "HOAN_THANH" } }] } }),
+    } : {
+      openTotal: total,
+      completedTotal: await tx.muc_ke_hoach.count({ where: { ...personalAnnualScope(a), trang_thai: "HOAN_THANH", ...recent } }),
+    };
     const pageSize = output === "page" ? 25 : Math.max(1, total),
       page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)));
-    if (output === "count") return { page, pageSize, total, rows: [] };
+    if (output === "count") return { page, pageSize, total, ...deskCounts, rows: [] };
     const rows = await tx.muc_ke_hoach.findMany({
       where,
       skip: (page - 1) * pageSize,
@@ -458,6 +469,7 @@ function annualWorkList(
         tieu_de: true,
         trang_thai: true,
         han_hoan_thanh: true,
+        hoan_thanh_luc: true,
         muc_cha: { select: { tieu_de: true } },
         ke_hoach: { select: summarySelect },
         nguoi_thuc_hien: {
@@ -478,7 +490,9 @@ function annualWorkList(
       page,
       pageSize,
       total,
+      ...deskCounts,
       rows: rows.map((i) => ({
+        ...(output !== "page" && { completedAt: i.hoan_thanh_luc?.getTime() ?? null }),
         id: i.id,
         title: i.tieu_de,
         status: i.trang_thai,

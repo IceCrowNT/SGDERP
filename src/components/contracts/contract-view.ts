@@ -12,14 +12,10 @@ export function ownsReviewDraft(word?: LegalWordView) {
 }
 
 export function reviewWordName(word: LegalWordView) {
-  return "Bản " + (word.role ?? "Pháp chế") + (ownsReviewDraft(word) ? " · Nháp" : "");
+  return word.draftLabel ?? word.draft?.label ?? "Bản thẩm định";
 }
 
-type ReviewTurn = Pick<ContractDetailData["history"][number],
-  "id" | "version" | "round" | "stepCode" | "outcomeCode" | "role">;
-
-export function reviewWordEntries(legal: LegalWordView | undefined, history: readonly ReviewTurn[],
-  version: number, submittedPdfId: number, versionName: string) {
+export function reviewWordEntries(legal: LegalWordView | undefined, submittedPdfId: number) {
   const copies = reviewWordCopies(legal);
   // Bản cấp lại đúng PDF trước đó chỉ có một dòng. Vẫn giữ cả cặp cho thẻ Thay đổi.
   const seen = new Set([submittedPdfId]);
@@ -29,17 +25,7 @@ export function reviewWordEntries(legal: LegalWordView | undefined, history: rea
     const draft = {kind:"draft" as const, reviewPdfId:word.draft.pdfId, pdfId:word.draft.pdfId, name:reviewWordName(word)};
     if (!word.issued || seen.has(word.issued.pdfId)) return [draft];
     seen.add(word.issued.pdfId);
-    // Lịch sử xếp theo ID giảm dần. Chỉ lấy quyết định thực tế trong cùng bản và đợt,
-    // bỏ qua các lần giao lại và thu hồi. Đợt thẩm định lại có thể bắt đầu ở Kế toán.
-    const source = word.history;
-    const prior = source && history.find(t => t.version === version && t.round === source.round &&
-      t.id < source.turnId && (t.outcomeCode === "DONG_Y" || t.outcomeCode === "TU_DUYET") &&
-      t.stepCode !== "DUYET_DONG_THOI");
-    let name = prior ? "Bản " + prior.role : versionName;
-    const role = word.role ?? "Pháp chế";
-    if (word.issuedWithOwnEdits) name += " · Có sửa của " + role;
-    else if (prior && copies.some(c => c.history?.turnId === prior.id)) name += " · Đã gộp chỉnh sửa";
-    else if (!prior) name = "Bản trước khi " + role + " sửa";
+    const name = word.issued.label ?? "Bản trước khi sửa";
     return [draft, {kind:"issued" as const, reviewPdfId:word.draft.pdfId, pdfId:word.issued.pdfId, name}];
   });
 }

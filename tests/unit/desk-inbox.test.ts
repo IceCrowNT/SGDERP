@@ -10,7 +10,7 @@ function ticketPage(total: number, page: number, available = true): DashboardInb
   const offset = (current - 1) * 10;
   return {
     filters: [{ key: "actionable", title: "Cần tôi xử lý", count: total },
-      { key: "following", title: "Tôi đang theo dõi", count: 0 }],
+      { key: "following", title: "Việc khởi tạo", count: 0 }],
     view: "actionable", current, pages, total, available, canCreate: false, workflow: false, now: 1,
     rows: Array.from({ length: Math.min(10, total - offset) }, (_, i) => ({
       id: offset + i + 1, kind: "task", title: "Ticket", deadline: null, steps: [], updated: 1,

@@ -35,7 +35,7 @@ import {
   groups,
   rows,
   groupHints,
-  isApproval,
+  isPaymentPermission,
   levelText,
   permissionChanges,
   rowHelp,
@@ -59,7 +59,8 @@ function PermissionControl({
 }) {
   const title = row.id + "-title";
   const help = row.id + "-help";
-  if (row.type === "action" || isApproval(row)) {
+  if (row.type === "action" || isPaymentPermission(row)) {
+    const grantedLevel = row.type === "module" ? row.module.levels[1] : "MANAGE";
     return (
       <FormField
         control={control}
@@ -73,7 +74,7 @@ function PermissionControl({
           const checked =
             row.type === "action"
               ? choices.includes(row.action)
-              : field.value === "MANAGE";
+              : field.value === grantedLevel;
           return (
             <label className="flex min-h-10 cursor-pointer items-start gap-3">
               <Checkbox
@@ -83,7 +84,7 @@ function PermissionControl({
                 aria-describedby={help}
                 onCheckedChange={(next) => {
                   if (row.type === "module")
-                    field.onChange(next ? "MANAGE" : "NONE");
+                    field.onChange(next ? grantedLevel : "NONE");
                   else
                     field.onChange(
                       next
@@ -200,8 +201,10 @@ export function RoleEditor({
         role?.permissions.PAYMENT_CFO === "MANAGE" ? "MANAGE" : "NONE",
       PAYMENT_DIRECTOR:
         role?.permissions.PAYMENT_DIRECTOR === "MANAGE" ? "MANAGE" : "NONE",
-      ACCOUNTING_REQUEST:
-        role?.permissions.ACCOUNTING_REQUEST === "VIEW" ? "VIEW" : "NONE",
+      PAYMENT_CREATE:
+        role?.permissions.PAYMENT_CREATE === "MANAGE" ? "MANAGE" : "NONE",
+      PAYMENT_VIEW_ALL:
+        role?.permissions.PAYMENT_VIEW_ALL === "VIEW" ? "VIEW" : "NONE",
       ACCOUNTING_SOP: role?.permissions.ACCOUNTING_SOP ?? "NONE",
       ASSETS: role?.permissions.ASSETS ?? "NONE",
       DOCUMENT_COLLAB:
@@ -210,6 +213,7 @@ export function RoleEditor({
       INVENTORY: role?.permissions.INVENTORY ?? "NONE",
       LOCATIONS: role?.permissions.LOCATIONS ?? "NONE",
       HR: role?.permissions.HR ?? "NONE",
+      HR_LEAVE: role?.permissions.HR_LEAVE === "MANAGE" ? "MANAGE" : "NONE",
       ACCOUNTS: role?.permissions.ACCOUNTS === "MANAGE" ? "MANAGE" : "NONE",
       ROLES: role?.permissions.ROLES ?? "NONE",
       AUDIT: role?.permissions.AUDIT === "VIEW" ? "VIEW" : "NONE",

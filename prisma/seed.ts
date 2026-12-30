@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { bootstrapHrFinal } from "./bootstrap-hr-final";
+import { defaultRole } from "../src/lib/account-defaults";
 import { CONTRACT_ACTIONS, CONTRACT_LABELS } from "../src/lib/role-catalog";
 
 const prisma = new PrismaClient();
@@ -25,7 +26,6 @@ async function main() {
 
   // 2. Chỉ khởi tạo bộ vai trò tối thiểu; vai trò nghiệp vụ tùy chỉnh tại /roles.
   const roleDefs = [
-    { code: "DEFAULT", name: "Nhân viên cơ bản", description: "Dashboard cá nhân, hồ sơ của tôi và đổi mật khẩu", isSystem: true },
     {
       code: "ADMIN",
       name: "Quản trị hệ thống",
@@ -51,7 +51,7 @@ async function main() {
     const existing = await prisma.vai_tro.findUnique({
       where: { company_id_ma_vai_tro: { company_id: company.id, ma_vai_tro: r.code } },
     });
-    if (!existing && !bootstrapRoles && r.code !== "DEFAULT") continue;
+    if (!existing && !bootstrapRoles) continue;
     const role = await prisma.vai_tro.upsert({
       where: {
         company_id_ma_vai_tro: {
@@ -70,9 +70,6 @@ async function main() {
     });
     roleMap[r.code] = role.id;
   }
-  console.log(
-    `✅ Đã khởi tạo ${Object.keys(roleMap).length} Nhóm Vai Trò (Roles).`,
-  );
 
   // 3. Tạo Danh mục Quyền cơ bản (Permissions)
   const permissionDefs = [
@@ -85,7 +82,8 @@ async function main() {
     { module: "PAYMENT_CHIEF", action: "MANAGE", name: "Duyệt ĐNTT · Kế toán trưởng", scope: "ALL" },
     { module: "PAYMENT_CFO", action: "MANAGE", name: "Duyệt ĐNTT · Giám Đốc Tài Chính", scope: "ALL" },
     { module: "PAYMENT_DIRECTOR", action: "MANAGE", name: "Duyệt ĐNTT · Tổng Giám Đốc", scope: "ALL" },
-    { module: "ACCOUNTING_REQUEST", action: "VIEW", name: "Tiếp nhận đề nghị thanh toán", scope: "ALL" },
+    { module: "PAYMENT_CREATE", action: "MANAGE", name: "Tạo ĐNTT", scope: "ALL" },
+    { module: "PAYMENT_VIEW_ALL", action: "VIEW", name: "Xem toàn bộ ĐNTT", scope: "ALL" },
     { module: "ACCOUNTING_SOP", action: "VIEW", name: "Xem SOP kế toán", scope: "ALL" },
     { module: "ACCOUNTING_SOP", action: "MANAGE", name: "Quản lý SOP kế toán", scope: "ALL" },
     ...[
@@ -112,6 +110,7 @@ async function main() {
     { module: "ROLES", action: "MANAGE", name: "Quản lý vai trò và phân quyền", scope: "ALL" },
     { module: "AUDIT", action: "VIEW", name: "Xem nhật ký hoạt động", scope: "ALL" },
     { module: "HR", action: "VIEW", name: "Xem danh bạ nhân sự", scope: "ALL" },
+    { module: "HR_LEAVE", action: "MANAGE", name: "Quản lý nghỉ phép", scope: "ALL" },
     {
       module: "HR",
       action: "MANAGE",
@@ -152,6 +151,10 @@ async function main() {
   );
 
   // 4. Liên kết Quyền với Vai Trò (RolePermission)
+  roleMap.DEFAULT = await defaultRole(prisma, company.id);
+  console.log(
+    `✅ Đã khởi tạo ${Object.keys(roleMap).length} Nhóm Vai Trò (Roles).`,
+  );
   const rolePermMappings: Record<string, string[]> = {
     ADMIN: ["ACCOUNTS:MANAGE", "ROLES:MANAGE", "AUDIT:VIEW", "HR:MANAGE"],
     HR_MANAGER: ["HR:MANAGE"],

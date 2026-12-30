@@ -4,6 +4,11 @@ import { Badge, statusColors } from "@/components/ui/badge";
 import { editablePayment, paymentSigners, paymentStatusLabels, type PaymentRequestDetail, type PaymentRequestStatus } from "@/lib/payment-request";
 
 export const paymentRequestsPath = "/accounting/requests";
+export const paymentListPaths = {
+  mine: paymentRequestsPath,
+  received: paymentRequestsPath + "?view=received",
+  submitted: paymentRequestsPath + "?view=submitted",
+};
 
 type Progress = Pick<PaymentRequestDetail, "status" | "authorName"> &
   Partial<Pick<PaymentRequestDetail, "submittedAt" | "createdAt" | "decisions" | "submissionCount">>;
@@ -37,10 +42,10 @@ function PaymentRequestSteps({ progress }: { progress: Progress }) {
   </ol>;
 }
 
-export function PaymentRequestLayout({ current, deskHref, received = false, progress, children }: {
+export function PaymentRequestLayout({ current, deskHref, listHref = paymentRequestsPath, progress, children }: {
   current?: string;
   deskHref?: string;
-  received?: boolean;
+  listHref?: string;
   progress?: Progress;
   children: React.ReactNode;
 }) {
@@ -51,7 +56,7 @@ export function PaymentRequestLayout({ current, deskHref, received = false, prog
       </Link>
       <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
       {current ? <>
-        <Link className="inline-flex min-h-10 items-center text-muted-foreground hover:underline sm:min-h-9" href={received ? paymentRequestsPath + "?view=received" : paymentRequestsPath}>Đề nghị thanh toán</Link>
+        <Link className="inline-flex min-h-10 items-center text-muted-foreground hover:underline sm:min-h-9" href={listHref}>Đề nghị thanh toán</Link>
         <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <span aria-current="page">{current}</span>
       </> : <span aria-current="page">Đề nghị thanh toán</span>}

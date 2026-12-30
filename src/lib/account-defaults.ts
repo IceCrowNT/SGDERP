@@ -20,6 +20,12 @@ export async function defaultRole(
       ten_vai_tro: "Nhân viên cơ bản",
       la_vai_tro_he_thong: true,
       mo_ta: "Dashboard cá nhân, hồ sơ của tôi và đổi mật khẩu.",
+      // Chỉ gán khi tạo vai trò, tránh cấp lại quyền mà quản trị viên đã gỡ.
+      danh_sach_quyen: {
+        create: {
+          quyen: { connect: { phan_he_hanh_dong: { phan_he: "PAYMENT_CREATE", hanh_dong: "MANAGE" } } },
+        },
+      },
     },
     select: { id: true },
   });

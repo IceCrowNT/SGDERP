@@ -1,5 +1,9 @@
 # Từ điển dữ liệu — PostgreSQL và Prisma Studio
 
+## Phép năm
+
+`chung.phep_nam_nhan_su` lưu các ngày nghỉ theo nhân sự và năm, dùng ngày vào làm từ `chung.nhan_su`. [Các cột và cách tính](plans/HR-ATTENDANCE-CHECKLIST.md#db-don-nghi).
+
 ## Hợp đồng PC01
 
 Schema `hop_dong` có tám bảng, 126 cột, gồm [liên kết phụ lục phát sinh](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#liên-kết-cha-và-phụ-lục) và [cấu hình, hạn từng bước và các lần nhắc](THIET-KE-HAN-VA-NHAC-VIEC-HD21.md). [Từ điển từng trường, khóa liên kết, trạng thái và sơ đồ](THIET-KE-HOP-DONG.md) · [Kế hoạch và kiểm chứng](plans/CONTRACT-MANAGEMENT-CHECKLIST.md#thiết-kế-db-cần-giữ).

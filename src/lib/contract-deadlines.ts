@@ -17,6 +17,7 @@ export const deadlineSteps = [
   { key: "LAI_KE_TOAN_TRUONG", group: reassess, label: "Kế toán trưởng", days: 2 },
   { key: "LAI_TRUONG_PHONG_KE_TOAN", group: reassess, label: "Trưởng phòng Kế toán", days: 2 },
   { key: "DUYET_DONG_THOI", group: "Duyệt đồng thời", label: "Hạn chung cho bốn vai trò", days: 1 },
+  { key: "CHO_LUU_TRU", group: "Lưu trữ", label: "Kiểm tra bản quét", days: 2 },
 ] as const;
 
 export type DeadlineKey = (typeof deadlineSteps)[number]["key"];
@@ -33,6 +34,8 @@ export const defaultDeadlineDays = deadlineDaysSchema.parse(
 );
 
 export function deadlineKey(step: string, role: string) {
+  // Hạn kiểm tra mở khi nhập tệp, không mở lúc giao người khác quét.
+  if (step === "CHO_LUU_TRU" && role !== "VAN_THU") return;
   const code = step === "THAM_DINH_LAI" ? "LAI_" + role : step;
   return deadlineSteps.find(item => item.key === code)?.key;
 }

@@ -4,7 +4,7 @@ import { getVisibleMenuGroups, matchesRoute, getPageContext, menuGroups } from "
 import { workIcons } from "../../src/components/layout/NavigationIcon";
 import type { DeskInbox } from "../../src/components/tasks/desk-inbox";
 import { annualNotificationHref, noticeHref, notificationReturnHref } from "../../src/lib/notification-navigation";
-import { annualReturnHref, dashboardOrigin, dashboardReturnHref, isDashboardTab, recognizedReturnHref, returnLabel } from "../../src/lib/return-navigation";
+import { annualReturnHref, dashboardOrigin, dashboardReturnHref, dashboardSection, isDashboardTab, recognizedReturnHref, returnLabel } from "../../src/lib/return-navigation";
 import { contractBackHref } from "../../src/lib/validations/contract";
 import { systemAccess } from "../../src/lib/system-access";
 import type { SessionUser } from "../../src/lib/auth";
@@ -12,6 +12,20 @@ import type { SessionUser } from "../../src/lib/auth";
 const base: SessionUser = { userId: 1, username: "test", fullName: "Test", employeeCode: "", companyId: 1, roleCodes: [], permissions: {} };
 const paths = (session: SessionUser) => getVisibleMenuGroups(session).flatMap(g => g.items.map(i => i.href));
 const permissionGatedPaths = (session: SessionUser) => paths(session).filter(path => !path.startsWith("/demo/") && !["/accounting/requests", "/accounting/suppliers"].includes(path));
+
+test("Bàn làm việc mở Tổng hợp và giữ liên kết tới lịch, hội thoại và hồ sơ", () => {
+  for (const query of ["", "desk=work&aiChat=1", "desk=overview", "desk=inbox", "desk=unknown", "view=draft&aiChat=1"]) {
+    assert.equal(dashboardSection(new URLSearchParams(query), true), "work", query);
+  }
+  for (const query of ["desk=ai", "desk=quick", "aiChat=new", "aiChat=2", "aiWork=8", "aiTask=9"]) {
+    assert.equal(dashboardSection(new URLSearchParams(query), true), "ai", query);
+    assert.equal(dashboardSection(new URLSearchParams(query), false), "work", query);
+  }
+  for (const hasAssistant of [true, false]) {
+    assert.equal(dashboardSection(new URLSearchParams(), hasAssistant), "work");
+    assert.equal(dashboardSection(new URLSearchParams("desk=calendar&aiChat=1"), hasAssistant), "calendar");
+  }
+});
 
 test("each inbox source uses the icon and tone of its own menu entry", () => {
   const destinations = {
@@ -105,7 +119,7 @@ test("Bốn tab và hai đường dẫn cũ giữ hội thoại, bộ lọc và 
     assert.equal(notificationReturnHref("/", params), expected);
     assert.equal(returnLabel(expected), "Về Bàn làm việc");
   }
-  for (const view of ["actionable", "approve", "following", "ended", "coordination", "draft"]) {
+  for (const view of ["actionable", "approve", "following", "completed", "ended", "coordination", "draft"]) {
     const href = "/?desk=inbox&inboxView=" + view;
     assert.equal(dashboardOrigin(href), href);
   }
@@ -131,7 +145,7 @@ test("mở liên tiếp thông báo từ thẻ cá nhân vẫn quay lại đúng
 
 test("opening a plan alert returns to its actual source and never links back to itself", () => {
   for (const source of [
-    "/?desk=work&view=following&page=3", "/?desk=ai&aiChat=27", "/?desk=inbox&inboxView=approve", "/?desk=calendar",
+    "/?desk=work&view=completed", "/?desk=work&view=all&page=2", "/?desk=work&view=following&page=3", "/?desk=ai&aiChat=27", "/?desk=inbox&inboxView=approve", "/?desk=calendar",
     "/workflows?tab=documents", "/workflows?template=13&q=taxi&status=PUBLISHED",
     "/plans", "/plans?year=2026&view=blocked&q=HCNS", "/plans?year=2026&view=overdue&q=HCNS&planId=12",
     "/tasks", "/tasks?tab=requested&search=HCNS&page=2",

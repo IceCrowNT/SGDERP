@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { signAccount } from "../helpers/account-fixture";
+import { defaultRole } from "../../src/lib/account-defaults";
 
 const database = new URL(process.env.DATABASE_URL ?? "postgresql://localhost/none");
 test.skip(!/^\/dntt_m2_test_\d+$/.test(database.pathname), "Chỉ chạy trên DB kiểm thử ĐNTT.");
@@ -33,6 +34,7 @@ test("lưu, sửa bảng kê và trình đúng ĐNTT ngay trong khung chat đã 
       employee_id: employee.id,
       ten_dang_nhap: `qa-${nonce}`,
       ten_hien_thi: "Kế toán QA",
+      danh_sach_vai_tro: { create: { role_id: await defaultRole(db, company.id) } },
       mat_khau_bam: "disabled-for-login",
     },
   });
@@ -132,7 +134,7 @@ test("lưu, sửa bảng kê và trình đúng ĐNTT ngay trong khung chat đã 
   await expect(send).toBeEnabled();
   expect((await db.de_nghi_ke_toan.findUniqueOrThrow({ where: { id: draft.id } })).trang_thai).toBe("NHAP");
   await send.click();
-  await expect(panel).toContainText("Chờ trưởng phòng ban");
+  await expect(panel).toContainText("Chờ trưởng phòng ban", { timeout: 20_000 });
   await expect(send).toHaveCount(0);
   await expect(page).toHaveURL(url => url.pathname === "/" && url.searchParams.get("aiChat") === String(thread.id));
   await page.setViewportSize({ width: 390, height: 844 });

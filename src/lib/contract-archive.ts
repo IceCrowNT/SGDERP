@@ -33,6 +33,16 @@ export async function archiveFiles(tx: Tx, round: Round, reportId?: number) {
 }
 
 export type ArchiveFiles = Awaited<ReturnType<typeof archiveFiles>>;
+
+// Quyền theo hồ sơ, dùng chung khi đọc và khi ghi. Không tạo lượt lưu trữ cho người lập.
+export function creatorScanAccess(step: string, files: ArchiveFiles, creatorId?: number, blocked = false) {
+  const own = !!creatorId && files.scan?.tai_khoan_tao_id === creatorId;
+  return {
+    canUpload: (!!creatorId && step === "CHO_BAN_QUET" && !files.scan) ||
+      (own && step === "CHO_LUU_TRU" && blocked),
+    canCompare: own && step === "CHO_BAN_QUET" && !files.report,
+  };
+}
 function evidence({ round, scan, prints }: ArchiveFiles) {
   if (!scan || !prints.length) throw new ContractReviewError(invalidReport);
   const digest = (file: tep_hop_dong) => ({ id: file.id, sha256: file.sha256 });
@@ -58,7 +68,7 @@ export async function archiveTurns(tx: Tx, round: Round, step: string, pending: 
   const turns = await tx.luot_xu_ly_hop_dong.findMany({
     where: { ...round, buoc: step, ket_thuc_luc: null, trang_thai: { in: ["CHO_XU_LY", "CHO_NHOM"] } },
     select: { id: true, tai_khoan_nhan_id: true, nhan_su_nhan_id: true, vai_tro: true, trang_thai: true,
-      nhan_su_nhan: { select: { ho_ten: true } } },
+      han_xu_ly_id:true, nhan_su_nhan: { select: { ho_ten: true } } },
   });
   const clerks = turns.filter(t => t.vai_tro === "VAN_THU" &&
     t.trang_thai === (step === "CHO_XAC_NHAN_LAI" ? "CHO_XU_LY" : "CHO_NHOM"));
@@ -82,7 +92,7 @@ export async function archiveLocations(tx: Tx, companyId: number) {
 }
 
 export async function archiveView(
-  tx: Tx, round: Round, step: string, pending: ReadonlySet<number>, reportId?: number,
+  tx: Tx, round: Round, step: string, pending: ReadonlySet<number>, reportId?: number, creatorId?: number,
 ): Promise<ContractArchive | undefined> {
   const files = await archiveFiles(tx, round, reportId);
   const { scan, report } = files;
@@ -107,6 +117,7 @@ export async function archiveView(
     catch { error = invalidReport; }
   }
   const canDecide = !!turns.clerk && !!comparison && step !== "CHO_BAN_QUET";
+  const creator = creatorScanAccess(step, files, !readOnly && turns.clerks.length ? creatorId : undefined, comparison?.blocked);
   const canAssign = !!turns.clerk && step !== "CHO_XAC_NHAN_LAI" && (!comparison || comparison.blocked);
   const candidates: ContractArchive["candidates"] = [];
   if (canAssign) {
@@ -123,7 +134,8 @@ export async function archiveView(
     }
   }
   return {
-    canUpload: !!turns.uploader, canAssign, canCompare: !!turns.uploader && !!scan && !report,
+    canUpload: !!turns.uploader || creator.canUpload, canAssign,
+    canCompare: (!!turns.uploader && !!scan && !report) || creator.canCompare,
     canDecide, locations: canDecide && !comparison?.blocked ? await archiveLocations(tx, round.company_id) : [],
     canCancel: !!turns.clerk && !!comparison && step === "CHO_XAC_NHAN_LAI",
     candidates, assignedTo: turns.delegate?.nhan_su_nhan.ho_ten ?? null, readOnly,

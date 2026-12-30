@@ -621,9 +621,9 @@ test("dashboard counts all own records beyond 200; sibling without workflow sees
   });
   await signAccount(context, plain);
   await page.goto("/?view=draft");
-  await expect(
-    page.getByRole("button", { name: "Bản nháp của tôi 205" }),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Bộ lọc" }).click();
+  await expect(page.getByRole("menuitem", { name: /Bản nháp của tôi.*205/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(
     page.getByText("Trang 1/21 · 205 mục"),
   ).toBeVisible();
@@ -642,10 +642,8 @@ test("dashboard counts all own records beyond 200; sibling without workflow sees
   await page.reload();
   await page.getByRole("button", { name: "Bộ lọc" }).click();
   await expect(page.getByRole("menuitem", { name: /Chờ tôi duyệt.*0/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Bản nháp của tôi.*205/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(
-    page.getByRole("button", { name: "Bản nháp của tôi 205" }),
-  ).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
@@ -732,14 +730,15 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
   await signAccount(context, plain);
   await page.goto("/");
   await expect(page.getByRole("tablist", { name: "Bàn làm việc" }).getByRole("tab")).toHaveText([
-    "Tổng hợp", "Trợ lý AI", "Lịch cá nhân", "Hỏi nhanh",
+    "Tổng hợp", "Trợ lý AI", "Lịch cá nhân",
   ]);
-  await expect(page.getByRole("tab", { name: "Trợ lý AI" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: "Tổng hợp" }).click();
+  await expect(page.getByRole("tab", { name: "Tổng hợp" })).toHaveAttribute("aria-selected", "true");
   const inbox = page.getByRole("region", { name: "Hộp việc cá nhân" });
   const rows = inbox.getByRole("listitem");
   await expect(rows).toHaveCount(3);
+  await expect(page.getByRole("button", { name: /^(Bản nháp|Giao việc)/ })).toHaveCount(0);
   await expect(rows.first()).toContainText("Tôi cần nghiệm thu");
+  await expect(rows.first()).toContainText("3/4 bước · 75%");
   await expect(rows.first()).toContainText("Quá hạn");
   await expect(page.getByRole("tab", { name: /Đến lượt tôi|Tổng quan|Hộp việc/ })).toHaveCount(0);
   await inbox.getByRole("button", { name: "Phân hệ", exact: true }).click();
@@ -768,7 +767,13 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
   await expect(page).toHaveURL(new RegExp("/tasks/" + ticket.id + "[?]"), { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Nghiệm thu máy in", exact: true })).toBeVisible();
   await page.goBack();
-  await inbox.getByRole("button", { name: /^Tôi đang theo dõi/ }).click();
+  await expect(page.getByRole("navigation", { name: "Truy cập nhanh" })).toHaveCount(0);
+  await expect(inbox.getByRole("navigation", { name: "Góc nhìn hộp việc" })).not.toContainText("Việc khởi tạo");
+  await inbox.getByRole("button", { name: "Tất cả", exact: true }).click();
+  await expect(rows).toHaveCount(5);
+  await expect(rows.filter({ hasText: "Nghiệm thu máy in" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Yêu cầu bị từ chối" })).toContainText("Đã kết thúc");
+  await page.getByRole("button", { name: /^Việc khởi tạo/ }).click();
   await expect(rows).toHaveCount(2);
   await expect(inbox.getByRole("button", { name: /Taxi tôi gửi/ })).toContainText("Chờ Người duyệt thử · Duyệt chi phí taxi");
   await inbox.getByRole("button", { name: /Taxi tôi gửi/ }).click();
@@ -776,10 +781,13 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
   await expect(page).toHaveURL(/\/workflows\/\d+\?returnTo=/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Taxi tôi gửi", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Về Bàn làm việc" }).click();
-  await expect(inbox.getByRole("button", { name: /^Tôi đang theo dõi/ })).toHaveAttribute("aria-current", "page");
+  await expect(inbox.getByRole("button", { name: "Bỏ lọc Việc khởi tạo" })).toBeVisible();
   await inbox.getByRole("button", { name: /^Đã kết thúc/ }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Yêu cầu bị từ chối");
+  await expect(rows.first()).not.toContainText("100%");
+  await page.getByRole("button", { name: /^Việc đã hoàn thành/ }).click();
+  await expect(inbox.getByText("Chưa có việc hoàn thành trong 30 ngày qua.")).toBeVisible();
   await inbox.getByRole("button", { name: "Bộ lọc" }).click();
   await page.getByRole("menuitem", { name: /^Điều phối/ }).click();
   await expect(inbox.getByText("Phòng chờ phân công", { exact: true })).toBeVisible();
@@ -792,7 +800,7 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
   await expect(page.getByRole("tab", { name: "Tổng hợp" })).toHaveAttribute("aria-selected", "true");
   await expect(rows).toHaveCount(3);
   await page.goto("/?desk=inbox&inboxView=following");
-  await expect(inbox.getByRole("button", { name: /^Tôi đang theo dõi/ })).toHaveAttribute("aria-current", "page");
+  await expect(inbox.getByRole("button", { name: "Bỏ lọc Việc khởi tạo" })).toBeVisible();
   await expect(rows).toHaveCount(2);
   await signAccount(context, sibling);
   await page.goto("/?desk=work&view=coordination");

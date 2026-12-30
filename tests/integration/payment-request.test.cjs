@@ -56,7 +56,10 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
   const company = await db.cong_ty.create({ data: { ten_cong_ty: "ĐNTT QA" } });
   const otherCompany = await db.cong_ty.create({ data: { ten_cong_ty: "ĐNTT QA 2" } });
   const dept=await db.phong_ban.create({data:{company_id:company.id,ma_phong_ban:"QA",ten_phong_ban:"Phòng QA"}});
-  const author = await account(company.id,undefined,dept.id);
+  const author = await account(company.id,"PAYMENT_CREATE",dept.id);
+  const reader = await account(company.id,"PAYMENT_VIEW_ALL");
+  const foreignReader = await account(otherCompany.id,"PAYMENT_VIEW_ALL");
+  const legacyReader = await account(company.id,"ACCOUNTING_REQUEST");
   const head=await account(company.id);
   const chief=await account(company.id,"PAYMENT_CHIEF");
   let cfo;
@@ -89,7 +92,8 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
   assert.equal((await author(actions.savePaymentRequest,{...input,proposalId:privateWorkflow.id})).success,false);
   input.proposalId=proposal.id;
   assert.equal((await author(actions.savePaymentRequest,{...input,proposalId:unapproved.id})).success,false);
-  assert.deepEqual((await colleague(actions.getPaymentRequestFormContext)).proposals,[]);
+  await assert.rejects(colleague(actions.getPaymentRequestFormContext), /quyền tạo ĐNTT/);
+  assert.equal((await reader(actions.savePaymentRequest, {...input, proposalId:null})).success, false);
   const context = await author(actions.getPaymentRequestFormContext);
   assert.deepEqual(context.proposals.map(p=>p.id),[proposal.id]);
   assert.deepEqual(context.sops[0].documents, ["Hóa đơn"]);
@@ -102,6 +106,8 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
   const read = who => who(actions.getPaymentRequest, id);
   const render=(who,fmt="pdf",v=version)=>who(printDocument,new Request("http://erp.test/document?format="+fmt+"&v="+v,{headers:{host:"erp.test"}}),{params:Promise.resolve({id:String(id)})});
   assert.equal((await render(author)).status, 404);
+  assert.equal(await read(reader), null);
+  assert.deepEqual(await reader(actions.listSubmittedPaymentRequests), []);
   const changed = await read(author);
   assert.equal(changed.total, 200000);
   assert.match(changed.requestedDate, /^\d{4}-\d{2}-\d{2}$/);
@@ -248,10 +254,22 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
   assert.equal(submissions.filter(r=>r.success).length,1);
   version=(await read(author)).version;
   assert.equal((await read(head)).status,"TRUONG_PHONG");
+  assert.equal((await read(reader)).canReview, false);
+  assert.equal((await decide(reader, "APPROVE")).success, false);
+  assert.equal(await read(foreignReader), null);
+  assert.equal(await read(legacyReader), null);
+  assert.deepEqual(await foreignReader(actions.listSubmittedPaymentRequests), []);
+  assert.deepEqual(await author(actions.listSubmittedPaymentRequests), []);
+  assert.deepEqual(await reader(actions.listReceivedPaymentRequests), []);
+  assert.deepEqual((await reader(actions.listSubmittedPaymentRequests)).map(row=>row.id), [id]);
   assert.equal(await read(accountant),null);
   assert.equal((await decide(chief,"APPROVE")).success,false);
   version=success(await decide(head,"RETURN","Bổ sung hóa đơn")).version;
   assert.equal((await read(author)).status,"BO_SUNG");
+  assert.equal((await read(reader)).status,"BO_SUNG");
+  assert.equal((await getFile(reader, fileId)).status, 200);
+  assert.equal((await getFile(foreignReader, fileId)).status, 404);
+  assert.equal((await render(reader)).status, 404);
   assert.equal((await getFile(head, fileId)).status, 200);
   assert.equal((await getFile(colleague, fileId)).status, 404);
   assert.equal(await read(outsider), null);
@@ -366,7 +384,8 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     assert.ok(pages.length>=5);
     assert.equal(pages.at(-4).getWidth(), 345);
     assert.ok(pages.at(-3).getWidth() > pages.at(-3).getHeight());
-    for (const who of [head, accountant, chief, cfo, director]) assert.equal((await render(who)).status,200);
+    for (const who of [head, accountant, chief, cfo, director, reader]) assert.equal((await render(who)).status,200);
+    assert.equal(await inDesk(reader, id, "completed"), false);
   });
 
   await t.test("ĐNTT thiếu SOP và dự án vẫn trình được, hạn bắt đầu từ lần duyệt cuối", async () => {
@@ -407,9 +426,9 @@ test("Đề nghị thanh toán cá nhân, chứng từ riêng, kiểm soát đ�
     const manager = await account(singleCompany.id, "PAYMENT_ACCOUNTANT", department.id);
     await db.phong_ban.update({ where: { id: department.id }, data: { nguoi_phu_trach_id: manager.employeeId } });
     const financeGrants = await db.quyen.findMany({ where: {
-      phan_he: { in: ["PAYMENT_CHIEF", "PAYMENT_CFO", "PAYMENT_DIRECTOR"] }, hanh_dong: "MANAGE", pham_vi: "ALL",
+      phan_he: { in: ["PAYMENT_CREATE", "PAYMENT_CHIEF", "PAYMENT_CFO", "PAYMENT_DIRECTOR"] }, hanh_dong: "MANAGE", pham_vi: "ALL",
     } });
-    assert.equal(financeGrants.length, 3);
+    assert.equal(financeGrants.length, 4);
     await db.vai_tro.create({ data: {
       company_id: singleCompany.id, ma_vai_tro: "FINANCE", ten_vai_tro: "Duyệt tài chính",
       danh_sach_quyen: { create: financeGrants.map(p => ({ permission_id: p.id })) },
@@ -488,7 +507,7 @@ test("Thẻ chat ĐNTT gắn đúng tài khoản, chứng từ và phiên bản 
   t.mock.method(globalThis, "fetch", async () => {throw Error("QA ngoại tuyến");});
   const company = await db.cong_ty.create({data:{ten_cong_ty:"Kiểm thử thẻ ĐNTT"}});
   const dept = await db.phong_ban.create({data:{company_id:company.id,ma_phong_ban:"HC",ten_phong_ban:"Hành chính"}});
-  const author = await account(company.id,undefined,dept.id);
+  const author = await account(company.id,"PAYMENT_CREATE",dept.id);
   const manager = await account(company.id);
   const outsider = await account(company.id);
   await db.phong_ban.update({where:{id:dept.id},data:{nguoi_phu_trach_id:manager.employeeId}});
@@ -510,7 +529,8 @@ test("Thẻ chat ĐNTT gắn đúng tài khoản, chứng từ và phiên bản 
   await writeAttachment(storageKey,bytes,{note:"PDF"}); t.after(()=>removeAttachmentBytes(storageKey));
   const file=await db.tep_dinh_kem_ai.create({data:{company_id:company.id,account_id:author.accountId,hoi_thoai_id:thread.id,tin_nhan_id:msg.id,
     ma_tai_len:randomUUID(),ten_tep:"Hóa đơn.pdf",loai_tep:"pdf",dung_luong:bytes.length,khoa_luu_tru:storageKey,tom_tat:{note:"PDF"}}});
-  await assert.rejects(propose(outsider,other,"prepare_payment_draft",{fileIds:[file.id]}));
+  await assert.rejects(propose(outsider,other,"prepare_payment_draft",{}));
+  await assert.rejects(propose(author,approval,"prepare_payment_draft",{fileIds:[file.id]}));
   const {source,result}=await propose(author,thread,"prepare_payment_draft",{amount:1200},[file.id]);
   assert.equal(await db.de_nghi_ke_toan.count({where:{company_id:company.id}}),0);
   assert.deepEqual(result.card.data.files,["Hóa đơn.pdf"]);
@@ -539,6 +559,12 @@ test("Thẻ chat ĐNTT gắn đúng tài khoản, chứng từ và phiên bản 
   assert.equal((await author(actions.decidePaymentRequest,{...decision,decision:"APPROVE"},proposed.source)).success,false);
   const edit = {...input, id:one.id, version:one.version};
   const otherDraft = success(await author(actions.savePaymentRequest, {...input, token:randomUUID()}));
+  await db.vai_tro_quyen.deleteMany({where:{
+    vai_tro:{danh_sach_tai_khoan:{some:{account_id:author.accountId}}}, quyen:{phan_he:"PAYMENT_CREATE"},
+  }});
+  await assert.rejects(propose(author,thread,"prepare_payment_draft",{}));
+  assert.equal((await author(actions.savePaymentRequest,{...input,token:randomUUID()})).success,false);
+  assert.equal((await author(openPaymentExtension,source)).type,"savedDraft");
   assert.equal((await author(actions.savePaymentRequest, {...edit, id:otherDraft.id}, source)).success, false);
   assert.equal((await author(actions.decidePaymentRequest, {...decision, id:otherDraft.id}, source)).success, false);
   assert.equal((await author(actions.decidePaymentRequest, {...decision, decision:"APPROVE"}, source)).success, false);

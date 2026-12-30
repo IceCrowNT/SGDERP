@@ -5,25 +5,19 @@ import Link from "next/link";
 import { ArrowUpRight, CircleAlert, X } from "lucide-react";
 import { getContractPreview } from "@/actions/contract-preview";
 import { Button } from "@/components/ui/button";
+import { DeskProgress } from "@/components/ui/desk-progress";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { panel } from "./DeskList";
-import { actions, type DeskItem, type DeskView } from "./personal-desk";
+import { actions, actionTones, type DeskItem, type DeskView } from "./personal-desk";
 import { NavigationIcon, workIcons } from "./NavigationIcon";
 
 const Attachments = lazy(() => import("@/components/contracts/ContractAttachments").then(m => ({ default: m.AttachmentList })));
-const tones = {
-  approve: "bg-status-pending-soft text-status-pending-ink",
-  execute: "bg-status-progress-soft text-status-progress-ink",
-  accept: "bg-status-complete-soft text-status-complete-ink",
-  supplement: "bg-warning/10 text-warning-ink",
-  receive: "bg-muted text-muted-foreground",
-  other: "bg-status-progress-soft text-status-progress-ink",
-};
 
 export function ActionTag({ row }: { row: DeskItem }) {
-  return <span className={cn("inline-flex w-fit rounded-md px-2 py-1 text-xs font-medium", tones[row.action])}>{actions[row.action]}</span>;
+  const tone = actionTones[row.action];
+  return <span className={cn("inline-flex w-fit rounded-md px-2 py-1 text-xs font-medium", tone.background, tone.ink)}>{actions[row.action]}</span>;
 }
 
 function ContractInfo({ id }: { id: number }) {
@@ -60,6 +54,7 @@ export function DeskPreview({ row, view, wide, close }: {
   }, [wide, close]);
 
   const mine = view === "actionable" || view === "approve";
+  const finished = row.view === "ended" || row.view === "completed";
   const source = <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
     <NavigationIcon {...workIcons[row.kind]} className="size-4" />{row.source}
   </span>;
@@ -71,10 +66,13 @@ export function DeskPreview({ row, view, wide, close }: {
       </span>}
     </div>
     <dl className="grid grid-cols-[minmax(5rem,32%)_1fr] gap-3 rounded-lg bg-muted/50 p-4 text-sm">
-      <dt className="text-muted-foreground">{view === "ended" ? "Kết quả" : "Bước xử lý"}</dt>
-      <dd className="space-y-1">{row.steps.length ? row.steps.map((text, i) => <p key={i}>{text}</p>) : "Chờ xác định"}</dd>
-      <dt className="text-muted-foreground">{view === "ended" || view === "draft" ? "Cập nhật" : "Thời hạn"}</dt>
-      <dd>{row.when || "Chưa có hạn"}</dd>
+      <dt className="text-muted-foreground">{finished ? "Kết quả" : "Bước xử lý"}</dt>
+      <dd className="min-w-0 space-y-1">
+        {row.steps.length ? row.steps.map((text, i) => <p key={i}>{text}</p>) : "Chờ xác định"}
+        <DeskProgress progress={row.progress} />
+      </dd>
+      <dt className="text-muted-foreground">{finished || view === "draft" ? "Cập nhật" : "Thời hạn"}</dt>
+      <dd>{row.when || (finished || view === "draft" ? "Chưa cập nhật" : "Chưa có hạn")}</dd>
     </dl>
     {row.kind === "contract" && <ContractInfo key={row.id} id={row.id} />}
     <Button asChild className="mt-auto w-full"><Link href={row.href} prefetch={false}>

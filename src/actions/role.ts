@@ -224,11 +224,13 @@ export async function saveRole(input: unknown, chat?: AdminConfirmation) {
         (p) =>
           isEditableGrant(p) &&
           (p.phan_he !== "SUPPLIERS" || v.permissions.SUPPLIERS !== undefined) &&
+          (p.phan_he !== "HR_LEAVE" || v.permissions.HR_LEAVE !== undefined) &&
           (p.phan_he !== "PAYMENT_ACCOUNTANT" || v.permissions.PAYMENT_ACCOUNTANT !== undefined) &&
           (p.phan_he !== "PAYMENT_CHIEF" || v.permissions.PAYMENT_CHIEF !== undefined) &&
           (p.phan_he !== "PAYMENT_CFO" || v.permissions.PAYMENT_CFO !== undefined) &&
           (p.phan_he !== "PAYMENT_DIRECTOR" || v.permissions.PAYMENT_DIRECTOR !== undefined) &&
-          (p.phan_he !== "ACCOUNTING_REQUEST" || v.permissions.ACCOUNTING_REQUEST !== undefined) &&
+          (p.phan_he !== "PAYMENT_CREATE" || v.permissions.PAYMENT_CREATE !== undefined) &&
+          (p.phan_he !== "PAYMENT_VIEW_ALL" || v.permissions.PAYMENT_VIEW_ALL !== undefined) &&
           (p.phan_he !== "ACCOUNTING_SOP" || v.permissions.ACCOUNTING_SOP !== undefined) &&
           (p.phan_he !== "ASSETS" || v.permissions.ASSETS !== undefined) &&
           (p.phan_he !== "DOCUMENT_COLLAB" || v.permissions.DOCUMENT_COLLAB !== undefined) &&

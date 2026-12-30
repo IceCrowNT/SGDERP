@@ -66,7 +66,8 @@ export function ContractReviewPanel(props: Props) {
       {props.changes && <TabsContent value="changes" className={cn(content, "p-3")}>{props.changes}</TabsContent>}
       <TabsContent value="info" className={content}><Information {...props} /></TabsContent>
       <TabsContent value="history" className={cn("flex min-h-0 min-w-0 flex-col", compactHeight)}>
-        <ContractProgressPanel data={data} viewingVersion={version}>
+        <ContractProgressPanel data={data} viewingVersion={version}
+          viewingLabel={props.versionOptions.find(option => option.selected)?.label}>
           <History data={data} />
         </ContractProgressPanel>
       </TabsContent>
@@ -330,7 +331,10 @@ function Discussion({data, version, focus, onComment, onLocate, onEdit, onDelete
     const canReply = active && !c.deleted && (!reviewCopies.length || (c.pdfId ?? submitted?.pdfId) === activePdfId);
     const editable = canReply && c.suggestion?.canEdit && c.updatedAt;
     const copy = reviewCopies.find(word => word.draft?.pdfId === c.pdfId);
-    const source = !!reviewCopies.length && (copy ? reviewWordName(copy) : contractVersionName(data, v));
+    const issued = c.pdfId && c.pdfId !== submitted?.pdfId
+      ? reviewCopies.find(word => word.issued?.pdfId === c.pdfId)?.issued : undefined;
+    const source = !!reviewCopies.length && (copy ? reviewWordName(copy)
+      : issued?.label ?? submitted?.label ?? contractVersionName(data, v));
     return <article key={c.id} data-thread={c.id}
       onClick={event => {
         if (c.deleted || event.defaultPrevented || (event.target as Element).closest("button, a, summary, form")) return;

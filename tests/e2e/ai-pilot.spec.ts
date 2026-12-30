@@ -22,8 +22,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => db.$disconnect());
 
 test("only the bound account sees chat; create draft stays unsaved until the existing form submits", async ({ page, context }) => {
-  await signAccount(context, other); await page.goto("/"); await expect(chat(page)).toHaveCount(0);
-  await signAccount(context, manager); await page.goto("/"); await expect(chat(page)).toBeVisible();
+  await signAccount(context, other); await page.goto("/?desk=ai"); await expect(chat(page)).toHaveCount(0);
+  await signAccount(context, manager); await page.goto("/?desk=ai"); await expect(chat(page)).toBeVisible();
   const before = await db.tai_san.count({ where: { company_id: manager.company_id } });
   await ask(page, "Thêm một tài sản AI thử nghiệm");
   await expect(chat(page)).toContainText("Chưa lưu");
@@ -40,7 +40,7 @@ test("only the bound account sees chat; create draft stays unsaved until the exi
 });
 
 test("editing retains serial/finance and rejects a stale draft without dismissing it", async ({ page, context }) => {
-  await signAccount(context, manager); await page.goto("/");
+  await signAccount(context, manager); await page.goto("/?desk=ai");
   await ask(page, "Đổi tên máy in hiện tại");
   await chat(page).getByRole("button", { name: "Kiểm tra và lưu" }).click();
   await expect(editor(page).getByLabel("Serial / Service tag", { exact: true })).toHaveValue("KEEP-SERIAL");
@@ -60,7 +60,7 @@ test("editing retains serial/finance and rejects a stale draft without dismissin
 });
 
 test("location draft can be saved on mobile; light/dark layouts fit and chat history persists on reload", async ({ page, context }) => {
-  await signAccount(context, manager); await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/");
+  await signAccount(context, manager); await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/?desk=ai");
   await ask(page, "Thêm vị trí thử nghiệm");
   await chat(page).getByRole("button", { name: "Kiểm tra và lưu" }).click();
   await expect(editor(page).getByLabel("Tên vị trí", { exact: true })).toHaveValue("Vị trí AI thử nghiệm");

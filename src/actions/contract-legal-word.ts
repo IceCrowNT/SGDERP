@@ -5,7 +5,8 @@ import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession, type SessionUser } from "@/lib/auth";
-import { contractFileName, type ContractSaveResult, type LegalWordRequest } from "@/lib/contract";
+import { contractVersionInfo, reviewOrigin } from "@/lib/contract-version";
+import type { ContractSaveResult, LegalWordRequest } from "@/lib/contract";
 import { contractScopes } from "@/lib/contract-access";
 import {
   clearTurnDrafts, ContractFileError, contractFileLimit, contractWordType, findContractPdf, firstContractFileName, getContractSource,
@@ -138,16 +139,17 @@ async function processWord(
       throw new ContractFileError("Có chỉnh sửa mới trên ERP. Hãy giữ bản nháp trên máy rồi gỡ nháp để tải Word mới.");
     if (prepared && stamp !== prepared.stamp) throw new ContractFileError(reissue);
     if (operation === "issue") {
+      const origin = reviewOrigin(content.naming.previousRole, content.naming.edits, input.turnId);
       // Với lượt cũ, chỉ cấp lại bản bật theo dõi khi chưa có nháp.
       // Nháp đang dùng phải giữ đúng mốc đã cấp để đối chiếu.
       if (state?.issued.stamp === stamp && (state.issued.trackChanges || state.draft))
         return done(h.phien_ban_ghi, state.issued.sourceId, true);
-      if (!prepared) return { kind: "issue" as const, content, stamp, role,
+      if (!prepared) return { kind: "issue" as const, content, stamp, role, origin,
         original: await firstContractFileName(tx, h.company_id, h.id) };
       // Giữ mốc Word để đối chiếu. Chỉ dựng PDF mốc khi nhận lại tệp
       // và các chỉnh sửa đã gộp khiến PDF trình không còn khớp.
       const issued = await insertContractFile(tx,user,h.id,randomUUID(),prepared.file);
-      return save({ issued: { sourceId:issued.id,pdfId:content.pdf.id,stamp,priorStamp,trackChanges:true,
+      return save({ issued: { origin, sourceId:issued.id,pdfId:content.pdf.id,stamp,priorStamp,trackChanges:true,
         includesOwnEdits:stamp !== priorStamp,
         ...(content.edits.length && {pendingPreview:true}) },previous:state?.previous },
         "Cấp bản Word để " + label + " sửa trên máy",issued.id);
@@ -208,10 +210,10 @@ async function processWord(
     return result;
   };
   if (job.kind === "issue") {
-    const stage = job.role === "PHAP_CHE" ? "Phap-che"
-      : job.role === "KE_TOAN_TRUONG" ? "Ke-toan-truong" : "Truong-phong-ke-toan";
-    const name = contractFileName(job.original, input.version, stage, "docx");
     const { content } = job;
+    const {wordName:name} = contractVersionInfo({original:job.original, version:input.version,
+      firstStep:content.naming.firstStep, review:{...job.origin,
+        ownRole:content.naming.edits.some(edit=>edit.turnId === input.turnId) ? job.role : undefined}});
     // Bản cấp gồm cả đề xuất đã lưu của người tải. Chỉ bật theo dõi sau khi gộp.
     const bytes = await prepareIssuedLegalWord(content.edits.length
       ? await renderContractChanges(content, "THUONG_THAO")

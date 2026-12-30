@@ -9,7 +9,16 @@ export function isDashboardTab(value: string | null): value is DashboardTab {
   return dashboardTabs.some(tab => tab === value);
 }
 
-const inboxViews = ["actionable", "approve", "following", "ended", "coordination", "draft"];
+export function dashboardSection(query: URLSearchParams, hasAssistant: boolean) {
+  const desk = query.get("desk");
+  if (desk === "calendar") return "calendar";
+  // Liên kết cũ từ hội thoại và thông báo AI có thể chưa kèm tên tab.
+  const aiLink = !desk && !query.has("view") && ["aiChat", "aiWork", "aiTask"].some(key => query.has(key));
+  if (hasAssistant && (desk === "ai" || desk === "quick" || aiLink)) return "ai";
+  return "work";
+}
+
+const inboxViews = ["all", "actionable", "approve", "following", "completed", "ended", "coordination", "draft"];
 
 export function dashboardReturnHref(
   desk: DashboardTab,
@@ -52,6 +61,7 @@ const returnOrigins = new Map<string, { name: string; filters?: readonly string[
   ["/inventory", { name: "Vật tư", filters: ["kind", "item"] }],
   ["/office-3d", { name: "Bản đồ 3D", filters: ["floor", "room", "point", "mode", "asset", "equipment"] }],
   ["/hr", { name: "Nhân sự" }],
+  ["/hr/leave", { name: "Quản lý nghỉ phép", filters: ["year"] }],
   ["/employees", { name: "Hồ sơ nhân sự", filters: ["search", "status", "departmentId", "roleId"] }],
   ["/departments", { name: "Cơ cấu phòng ban" }],
   ["/accounts", { name: "Tài khoản đăng nhập", filters: ["search"] }],

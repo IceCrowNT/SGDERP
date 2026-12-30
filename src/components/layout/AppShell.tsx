@@ -1,13 +1,10 @@
 "use client"
 
-import { createContext, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import type { SessionUser } from "@/lib/auth"
 import { Header } from "./Header"
-import { Sidebar, getVisibleMenuGroups } from "./Sidebar"
+import { Sidebar } from "./Sidebar"
 import { AppContent } from "./AppContent"
-
-// Các lối tắt trong trang lấy đúng tên và phạm vi từ menu đã lọc theo tài khoản.
-export const VisibleMenu = createContext<ReturnType<typeof getVisibleMenuGroups>>([])
 
 /** Keep navigation state above the page so route changes preserve the user's choice. */
 export function AppShell({ session, children }: { session: SessionUser | null; children: ReactNode }) {
@@ -20,9 +17,7 @@ export function AppShell({ session, children }: { session: SessionUser | null; c
       <div className="flex min-w-0">
         <Sidebar session={session} collapsed={collapsed} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <VisibleMenu.Provider value={getVisibleMenuGroups(session)}>
-            <AppContent>{children}</AppContent>
-          </VisibleMenu.Provider>
+          <AppContent>{children}</AppContent>
         </div>
       </div>
     </div>

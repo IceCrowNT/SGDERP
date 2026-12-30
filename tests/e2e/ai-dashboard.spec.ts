@@ -81,7 +81,8 @@ test("chat first, no sample suggestions; input and job survive tabs, workflow pa
   await chat(page).getByRole("combobox", { name: "Tác vụ AI", exact: true }).click();
   await page.getByRole("option", { name: "Tra cứu dữ liệu", exact: true }).click();
   await page.getByRole("tab", { name: "Tổng hợp", exact: true }).click();
-  await page.getByRole("button", { name: "Bản nháp của tôi 12", exact: true }).click();
+  await page.getByRole("button", { name: "Bộ lọc" }).click();
+  await page.getByRole("menuitem", { name: /Bản nháp của tôi.*12/ }).click();
   await expect(page.getByText("Trang 1/2 · 12 mục")).toBeVisible();
   await page.getByRole("button", { name: "Sau", exact: true }).click();
   await expect(page.getByText("Trang 2/2 · 12 mục")).toBeVisible();
@@ -187,7 +188,8 @@ test("draft survives tabs and panel close; existing form commits only after save
   await expect(panel(page).getByRole("button", { name: "Kiểm tra và lưu", exact: true })).toBeVisible();
   expect(await db.vi_tri.count({ where: { company_id: fixture.companyId } })).toBe(before);
   await page.getByRole("tab", { name: "Tổng hợp", exact: true }).click();
-  await page.getByRole("button", { name: "Bản nháp của tôi 12", exact: true }).click();
+  await page.getByRole("button", { name: "Bộ lọc" }).click();
+  await page.getByRole("menuitem", { name: /Bản nháp của tôi.*12/ }).click();
   await page.getByRole("tab", { name: "Trợ lý AI", exact: true }).click();
   await panel(page).getByRole("button", { name: "Đóng bảng công việc", exact: true }).click();
   await chat(page).getByRole("button", { name: "Bản nháp chờ kiểm tra và lưu", exact: true }).click();

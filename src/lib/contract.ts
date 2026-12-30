@@ -73,12 +73,19 @@ export function contractFileName(original: string, version: number, stage: strin
   return (prefix.trimEnd() || "Hop-dong") + suffix;
 }
 
+// Giai đoạn tạo bản không thay đổi khi người dùng mở lại bản cũ.
+export function versionStage(version: number, firstStep?: string) {
+  if (version > 1 && firstStep === "THUONG_THAO")
+    return {label:"Bản hoàn thành thẩm định", stage:"Hoan-thanh-tham-dinh"};
+  if (version > 1 && firstStep === "THAM_DINH_LAI")
+    return {label:"Bản sau thương thảo", stage:"Sau-thuong-thao"};
+  return {label:numberedName("Bản soạn thảo", version), stage:version === 1 ? "Soan-thao" : "Bo-sung"};
+}
+
 export function versionFileName(original: string, version: number, firstStep: string | undefined, mime: string) {
   const word = mime === contractWordType;
   if (version === 1) return word ? original : original.replace(/\.docx$/i, ".pdf");
-  const stage = firstStep === "THUONG_THAO" ? "Hoan-thanh-tham-dinh"
-    : firstStep === "THAM_DINH_LAI" ? "Sau-thuong-thao" : "Bo-sung";
-  return contractFileName(original, version, stage, word ? "docx" : "pdf");
+  return contractFileName(original, version, versionStage(version, firstStep).stage, word ? "docx" : "pdf");
 }
 
 export const contractPreviewQuietMs = 5_000;
@@ -184,9 +191,10 @@ export type NegotiationChanges = {
   status?:"ready"|"partial"|"unavailable";
 };
 export type LegalWordRequest = {id:number;revision:number;version:number;turnId:number;requestId:string};
-export type LegalWordFile = {sourceId:number;pdfId:number;name:string;size:number;mime:string};
+export type LegalWordFile = {label?:string;pdfName?:string;sourceId:number;pdfId:number;name:string;size:number;mime:string};
 export type LegalWordView = {
   role?:string;
+  draftLabel?:string;
   issuedWithOwnEdits?:boolean;
   previous?:LegalWordView[];
   sessionRole?:string;
@@ -355,7 +363,7 @@ export type ContractDetailData = ContractRow & {
   backHref: string;
   fileCount: number;
   commentCount: number;
-  versions: {id:number;version:number; author:string; createdAt:string; summary:string;
+  versions: {id:number;version:number;label?:string;pdfName?:string; author:string; createdAt:string; summary:string;
     legalWord?:LegalWordView;
     negotiationChanges?:NegotiationChanges;
     sourceId:number;pdfId:number;name:string;mime:string;size:number;snapshot:Record<string,string>}[];

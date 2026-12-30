@@ -35,7 +35,12 @@ export function pendingPaymentReview(
   };
 }
 
-export function readablePaymentRequest(
+// Phiếu đã trả bổ sung và phiếu gửi trực tiếp theo luồng cũ đều đã được trình.
+export const submittedPaymentScope = {
+  trang_thai: { not: "NHAP" },
+} satisfies Prisma.de_nghi_ke_toanWhereInput;
+
+export function personalPaymentRequest(
   session: SessionUser,
 ): Prisma.de_nghi_ke_toanWhereInput {
   return {
@@ -51,5 +56,14 @@ export function readablePaymentRequest(
         ? [{ trang_thai: "CHO_KIEM_TRA" }]
         : []),
     ],
+  };
+}
+
+export function readablePaymentRequest(session: SessionUser): Prisma.de_nghi_ke_toanWhereInput {
+  if (!hasPermission(session, "PAYMENT_VIEW_ALL")) return personalPaymentRequest(session);
+  return {
+    company_id: session.companyId,
+    AND: [paymentSopScope],
+    OR: [{ tai_khoan_lap_id: session.userId }, submittedPaymentScope],
   };
 }

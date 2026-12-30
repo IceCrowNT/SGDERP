@@ -1,6 +1,6 @@
 # Kế hoạch quản lý vai trò và phân quyền
 
-Cập nhật ngày **29/12/2026**. Đã triển khai [giao diện quản lý danh sách vai trò lớn](#tra-vai-tro) tại `/roles`. Giữ nguyên máy chủ và cơ sở dữ liệu. Chờ nghiệm thu với người dùng thực tế.
+Cập nhật ngày **30/12/2026**. Đã triển khai [giao diện quản lý danh sách vai trò lớn](#tra-vai-tro) tại `/roles`. Đã tách quyền tạo, xem toàn bộ và duyệt ĐNTT. Chờ nghiệm thu với người dùng thực tế.
 
 Rule nghiệp vụ: [ROLE-MANAGEMENT-RULES](../../.agents/rules/ROLE-MANAGEMENT-RULES.md).
 
@@ -58,10 +58,12 @@ Quyền mới chỉ xuất hiện trong ma trận sau khi chức năng đã có 
 | Nhóm chức năng | Mức quyền hoặc hành động hiện có | Ghi chú quản lý |
 | --- | --- | --- |
 | Nhân sự và phòng ban | Không truy cập / Xem / Quản lý | Không tự cấp quyền vị trí hoặc tài khoản |
+| Quản lý nghỉ phép | Không cấp / Quản lý | `HR_LEAVE MANAGE` độc lập với HR, cho phép xem, sửa và xuất [sổ phép](HR-ATTENDANCE-CHECKLIST.md#phep-nam) trong công ty. Không tự gán. |
 | Vị trí và không gian 3D | Không truy cập / Xem / Quản lý | Tách khỏi quyền xem hồ sơ nhân sự |
 | Tài sản | Không truy cập / Xem / Quản lý | Dùng quyền `ASSETS` riêng |
 | Vật tư và phụ kiện | Không truy cập / Xem / Quản lý | Dùng quyền `INVENTORY` riêng; chưa tự cấp cho vai trò nào |
 | Nhà cung cấp | Không cấp / Quản lý | `SUPPLIERS MANAGE` cho phép cập nhật danh mục và các tài khoản ngân hàng trong công ty. |
+| Đề nghị thanh toán | Sáu ô chọn độc lập | Tạo ĐNTT, bốn cấp duyệt và Xem toàn bộ ĐNTT. Trưởng phòng xác định theo phòng trên phiếu. [Phạm vi xem](ACCOUNTING-REQUESTS-CHECKLIST.md#tiếp-nhận-đntt-đang-áp-dụng) |
 | SOP kế toán | Không truy cập / Xem / Quản lý | `ACCOUNTING_SOP` áp dụng cho danh mục mẫu trong công ty. Quản trị chọn vai trò được cấp tại `/roles`. [Plan Kế toán](ACCOUNTING-REQUESTS-CHECKLIST.md) |
 | Tài khoản đăng nhập | Không truy cập / Quản lý | Không được gán quyền vượt quá quyền người thao tác |
 | Vai trò và phân quyền | Không truy cập / Xem / Quản lý | Quyền quản lý có thể cấp các quyền trong công ty |
@@ -186,7 +188,7 @@ Chỉ nghiệm thu khi người có quyền và người không có quyền đ�
 
 ## B. Chi tiết triển khai
 
-- [x] Danh mục có quyền **Tiếp nhận đề nghị thanh toán** (mức Xem). Người quản lý vai trò cấp quyền này tại `/roles`. [Phạm vi tiếp nhận và chứng từ](ACCOUNTING-REQUESTS-CHECKLIST.md#tiếp-nhận-đntt-đang-áp-dụng)
+- [x] Đã thử cấp, thu hồi và tải lại hai quyền trong nhóm Kế toán trên Chrome với DB thử nghiệm. DEFAULT được cấp quyền tạo một lần, không tự cấp lại sau khi gỡ. Chưa cấp quyền xem toàn bộ. Giữ bốn quyền duyệt. Quyền tiếp nhận cũ được bảo toàn ngoài ma trận cấp mới. [Phạm vi tiếp nhận và chứng từ](ACCOUNTING-REQUESTS-CHECKLIST.md#tiếp-nhận-đntt-đang-áp-dụng)
 
 
 ### Phạm vi sở hữu và nguồn chính
@@ -201,7 +203,7 @@ Chỉ nghiệm thu khi người có quyền và người không có quyền đ�
 | Vai trò khởi tạo | Loại | Mục đích |
 | --- | --- | --- |
 | `ADMIN` | Vai trò hệ thống | Quản trị các chức năng đã được cấp trong bản cài mới |
-| `DEFAULT` | Vai trò hệ thống | Vai trò duy nhất tự gán khi bỏ trống lựa chọn. Khởi tạo với ma trận trống, quản trị được chỉnh quyền |
+| `DEFAULT` | Vai trò hệ thống | Vai trò duy nhất tự gán khi bỏ trống lựa chọn. Khởi tạo với quyền Tạo ĐNTT, quản trị được chỉnh quyền |
 | `HR_MANAGER` | Vai trò tùy chỉnh | Quản lý hành chính nhân sự; không phải chức vụ hoặc người duyệt mặc định |
 
 - Vận hành được tạo thêm vai trò tùy chỉnh theo nhu cầu; không sinh sẵn vai trò cho mọi chức danh hoặc phòng ban.
@@ -302,6 +304,7 @@ Các quyền đã tích hợp gần đây được quản lý chi tiết tại [
 
 - [x] Triển khai bốn bảng RBAC, khóa ghép, ràng buộc cùng công ty và tối đa một vai trò chính.
 - [x] Triển khai `/roles`: tạo/sửa vai trò, ma trận, số tài khoản chịu ảnh hưởng, gán/gỡ và xóa có bảo vệ.
+- [x] Đã gỡ 40 liên kết và xóa vai trò trống `BASIC_1` trên DB local `sdg_erp`. Giữ 54 liên kết còn lại, chuyển 36 cờ vai trò chính sang `DEFAULT` đã gắn sẵn. Đã đối chiếu sau giao dịch, quyền và trạng thái đăng nhập của 40 tài khoản giữ nguyên. Có 41 mục nhật ký và [bản sao lưu cục bộ](../../outputs/role-cleanup/basic-1-20261229/backup.json).
 - [x] Bỏ đặc quyền ngầm theo mã `ADMIN`/`IT_ADMIN`; quyền hiệu lực lấy từ DB.
 - [x] Tách quyền HR, ACCOUNTS, ROLES và AUDIT; menu, trang và action dùng cùng chính sách.
 - [x] Thêm các hành động Workflow; giới hạn người gửi, người được giao và người điều phối theo nghiệp vụ Workflow.

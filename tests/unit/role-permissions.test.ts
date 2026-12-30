@@ -100,17 +100,23 @@ test("accounting SOP grants are company-wide, independent, and optional in older
   assert.equal(RoleSchema.safeParse({ ...base, permissions: { ...base.permissions, ACCOUNTING_SOP: "APPROVE" } }).success, false);
 });
 
-test("the accounting inbox grant only allows company-wide viewing and can be omitted in older forms", () => {
-  const draft = { code: "TIEP_NHAN", name: "Tiếp nhận", description: "",
+test("ĐNTT tách tạo mới và xem toàn bộ, giữ quyền tiếp nhận cũ ngoài ma trận", () => {
+  const draft = { code: "DNTT", name: "ĐNTT", description: "",
     permissions: { HR: "NONE", ACCOUNTS: "NONE", ROLES: "NONE", AUDIT: "NONE" } };
-  assert.equal(RoleSchema.parse(draft).permissions.ACCOUNTING_REQUEST, undefined);
-  for (const level of ["VIEW", "NONE", "MANAGE", "APPROVE"]) {
-    const parsed = RoleSchema.safeParse({ ...draft, permissions: { ...draft.permissions, ACCOUNTING_REQUEST: level } });
-    assert.equal(parsed.success, ["VIEW", "NONE"].includes(level));
+  const older = RoleSchema.parse(draft);
+  assert.equal(older.permissions.PAYMENT_CREATE, undefined);
+  assert.equal(older.permissions.PAYMENT_VIEW_ALL, undefined);
+  for (const [code, allowed] of [["PAYMENT_CREATE", "MANAGE"], ["PAYMENT_VIEW_ALL", "VIEW"]]) {
+    for (const level of ["VIEW", "NONE", "MANAGE", "APPROVE"]) {
+      const parsed = RoleSchema.safeParse({ ...draft, permissions: { ...draft.permissions, [code]: level } });
+      assert.equal(parsed.success, [allowed, "NONE"].includes(level));
+    }
+    assert.equal(isEditableGrant({ phan_he: code, hanh_dong: allowed, pham_vi: "ALL" }), true);
+    assert.equal(isEditableGrant({ phan_he: code, hanh_dong: allowed, pham_vi: "DEPARTMENT" }), false);
   }
   const grant = { phan_he: "ACCOUNTING_REQUEST", hanh_dong: "VIEW", pham_vi: "ALL" };
-  assert.equal(isEditableGrant(grant), true);
-  assert.equal(isEditableGrant({ ...grant, pham_vi: "DEPARTMENT" }), false);
+  assert.equal(isEditableGrant(grant), false);
+  assert.equal(rows.some(row => row.id === grant.phan_he), false);
 });
 
 test("union is order independent and MANAGE includes VIEW", () => {

@@ -1,6 +1,6 @@
 # HĐ-21 · Thiết kế dữ liệu hạn và nhắc việc hợp đồng
 
-**22/12/2026 · Đã có cài đặt từng bước và hạn cho lượt mới.** [Migration](../prisma/migrations/20261222040548_pc01_han_tung_buoc/migration.sql) thêm hai bảng và một cột liên kết tùy chọn. [Migration nhắc hạn](../prisma/migrations/20261222100200_pc01_nhac_han/migration.sql) bổ sung mốc và bảng lưu lần nhắc ở mục 5.
+**30/12/2026 · Đã có cài đặt từng bước và hạn cho lượt mới.** [Migration](../prisma/migrations/20261222040548_pc01_han_tung_buoc/migration.sql) thêm hai bảng và một cột liên kết tùy chọn. [Migration nhắc hạn](../prisma/migrations/20261222100200_pc01_nhac_han/migration.sql) bổ sung mốc và bảng lưu lần nhắc ở mục 5.
 
 ## 1. Quan hệ dữ liệu đã triển khai
 
@@ -24,9 +24,11 @@ Các bảng mới thuộc `hop_dong`, cùng tham chiếu `chung.cong_ty(id)`. C�
 | Cột | Kiểu | Giá trị đầu tiên hoặc ý nghĩa |
 | --- | --- | --- |
 | `id`, `company_id` | integer | ID phiên bản cấu hình và công ty |
-| `so_ngay_tung_buoc` | jsonb | Đúng [11 mã bước](../src/lib/contract-deadlines.ts), mỗi giá trị là số nguyên 1–32767 |
+| `so_ngay_tung_buoc` | jsonb | Bản mới có [12 mã bước](../src/lib/contract-deadlines.ts), mỗi giá trị là số nguyên 1–32767 |
 | `tai_khoan_tao_id` | integer | Người lưu |
 | `created_at` | mốc thời gian | Thời điểm lưu |
+
+[Migration bản quét](../prisma/migrations/20261230173000_pc01_han_kiem_tra_ban_quet/migration.sql) cho phép thêm `CHO_LUU_TRU`. Bản cũ 11 bước giữ nguyên, khi đọc bổ sung mặc định 2 ngày. Khi lưu mới, ERP kiểm tra đủ cả 12 giá trị.
 
 Mỗi bản lưu chứa toàn bộ thời lượng của một công ty. Một lần đọc lấy đủ các bước. [Ràng buộc kiểu số](../prisma/migrations/20261222042256_pc01_han_kieu_so/migration.sql) kiểm tra từng giá trị ở chế độ strict để JSONPath không tự coi mảng một phần tử là số. Khi thêm bước mới cần cập nhật cả danh mục, kiểm tra JSONB và cách đọc cấu hình cũ.
 
@@ -42,11 +44,11 @@ Mỗi bản lưu chứa toàn bộ thời lượng của một công ty. Một l
 | --- | --- | --- |
 | `id`, `company_id` | integer | ID hạn và công ty |
 | `hop_dong_id`, `phien_ban_id`, `dot_xu_ly` | integer | Hồ sơ, phiên bản tài liệu và đợt xử lý |
-| `buoc`, `nhanh` | varchar(32) | Mã bước hiện có và mã vai trò phụ trách. Đồng duyệt dùng một nhánh `CHUNG` |
+| `buoc`, `nhanh` | varchar(32) | Mã bước hiện có và mã vai trò phụ trách. Đồng duyệt dùng `CHUNG`. Lượt kiểm tra dùng `BAN_QUET_<id tệp>` |
 | `cau_hinh_han_id` | integer NULL | Phiên bản lúc bàn giao, trống nếu dùng mặc định trước lần lưu đầu |
 | `so_ngay` | smallint | Số ngày thực tế đã áp dụng |
 | `thu_bay_ca_ngay` | boolean | Thứ Bảy tính cả ngày hay chỉ buổi sáng |
-| `bat_dau_luc` | mốc thời gian | Lúc bàn giao |
+| `bat_dau_luc` | mốc thời gian | Lúc bàn giao hoặc lúc nhập bản quét |
 | `den_han_luc` | mốc thời gian | Thời hạn đã tính |
 | `nhac_luc` | mốc thời gian NULL | Mốc nhắc sớm nếu nằm sau lúc giao và trước hạn |
 | `ket_thuc_luc` | mốc thời gian NULL | Đóng khi kết thúc bước, nhánh hoặc trả sửa |
@@ -69,6 +71,7 @@ Thêm **`han_xu_ly_id integer NULL`** với mặc định `NULL`. FK `(han_xu_ly
 | Thẩm định lại cả hai bên | Chỉ mở hạn Pháp chế khi gửi. Kế toán trưởng bắt đầu tính hạn khi Pháp chế đồng ý. Trưởng phòng Kế toán bắt đầu tính hạn khi Kế toán trưởng đồng ý. |
 | Giao lại hoặc thu hồi Pháp chế | Lượt thay thế dùng cùng ID hạn. Giữ lịch và mốc ban đầu |
 | Đồng duyệt | Các phiếu cần xử lý dùng chung ID hạn. Đóng hạn khi không còn phiếu chờ |
+| Kiểm tra bản quét | [Nhập tệp](../src/actions/contract-archive.ts) mở một hạn chung cho các lượt lưu trữ từ `created_at` của tệp. Chuyển bước sau đối chiếu giữ ID hạn và lịch nhắc. Thay tệp đóng hạn cũ và mở hạn theo cấu hình lúc nhập. Không gắn hạn cho lượt nhập thay. |
 | Trả sửa, trình lại | Đóng các hạn còn mở của đợt cũ. Đợt mới có ID hạn mới kể cả khi tài liệu giữ nguyên |
 
 Ghi hạn, lượt, trạng thái và lịch sử trong cùng giao dịch tại [đường mở lượt](../src/lib/contract-turns.ts) và [các nhánh PC01](../src/actions/contract-review.ts). Khi giao lại, đóng lượt cũ và gắn lượt mới trước khi xác định còn người chờ. Khi đọc, [Bàn làm việc](../src/lib/dashboard-inbox.ts) lấy hạn gần nhất của chính người xem.

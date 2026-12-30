@@ -74,8 +74,15 @@ export async function assertChatSources(tx: Prisma.TransactionClient, session: S
     if (metadata.extensionCard && !metadata.ngu_canh.some(trace => extensionOwner(trace.tool) === metadata.extensionCard?.domain)) throw Error("Thiếu nguồn của đề xuất.");
     for (const trace of metadata.ngu_canh) {
       const owner = extensionOwner(trace.tool);
-      if (owner) extensionTraces.set(JSON.stringify([trace.tool, trace.filters, trace.extensionRefs]), trace);
-      else if (trace.extensionRefs?.length) throw Error("Nguồn hội thoại không còn hợp lệ.");
+      if (owner) {
+        // Đọc lại phiếu đã lưu dựa vào quyền xem phiếu. Quyền tạo chỉ cần khi lập mới.
+        const savedPayment = receiptId && card?.domain === "payment" && card.data.mode === "draft"
+          && trace.tool === "prepare_payment_draft";
+        const source = savedPayment
+          ? { ...trace, tool: "get_payment_request", extensionRefs: [...(trace.extensionRefs ?? []), { kind: "payment", id: receiptId }] }
+          : trace;
+        extensionTraces.set(JSON.stringify([source.tool, source.filters, source.extensionRefs]), source);
+      } else if (trace.extensionRefs?.length) throw Error("Nguồn hội thoại không còn hợp lệ.");
       const isTaskTool = supportToolNames.has(trace.tool);
       const isWorkflowTool = workflowToolNames.has(trace.tool);
       const isHrTool = hrToolNames.has(trace.tool);

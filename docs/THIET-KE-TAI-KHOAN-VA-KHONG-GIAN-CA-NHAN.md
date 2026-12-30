@@ -75,17 +75,34 @@ Mở **Hồ sơ của tôi** từ menu tài khoản ở góc phải. Bố cục 
 
 ## 5. Dashboard là bàn làm việc của chính người dùng
 
-Trong [bốn tab của Bàn làm việc](plans/PROFILE-DASHBOARD-CHECKLIST.md#đến-lượt-tôi-trên-bàn-làm-việc), Trợ lý AI mở mặc định. Tab **Tổng hợp** đặt hộp việc cá nhân lên đầu, tiếp đến là công việc AI đã lưu. Chuyển góc nhìn giữ hội thoại và bản nhập.
+Trong [ba tab của Bàn làm việc](plans/PROFILE-DASHBOARD-CHECKLIST.md#đến-lượt-tôi-trên-bàn-làm-việc), **Tổng hợp** mở mặc định. Tab này đặt hộp việc cá nhân lên đầu, tiếp đến là công việc AI đã lưu. Chuyển góc nhìn giữ hội thoại và bản nhập.
 
 | Góc nhìn | Nội dung |
 | --- | --- |
+| Tất cả | Hợp nhất ba nhóm cá nhân bên dưới. Ưu tiên việc cần xử lý khi một hồ sơ xuất hiện ở nhiều nhóm. Điều phối và nháp có bộ lọc riêng. |
 | Cần tôi xử lý | Ticket đến lượt nhận, thực hiện, bổ sung, nghiệm thu và bước quy trình đang giao đúng người, đủ quyền. Có cả việc kế hoạch chưa xong giao cho nhân sự có quyền cập nhật, hợp đồng và đề nghị thanh toán đến lượt. Các việc quá hạn hoặc đến hạn trong 72 giờ được ưu tiên theo hạn. |
-| Tôi đang theo dõi | Ticket hoặc hồ sơ đang mở do mình gửi, kèm người hoặc phòng đang giữ việc. Hồ sơ song song liệt kê các bước đang chờ. |
-| Đã kết thúc | Kết quả trong 30 ngày của hồ sơ mình gửi hoặc tham gia. Ticket bị từ chối có thể được quản lý phân công lại và đổi nhóm. |
+| Việc khởi tạo | Phiếu giao việc, quy trình, hợp đồng và ĐNTT của mình đã gửi, còn mở. Khi hồ sơ quay lại mình bổ sung, hồ sơ cũng nằm trong Việc cần làm. |
+| Đã kết thúc | Kết quả liên quan trong 30 ngày, kể cả phiếu hoặc quy trình bị hủy, từ chối. Phiếu bị từ chối có thể được quản lý phân công lại và đổi nhóm. |
+| Việc đã hoàn thành | Lọc kết quả thành công trong Đã kết thúc. ĐNTT tính đến khi duyệt xong. Việc kế hoạch chỉ tính mục giao cho mình trong kế hoạch đang có hiệu lực theo quyền cập nhật. |
 | Điều phối | Theo quyền quản lý, các ticket chờ nhận hoặc bị từ chối thuộc phòng mình phụ trách và hồ sơ quy trình có bước tạm dừng thuộc công ty. |
 | Bản nháp của tôi | Hồ sơ quy trình do mình soạn và chưa gửi. |
 
-Số đếm truy vấn riêng trên toàn bộ dữ liệu được phép xem, không đếm từ danh sách workflow đang giới hạn 200 dòng. Mỗi bộ lọc và danh sách khi bấm vào dùng cùng điều kiện lọc; mỗi trang giữ tối đa 10 dòng, kể cả trang có nhiều nguồn. Hai tài khoản của cùng nhân sự có thể xem cùng hồ sơ cá nhân nếu đủ quyền, nhưng không kế thừa quyền của nhau.
+Số đếm dùng toàn bộ dữ liệu được phép xem. Khi mở Tất cả, giao diện gộp theo loại nguồn và ID trước khi đếm và chia trang. Mỗi bộ lọc và danh sách khi bấm vào dùng cùng điều kiện lọc; mỗi trang giữ tối đa 10 dòng, kể cả trang có nhiều nguồn. Hai tài khoản của cùng nhân sự có thể xem cùng hồ sơ cá nhân nếu đủ quyền, nhưng không kế thừa quyền của nhau.
+
+<a id="tien-do-hop-viec"></a>
+### Tiến độ theo bước trên Bàn làm việc
+
+Tỷ lệ bằng số bước đã hoàn thành còn hiệu lực chia tổng số bước nghiệp vụ, làm tròn đến phần trăm nguyên. Mốc 100% dành cho kết quả thành công. Đây là quy ước hiển thị của Sao Đỏ. Các bước có giá trị ngang nhau dù thời lượng khác nhau.
+
+| Nguồn | Cách xác định bước |
+| --- | --- |
+| Phiếu giao việc | Gửi, nhận, báo xong, nghiệm thu nếu có. Trả bổ sung sau báo xong đưa phiếu về mốc đã nhận. |
+| ĐNTT | Theo danh sách ký của lượt trình, gồm người lập. Trả người lập làm lại là 0 bước của lượt mới. Phiếu cũ giữ đúng số cấp duyệt. |
+| Hợp đồng | Theo tuyến duyệt nội bộ, thẩm định, thương thảo, duyệt đồng thời, ký nháy, bản quét và lưu. Thẩm định lại tính các vai trò trong phạm vi hiện hành. Mỗi vai trò duyệt đồng thời chỉ tính một lần theo phiên bản và đợt. |
+| Quy trình | Đếm bước thực hiện và phê duyệt trên sơ đồ đã phát hành. Loại điểm đầu, cuối, tách, hợp và đường quay lại. Với mẫu tuần tự cũ, dùng danh sách bước. |
+| Kế hoạch năm | Hai mốc bắt đầu và hoàn thành của từng mục. Không tính theo số giờ, điểm hoặc tỷ lệ việc con. |
+
+Khi trả về trong một nhánh song song, giữ kết quả còn hiệu lực của các nhánh khác. Khi quay về trước điểm tách, tính lại cả nhóm. Điều kiện chờ đủ nhánh tham khảo [Camunda](https://docs.camunda.io/docs/components/modeler/bpmn/parallel-gateways/). Nếu có nhiều đường thay thế và chưa xác định được mẫu số thì chỉ hiện bước xử lý theo nguyên tắc [IBM Carbon](https://www.carbondesignsystem.com/building-blocks/core/components/progress-bar/guidelines).
 
 Bỏ các thống kê HR toàn công ty khỏi trang chủ cá nhân, khối công nghệ, thanh tiến độ không có tiêu chí và nhãn “nhân sự tiêu biểu” không có căn cứ. Dấu thông báo chỉ đưa lại cùng dữ liệu thông báo thật; số chưa đọc không được suy từ dữ liệu mẫu hoặc dùng thay điều kiện quyền. Ô tìm kiếm chỉ đưa lại khi có chức năng thật.
 

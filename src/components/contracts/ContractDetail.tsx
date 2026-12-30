@@ -496,10 +496,10 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const versionOptions = data.versions.flatMap(item => {
     const v = item.version;
     const legal = (v === data.version ? data.legalWord : undefined) ?? item.legalWord;
-    const versionName = contractVersionName(data, v);
+    const versionName = item.label ?? contractVersionName(data, v);
     const current = !draft && !mainPrintId && v === data.version;
     const showing = !print && v === version;
-    const entries = reviewWordEntries(qrVersion ? undefined : legal, data.history, v, item.pdfId, versionName);
+    const entries = reviewWordEntries(qrVersion ? undefined : legal, item.pdfId);
     const choices = entries.map(({kind, reviewPdfId, pdfId, name}) => ({
       value:kind + "-" + v + "-" + reviewPdfId,
       label:multipleLegal && !name.startsWith(versionName + " · ") ? name + " · " + versionName : name,
@@ -533,6 +533,14 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
   const canDownloadWord = file && file.mime !== "application/pdf";
   const mergeWord = canSuggest && file?.mime === contractWordType &&
     comments.some(c => !c.deleted && c.suggestion?.status === "open");
+  // Khi bản chốt và bản thẩm định dùng chung ID tệp, gửi đúng lượt đang xem.
+  const reviewTurn = legalFile && legalWord?.history?.turnId;
+  const reviewQuery = reviewTurn ? "review=" + reviewTurn : "";
+  const wordQuery = mergeWord ? "?merge=1&revision=" + revision : reviewQuery ? "?" + reviewQuery : "";
+  const selectedPdf = reviewCopies.find(copy => copy.draft?.pdfId === previewId);
+  const pdfTurn = legalFile && previewId !== submitted?.pdfId ? selectedPdf?.history?.turnId ?? reviewTurn : undefined;
+  const pdfName = (legalFile && previewId === submitted?.pdfId ? submitted?.pdfName :
+    selectedPdf?.draft?.pdfName ?? legalFile?.pdfName ?? (!print && submitted?.pdfName)) || file?.name.replace(/\.docx$/i, ".pdf");
   const negotiationUpload = negotiationFile && !editingNegotiation;
   const confirmOverwrite = viewingDraft || comments.some(c => c.canDelete && !c.deleted);
   const legalMenu = useLegalWordMenu({data, turnId:latest ? currentLegal?.turnId : undefined,
@@ -679,7 +687,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
               {readFile}
             </>}
             wordDownload={legalMenu.download || (canDownloadWord && <Button asChild tone="info" variant="ghost" className="min-h-10 justify-start">
-              <a href={`/api/contracts/${id}/files/${sourceId}${mergeWord ? "?merge=1&revision=" + revision : ""}`} download><Download aria-hidden />Tải Word</a>
+              <a href={`/api/contracts/${id}/files/${sourceId}${wordQuery}`} download><Download aria-hidden />Tải Word</a>
             </Button>)}
             fileActions={(canDownloadPdf || legalMenu.actions || negotiationUpload || attachments.uploadAction) && <>
               {legalMenu.actions}
@@ -690,7 +698,7 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
                 </Button>
               </PopoverPrimitive.Close>}
               {canDownloadPdf && <Button asChild variant="ghost" tone="info" className="min-h-10 justify-start">
-                <a href={`/api/contracts/${id}/files/${previewId}?preview=1`} download={file.name.replace(/\.docx$/i, ".pdf")}>
+                <a href={`/api/contracts/${id}/files/${previewId}?preview=1${pdfTurn ? "&review=" + pdfTurn : ""}`} download={pdfName}>
                   <Download aria-hidden />Tải PDF{confirming && latest && !legalFile && " gốc"}
                 </a>
               </Button>}

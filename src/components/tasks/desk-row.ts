@@ -16,31 +16,31 @@ export function describeRow(row: DeskInbox["rows"][number], returnHref: string, 
   if (row.kind === "plan") {
     const item = row.item;
     // Hạn kế hoạch chỉ có ngày. Cả danh sách và lịch đều tính hết ngày ở Việt Nam.
-    const deadline = item.due ? Date.parse(item.due + "T23:59:59.999+07:00") : null;
+    const deadline = !showUpdated && item.due ? Date.parse(item.due + "T23:59:59.999+07:00") : null;
     const late = deadline !== null && deadline < now;
     return {
       key: `plan-${item.id}`, title: item.title, source: `Kế hoạch năm · ${item.plan}`,
       href: `/plans/${item.planId}?item=${item.id}&returnTo=${encodeURIComponent(returnHref)}`,
-      steps: [item.status === "DANG_THUC_HIEN" ? "Tôi đang thực hiện" : "Tôi cần thực hiện"],
-      deadline, late, when: item.due && `${late ? "Quá hạn · " : ""}${formatCalendarDate(item.due)}`,
+      steps: [item.status === "HOAN_THANH" ? "Hoàn thành" : item.status === "DANG_THUC_HIEN" ? "Tôi đang thực hiện" : "Tôi cần thực hiện"],
+      deadline, late, when: showUpdated ? (item.completedAt ? date.format(item.completedAt) : null) : item.due && `${late ? "Quá hạn · " : ""}${formatCalendarDate(item.due)}`,
     };
   }
   if (row.kind === "contract") {
     return {
       key: `contract-${row.id}`, title: row.title, source: `Hợp đồng · ${row.code}`, deadline: row.deadline,
-      href: `/contracts/${row.id}?back=${encodeURIComponent(returnHref)}`, steps: row.steps, late: row.deadline !== null && row.deadline < now,
-      when: row.deadline === null ? null : (row.deadline < now ? "Quá hạn · " : "Hạn ") + formatDeadline.format(row.deadline),
+      href: `/contracts/${row.id}?back=${encodeURIComponent(returnHref)}`, steps: row.steps, late: !showUpdated && row.deadline !== null && row.deadline < now,
+      when: showUpdated ? date.format(row.updated) : row.deadline === null ? null : (row.deadline < now ? "Quá hạn · " : "Hạn ") + formatDeadline.format(row.deadline),
     };
   }
   if (row.kind === "payment") {
     return {
       key: `payment-${row.id}`, title: row.title, source: `Đề nghị thanh toán · ${row.code}`, deadline: row.deadline,
-      href: `/accounting/requests/${row.id}?returnTo=${encodeURIComponent(returnHref)}`, steps: row.steps, late: false, when: null,
+      href: `/accounting/requests/${row.id}?returnTo=${encodeURIComponent(returnHref)}`, steps: row.steps, late: false, when: showUpdated ? date.format(row.updated) : null,
     };
   }
   const ticket = row.kind === "task";
   return {
-    key: `${row.kind}-${row.id}`, title: row.title, deadline: row.deadline,
+    key: `${row.kind}-${row.id}`, title: row.title, deadline: showUpdated ? null : row.deadline,
     source: ticket ? "Phiếu giao việc" : `Quy trình · ${row.code}`,
     href: ticket ? taskDetailHref(row.id, returnHref) : workflowDetailHref(row.id, returnHref),
     steps: row.steps, late: !showUpdated && row.deadline !== null && row.deadline < now,

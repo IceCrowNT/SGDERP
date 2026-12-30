@@ -11,7 +11,8 @@ export const moduleHelp = {
   PAYMENT_CHIEF: { MANAGE: "Duyệt hoặc trả bổ sung ở bước kế toán trưởng." },
   PAYMENT_CFO: { MANAGE: "Duyệt hoặc trả bổ sung ở bước Giám Đốc Tài Chính." },
   PAYMENT_DIRECTOR: { MANAGE: "Phê duyệt cuối cùng hoặc trả bổ sung hồ sơ thanh toán." },
-  ACCOUNTING_REQUEST: { VIEW: "Xem hồ sơ ĐNTT đã gửi và chứng từ kèm theo trong công ty. Khi có hồ sơ mới, người tiếp nhận được báo qua chuông." },
+  PAYMENT_CREATE: { MANAGE: "Lập phiếu mới từ Tài chính hoặc chat, lưu nháp và trình duyệt." },
+  PAYMENT_VIEW_ALL: { VIEW: "Xem mọi phiếu đã trình trong công ty, kể cả phiếu đang bổ sung và chứng từ kèm theo. Được in khi duyệt xong." },
   ACCOUNTING_SOP: {
     VIEW: "Tra cứu các bộ SOP và chứng từ cần nộp của công ty.",
     MANAGE: "Tạo và chỉnh mẫu SOP kế toán của công ty. Khi lưu, mẫu được phát hành ngay.",
@@ -33,6 +34,7 @@ export const moduleHelp = {
     VIEW: "Xem cây vị trí và mở bản đồ 3D. Để xem người hoặc thiết bị tại vị trí, tài khoản cần thêm quyền Xem nhân sự hoặc Xem tài sản tương ứng.",
     MANAGE: "Tạo, sửa, ngừng sử dụng hoặc xóa vị trí khi đủ điều kiện. Trên bản đồ 3D, được liên kết phòng và bố trí bàn. Gán người hoặc thiết bị cần quyền Quản lý của phân hệ tương ứng.",
   },
+  HR_LEAVE: { MANAGE: "Xem sổ phép, sửa ngày vào làm trong hồ sơ nhân sự, cập nhật ngày nghỉ và xuất Excel của công ty." },
   HR: {
     VIEW: "Xem danh sách, hồ sơ nhân sự và cơ cấu phòng ban trong công ty.",
     MANAGE: "Thêm và sửa hồ sơ, chuyển phòng, ghi nhận nghỉ việc, quản lý phòng ban và chọn người phụ trách phòng.",

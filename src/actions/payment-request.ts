@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { todayVietnam } from "@/lib/shared/date";
 import { getSession, hasPermission, type SessionUser } from "@/lib/auth";
 import { currentAccountActor } from "@/lib/rbac-server";
-import { paymentSopScope, availablePaymentProposals, pendingPaymentReview, readablePaymentRequest } from "@/lib/payment-request-access";
+import { paymentSopScope, availablePaymentProposals, pendingPaymentReview, readablePaymentRequest, submittedPaymentScope } from "@/lib/payment-request-access";
 import { supplierBanks } from "@/lib/accounting-supplier";
 import { notifyPaymentStage } from "@/lib/payment-request-notification";
 import { storePaymentFile, unlinkPaymentFile } from "@/lib/payment-request-storage";
@@ -28,6 +28,7 @@ const basePath = "/accounting/requests";
 const unavailable = "Không tìm thấy hồ sơ của bạn.";
 const changed = "Hồ sơ đã được cập nhật. Tải lại trước khi tiếp tục.";
 const signedOut = "Vui lòng đăng nhập lại để tiếp tục.";
+const createDenied = "Bạn chưa được cấp quyền tạo ĐNTT.";
 
 const sopSelect = {
   id: true, ma: true, ten: true, phien_ban: true, chung_tu_can_nop: true, luu_y: true,
@@ -75,9 +76,25 @@ export async function listReceivedPaymentRequests(): Promise<PaymentRequestSumma
     ...(hasPermission(session,"ACCOUNTING_REQUEST") ? [{trang_thai:"CHO_KIEM_TRA"}] : [])] });
 }
 
-export async function getPaymentRequestFormContext(): Promise<PaymentRequestFormContext> {
+export async function listSubmittedPaymentRequests(): Promise<PaymentRequestSummary[]> {
+  const session = await getSession();
+  if (!session || !hasPermission(session, "PAYMENT_VIEW_ALL")) return [];
+  return list({ company_id: session.companyId, ...submittedPaymentScope });
+}
+
+export async function getPaymentRequestFormContext(requestId?: number): Promise<PaymentRequestFormContext> {
   const session = await getSession();
   if (!session) throw new RequestError(signedOut);
+  // Người lập vẫn có thể hoàn thiện hồ sơ của mình sau khi bị thu hồi quyền tạo mới.
+  if (!hasPermission(session, "PAYMENT_CREATE", "MANAGE")) {
+    if (!paymentId.safeParse(requestId).success) throw new RequestError(createDenied);
+    const owned = await db.de_nghi_ke_toan.findFirst({
+      where: { id: requestId, company_id: session.companyId, tai_khoan_lap_id: session.userId,
+        trang_thai: { in: ["NHAP", "BO_SUNG"] }, AND: [paymentSopScope] },
+      select: { id: true },
+    });
+    if (!owned) throw new RequestError(unavailable);
+  }
   const sops = await db.sop_ke_toan.findMany({
     where: { company_id: session.companyId, loai_nghiep_vu: "THANH_TOAN", trang_thai: "DA_PHAT_HANH" },
     select: sopSelect, orderBy: { ma: "asc" },
@@ -201,6 +218,7 @@ export async function savePaymentRequest(input: unknown, chat?: PaymentChatSourc
         }
       }
       const actor = await currentAccountActor(tx, s);
+      if (!v.id && actor.permissions.PAYMENT_CREATE !== "MANAGE") throw new RequestError(createDenied);
       // Cùng người bấm tạo hai lần sẽ nhận lại đúng mã đề nghị đã cấp.
       if (!v.id) await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id = ${s.userId} AND company_id = ${s.companyId} FOR NO KEY UPDATE`;
       const owner = { company_id: s.companyId, tai_khoan_lap_id: s.userId };

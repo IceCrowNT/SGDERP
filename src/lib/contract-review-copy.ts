@@ -7,7 +7,7 @@ import { contractScopes } from "./contract-access";
 import { db } from "@/lib/db";
 import {
   assertContractOfficeClosed, ContractFileError, contractWordType, editableContract, firstContractFileName,
-  getContractFilePair, insertContractFile, readContractBytes, withPreparedContractFile, type PreparedContractFile,
+  firstVersionTurn, getContractFilePair, insertContractFile, readContractBytes, withPreparedContractFile, type PreparedContractFile,
 } from "@/lib/contract-files";
 import { applyContractPdfSuggestions, ContractPdfSuggestionError } from "@/lib/contract-pdf-suggestion";
 import { applyReviewedWordSuggestions, ContractWordSuggestionError } from "@/lib/contract-word-suggestion";
@@ -27,10 +27,10 @@ export async function reviewedContent(tx: Tx, h: RecordState, editingTurnId?: nu
   const version = await tx.phien_ban_hop_dong.findFirstOrThrow({
     where: { ...scope, so_phien_ban: h.so_phien_ban_hien_tai },
     select: {
-      id: true, tep_nguon: true, tep_pdf: true,
+      id: true, tep_nguon: true, tep_pdf: true, danh_sach_luot_xu_ly:firstVersionTurn,
       danh_sach_y_kien: {
         where: { parent_id: null, trang_thai: { not: "DA_XOA" } }, orderBy: { id: "asc" },
-        select: { id: true, tep_id: true, luot_xu_ly_id:true, vi_tri: true, noi_dung: true },
+        select: { id: true, tep_id: true, luot_xu_ly_id:true, luot_xu_ly:{select:{vai_tro:true,dot_xu_ly:true}}, vi_tri: true, noi_dung: true },
       },
     },
   });
@@ -52,7 +52,8 @@ export async function reviewedContent(tx: Tx, h: RecordState, editingTurnId?: nu
     const parsed = storedContractAnchorSchema.safeParse(c.vi_tri);
     if (!parsed.success) throw new ContractFileError("Không đọc được vị trí chỉnh sửa #" + c.id + ". Chưa thay đổi văn bản.");
     if (!mandatoryChange(parsed.data, h.dot_xu_ly)) return [];
-    return [{pdfId:c.tep_id, edit:{ id: c.id, anchor: parsed.data, replacement: c.noi_dung }}];
+    return [{pdfId:c.tep_id, turnId:c.luot_xu_ly_id,
+      role:c.luot_xu_ly?.dot_xu_ly === h.dot_xu_ly ? c.luot_xu_ly.vai_tro : undefined, edit:{ id: c.id, anchor: parsed.data, replacement: c.noi_dung }}];
   });
   // Mỗi lượt tải lên đã kế thừa các sửa đổi trên PDF ngay trước nó.
   // Chỉ kết xuất phần mới nhất, nhưng xác nhận từng nhóm theo đúng cặp tệp.
@@ -63,7 +64,10 @@ export async function reviewedContent(tx: Tx, h: RecordState, editingTurnId?: nu
     after:item.issuedId,
     edits:onPdf(chain[i-1]?.pdfId ?? version.tep_pdf.id),
   }));
-  return { versionId: version.id, source: author?.source ?? handed?.source ?? version.tep_nguon, pdf, edits, included };
+  // Tách nguồn đặt tên khỏi nội dung dùng để kiểm tra mốc Word đã cấp.
+  const naming = {firstStep:version.danh_sach_luot_xu_ly[0]?.buoc, previousRole:chain.at(-1)?.role,
+    edits:all.filter(e=>e.pdfId === pdf.id).map(({turnId,role})=>({turnId,role}))};
+  return { naming, versionId: version.id, source: author?.source ?? handed?.source ?? version.tep_nguon, pdf, edits, included };
 }
 
 type Content = Awaited<ReturnType<typeof reviewedContent>>;

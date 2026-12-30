@@ -1,6 +1,6 @@
 # Quản lý thông báo
 
-Cập nhật **23/12/2026** · **Đã có mã nhắc Hợp đồng và bảng lưu lần nhắc trên máy phát triển. Cấu hình nguyên tắc và Web Push đang ở bước đề xuất.** Chuông, âm báo, cài đặt thời hạn và hạn theo lượt Hợp đồng đã có. [Quy tắc thông báo theo tài khoản](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ) · [Quy tắc Hợp đồng](../../.agents/rules/CONTRACT-MANAGEMENT-RULES.md#luồng-pc01) · [Quy tắc cài đặt](../../.agents/rules/SYSTEM-SETTINGS-RULES.md)
+Cập nhật **30/12/2026** · **Đã có mã nhắc Hợp đồng và bảng lưu lần nhắc trên máy phát triển. Cấu hình nguyên tắc và Web Push đang ở bước đề xuất.** Chuông, âm báo, cài đặt thời hạn và hạn theo lượt Hợp đồng đã có. [Quy tắc thông báo theo tài khoản](../../.agents/rules/PROFILE-DASHBOARD-RULES.md#thông-báo-theo-tài-khoản-cho-mọi-phân-hệ) · [Quy tắc Hợp đồng](../../.agents/rules/CONTRACT-MANAGEMENT-RULES.md#luồng-pc01) · [Quy tắc cài đặt](../../.agents/rules/SYSTEM-SETTINGS-RULES.md)
 
 [A. Nghiệp vụ](#nghiep-vu) · [Ví dụ thời điểm](#moc-nhac) · [Quyết định còn mở](#quyet-dinh) · [B. Kỹ thuật](#ky-thuat) · [Dữ liệu](#du-lieu) · [Thiết bị](#thiet-bi) · [Nghiệm thu](#nghiem-thu) · [Vận hành](#van-hanh)
 
@@ -19,7 +19,9 @@ Người có việc nhận được tin đúng lúc, mở đúng hồ sơ và ng
 | 3 · Tự kiểm tra · [TB12](#nghiem-thu) | Nghe thử âm ERP mà không đổi trạng thái bật/tắt. Gửi thông báo thử đến thiết bị hiện tại | Phân biệt rõ âm trong ERP, quyền trình duyệt và kết quả gửi thử |
 | Sau thử nghiệm | Mở rộng từng nguồn có nhu cầu | Chốt sự kiện, người nhận, điều kiện dừng và màn hình đích riêng cho từng nguồn |
 
-**Hiện trạng.** Chuông cạnh tài khoản có [bốn bộ lọc](#loc-chuong), số chưa đọc và đánh dấu đã đọc. Khi trang hiển thị, ERP kiểm tra khoảng 30 giây một lần và cập nhật khi quay lại. Nút loa phát thử khi bật. [Cài đặt thông báo](SYSTEM-SETTINGS-CHECKLIST.md#han-va-nhac-viec) đã có 11 ô, xem thử hạn và khung thông tin. Đã có [mã quét tự động mỗi phút](#phat-nhac) trên máy chủ. Cần kiểm chứng việc chạy liên tục ở môi trường sử dụng. Cấp quyền thông báo trong trình duyệt hiện chưa đủ để nhận tin từ ERP.
+- [x] PC01 · [Kiểm tra bản quét](CONTRACT-MANAGEMENT-CHECKLIST.md#han-duyet-pc01). Chuông mở đúng hồ sơ của Kế toán phụ trách. Cập nhật tin xử lý khi nhập tệp, có kết quả hoặc lỗi. Thay bản quét đổi mốc nhắc. Giữ riêng thông báo sai khác và giao nhập thay.
+
+**Hiện trạng.** Chuông cạnh tài khoản có [bốn bộ lọc](#loc-chuong), số chưa đọc và đánh dấu đã đọc. Khi trang hiển thị, ERP kiểm tra khoảng 30 giây một lần và cập nhật khi quay lại. Nút loa phát thử khi bật. [Cài đặt thông báo](SYSTEM-SETTINGS-CHECKLIST.md#han-va-nhac-viec) đã có 12 ô, xem thử hạn và khung thông tin. Đã có [mã quét tự động mỗi phút](#phat-nhac) trên máy chủ. Cần kiểm chứng việc chạy liên tục ở môi trường sử dụng. Cấp quyền thông báo trong trình duyệt hiện chưa đủ để nhận tin từ ERP.
 
 <a id="loc-chuong"></a>
 
@@ -38,7 +40,7 @@ Mỗi việc đang chờ thuộc một trong ba nhóm. Hạn hoàn thành phiế
 
 | Người dùng | Tác vụ | Kết quả cần thấy |
 | --- | --- | --- |
-| Người quản trị hạn Hợp đồng | Cài đặt → Thông báo → Hợp đồng | Giữ 11 ô theo bước. Bên dưới là nguyên tắc của công ty dành cho Hợp đồng, xem thử cả lúc giao, nhắc và đến hạn trước khi lưu |
+| Người quản trị hạn Hợp đồng | Cài đặt → Thông báo → Hợp đồng | Giữ 12 ô theo bước. Bên dưới là nguyên tắc của công ty dành cho Hợp đồng, xem thử cả lúc giao, nhắc và đến hạn trước khi lưu |
 | Người đang xử lý | Mở chuông hoặc Bàn làm việc | Thấy bước cần làm, hạn ngày giờ và trạng thái. Chọn tin mở đúng hồ sơ theo quyền hiện tại |
 | Người dùng trên từng thiết bị | Mở tùy chọn trong chuông | Âm báo ERP và thông báo trên thiết bị có hai điều khiển riêng. Có thể tắt từng kênh và xem cách khắc phục khi bị chặn |
 | Người vận hành | Theo dõi tình trạng tác vụ và độ trễ | Phát hiện ngừng chạy, chạy bù hoặc tạm dừng gửi. Không cần đọc nội dung hợp đồng |
@@ -135,7 +137,7 @@ Sơ đồ rút gọn chỉ vẽ khóa ngoại. Mỗi dòng con tham chiếu đú
 
 | Đối tượng | Thay đổi dự kiến | Lý do |
 | --- | --- | --- |
-| `cau_hinh_han_hop_dong` | **Đề xuất duy nhất về DB đợt 1.** Thêm `nhac_truoc_han`, `bao_qua_han` kiểu boolean, mặc định true và `gio_nhac_mot_ngay` kiểu time, mặc định 07:30. Cả ba bắt buộc, giờ chính xác đến phút | Lưu chính sách cùng phiên bản với 11 thời lượng. Giữ nguyên JSONB và cách nhắc khi chưa sửa |
+| `cau_hinh_han_hop_dong` | **Đề xuất duy nhất về DB đợt 1.** Thêm `nhac_truoc_han`, `bao_qua_han` kiểu boolean, mặc định true và `gio_nhac_mot_ngay` kiểu time, mặc định 07:30. Cả ba bắt buộc, giờ chính xác đến phút | Lưu chính sách cùng phiên bản với 12 thời lượng. Giữ nguyên JSONB và cách nhắc khi chưa sửa |
 | `han_xu_ly_hop_dong` | Dùng lại `nhac_luc` có thể trống, `den_han_luc` và `cau_hinh_han_id`. Nếu tắt nhắc sớm, ghi mốc trống. Đọc cờ báo trễ từ phiên bản cấu hình của hạn. Nếu chưa từng lưu, dùng mặc định gốc | Không cần nhân đôi cờ báo trễ. Giữ liên kết đúng công ty và phiên bản, tránh đọc nhầm thiết lập mới nhất |
 | `lan_nhac_hop_dong` hiện có | [Cột và khóa ngoại](../THIET-KE-HAN-VA-NHAC-VIEC-HD21.md#lan-nhac). Duy nhất theo công ty, hạn, tài khoản, loại nhắc | Một bản ghi chứng minh đã ghi chuông. Đọc, thay thế tin hay thử lại không làm mất dấu |
 | `cong_viec.thong_bao_cong_viec` | Giữ chỉ mục duy nhất riêng phần `hd_thong_bao_nguoi_nhan` cho tin chờ. Chỉ thay tin có `bao_cao_doi_chieu_id IS NULL` của đúng công ty, hồ sơ và người nhận | ID mới để bộ đọc tin nhận ra sự kiện. Khi hiển thị, xét hạn và mốc của lượt đang giữ, độc lập với trạng thái đọc. Tin giao sau khi trễ phải hiện hạn đã qua |

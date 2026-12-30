@@ -7,10 +7,11 @@ import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { getSession } from "@/lib/auth";
 import type { ContractSaveResult, ContractStatus } from "@/lib/contract";
-import { contractScopes } from "@/lib/contract-access";
+import { contractScopes, isContractCreator } from "@/lib/contract-access";
+import { openScanDeadline } from "@/lib/contract-deadlines-server";
 import { ContractReviewError, recipientsByGrant } from "@/lib/contract-approval";
 import {
-  archiveFiles, archiveSteps, archiveTurns, encodeReport, invalidReport, readReport, reportKey,
+  archiveFiles, archiveSteps, archiveTurns, creatorScanAccess, encodeReport, invalidReport, readReport, reportKey,
   type ArchiveFiles,
 } from "@/lib/contract-archive";
 import { registerUpdate } from "@/lib/contract-register";
@@ -75,12 +76,14 @@ async function state(tx: Tx, user: Actor, input: ScanInput, action: keyof typeof
   if (!actor.isActiveEmployee || actor.employeeId !== user.employeeId) return fail(denied);
   const rights = contractActions(actor.grants);
   const upload = action === "upload" || action === "compare";
-  if (!rights.includes("ARCHIVE") && !(upload && rights.includes("UPLOAD_SCAN"))) return fail(denied);
-  const scopes = await contractScopes(tx, { ...user, contractActions: rights }, input.id);
+  const current = { ...user, contractActions: rights };
+  const scopes = await contractScopes(tx, current, input.id);
   const h = await tx.hop_dong.findFirst({
     where: { id: input.id, company_id: user.companyId, AND: [scopes.all] },
   });
   if (!h) return fail(denied);
+  const creator = upload && isContractCreator(current, h);
+  if (!rights.includes("ARCHIVE") && !(upload && rights.includes("UPLOAD_SCAN")) && !creator) return fail(denied);
   const round = { ...key(h), dot_xu_ly: h.dot_xu_ly, phien_ban_id: input.versionId };
   const prior = await tx.luot_xu_ly_hop_dong.findFirst({
     where: { company_id: user.companyId, tai_khoan_thuc_hien_id: user.userId, ma_yeu_cau: input.requestId },
@@ -101,13 +104,19 @@ async function state(tx: Tx, user: Actor, input: ScanInput, action: keyof typeof
   const step = h.trang_thai as ContractStatus;
   const turns = await archiveTurns(tx, round, step, scopes.pendingTurnIds);
   const mine = upload ? turns.uploader : turns.clerk;
-  if (!mine || !turns.clerks.length) return fail(denied);
+  if ((!mine && !creator) || !turns.clerks.length) return fail(denied);
   const issued = await tx.luot_xu_ly_hop_dong.findFirst({
     where: { ...round, buoc: "CHO_KY_NHAY", trang_thai: "DA_XU_LY", quyet_dinh: "KY_NHAY", vai_tro: "NGUOI_LAP",
       phien_ban: { so_phien_ban: h.so_phien_ban_hien_tai } },
     select: { ma_yeu_cau: true, phien_ban: { select: { _count: { select: { danh_sach_tep_kem: true } } } } },
   });
   const files = await archiveFiles(tx, round);
+  if (!mine) {
+    const blocked = action === "upload" && step === "CHO_LUU_TRU" &&
+      files.scan?.tai_khoan_tao_id === user.userId && !!files.report && (await readReport(files)).blocked;
+    const access = creatorScanAccess(step, files, user.userId, blocked);
+    if (!(action === "upload" ? access.canUpload : access.canCompare)) return fail(denied);
+  }
   if (!issued?.ma_yeu_cau || issued.ma_yeu_cau !== files.prints[0]?.ma_yeu_cau ||
       files.prints.length !== 1 + issued.phien_ban._count.danh_sach_tep_kem) return fail(invalidReport);
   return { duplicate: false as const, h, round, turns, files, step, mine };
@@ -117,7 +126,7 @@ type Active = Extract<Awaited<ReturnType<typeof state>>, { duplicate: false }>;
 // Các lần giao, quét lại và đối chiếu là hoạt động có lịch sử, không phải phiếu kết luận của Văn thư.
 async function record(tx: Tx, user: Actor, s: Active, requestId: string, action: "assign" | "upload" | "compare" | "error") {
   await tx.luot_xu_ly_hop_dong.create({
-    data: { ...s.round, buoc: s.step, vai_tro: s.mine.vai_tro, tai_khoan_nhan_id: user.userId,
+    data: { ...s.round, buoc: s.step, vai_tro: s.mine?.vai_tro ?? "NGUOI_LAP", tai_khoan_nhan_id: user.userId,
       nhan_su_nhan_id: user.employeeId, ...outcome(user, codes[action], requestId), trang_thai: "DA_CHUYEN_GIAO" },
   });
 }
@@ -130,13 +139,29 @@ async function closeDelegate(tx: Tx, s: Active) {
   });
 }
 
-async function refreshClerks(tx: Tx, s: Active, compared: boolean) {
+async function refreshClerks(tx: Tx, s: Active, uploaded?: {id:number; created_at:Date}) {
+  const compared = !uploaded;
   const next = s.step === "CHO_XAC_NHAN_LAI" ? s.step : compared ? "CHO_LUU_TRU" : "CHO_BAN_QUET";
-  if (next !== s.step) await tx.luot_xu_ly_hop_dong.updateMany({
-    where: { ...s.round, buoc: s.step, vai_tro: "VAN_THU", trang_thai: "CHO_NHOM" },
-    data: { buoc: next },
-  });
+  const clerks = { ...s.round, id: { in: s.turns.clerks.map(c => c.id) } };
+  if (uploaded) {
+    const deadlineId = await openScanDeadline(tx, s.round, next, uploaded);
+    await tx.luot_xu_ly_hop_dong.updateMany({
+      where: clerks, data: { buoc: next, han_xu_ly_id: deadlineId },
+    });
+  } else if (next !== s.step) {
+    // Khóa ngoại ghép có cả bước. Chuyển cùng hạn trong giao dịch đã khóa hồ sơ,
+    // giữ nguyên mốc tải, cấu hình và các lần nhắc khi AI trả kết quả.
+    const deadlineId = s.turns.clerks[0].han_xu_ly_id;
+    await tx.luot_xu_ly_hop_dong.updateMany({ where: clerks, data: { buoc: next, han_xu_ly_id: null } });
+    if (deadlineId) {
+      await tx.han_xu_ly_hop_dong.update({
+        where: { ...s.round, id: deadlineId, buoc: s.step }, data: { buoc: next },
+      });
+      await tx.luot_xu_ly_hop_dong.updateMany({ where: clerks, data: { han_xu_ly_id: deadlineId } });
+    }
+  }
   const pending = s.turns.clerks.map(c => c.tai_khoan_nhan_id);
+  const notify = [...pending];
   if (compared || s.turns.clerk) await closeDelegate(tx, s);
   else if (s.turns.delegate) {
     pending.push(s.turns.delegate.tai_khoan_nhan_id);
@@ -144,7 +169,7 @@ async function refreshClerks(tx: Tx, s: Active, compared: boolean) {
       where: { id: s.turns.delegate.id }, data: { buoc: next },
     });
   }
-  await setStep(tx, s.h, s.round, s.h.so_phien_ban_hien_tai, next, pending, compared ? pending : []);
+  await setStep(tx, s.h, s.round, s.h.so_phien_ban_hien_tai, next, pending, notify);
 }
 
 export async function uploadContractScan(form: FormData): Promise<ContractSaveResult> {
@@ -167,7 +192,7 @@ export async function uploadContractScan(form: FormData): Promise<ContractSaveRe
             loai_tep: "BAN_KY", loai_mime: "application/pdf", tai_khoan_tao_id: user.userId, ma_yeu_cau: data.requestId },
         });
         await record(tx, user, s, data.requestId, "upload");
-        await refreshClerks(tx, s, false);
+        await refreshClerks(tx, s, scan);
         await audit(tx, user, s.h, "NHAP_BAN_QUET", "Nhập bản quét để đối chiếu với bộ trình ký.", {
           versionId: data.versionId, round: s.h.dot_xu_ly, prints: s.files.prints.map(f => f.id),
           scanId: scan.id, sha256: scan.sha256, previousScanId: s.files.scan?.id ?? null,
@@ -249,7 +274,7 @@ async function compareAndSave(user: Actor, data: CompareInput, before: Active,
           ma_yeu_cau: reportKey(scan), tai_khoan_tao_id: user.userId },
       });
       await record(tx, user, s, data.requestId, "compare");
-      await refreshClerks(tx, s, true);
+      await refreshClerks(tx, s);
       const notices = comparison.hasDifferences
         ? await notifyContractDifferences(tx, s.h.id, data.versionId, s.h.dot_xu_ly, report.id) : null;
       await audit(tx, user, s.h, "DOI_CHIEU", "Đã đối chiếu bản quét với bộ trình ký.", {
@@ -298,6 +323,7 @@ async function decide(user: Actor, data: ArchiveInput) {
       return { duplicate: false };
     }
     const { h, round, step, mine } = s;
+    if (!mine) return fail(denied);
     const report = await readReport(s.files);
     const { decision, reason } = data;
     if (step === "CHO_BAN_QUET" || (decision === "hold" && step !== "CHO_LUU_TRU") ||
@@ -317,6 +343,9 @@ async function decide(user: Actor, data: ArchiveInput) {
       await openStep(tx, user, h, round, h.so_phien_ban_hien_tai, "CHO_XAC_NHAN_LAI", "VAN_THU",
         [{ account: user.userId, employee: user.employeeId }], false);
     } else {
+      await tx.han_xu_ly_hop_dong.updateMany({
+        where: { ...round, buoc: step, ket_thuc_luc: null }, data: { ket_thuc_luc: result.ket_thuc_luc },
+      });
       // Trạng thái hoàn thành và tệp chính thức luôn được ghi cùng lúc theo ràng buộc PC01.
       await tx.hop_dong.update({
         where: { id: h.id, company_id: h.company_id, phien_ban_ghi: data.revision },

@@ -78,8 +78,8 @@ test("personal settings remain separate for another account; mobile history and 
   expect((await db.tai_khoan.findUniqueOrThrow({ where: { id: manager.id } })).huong_dan_ai_ca_nhan).toBeNull();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: "outputs/ai-chat-context/profile-mobile.png", fullPage: true });
-  await page.goto("/"); await expect(chat(page)).toHaveCount(0);
-  await signAccount(context, manager); await page.goto("/");
+  await page.goto("/?desk=ai"); await expect(chat(page)).toHaveCount(0);
+  await signAccount(context, manager); await page.goto("/?desk=ai");
   await expect(chat(page).getByRole("button", { name: "Chat mới", exact: true })).toBeEnabled();
   await chat(page).getByRole("button", { name: "Lịch sử chat", exact: true }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

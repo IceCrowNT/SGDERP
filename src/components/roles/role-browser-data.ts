@@ -1,14 +1,14 @@
 import type { getRoles } from "@/actions/role";
 import { canWorkflow, type PermissionLevel } from "@/lib/role-catalog";
 import { matchesSearchText } from "@/lib/search-text";
-import { currentLevel, groups, isApproval, levelText, rows, type PermissionRow } from "./permission-groups";
+import { currentLevel, groups, isPaymentPermission, levelText, rows, type PermissionRow } from "./permission-groups";
 
 export type RoleData = Extract<Awaited<ReturnType<typeof getRoles>>, { success: true }>;
 export type Role = RoleData["roles"][number];
 export type Account = RoleData["accounts"][number];
 
 export function grantLabel(row: PermissionRow, level: PermissionLevel) {
-  if (row.type === "action" || isApproval(row) || row.id === "SUPPLIERS" || row.id === "ACCOUNTING_REQUEST")
+  if (row.type === "action" || isPaymentPermission(row) || row.id === "SUPPLIERS" || row.id === "HR_LEAVE")
     return row.label;
   return row.label + ": " + levelText(row, level);
 }
