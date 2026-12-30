@@ -51,7 +51,8 @@ export const empty = {
   actionable: "Hiện chưa có việc đến lượt bạn.",
   approve: "Hiện chưa có hồ sơ đến lượt bạn duyệt.",
   following: "Chưa có phiếu hoặc hồ sơ bạn đã gửi đang chờ xử lý.",
-  ended: "Chưa có kết quả liên quan đến bạn trong 30 ngày qua.",
+  participated: "Chưa có việc bạn đã tham gia đang chờ người khác xử lý.",
+  ended: "Chưa có việc nào đã kết thúc.",
   coordination: "Chưa có việc chờ phân công hoặc hồ sơ cần điều phối.",
   draft: "Bạn chưa có hồ sơ nháp.",
 };

@@ -34,7 +34,7 @@ import { ContractNegotiation, DiscardNegotiationDialog, type NegotiationTools } 
 import { ContractChangeHistory, ContractNegotiationChanges, type ChangeAction } from "./ContractNegotiationChanges";
 import { contractChangeGroups, type ChangeOrigin } from "./contract-change-groups";
 import { ContractPdf, type CommentFocus, type ReadingPosition, type SuggestionDraft } from "./ContractPdf";
-import { ContractPreviewSync, useContractPreview } from "./ContractPreviewSync";
+import { ContractPreviewSync, readContractPdfWarning, useContractPreview } from "./ContractPreviewSync";
 import { ContractReviewPanel } from "./ContractReviewPanel";
 import { ContractSigning } from "./ContractSigning";
 import { formatDeadline } from "@/lib/contract-deadlines";
@@ -473,8 +473,8 @@ function Workspace({ data, qrVersion, qrPrintId, autoRead, setAutoRead, selected
         link.download = filename ? decodeURIComponent(filename) : data.code + ".pdf";
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        const warning = response.headers.get("X-Contract-QR-Warning");
-        if (warning) toast.warning(decodeURIComponent(warning));
+        const warning = readContractPdfWarning(response.headers);
+        if (warning) toast.warning(warning);
         else toast.success("Đã xuất PDF đi thương thảo.");
       } catch {
         toast.warning("Đã chốt bản đi thương thảo. Chọn Tệp → Tải PDF để tải lại.");
@@ -792,10 +792,10 @@ function CurrentStep({comparison, data, tools, latest, previousQr, viewingOther,
     const shelved = data.status === "DA_CAT";
     const Icon = shelved ? Archive : CircleStop;
     return <section aria-label="Bước hiện tại" className={cn("order-first flex min-w-0 items-start gap-2.5 rounded-xl border p-3 text-sm",
-      shelved ? "bg-muted/50" : "border-negative/25 bg-negative/5")}>
-      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", shelved ? "text-muted-foreground" : "text-negative-ink")} />
+      shelved ? "bg-muted/50" : "border-chart-neutral/25 bg-status-neutral-soft")}>
+      <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", shelved ? "text-muted-foreground" : "text-status-neutral-ink")} />
       <div className="min-w-0 space-y-1">
-        <h2 className={cn("font-semibold", !shelved && "text-negative-ink")}>{inactive.title}</h2>
+        <h2 className={cn("font-semibold", !shelved && "text-status-neutral-ink")}>{inactive.title}</h2>
         {data.lifecycle === "resume" && <p>Chọn ⋯ cạnh mã hồ sơ để làm tiếp.</p>}
         {inactive.time && <p className="text-muted-foreground">
           {inactive.actor && inactive.actor + " · "}<time dateTime={inactive.time}>{formatContractDate(inactive.time, true)}</time>
@@ -833,7 +833,7 @@ function CurrentStep({comparison, data, tools, latest, previousQr, viewingOther,
   return <section aria-label="Bước hiện tại" className={cn("min-w-0 rounded-xl border p-3",
     showingReport ? "flex flex-wrap items-center justify-between gap-3 sm:px-4"
       : "order-first flex shrink-0 flex-col gap-2.5 [&>div:first-child]:flex-auto @min-[55rem]:max-h-[max(9rem,42dvh)] @min-[55rem]:overflow-y-auto @min-[55rem]:[&>div:first-child]:overflow-y-auto [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal [&_button]:px-2",
-    data.status === "DA_HUY" ? "border-negative/25 bg-negative/5"
+    data.status === "DA_HUY" ? "border-chart-neutral/25 bg-status-neutral-soft"
     : returned ? "border-warning/30 bg-warning/5" : data.status === "CHO_KY_NHAY" || data.status === "HOAN_THANH" ? "border-positive/25 bg-status-complete-soft/65" : "border-transfer/20 bg-status-progress-soft/65")}>
     {content}
   </section>;

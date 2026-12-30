@@ -1,8 +1,7 @@
 "use client";
 
-import { useTheme } from "next-themes";
-import { Moon, Sun, LogOut, Menu, X } from "lucide-react";
-import { useSyncExternalStore, useState } from "react";
+import { LogOut, Menu, X } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
@@ -31,8 +30,6 @@ import {
 } from "@/components/ui/sheet";
 import { NavigationLinks, getPageContext } from "./Sidebar";
 
-const subscribe = () => () => {};
-
 function HeaderNotifications({ accountId, pathname }: { accountId: number; pathname: string }) {
   const params = useSearchParams();
   return <AccountNotifications accountId={accountId} returnHref={notificationReturnHref(pathname, params)} />;
@@ -43,13 +40,7 @@ export function Header({ session, collapsed, onToggleSidebar }: {
   collapsed: boolean;
   onToggleSidebar: () => void;
 }) {
-  const { resolvedTheme, setTheme } = useTheme();
   const pathname = usePathname();
-  const mounted = useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false,
-  );
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const initials = session?.fullName
@@ -100,7 +91,7 @@ export function Header({ session, collapsed, onToggleSidebar }: {
                   className="h-7 w-auto object-contain"
                 />
               </div>
-              <SheetTitle className="text-base font-bold bg-gradient-to-r from-primary to-blue-900 bg-clip-text text-transparent">
+              <SheetTitle className="text-base font-bold bg-gradient-to-r from-primary to-transfer bg-clip-text text-transparent">
                 SAO ĐỎ GROUP
               </SheetTitle>
               <SheetClose asChild><Button variant="ghost" size="icon" className="ml-auto size-10 shrink-0" aria-label="Đóng menu"><X aria-hidden="true" className="size-4" /></Button></SheetClose>
@@ -128,23 +119,6 @@ export function Header({ session, collapsed, onToggleSidebar }: {
 
       {/* Right side: Actions & User Dropdown */}
       <div className="flex shrink-0 items-center gap-1 sm:gap-3">
-        {/* Theme Toggle */}
-        {mounted && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-            className="h-10 w-10 rounded-lg text-muted-foreground hover:text-foreground"
-          >
-            {resolvedTheme === "dark" ? (
-              <Sun className="w-4 h-4" />
-            ) : (
-              <Moon className="w-4 h-4" />
-            )}
-            <span className="sr-only">Đổi giao diện</span>
-          </Button>
-        )}
-
         {session && !session.mustChangePassword && (
           <HeaderNotifications
             key={`${session.userId}:${session.sessionVersion ?? 0}`}
@@ -165,7 +139,7 @@ export function Header({ session, collapsed, onToggleSidebar }: {
                   src={session?.avatarUrl ?? undefined}
                   alt={session?.fullName ?? "Ảnh đại diện"}
                 />
-                <AvatarFallback className="bg-gradient-to-tr from-primary to-blue-900 text-primary-foreground font-bold text-xs">
+                <AvatarFallback className="bg-gradient-to-tr from-primary to-transfer text-primary-foreground font-bold text-xs">
                   {initials}
                 </AvatarFallback>
               </Avatar>

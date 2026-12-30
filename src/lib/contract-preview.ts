@@ -95,6 +95,10 @@ async function renderLatest(user: SessionUser, contractId: number, fileId: numbe
         await insertContractPdf(tx, current, pdf);
         return { duplicate: false };
       }),
+      { user, check: async tx => {
+        const { row } = await editableContract(tx, user, contractId, false, "preview");
+        if (row.tep_lam_viec_id !== fileId) throw new Error("Bản Word đã thay đổi.");
+      } },
     );
     if ((await markerValue(path)) === token) await rm(path, { force: true });
   } catch {

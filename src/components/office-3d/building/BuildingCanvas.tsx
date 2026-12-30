@@ -32,7 +32,7 @@ import { layoutEquipment } from "@/lib/office-3d/equipment-layout";
 import { materials } from "../hcns/RoomFurniture";
 import { ARCHITECTURAL_BOUNDS } from "@/lib/office-3d/architectural-layout";
 import { PlacedObjects } from "./PlacedObjects";
-import type { PlacementDraft } from "@/lib/office-3d/placement";
+import { occupantPosition, type PlacementDraft } from "@/lib/office-3d/placement";
 
 function isVisibleInScene(object: Object3D) {
   for (let node: Object3D | null = object; node; node = node.parent) {
@@ -58,6 +58,7 @@ export type BuildingCamera = {
   equipment?: EquipmentKind;
   assetId?: number;
   restoreKey?: string;
+  deskPreview?: {x:number; z:number; angle:number};
 };
 type Props = {
   building: BuildingData;
@@ -84,6 +85,7 @@ type Props = {
   onOverview: () => void;
   onContextTarget: (target: BuildingTarget) => void;
   draft?: PlacementDraft | null;
+  moving?: boolean;
   onPlace?: (x:number,z:number)=>void;
 };
 function Fallback({ onUnavailable, onRetry }: { onUnavailable?: () => void; onRetry?: () => void }) {
@@ -251,6 +253,18 @@ function CameraRig({
     ) {
       void c.zoomTo((camera.zoom * command.zoom) / old.command.zoom, animate);
       return;
+    }
+    if (command.deskPreview) {
+      const room = BUILDING_ROOMS.find(r => r.key === command.key);
+      if (room) {
+        const { x, z, angle } = command.deskPreview;
+        const target = new Vector3(room.x + x, floorElevation(room.floor) + .91, room.z + z);
+        const offset = new Vector3(-12, 10, 13).applyAxisAngle(new Vector3(0, 1, 0), angle * Math.PI / 180);
+        const position = target.clone().add(offset);
+        void c.setLookAt(...position.toArray(), ...target.toArray(), animate);
+        void c.zoomTo(Math.min(size.width/3.6, size.height/2.9, 220), animate);
+        return;
+      }
     }
     const placed = building.objects?.find(o => o.point.key === command.key);
 
@@ -549,7 +563,7 @@ export default function BuildingCanvas(props: Props) {
       const r = BUILDING_ROOMS.find(r => r.key === o.roomKey)!;
       const angle = o.angle * Math.PI / 180;
       return (o.point.occupants ?? []).slice().sort((a,b)=>Number(b.id===props.person)-Number(a.id===props.person)).slice(0,3).map((p,i,all) => {
-        const x=(i-(all.length-1)/2)*.48, z=o.kind === "BAN" ? (o.depth ?? .8)/2+.2 : .6;
+        const {x,z}=occupantPosition(o,i,all.length);
         return {key:`person:${o.point.key}:${p.id}`,point:o.point.key,id:p.id,name:p.name,
           at:[r.x+o.x+x*Math.cos(angle)+z*Math.sin(angle),floorElevation(r.floor)+1.7,r.z+o.z-x*Math.sin(angle)+z*Math.cos(angle)] as [number,number,number]};
       });
@@ -662,7 +676,7 @@ export default function BuildingCanvas(props: Props) {
             onHover={setHovered}
           />
           <PlacedObjects objects={scene.objects ?? []} floor={props.floor} detail={props.detail} roomKey={props.selected}
-            selected={props.point} person={props.person} onPerson={props.onPerson} onSelect={props.onPoint} onFocusPoint={props.onFocusPoint} onEquipment={pickEquipment} activeEquipment={props.activeEquipment} activeAsset={props.activeAsset} draft={props.draft ?? null} onPlace={props.onPlace ?? (()=>{})}/>
+            selected={props.point} person={props.person} onPerson={props.onPerson} onSelect={props.onPoint} onFocusPoint={props.onFocusPoint} onEquipment={pickEquipment} activeEquipment={props.activeEquipment} activeAsset={props.activeAsset} draft={props.draft ?? null} moving={!!props.moving} onPlace={props.onPlace ?? (()=>{})}/>
           </group>
           <CameraRig
             floor={props.floor}
@@ -671,7 +685,7 @@ export default function BuildingCanvas(props: Props) {
             selected={props.selected}
             building={scene}
             selectionKey={props.selectionKey}
-            placing={Boolean(props.draft)}
+            placing={Boolean(props.draft && props.command.view === "top")}
           />
           <ProjectedLabels
             leaders={leaders}

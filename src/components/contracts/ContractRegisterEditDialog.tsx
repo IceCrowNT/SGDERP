@@ -119,7 +119,7 @@ function EditForm({id, record, close, restore}: {id:number; record:RecordData; c
           {errors.root?.message && <p role="alert" className="text-negative-ink">{errors.root.message}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" className="min-h-10" disabled={isSubmitting} onClick={close}>Quay lại</Button>
-            <Button type="submit" tone="positive" className="min-h-10" disabled={isSubmitting}>
+            <Button type="submit" tone="info" className="min-h-10" disabled={isSubmitting}>
               {isSubmitting ? <Loader2 aria-hidden className="animate-spin" /> : <Save aria-hidden />}Lưu thay đổi
             </Button>
           </DialogFooter>

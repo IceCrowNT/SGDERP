@@ -162,7 +162,7 @@ test("stale edits keep input and do not overwrite; inactive links remain editabl
   await db.loai_tai_san.update({ where: { id: category }, data: { dang_su_dung: true } });
 });
 
-test("search pagination and mobile light/dark layouts are usable", async ({ page, context }) => {
+test("search pagination and mobile layouts with a saved dark preference are usable", async ({ page, context }) => {
   for (let i = 0; i < 23; i++) await db.tai_san.create({ data: { company_id: company, loai_tai_san_id: category, ten_tai_san: `Thiết bị phân trang ${run} ${i}`, tinh_trang: i < 3 ? "NGUNG_SU_DUNG" : "BINH_THUONG" } });
   await signAccount(context, manager); await page.goto("/assets");
   await page.getByRole("textbox", { name: "Tìm tài sản", exact: true }).fill(`Thiết bị phân trang ${run}`);
@@ -185,8 +185,8 @@ test("search pagination and mobile light/dark layouts are usable", async ({ page
   await page.screenshot({ path: "outputs/assets-ui/form-mobile.png" });
   await page.getByRole("button", { name: "Hủy", exact: true }).click();
   await page.evaluate(() => localStorage.setItem("theme", "dark")); await page.reload();
-  await expect(page.locator("html")).toHaveClass(/dark/);
-  await page.screenshot({ path: "outputs/assets-ui/list-mobile-dark.png" });
+  await expect(page.locator("html")).toHaveClass(/light/);
+  await page.screenshot({ path: "outputs/assets-ui/list-mobile-saved-dark.png" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

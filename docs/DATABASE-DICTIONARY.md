@@ -219,6 +219,7 @@ Migration `20261112160000_vi_tri_bo_sung_3d` bổ sung một bảng, giữ 17 b�
 | `phong_id` | Int | FK kép tới cha chứa hình: phòng/khu vực; có thể là tầng cho vị trí trực tiếp như Lễ tân |
 | `loai_vat_the` | String | `BAN` hoặc `DIEM` |
 | `mau_hien_thi` | String(20) | Mặc định `MAC_DINH`; `QUAY_LE_TAN` và `BAN_TONG_GIAM_DOC` chỉ cho `BAN`, CHECK tại DB |
+| `mau_ghe` | String(10), nullable | Ghế xám (`XAM`) hoặc hồng (`HONG`) chỉ dùng cho bàn tiêu chuẩn. NULL khi không có ghế |
 | `toa_do_x`, `toa_do_z` | Float | Tọa độ tương đối trong phòng, giới hạn hữu hạn |
 | `goc_xoay` | Int | Góc 0/90/180/270 độ |
 | `chieu_rong`, `chieu_sau` | Float | Kích thước hình (m), CHECK 0,1–10; mặc định bàn 1,6 × 0,8 |

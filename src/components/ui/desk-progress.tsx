@@ -9,7 +9,7 @@ export function DeskProgress({ progress }: {
   const complete = done === total;
   return <span className="mt-1 flex max-w-56 flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums">
     <span className="h-1 grow basis-10 overflow-hidden rounded-full bg-border" aria-hidden>
-      <span className={cn("block h-full rounded-full", complete ? "bg-positive-mark" : "bg-status-progress-ink")}
+      <span className={cn("block h-full rounded-full", complete ? "bg-chart-complete" : "bg-chart-progress")}
         style={{ width: percent + "%" }} />
     </span>
     <span className="min-w-24 text-muted-foreground">

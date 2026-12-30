@@ -18,7 +18,7 @@ export function dashboardSection(query: URLSearchParams, hasAssistant: boolean) 
   return "work";
 }
 
-const inboxViews = ["all", "actionable", "approve", "following", "completed", "ended", "coordination", "draft"];
+const inboxViews = ["all", "actionable", "approve", "following", "participated", "completed", "ended", "coordination", "draft"];
 
 export function dashboardReturnHref(
   desk: DashboardTab,

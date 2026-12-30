@@ -88,14 +88,14 @@ test("inventory-only user sees inventory cards and previews; no permission revea
   await expect(categories(page)).toHaveCount(0); await expect(page.locator("aside").getByRole("link", { name: "Tài sản & vật tư", exact: true })).toHaveCount(0);
 });
 
-test("mobile light and dark keep category controls compact and table within its scroll area", async ({ page, context }) => {
+test("saved dark preference keeps light mode, category controls compact and table within its scroll area", async ({ page, context }) => {
   await signAccount(context, manager); await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/asset-management");
   await expect(categories(page).getByRole("link")).toHaveCount(5); await page.screenshot({ path: "outputs/ia-navigation/hub-mobile.png", fullPage: true });
   await categories(page).getByRole("link", { name: "Tài sản", exact: true }).click(); await pick(page, "Máy tính bàn"); await expect(table(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await expect(page.locator("main [aria-busy]").first()).toHaveAttribute("aria-busy", "false");
   await page.screenshot({ path: "outputs/ia-navigation/list-mobile.png", animations: "disabled" });
-  await page.evaluate(() => localStorage.setItem("theme", "dark")); await page.reload(); await expect(page.locator("html")).toHaveClass(/dark/); await expect(table(page)).toBeVisible();
+  await page.evaluate(() => localStorage.setItem("theme", "dark")); await page.reload(); await expect(page.locator("html")).toHaveClass(/light/); await expect(table(page)).toBeVisible();
   await expect(page.locator("main [aria-busy]").first()).toHaveAttribute("aria-busy", "false");
-  await page.screenshot({ path: "outputs/ia-navigation/list-mobile-dark.png", animations: "disabled" });
+  await page.screenshot({ path: "outputs/ia-navigation/list-mobile-saved-dark.png", animations: "disabled" });
 });

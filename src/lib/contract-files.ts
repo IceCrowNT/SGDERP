@@ -1,4 +1,6 @@
 import { contractWordPreview } from "./contract-word-preview";
+import type { PreviewWarning } from "./contract-preview-layout";
+import type { PreviewAccess } from "./contract-preview-advice";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -25,11 +27,22 @@ export const contractFileLimit = DOCUMENT_LIMITS.files.maxBytes;
 const root = () => path.resolve(process.env.CONTRACT_STORAGE_DIR || "var/contract-files");
 const diskPath = (key: string) => path.join(root(), z.string().uuid().parse(key));
 export const contractPreviewMarker = (key: string) => diskPath(key) + ".preview";
+// Đọc theo khóa PDF đã qua kiểm tra quyền, độc lập với khóa đồng bộ của Word.
+// Tệp cũ không có dấu cảnh báo. Không đưa nội dung tùy ý trong kho ra header.
+export async function readPreviewWarning(pdfKey: string): Promise<PreviewWarning | undefined> {
+  try {
+    const code = await readFile(contractPreviewMarker(pdfKey), "utf8");
+    const { previewWarnings } = await import("./contract-preview-layout");
+    return Object.hasOwn(previewWarnings, code) ? code as PreviewWarning : "manual";
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? undefined : "manual";
+  }
+}
 export const contractProgressPath = (requestId: string, company: number, user: number, contract: number, scan: number) =>
   diskPath(requestId) + `.compare.${company}.${user}.${contract}.${scan}`;
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 type FileDigest = Pick<tep_hop_dong, "khoa_luu_tru" | "sha256" | "kich_thuoc">;
-type StoreFile = (bytes: Buffer) => Promise<FileDigest>;
+type StoreFile = (bytes: Buffer, warning?: PreviewWarning) => Promise<FileDigest>;
 type Tx = Prisma.TransactionClient;
 
 export async function firstContractFileName(tx: Tx, companyId: number, contractId: number) {
@@ -277,14 +290,25 @@ type WriteInput = {
 
 export type PreparedContractFile = { safeName: string; mime: string; source: FileDigest; pdf: FileDigest | null };
 
-export async function renderWordPdf(bytes: Buffer, exportBookmarkDestinations = false) {
+// Điểm xuất duy nhất cho Word của PC01. Kiểm tra trước khi đối chiếu, lưu hoặc
+// đóng QR. Không chạy trên PDF tải trực tiếp hay xuất lại PDF đã duyệt.
+export async function renderWordPdf(bytes: Buffer, access?: PreviewAccess, exportBookmarkDestinations = false) {
+  const { inspectWordLayout, checkContractPreview } = await import("./contract-preview-layout");
+  let layout: Awaited<ReturnType<typeof inspectWordLayout>> | undefined;
   let preview: Buffer;
-  try { preview = await convertOfficeToPdf(await contractWordPreview(bytes), "docx", { allowFooterPageNumber: "complex", exportBookmarkDestinations }); }
-  catch (err) {
+  try {
+    const word = await contractWordPreview(bytes, async (doc, zip) => {
+      layout = await inspectWordLayout(doc, zip).catch(() => undefined);
+    });
+    preview = await convertOfficeToPdf(word, "docx", { allowFooterPageNumber: "complex", exportBookmarkDestinations });
+  } catch (err) {
     throw new ContractFileError("Không thể tạo PDF từ Word. " + (err instanceof AttachmentError ? err.message : "Hãy thử lại hoặc chọn tệp PDF."));
   }
   await validatePdf(preview);
-  return preview;
+  return checkContractPreview(layout, preview, validatePdf, access ? async evidence => {
+    const { suggestPreviewCheck } = await import("./contract-preview-advice");
+    return suggestPreviewCheck(access, evidence);
+  } : undefined);
 }
 
 // Chỉ giữ các tệp mà giao dịch đã gắn vào hồ sơ, kể cả khi hai tiến trình cùng lưu.
@@ -292,10 +316,12 @@ export async function withStoredFiles<T extends { duplicate: boolean }>(
   persist: (store: StoreFile) => Promise<T>,
 ) {
   const stored: string[] = [];
-  async function store(content: Buffer) {
+  async function store(content: Buffer, warning?: PreviewWarning) {
     const key = randomUUID();
     await writeFile(diskPath(key), content, { mode: 0o600, flag: "wx" });
     stored.push(key);
+    // Khóa của PDF, tách khỏi khóa đồng bộ trên Word. Không ghi nội dung hợp đồng.
+    if (warning) await writeFile(contractPreviewMarker(key), warning, { mode: 0o600, flag: "wx" });
     return { khoa_luu_tru: key, kich_thuoc: content.length, sha256: sha(content) };
   }
   // Việc đổi Word sang PDF có thể mất thời gian. Không giữ khóa DB khi chạy LibreOffice.
@@ -308,36 +334,40 @@ export async function withStoredFiles<T extends { duplicate: boolean }>(
     // Trường hợp mất kết nối lúc commit, chỉ bỏ tệp sau khi chắc chắn DB không dùng.
     for (const key of stored) {
       try {
-        if (!await db.tep_hop_dong.findUnique({ where: { khoa_luu_tru: key }, select: { id: true } }))
+        if (!await db.tep_hop_dong.findUnique({ where: { khoa_luu_tru: key }, select: { id: true } })) {
           await rm(diskPath(key), { force: true });
+          await rm(contractPreviewMarker(key), { force: true });
+        }
       } catch { /* Giữ để đối chiếu khi kho tệp hoặc DB hoạt động trở lại. */ }
     }
   }
 }
 
 export async function withPreparedContractFile<T extends { duplicate: boolean }>(
-  { name, bytes }: { name: string; bytes: Buffer },
+  { name, bytes, access }: { name: string; bytes: Buffer; access?: PreviewAccess },
   persist: (file: PreparedContractFile, pdf: Buffer | undefined, store: StoreFile) => Promise<T>,
   mode: "import" | "draftWord" | "negotiation" = "import",
 ) {
   const { safeName, isDocx } = sourceInfo(name, bytes);
   let preview: Buffer | undefined;
+  let warning: PreviewWarning | undefined;
   if (mode === "draftWord") {
     if (!isDocx) throw new ContractFileError("Bản lưu phải là tệp Word.");
     await validateNewContractFile(name, bytes);
-  } else if (isDocx) preview = await renderWordPdf(bytes, mode === "negotiation");
-  else await validatePdf(bytes);
+  } else if (isDocx) {
+    ({ bytes: preview, warning } = await renderWordPdf(bytes, access, mode === "negotiation"));
+  } else await validatePdf(bytes);
   return withStoredFiles(async store => persist({
     safeName, mime: isDocx ? contractWordType : pdfType,
-    source: await store(bytes), pdf: preview ? await store(preview) : null,
+    source: await store(bytes), pdf: preview ? await store(preview, warning) : null,
   }, isDocx ? preview : bytes, store));
 }
 
 export async function withRenderedContractPdf<T extends { duplicate: boolean }>(
-  word: Buffer, persist: (pdf: FileDigest) => Promise<T>,
+  word: Buffer, persist: (pdf: FileDigest) => Promise<T>, access: PreviewAccess,
 ) {
-  const bytes = await renderWordPdf(word);
-  return withStoredFiles(async store => persist(await store(bytes)));
+  const result = await renderWordPdf(word, access);
+  return withStoredFiles(async store => persist(await store(result.bytes, result.warning)));
 }
 
 export function insertContractPdf(tx: Tx, source: tep_hop_dong, pdf: FileDigest) {
@@ -372,7 +402,12 @@ export async function writeContractFile(user: SessionUser, input: WriteInput) {
   const word = input.purpose === "negotiated" && /\.docx$/i.test(input.name)
     ? await (await import("./contract-word-revisions")).processLegalWordUpload(input.bytes) : undefined;
   const bytes = word?.bytes ?? input.bytes;
-  const result = await withPreparedContractFile({...input,bytes}, async (prepared, pdf, store) => {
+  const access: PreviewAccess = { user, check: async tx => {
+    const { row } = await editableContract(tx, user, contractId, false, office ? "office" : input.purpose);
+    if (office ? row.tep_lam_viec_id !== office.fileId : row.phien_ban_ghi !== input.revision)
+      throw new ContractFileError("Hồ sơ vừa thay đổi.");
+  } };
+  const result = await withPreparedContractFile({ name:input.name, bytes, access }, async (prepared, pdf, store) => {
     const raw = word?.hasTrackedChanges ? await store(input.bytes) : undefined;
     // Cả tệp tải lại và bản Word trả về từ ONLYOFFICE đều so với bản chốt
     // cùng lượt. Dựng PDF và đối chiếu trước khi khóa hồ sơ để ghi.

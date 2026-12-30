@@ -3,13 +3,19 @@
 import { useState, type ComponentProps } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { statusColors } from "@/components/ui/badge";
 import { ChevronRight, CircleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NavigationIcon, workIcons } from "./NavigationIcon";
-import type { DeskItem } from "./personal-desk";
+import { actions, actionTones, type DeskItem } from "./personal-desk";
 
 export const panel = "min-w-0 rounded-xl border bg-card text-card-foreground shadow-xs";
 export const heading = "flex items-center gap-2 text-base font-semibold tracking-tight";
+
+export function ActionTag({ action }: { action: DeskItem["action"] }) {
+  const tone = actionTones[action];
+  return <span className={cn("inline-flex w-fit rounded-md px-2 py-1 text-xs font-medium", statusColors[tone.role])}>{actions[action]}</span>;
+}
 
 export function Count({ value }: { value: number }) {
   return <span className="inline-flex min-w-5 items-center justify-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">{value}</span>;
@@ -41,7 +47,7 @@ export function DeskPagination({ page, pages, total, setPage }: {
 
 function Deadline({ row }: { row: DeskItem }) {
   return <span className={cn("flex items-center gap-1 text-xs tabular-nums text-muted-foreground",
-    row.late && "font-medium text-negative-ink", !row.when && "hidden md:block")}>
+    row.late && "font-medium text-status-danger-ink", !row.when && "hidden md:block")}>
     {row.late && <CircleAlert aria-hidden className="size-3.5 shrink-0" />}{row.when || "—"}
   </span>;
 }

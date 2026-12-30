@@ -153,7 +153,7 @@ export function ContractDeadlineSettings({ initial, initialHandoff }: { initial:
           {!invalid && !error && <p className="mr-auto text-sm text-muted-foreground">Chỉ áp dụng cho lượt mới trong công ty. Lượt đang xử lý giữ nguyên hạn.</p>}
           <Button type="button" variant="outline" className="min-h-10" disabled={busy || !dirty}
             onClick={() => reset(settings)}>Bỏ thay đổi</Button>
-          <Button type="submit" form={formId} className="min-h-10" disabled={busy || !dirty}>
+          <Button tone="info" type="submit" form={formId} className="min-h-10" disabled={busy || !dirty}>
             {pending ? <Loader2 aria-hidden className="animate-spin" /> : <Save aria-hidden />}
             Lưu thay đổi
           </Button>

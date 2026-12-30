@@ -1,6 +1,6 @@
 # Kiến trúc thông tin và điều hướng SDG ERP
 
-Cập nhật **18/12/2026**. **Đã triển khai khung điều hướng chung và đợt đầu Tài sản & vật tư.** [Hợp đồng tạm giữ ở thanh bên](#nhóm-hồ-sơ-và-quy-trình). Chuẩn kỹ thuật và trải nghiệm dùng chung theo [Frontend](../../.agents/rules/FRONTEND-RULES.md). Nghiệp vụ và kiểm thử riêng thuộc kế hoạch từng phân hệ.
+Cập nhật **30/12/2026**. **Đã triển khai khung điều hướng chung và đợt đầu Tài sản & vật tư.** [Hợp đồng tạm giữ ở thanh bên](#nhóm-hồ-sơ-và-quy-trình). Chuẩn kỹ thuật và trải nghiệm dùng chung theo [Frontend](../../.agents/rules/FRONTEND-RULES.md). Nghiệp vụ và kiểm thử riêng thuộc kế hoạch từng phân hệ.
 
 Đọc nhanh: [A. Tổng quan](#a-tổng-quan) · [B. Trình tự áp dụng](#b-trình-tự-áp-dụng) · [Kiểm chứng](#kiểm-chứng).
 
@@ -67,9 +67,9 @@ Giới hạn menu trái ở hai cấp theo [IBM Carbon](https://www.carbondesign
 
 ### 1. Xác lập nền thiết kế
 
-- [x] Trạng thái đang chờ người nhận, phân công, nghiệm thu hoặc duyệt dùng tím khói trong theme sáng và tối. Các phân hệ dùng biến thể `pending` của Badge hoặc cùng cặp màu cho biểu tượng tiến trình. Thanh phân bố dùng màu đánh dấu riêng để phân biệt với chữ nhỏ.
-- [x] Nhãn đang xử lý và hoàn tất dùng hai cặp màu chung của theme ở Kế hoạch năm, Công việc, Quy trình, Đề nghị thanh toán và tác vụ AI. Giao diện sáng dùng xanh da trời và bạc hà. Thanh phân bố công việc, thống kê kế hoạch, thanh thực tế, chỉ báo khấu hao và điểm đặt hợp lệ trong bản đồ 3D dùng cùng sắc xanh dành cho đồ họa. Nút duyệt dùng nền xanh đậm hơn để đọc chữ trắng. Thông báo thành công dùng cặp nền và chữ của nhãn hoàn thành. Mỗi sắc có biến riêng cho giao diện sáng và tối.
-- [x] Áp dụng bộ nút sáng/tối đã duyệt qua component Button và theme dùng chung. Lưu và tạo dùng đỏ Sao Đỏ, gửi hoặc bàn giao dùng xanh navy, duyệt hoặc hoàn tất dùng xanh lục của theme, yêu cầu bổ sung dùng viền hổ phách. Từ chối và hủy dùng chữ đỏ gạch, xác nhận cuối dùng nền đỏ gạch. Nút phụ và trạng thái rê chuột trong menu dùng nền trung tính. Đã kiểm tra 108 tổ hợp màu, kiểu nút, theme và tương tác trên Chrome.
+- [x] Áp dụng [02 · Sắc tươi](../../outputs/bang-mau-sao-do-v3/index.html) cho [theme chung](../../src/app/globals.css) trên nền sáng. Tạm ẩn nút chuyển giao diện, giữ tùy chọn đã lưu. [Kiểm thử trên Chrome](../../tests/e2e/theme.spec.ts) xác nhận trang vẫn sáng khi cả trình duyệt và tùy chọn cũ đều chọn tối.
+- [x] [Nút nghiệp vụ](../../src/components/ui/button.tsx) dùng đỏ Sao Đỏ cho Tạo mới, navy cho Xử lý, Lưu và Gửi. Xanh lá cho chấp thuận, hổ phách cho bổ sung, đỏ gạch cho từ chối hoặc hủy hồ sơ. Nút quay lại và đóng biểu mẫu dùng màu trung tính.
+- [x] Biểu đồ dùng màu theo ý nghĩa dữ liệu. [Nhãn](../../src/components/ui/badge.tsx) dùng chữ đậm trên nền nhạt cùng tông. Phân biệt chờ nhận với chờ duyệt, đã hủy với từ chối. Đã đối chiếu [Hộp việc và Công việc](PROFILE-DASHBOARD-CHECKLIST.md) với mẫu đã chọn, áp dụng cho KPI, thanh tiến độ kế hoạch, khấu hao, trạng thái hồ sơ và thông báo. Giữ nguyên nội dung tài liệu in và màu vật liệu 3D.
 
 - [x] Ghi rõ vai trò Carbon/Fiori và nền UI hiện tại; phân biệt nguồn tham chiếu với lựa chọn của dự án.
 - [x] Đọc sidebar, quy chuẩn Frontend, cấu hình shadcn và plan tài sản/vật tư; ghi các điểm chưa nhất quán.

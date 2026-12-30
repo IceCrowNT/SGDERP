@@ -252,6 +252,8 @@ function PaymentPanel({ conversationId, requestId, disabled, onBusy, onConfirmed
             </p>
           )}
           <Button
+            variant={data.decision === "SUBMIT" ? "default" : "outline"}
+            tone={data.decision === "APPROVE" ? "positive" : data.decision === "RETURN" ? "warning" : "info"}
             disabled={
               disabled ||
               saving ||

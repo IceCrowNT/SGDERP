@@ -58,6 +58,6 @@ function RoomLinkForm({roomKey,onBusy,onClose}:{roomKey:string;onBusy:(busy:bool
       </Select><FormMessage/>
     </FormItem>}/>
     {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p><Button type="button" variant="outline" disabled={pending} onClick={reload}>Tải lại danh sách</Button></div>}
-    <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={pending} onClick={onClose}>Hủy</Button><Button type="submit" disabled={pending}>{pending&&<Loader2 className="size-4 animate-spin"/>}Liên kết phòng</Button></div>
+    <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={pending} onClick={onClose}>Hủy</Button><Button tone="info" type="submit" disabled={pending}>{pending&&<Loader2 className="size-4 animate-spin"/>}Liên kết phòng</Button></div>
   </form></Form>;
 }

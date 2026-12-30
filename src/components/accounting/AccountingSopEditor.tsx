@@ -229,7 +229,7 @@ export function AccountingSopEditor({ row, rows, accounts, omegaTemplates, onSav
     </fieldset>
     {message && <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{message}</p>}
     <div className="sticky bottom-0 flex justify-end border-t bg-background py-3">
-      <Button type="submit" className="min-h-10" disabled={isSubmitting || (row?.status === "DA_PHAT_HANH" && !isDirty && !chat)}>{isSubmitting ? "Đang lưu…" : chat ? "Lưu và phát hành SOP" : "Lưu"}</Button>
+      <Button tone="info" type="submit" className="min-h-10" disabled={isSubmitting || (row?.status === "DA_PHAT_HANH" && !isDirty && !chat)}>{isSubmitting ? "Đang lưu…" : chat ? "Lưu và phát hành SOP" : "Lưu"}</Button>
     </div>
   </form></Form>;
 }

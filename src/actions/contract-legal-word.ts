@@ -48,11 +48,13 @@ function submittedId(draft: LegalWordState["draft"]) {
   return draft?.submittedSourceId ?? draft?.sourceId;
 }
 
-async function activeTurn(tx: Tx, session: SessionUser, input: LegalWordRequest) {
+async function activeTurn(tx: Tx, session: SessionUser, input: LegalWordRequest, lock = true) {
   // Cùng thứ tự khóa với thao tác chuyển bước và giao lại. Quyền xem hồ sơ
   // không thay thế được quyền xử lý đúng lượt chung hoặc lượt đích danh.
-  await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${session.userId} AND company_id=${session.companyId} FOR NO KEY UPDATE`;
-  await tx.$queryRaw`SELECT id FROM hop_dong.hop_dong WHERE id=${input.id} AND company_id=${session.companyId} FOR UPDATE`;
+  if (lock) {
+    await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${session.userId} AND company_id=${session.companyId} FOR NO KEY UPDATE`;
+    await tx.$queryRaw`SELECT id FROM hop_dong.hop_dong WHERE id=${input.id} AND company_id=${session.companyId} FOR UPDATE`;
+  }
   const actor = await currentAccountActor(tx, session);
   if (!actor.employeeId || !actor.isActiveEmployee || actor.employeeId !== session.employeeId)
     throw new ContractFileError("Tài khoản đã thay đổi. Hãy đăng nhập lại.");
@@ -222,13 +224,17 @@ async function processWord(
   }
   if (!upload) throw new ContractFileError(fileError);
   const { bytes, hasTrackedChanges } = await processLegalWordUpload(upload.bytes);
-  return withPreparedContractFile({ name: upload.name, bytes }, async (file, preview, store) => {
+  const access = { user:session, check: async (tx: Tx) => {
+    const { h } = await activeTurn(tx, session, input, false);
+    if (h.phien_ban_ghi !== input.revision) throw new ContractFileError(stale);
+  } };
+  return withPreparedContractFile({ name: upload.name, bytes, access }, async (file, preview, store) => {
     if (!file.pdf || !preview || file.mime !== contractWordType) throw new ContractFileError(fileError);
-    const before = job.pendingPreview ? await renderWordPdf(await readContractBytes(job.base.source)) : undefined;
-    const comparison = await compareLegalWord(job.base, bytes, preview, before);
+    const before = job.pendingPreview ? await renderWordPdf(await readContractBytes(job.base.source), access) : undefined;
+    const comparison = await compareLegalWord(job.base, bytes, preview, before?.bytes);
     const submitted = bytes.equals(upload.bytes) ? undefined
       : { ...file, source: await store(upload.bytes), pdf: null };
-    return persist({ file, comparison, submitted, hasTrackedChanges, issuedPdf:before && await store(before) });
+    return persist({ file, comparison, submitted, hasTrackedChanges, issuedPdf:before && await store(before.bytes, before.warning) });
   });
 }
 

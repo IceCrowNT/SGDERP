@@ -83,8 +83,8 @@ test("place desk on actual Canvas, save real location, assign asset, edit and re
   await page.getByRole("button",{name:`Gán tài sản ${assetName}`,exact:true}).click();
   await expect.poll(async()=>(await db.tai_san.findUniqueOrThrow({where:{id:assetId}})).vi_tri_id).toBe(locationId);
   await expect(page.getByRole("region",{name:"Tài sản tại vị trí",exact:true})).toContainText(assetName);
-  await page.getByRole("button",{name:"Chỉnh bố trí",exact:true}).click();await form(page).getByRole("button",{name:"Dịch xuống",exact:true}).click();
-  await form(page).getByRole("button",{name:"Lưu vị trí",exact:true}).click();await expect(form(page)).toHaveCount(0);
+  await page.getByRole("button",{name:"Chỉnh sửa bàn",exact:true}).click();await form(page).locator("summary").click();await form(page).getByRole("button",{name:"Dịch xuống",exact:true}).click();
+  await form(page).getByRole("button",{name:"Lưu thay đổi",exact:true}).click();await expect(form(page)).toHaveCount(0);
   expect((await db.vat_the_3d.findUniqueOrThrow({where:{id:objectId}})).vi_tri_id).toBe(locationId);
   expect(await canvas!.evaluate(el=>el===document.querySelector("canvas")&&el.isConnected)).toBe(true);
   expect(await db.nhat_ky_hoat_dong.count({where:{account_id:manager.id,doi_tuong_id:`vi_tri:${locationId}`,phan_he:"LOCATIONS"}})).toBe(2);
@@ -127,9 +127,9 @@ test("mobile placement cancel is read-only; editing conflict retains draft; loca
   if(await page.locator("#building-information").isHidden())await page.getByRole("button",{name:"Hiện bảng thông tin",exact:true}).click();
   await expect(page.getByRole("region",{name:"Chi tiết vị trí",exact:true})).toContainText(name);
   await expect(page.getByRole("button",{name:"Gán tài sản",exact:true})).toHaveCount(0);expect(await page.content()).not.toContain(assetName);
-  await page.getByRole("button",{name:"Chỉnh bố trí",exact:true}).click();await form(page).getByLabel("Tên vị trí").fill(`${name} đang sửa`);
+  await page.getByRole("button",{name:"Chỉnh sửa bàn",exact:true}).click();await form(page).getByLabel("Tên vị trí").fill(`${name} đang sửa`);
   await db.vi_tri.update({where:{id:locationId},data:{mo_ta:"Thay đổi từ danh mục"}});
-  await form(page).getByRole("button",{name:"Lưu vị trí",exact:true}).click();await expect(form(page).getByRole("alert")).toContainText("đã được cập nhật");
+  await form(page).getByRole("button",{name:"Lưu thay đổi",exact:true}).click();await expect(form(page).getByRole("alert")).toContainText("đã được cập nhật");
   await expect(form(page).getByLabel("Tên vị trí")).toHaveValue(`${name} đang sửa`);
 });
 test("ordinary mapped room supports equipment anchors and refresh; unmapped rooms cannot add",async({page,context})=>{

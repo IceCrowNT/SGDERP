@@ -1,7 +1,7 @@
 import { HCNS_LAYOUT } from "../../prisma/data/hcns-survey";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PlacementSchema, placementError, placementSize } from "../../src/lib/office-3d/placement";
+import { occupantPosition, PlacementSchema, placementError, placementSize } from "../../src/lib/office-3d/placement";
 import { BUILDING_ROOMS, HCNS_BUILDING_KEY } from "../../src/lib/office-3d/building-layout";
 import {  HCNS_PARTITION_Z } from "../../src/lib/office-3d/hcns-layout";
 import { buildingUrl, readBuildingNavigation } from "../../src/lib/office-3d/building-navigation";
@@ -66,4 +66,19 @@ test("open reception supports a counter but no arbitrary oversized footprint",()
   assert.equal(PlacementSchema.safeParse({...reception,locationVersion:undefined}).success,false);
   const nav={floor:1 as const,room:"t1_letan",detail:true,point:"object-123"};
   assert.deepEqual(readBuildingNavigation(new URLSearchParams(buildingUrl(nav).split('?')[1])),nav);
+});
+
+test("only standard desks can have an optional chair and one seated occupant", () => {
+  const desk = {...point,roomKey:room.key,roomId:1,name:"Bàn làm việc",model:"MAC_DINH" as const};
+  for (const chair of [undefined,null,"XAM","HONG"]) {
+    assert.ok(PlacementSchema.safeParse({...desk,chair}).success);
+  }
+  assert.equal(PlacementSchema.safeParse({...desk,chair:"DO"}).success,false);
+  for (const variant of [{kind:"DIEM"},{model:"QUAY_LE_TAN"},{model:"BAN_TONG_GIAM_DOC"}]) {
+    assert.equal(PlacementSchema.safeParse({...desk,...variant,chair:"HONG"}).success,false);
+  }
+  assert.equal(occupantPosition(desk,0,1).seated,false);
+  const people=[0,1,2].map(i=>occupantPosition({...desk,chair:"XAM"},i,3));
+  assert.deepEqual(people.map(p=>p.seated),[true,false,false]);
+  assert.equal(new Set(people.map(p=>p.x)).size,3);
 });

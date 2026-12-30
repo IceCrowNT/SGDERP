@@ -678,6 +678,16 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
       mau_quy_trinh_id: tpl.id, buoc_mau_quy_trinh_id: step.id, trang_thai: "PENDING", nguoi_duoc_giao_id: assignee,
       thoi_diem_bat_dau: new Date() } });
   }
+  // Bước duyệt đã xong, hồ sơ còn mở. Một hồ sơ cũ bị hủy vẫn phải vào lịch sử.
+  const oldDate = new Date(Date.now() - 45 * 86400000);
+  const flow = { company_id: company, mau_quy_trinh_id: tpl.id, tai_khoan_tao_id: plain.id,
+    nguoi_gui_id: other.id, phong_nguoi_gui_id: department, noi_dung: "Hồ sơ taxi", thoi_diem_gui: oldDate };
+  const reviewed = await db.ho_so_quy_trinh.create({ data: { ...flow, tieu_de: "Taxi đã duyệt", trang_thai: "IN_PROGRESS" } });
+  await db.buoc_xu_ly_quy_trinh.create({ data: { company_id: company, ho_so_quy_trinh_id: reviewed.id,
+    mau_quy_trinh_id: tpl.id, buoc_mau_quy_trinh_id: step.id, trang_thai: "APPROVED", nguoi_duoc_giao_id: personId,
+    thoi_diem_bat_dau: oldDate, thoi_diem_ket_thuc: new Date() } });
+  await db.ho_so_quy_trinh.create({ data: { ...flow, nguoi_gui_id: personId, tieu_de: "Taxi đã hủy",
+    trang_thai: "CANCELLED", thoi_diem_ket_thuc: oldDate } });
   const since = new Date(Date.now() - 86400000);
   const base = { company_id: company, noi_dung: "Thử hộp việc", hang_muc: "IT", tai_khoan_tao_id: plain.id,
     nguoi_yeu_cau_id: personId, phong_ho_tro_id: department, nghiem_thu_bat_buoc: false, bat_dau_luc: since,
@@ -756,21 +766,27 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
   await page.getByRole("menuitem", { name: /Chờ tôi duyệt.*1/ }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Taxi cần tôi duyệt");
-  await inbox.getByRole("button", { name: "Cần tôi xử lý 3", exact: true }).click();
+  await page.getByRole("button", { name: /^Việc cần làm/ }).click();
   await rows.getByRole("button", { name: /Kiểm tra máy in định kỳ/ }).click();
   await page.getByRole("link", { name: "Mở chi tiết" }).click();
   await expect(page).toHaveURL(new RegExp("/plans/" + plan.id + "[?]item=" + item.id + "&returnTo="), {timeout: 60000});
   await page.getByRole("dialog").getByRole("link", {name: "Về Bàn làm việc"}).click();
-  await expect(inbox.getByRole("button", {name: "Cần tôi xử lý 3"})).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", {name: /^Việc cần làm/})).toHaveAttribute("aria-pressed", "true");
   await rows.first().getByRole("button").click();
   await page.getByRole("link", { name: "Mở chi tiết" }).click();
   await expect(page).toHaveURL(new RegExp("/tasks/" + ticket.id + "[?]"), { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Nghiệm thu máy in", exact: true })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("navigation", { name: "Truy cập nhanh" })).toHaveCount(0);
-  await expect(inbox.getByRole("navigation", { name: "Góc nhìn hộp việc" })).not.toContainText("Việc khởi tạo");
-  await inbox.getByRole("button", { name: "Tất cả", exact: true }).click();
-  await expect(rows).toHaveCount(5);
+  await expect(inbox.getByRole("navigation", { name: "Góc nhìn hộp việc" })).toHaveCount(0);
+  const participation = page.getByRole("button", { name: /^Việc đã tham gia/ });
+  await participation.click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Taxi đã duyệt");
+  await expect(rows.first()).toContainText("Đã duyệt");
+  await participation.click();
+  await expect(inbox.getByRole("button", { name: /^Tất cả.*7/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(rows).toHaveCount(7);
   await expect(rows.filter({ hasText: "Nghiệm thu máy in" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Yêu cầu bị từ chối" })).toContainText("Đã kết thúc");
   await page.getByRole("button", { name: /^Việc khởi tạo/ }).click();
@@ -781,13 +797,12 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
   await expect(page).toHaveURL(/\/workflows\/\d+\?returnTo=/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Taxi tôi gửi", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Về Bàn làm việc" }).click();
-  await expect(inbox.getByRole("button", { name: "Bỏ lọc Việc khởi tạo" })).toBeVisible();
-  await inbox.getByRole("button", { name: /^Đã kết thúc/ }).click();
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText("Yêu cầu bị từ chối");
-  await expect(rows.first()).not.toContainText("100%");
-  await page.getByRole("button", { name: /^Việc đã hoàn thành/ }).click();
-  await expect(inbox.getByText("Chưa có việc hoàn thành trong 30 ngày qua.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Việc khởi tạo/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Việc đã kết thúc/ }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Yêu cầu bị từ chối" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Taxi đã hủy" })).toHaveCount(1);
+  await expect(inbox).not.toContainText("100%");
   await inbox.getByRole("button", { name: "Bộ lọc" }).click();
   await page.getByRole("menuitem", { name: /^Điều phối/ }).click();
   await expect(inbox.getByText("Phòng chờ phân công", { exact: true })).toBeVisible();
@@ -800,11 +815,11 @@ test("personal inbox separates my turn, outgoing work and department coordinatio
   await expect(page.getByRole("tab", { name: "Tổng hợp" })).toHaveAttribute("aria-selected", "true");
   await expect(rows).toHaveCount(3);
   await page.goto("/?desk=inbox&inboxView=following");
-  await expect(inbox.getByRole("button", { name: "Bỏ lọc Việc khởi tạo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Việc khởi tạo/ })).toHaveAttribute("aria-pressed", "true");
   await expect(rows).toHaveCount(2);
   await signAccount(context, sibling);
   await page.goto("/?desk=work&view=coordination");
-  await expect(inbox.getByRole("button", { name: /^Cần tôi xử lý/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: /^Việc cần làm/ })).toHaveAttribute("aria-pressed", "true");
   await expect(inbox.getByRole("listitem")).toHaveCount(0);
   await inbox.getByRole("button", { name: "Bộ lọc" }).click();
   await expect(page.getByRole("menuitem", { name: /^Điều phối/ })).toHaveCount(0);

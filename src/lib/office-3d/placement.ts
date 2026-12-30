@@ -8,6 +8,7 @@ export const PlacementSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên vị trí.").max(255),
   kind: z.enum(["BAN", "DIEM"]),
   model: z.enum(["MAC_DINH", "QUAY_LE_TAN", "BAN_TONG_GIAM_DOC"]).optional(),
+  chair: z.enum(["XAM", "HONG"]).nullish(),
   locationId: z.number().int().positive().optional(),
   x: z.number().finite().min(-100).max(100),
   z: z.number().finite().min(-100).max(100),
@@ -18,10 +19,17 @@ export const PlacementSchema = z.object({
   version: z.string().datetime().optional(),
   locationVersion: z.string().datetime().optional(),
 }).strict().refine(v => !v.model || v.model === "MAC_DINH" || v.kind === "BAN", {message:"Mẫu bàn chỉ dùng cho bàn làm việc.",path:["model"]})
-.refine(v => !v.locationId || Boolean(v.locationVersion), {message:"Tải lại vị trí trước khi đặt model.",path:["locationId"]}).refine(v => !v.id || (v.version && v.locationVersion), "Cần tải lại thông tin trước khi sửa.");
+.refine(v => !v.locationId || Boolean(v.locationVersion), {message:"Tải lại vị trí trước khi đặt model.",path:["locationId"]}).refine(v => !v.chair || (v.kind === "BAN" && (!v.model || v.model === "MAC_DINH")),
+  { message: "Chỉ chọn ghế cho bàn tiêu chuẩn.", path: ["chair"] })
+.refine(v => !v.id || (v.version && v.locationVersion), "Cần tải lại thông tin trước khi sửa.");
 export type PlacementInput = z.infer<typeof PlacementSchema>;
 export type PlacementModel = NonNullable<PlacementInput["model"]>;
-export type PlacementShape = Pick<PlacementInput, "kind" | "x" | "z" | "angle" | "width" | "depth" | "model">;
+export type ChairModel = NonNullable<PlacementInput["chair"]>;
+export const deskNames: Record<PlacementModel, string> = {
+  MAC_DINH: "Tiêu chuẩn", QUAY_LE_TAN: "Quầy lễ tân", BAN_TONG_GIAM_DOC: "Bàn Tổng giám đốc",
+};
+export const chairNames: Record<ChairModel, string> = { XAM: "Ghế xám", HONG: "Ghế hồng" };
+export type PlacementShape = Pick<PlacementInput, "kind" | "x" | "z" | "angle" | "width" | "depth" | "model" | "chair">;
 export type PlacementDraft = Omit<PlacementInput, "x" | "z"> & { point: { x: number; z: number } | null };
 export const objectKey = (id: number) => `object-${id}`;
 export const isObjectKey = (key: string | null): key is string => Boolean(key && /^object-[1-9]\d*$/.test(key));
@@ -63,4 +71,13 @@ export function placementError(roomKey: string, value: PlacementShape, others: P
   }
   if (others.some(v => overlaps(rect, rectangle(v)))) return "Vị trí này trùng với vật thể đã thêm. Hãy chọn chỗ khác.";
   return null;
+}
+
+// Nhãn và hình người dùng cùng tọa độ. Một ghế chỉ có một người ngồi,
+// người còn lại đứng bên cạnh nếu nhiều nhân sự dùng chung vị trí.
+export function occupantPosition(desk: Pick<PlacementShape, "kind" | "depth" | "chair">, index: number, count: number) {
+  const seated = Boolean(desk.chair) && index === 0;
+  const x = desk.chair ? [0, -.57, .57][index] : (index - (count - 1) / 2) * .48;
+  const z = desk.kind === "BAN" ? (desk.depth ?? .8) / 2 + (seated ? .305 : .2) : .6;
+  return { x, z, seated };
 }

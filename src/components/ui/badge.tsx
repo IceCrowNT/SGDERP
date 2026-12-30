@@ -4,6 +4,11 @@ import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
 
 export const statusColors = {
+  danger: "bg-status-danger-soft text-status-danger-ink",
+  warning: "bg-status-warning-soft text-status-warning-ink",
+  neutral: "bg-status-neutral-soft text-status-neutral-ink",
+  contract: "bg-status-contract-soft text-status-contract-ink",
+  receive: "bg-status-receive-soft text-status-receive-ink",
   pending: "bg-status-pending-soft text-status-pending-ink",
   progress: "bg-status-progress-soft text-status-progress-ink",
   complete: "bg-status-complete-soft text-status-complete-ink",

@@ -202,6 +202,7 @@ export default function AiLibraryExtension({
             <p className="text-sm">Tài liệu sẽ được đưa vào mục Đã gỡ.</p>
           )}
           <Button
+            tone={action === "remove" ? "danger" : action === "folder" || action === "copy" ? undefined : "info"}
             disabled={
               blocked || (destination && !list) || (needsName && !name.trim())
             }

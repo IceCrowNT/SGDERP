@@ -23,11 +23,11 @@ type Person = (typeof people)[number];
 const scoreOf = (person: Person) => person.scores.reduce((sum, score, i) => sum + score * indicators[i].weight / 100, 0);
 const number = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
 const statusOf = (score: number) => score >= 90 ? "Tốt" : score >= 80 ? "Đạt" : "Cần cải thiện";
-const toneOf = (score: number) => score >= 90 ? "bg-primary/10 text-primary dark:text-red-300" : score >= 80 ? "bg-accent/10 text-accent dark:text-blue-300" : "bg-destructive/10 text-destructive dark:text-red-300";
+const toneOf = (score: number) => score >= 90 ? "bg-status-complete-soft text-status-complete-ink" : score >= 80 ? "bg-status-progress-soft text-status-progress-ink" : "bg-status-danger-soft text-status-danger-ink";
 
 function ScoreBar({ score }: { score: number }) {
   return <span role="meter" aria-label="Điểm KPI" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score} className="block h-1.5 overflow-hidden rounded-full bg-muted">
-    <span className={cn("block h-full rounded-full", score >= 90 ? "bg-primary" : score >= 80 ? "bg-accent dark:bg-blue-400" : "bg-destructive dark:bg-red-400")} style={{ width: `${score}%` }} />
+    <span className={cn("block h-full rounded-full", score >= 90 ? "bg-chart-complete" : score >= 80 ? "bg-chart-progress" : "bg-chart-danger")} style={{ width: `${score}%` }} />
   </span>;
 }
 
@@ -71,7 +71,7 @@ export function KpiDashboardPreview() {
 
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {stats.map(({ title, value, note, icon: Icon }, i) => <article key={title} className={cn("rounded-xl border bg-card p-4 sm:p-5", i === 1 && "border-primary/25 bg-primary/5")}>
-        <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-medium text-muted-foreground">{title}</h3><Icon aria-hidden="true" className={cn("size-4 shrink-0", i === 3 ? "text-destructive dark:text-red-300" : "text-primary")} /></div>
+        <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-medium text-muted-foreground">{title}</h3><Icon aria-hidden="true" className={cn("size-4 shrink-0", i === 3 ? "text-status-danger-ink" : "text-primary")} /></div>
         <p className="mt-4 text-3xl font-semibold tabular-nums tracking-tight">{value}</p><p className="mt-2 text-xs leading-relaxed text-muted-foreground">{note}</p>
       </article>)}
     </div>
@@ -111,8 +111,8 @@ export function KpiDashboardPreview() {
         </section>
 
         <section aria-label="Nhân sự cần trao đổi minh họa" className="rounded-xl border bg-card p-5">
-          <h3 className="flex items-center gap-2 text-sm font-semibold"><CircleAlert aria-hidden="true" className="size-4 text-destructive dark:text-red-300" />Ưu tiên trao đổi</h3>
-          {attention.length ? <ul className="mt-3 space-y-2">{attention.map(person => <li key={person.id}><Button variant="ghost" className="h-auto min-h-10 w-full justify-between gap-3 px-2 py-2 text-left whitespace-normal hover:bg-muted/50 hover:text-foreground" onClick={() => selectPerson(person.id)}><span className="text-sm">{person.name}<span className="ml-2 text-xs font-normal text-muted-foreground">{person.department}</span></span><span className="inline-flex items-center gap-1 text-xs tabular-nums text-destructive dark:text-red-300"><ArrowDownRight aria-hidden="true" className="size-3" />{number(scoreOf(person))} điểm</span></Button></li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">Không có nhân sự dưới 80 điểm trong nhóm mẫu này.</p>}
+          <h3 className="flex items-center gap-2 text-sm font-semibold"><CircleAlert aria-hidden="true" className="size-4 text-status-danger-ink" />Ưu tiên trao đổi</h3>
+          {attention.length ? <ul className="mt-3 space-y-2">{attention.map(person => <li key={person.id}><Button variant="ghost" className="h-auto min-h-10 w-full justify-between gap-3 px-2 py-2 text-left whitespace-normal hover:bg-muted/50 hover:text-foreground" onClick={() => selectPerson(person.id)}><span className="text-sm">{person.name}<span className="ml-2 text-xs font-normal text-muted-foreground">{person.department}</span></span><span className="inline-flex items-center gap-1 text-xs tabular-nums text-status-danger-ink"><ArrowDownRight aria-hidden="true" className="size-3" />{number(scoreOf(person))} điểm</span></Button></li>)}</ul> : <p className="mt-3 text-sm text-muted-foreground">Không có nhân sự dưới 80 điểm trong nhóm mẫu này.</p>}
         </section>
       </div>
     </div>

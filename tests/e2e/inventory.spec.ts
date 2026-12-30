@@ -79,16 +79,16 @@ test("revoking permission while a form is open prevents writes and preserves dra
   try { await receipt.getByRole("button", { name: "Xác nhận ghi nhận" }).click(); await expect(receipt.getByRole("alert")).toContainText("chưa được cấp quyền"); await expect(receipt.getByLabel("Số lượng", { exact: true })).toHaveValue("1"); await stock(20); } finally { await db.vai_tro_quyen.create({ data: { role_id: role, permission_id: grant } }); }
 });
 
-test("mobile and dark mode keep forms/panels usable without page overflow", async ({ page, context }) => {
+test("mobile and a saved dark preference keep forms/panels usable without page overflow", async ({ page, context }) => {
   await signAccount(context, manager); await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/inventory?kind=accessory"); await expect(table(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: "outputs/inventory/mobile-light.png", fullPage: true });
   await table(page).getByRole("button", { name: "Mở mặt hàng Chuột không dây", exact: true }).click(); await panel(page).getByRole("button", { name: "Cấp phát", exact: true }).click(); await page.getByText("Người hoặc phòng nhận (tùy chọn)").click(); await page.getByRole("combobox", { name: "Người nhận", exact: true }).click(); const search = page.getByRole("combobox", { name: "Tìm người nhận", exact: true }); await search.fill("nguyen an"); await search.press("Enter"); await expect(page.getByRole("combobox", { name: "Người nhận", exact: true })).toContainText("Nguyễn An");
   await page.screenshot({ path: "outputs/inventory/mobile-form.png", fullPage: true });
   page.once("dialog", d => d.accept()); await page.getByRole("dialog", { name: "Cấp phát", exact: true }).getByRole("button", { name: "Hủy", exact: true }).click();
-  await page.evaluate(() => localStorage.setItem("theme", "dark")); await page.reload(); await expect(page.locator("html")).toHaveClass(/dark/);
-  await panel(page).getByRole("button", { name: "Cấp phát", exact: true }).click(); await expect(page.getByRole("dialog", { name: "Cấp phát", exact: true })).toHaveCSS("background-color", "rgb(2, 8, 23)");
-  await page.screenshot({ path: "outputs/inventory/mobile-dark.png", fullPage: true }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await page.evaluate(() => localStorage.setItem("theme", "dark")); await page.reload(); await expect(page.locator("html")).toHaveClass(/light/);
+  await panel(page).getByRole("button", { name: "Cấp phát", exact: true }).click(); await expect(page.getByRole("dialog", { name: "Cấp phát", exact: true })).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.screenshot({ path: "outputs/inventory/mobile-saved-dark.png", fullPage: true }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
 
 test("consumables issue to a department without accessory return obligations", async ({ page, context }) => {

@@ -69,7 +69,7 @@ export function AiOfficePanel({ file, chatId, controls, expanded, onLocked, onSa
         {pageHeight ? 'Vừa cửa sổ' : 'Cao một trang'}
       </Button>}
       <Button asChild variant="ghost" size="icon" className="size-10"><a href={`/media/ai-attachments/${savedFile?.id ?? file.id}`} aria-label="Tải bản đã lưu"><Download className="size-4" /></a></Button>
-      {editable && <Button aria-label="Lưu bản mới" className="min-h-10" onClick={save} disabled={loading || saving || !dirty}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}<span className="hidden sm:inline">Lưu bản mới</span></Button>}
+      {editable && <Button tone="info" aria-label="Lưu bản mới" className="min-h-10" onClick={save} disabled={loading || saving || !dirty}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}<span className="hidden sm:inline">Lưu bản mới</span></Button>}
       {controls}
     </div>
     {(dirty || saving || savedFile) && <p role="status" className="shrink-0 px-3 py-2 text-xs text-muted-foreground">{saving ? 'Đang chờ ERP xác nhận bản lưu…' : dirty ? 'Có thay đổi chưa lưu vào chat. Lưu bản mới trước khi đóng hoặc đổi tài liệu.' : 'Đã lưu bản mới vào cuộc chat.'}</p>}

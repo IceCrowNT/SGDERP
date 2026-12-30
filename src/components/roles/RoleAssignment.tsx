@@ -466,7 +466,7 @@ function AccountReview({
                         {form.formState.errors.root.message}
                       </p>
                     )}
-                    <Button className="h-10 w-full" disabled={pending || !changed} type="submit">
+                    <Button tone="info" className="h-10 w-full" disabled={pending || !changed} type="submit">
                       {pending ? (
                         <>
                           <LoaderCircle className="animate-spin" aria-hidden />

@@ -44,7 +44,7 @@ export function AiChatActions({ chat, disabled, deleteDisabled = disabled, onArc
         <FormField control={form.control} name="title" render={({ field }) => <FormItem><FormLabel required>Tên cuộc trò chuyện</FormLabel><FormControl><Input {...field} autoFocus aria-required="true" maxLength={80} disabled={saving} /></FormControl><FormMessage /></FormItem>} />
         <FormRequiredHint />
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={saving} onClick={() => setOpen(false)}>Hủy</Button><Button type="submit" disabled={saving}>{saving ? "Đang lưu…" : "Lưu tên"}</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" disabled={saving} onClick={() => setOpen(false)}>Hủy</Button><Button tone="info" type="submit" disabled={saving}>{saving ? "Đang lưu…" : "Lưu tên"}</Button></div>
       </form></Form>
     </DialogContent></Dialog>
   </>;

@@ -290,7 +290,7 @@ export function DraftDialogContent({
           </div>
           <div className="flex flex-wrap items-center justify-end gap-3 border-t px-4 py-3 sm:px-6">
             {error && <p role="alert" className="min-w-0 flex-auto text-sm text-destructive">{error}</p>}
-            <Button className="min-h-10 w-full sm:w-auto" type="submit" disabled={pending || !templates.length}>
+            <Button tone="info" className="min-h-10 w-full sm:w-auto" type="submit" disabled={pending || !templates.length}>
               {pending ? "Đang lưu…" : "Lưu hồ sơ nháp"}
             </Button>
           </div>

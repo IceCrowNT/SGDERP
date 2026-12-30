@@ -392,7 +392,7 @@ test("context menu targets the actual desk, shares toolbar commands and Escape u
   await expect(page).toHaveURL(/point=hcns-04/);
   await expect(menu).toContainText(pointName("hcns-04"));
   // The surveyed fixed desks are not editable by the new-object editor.
-  await expect(menu.getByRole("menuitem", { name: "Chỉnh bố trí", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /^Chỉnh (bố trí|sửa bàn)$/ })).toHaveCount(0);
   await page.screenshot({ path: "outputs/seamless-3d/context-desk.png" });
   const contextCommands = await menu.getByRole("menuitem").allTextContents();
   await page.keyboard.press("Escape");
@@ -443,7 +443,7 @@ test("KHDT added objects use the same context actions and editing preserves an u
   const menu = page.getByRole("menu", { name: "Thao tác trên mô hình" });
   await expect(menu).toContainText(object!.vi_tri.ten_vi_tri);
   await expect(page).toHaveURL(new RegExp(`point=object-${object!.id}`));
-  const edit = menu.getByRole("menuitem", { name: "Chỉnh bố trí", exact: true });
+  const edit = menu.getByRole("menuitem", { name: object!.loai_vat_the === "BAN" ? "Chỉnh sửa bàn" : "Chỉnh bố trí", exact: true });
   test.skip(!(await edit.isVisible()), "Existing viewer does not have LOCATIONS MANAGE.");
   await edit.click();
   const form = page.getByRole("form", { name: "Bố trí vị trí trên 3D" });

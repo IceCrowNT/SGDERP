@@ -363,12 +363,10 @@ test("one mobile primary action receives then completes without acceptance or an
     path: `${out}/simple-work-mobile.png`,
     fullPage: false,
   });
-  await page
-    .getByRole("button", { name: "Đổi giao diện", exact: true })
-    .click();
-  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.getByRole("button", { name: "Đổi giao diện", exact: true })).toHaveCount(0);
+  await expect(page.locator("html")).toHaveClass(/light/);
   await page.screenshot({
-    path: `${out}/simple-work-mobile-dark.png`,
+    path: `${out}/simple-work-mobile-light.png`,
     fullPage: false,
   });
   await finish.focus();
@@ -990,7 +988,7 @@ test("personal status chart filters the full request list and preserves the sele
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: out + "/cong-viec-dien-thoai.png", animations: "disabled" });
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.getByRole("button", { name: "Đổi giao diện", exact: true }).click();
-  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.getByRole("button", { name: "Đổi giao diện", exact: true })).toHaveCount(0);
+  await expect(page.locator("html")).toHaveClass(/light/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

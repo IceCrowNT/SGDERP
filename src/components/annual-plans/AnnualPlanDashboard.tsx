@@ -61,7 +61,7 @@ export function AnnualPlanDashboard({ plan, onOpen }: { plan: AnnualPlanDetail; 
                 <Button key={number} variant="ghost" aria-pressed={month === number} disabled={!count}
                   aria-label={`Tháng ${number}, ${count} việc`} className="h-auto w-full min-w-0 flex-col justify-end gap-1 px-0 py-1 text-xs tabular-nums aria-pressed:bg-status-progress-soft"
                   onClick={() => { setGroupId(undefined); setMonth(month === number ? undefined : number); }}>
-                  {count}<span className="w-1/2 rounded-t bg-transfer-ink" style={{ height: 76 * count / peak }} />
+                  {count}<span className="w-1/2 rounded-t bg-chart-progress" style={{ height: 76 * count / peak }} />
                   <span className="text-muted-foreground">T{number}</span>
                 </Button>)}
             </div>
@@ -74,7 +74,7 @@ export function AnnualPlanDashboard({ plan, onOpen }: { plan: AnnualPlanDetail; 
             aria-pressed={group?.jobs === list} className="h-auto min-h-11 w-full justify-between whitespace-normal px-2 py-2 text-left aria-pressed:bg-status-progress-soft"
             onClick={() => { setMonth(undefined); setGroupId(group?.jobs === list ? undefined : row?.id ?? null); }}>
             <span className="min-w-0 flex-1 break-words">{row?.title ?? "Việc ngoài nhóm"}</span>
-            <span className="hidden h-2 w-1/4 rounded-full bg-muted sm:block"><span className="block h-full rounded-full bg-status-pending-mark" style={{ width: list.length / jobs.length * 100 + "%" }} /></span>
+            <span className="hidden h-2 w-1/4 rounded-full bg-muted sm:block"><span className="block h-full rounded-full bg-chart-pending" style={{ width: list.length / jobs.length * 100 + "%" }} /></span>
             <span className="w-7 text-right tabular-nums">{list.length}</span><ChevronRight aria-hidden />
           </Button>)}
         </Card>

@@ -27,6 +27,10 @@ export function DepartmentViewNav({ filters, canSeeWorkload }: { filters: TaskFi
   </nav>;
 }
 
+const laneColors = {
+  queue: "text-status-receive-ink", receive: "text-status-receive-ink",
+  work: "text-status-progress-ink", review: "text-status-pending-ink", closed: "text-status-neutral-ink",
+};
 const laneIcons = { queue: UsersRound, receive: Inbox, work: ListTodo, review: ClipboardCheck, closed: Flag };
 
 export function DepartmentKanban({ columns, filters }: { columns: Results["board"]; filters: TaskFilters }) {
@@ -36,7 +40,7 @@ export function DepartmentKanban({ columns, filters }: { columns: Results["board
       return (
       <section key={lane} aria-label={DEPARTMENT_LANES[lane]} className="min-w-0 rounded-lg border bg-muted/35 p-2">
         <h2 className="flex min-h-10 items-center justify-between gap-2 px-1 text-sm font-semibold">
-          <span className="flex items-center gap-1.5"><Icon aria-hidden="true" className={lane === "queue" || lane === "receive" || lane === "review" ? "size-4 shrink-0 text-status-pending-ink" : "size-4 shrink-0 text-accent"} />{DEPARTMENT_LANES[lane]}</span>{" "}<span className="rounded-full bg-background px-2 tabular-nums">{count}<span className="sr-only"> việc</span></span>
+          <span className="flex items-center gap-1.5"><Icon aria-hidden="true" className={"size-4 shrink-0 " + laneColors[lane]} />{DEPARTMENT_LANES[lane]}</span>{" "}<span className="rounded-full bg-background px-2 tabular-nums">{count}<span className="sr-only"> việc</span></span>
         </h2>
         {cards.length === 0 && <p className="px-1 pb-2 text-sm text-muted-foreground">Chưa có việc</p>}
         <ul className="space-y-2">
@@ -85,8 +89,8 @@ export function DepartmentWorkloadBars({ people, filters }: { people: Results["w
           <Link href={taskListHref(path, list)} className="min-h-10 min-w-36 flex-1 space-y-1 rounded-md p-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
             <span className="flex justify-between gap-3 text-sm"><span className="break-words font-medium">{person.name}</span><span className="shrink-0">{person.total} việc</span></span>
             <span aria-hidden="true" className="block h-2 overflow-hidden rounded-full bg-muted">
-              <span className="flex h-full overflow-hidden rounded-full bg-transfer" style={{ width: (100 * person.total / maximum) + "%" }}>
-                <span className="bg-negative" style={{ width: (100 * person.late / person.total) + "%" }} />
+              <span className="flex h-full overflow-hidden rounded-full bg-chart-progress" style={{ width: (100 * person.total / maximum) + "%" }}>
+                <span className="bg-chart-danger" style={{ width: (100 * person.late / person.total) + "%" }} />
               </span>
             </span>
           </Link>

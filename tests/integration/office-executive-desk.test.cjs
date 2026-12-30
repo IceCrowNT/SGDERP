@@ -39,10 +39,18 @@ test('executive desk persists and switches model without changing the location b
  assert.equal(ok(await as(manager,read)).building.objects.find(o=>o.id===object.id).model,'BAN_TONG_GIAM_DOC');
  await assert.rejects(db.vat_the_3d.update({where:{id:object.id},data:{loai_vat_the:'DIEM'}}));
  await assert.rejects(db.vat_the_3d.update({where:{id:object.id},data:{mau_hien_thi:'UNKNOWN'}}));
- for(const model of ['MAC_DINH','BAN_TONG_GIAM_DOC']){
+ await assert.rejects(db.vat_the_3d.update({where:{id:object.id},data:{mau_ghe:'HONG'}}));
+ for(const [model,chair,expected] of [
+  ['MAC_DINH','XAM','XAM'],['MAC_DINH',undefined,'XAM'],['MAC_DINH',null,null],
+  ['MAC_DINH','HONG','HONG'],['BAN_TONG_GIAM_DOC',undefined,null],
+ ]){
   const loc=await db.vi_tri.findUniqueOrThrow({where:{id:seat.id}});
-  ok(await as(manager,()=>save({...input,id:object.id,version:object.updated_at.toISOString(),locationVersion:loc.updated_at.toISOString(),model})));
+  const edit={...input,id:object.id,version:object.updated_at.toISOString(),locationVersion:loc.updated_at.toISOString(),model,chair};
+  ok(await as(manager,()=>save(edit)));
+  assert.equal((await as(manager,()=>save(edit))).success,false);
   object=await db.vat_the_3d.findUniqueOrThrow({where:{id:object.id}});
+  assert.equal(object.mau_ghe,expected);
+  assert.equal(ok(await as(manager,read)).building.objects.find(o=>o.id===object.id).chair,expected);
   assert.equal(object.vi_tri_id,seat.id);assert.equal(object.chieu_rong,model==='MAC_DINH'?1.6:2.4);
  }
  assert.equal(await db.vat_the_3d.count({where:{vi_tri_id:seat.id}}),1);

@@ -25,14 +25,37 @@
 }
 
 @theme {
-  --color-status-pending-soft: #f3f0f8;
-  --color-status-pending-ink: #655988;
-  --color-status-pending-mark: #887eb0;
-  --color-status-progress-soft: #e8f3ff;
-  --color-status-progress-ink: #1565b8;
-  --color-status-complete-soft: #e4f8ed;
-  --color-status-complete-ink: #087a49;
-  --color-positive-mark: #11905b;
+  /* Sắc tươi · Màu đồ họa tách khỏi màu nền nút có chữ trắng. */
+  --color-chart-progress: #00358a;
+  --color-chart-complete: #009969;
+  --color-chart-pending: #8855dc;
+  --color-chart-danger: #da241b;
+  --color-chart-warning: #ce7700;
+  --color-chart-neutral: #64748b;
+  --color-chart-contract: #1087ce;
+  --color-chart-receive: #657fa7;
+
+  --color-positive-mark: var(--color-chart-complete);
+  --color-status-pending-mark: var(--color-chart-pending);
+
+  /* Nhãn dùng nền 9% và chữ đậm cùng tông với ký hiệu trên biểu đồ. */
+  --color-status-progress-soft: color-mix(in srgb, var(--color-chart-progress) 9%, var(--color-card));
+  --color-status-progress-ink: var(--color-chart-progress);
+  --color-status-complete-soft: color-mix(in srgb, var(--color-chart-complete) 9%, var(--color-card));
+  --color-status-complete-ink: color-mix(in srgb, var(--color-chart-complete) 65%, var(--color-foreground));
+  --color-status-pending-soft: color-mix(in srgb, var(--color-chart-pending) 9%, var(--color-card));
+  --color-status-pending-ink: color-mix(in srgb, var(--color-chart-pending) 65%, var(--color-foreground));
+  --color-status-danger-soft: color-mix(in srgb, var(--color-chart-danger) 9%, var(--color-card));
+  --color-status-danger-ink: color-mix(in srgb, var(--color-chart-danger) 65%, var(--color-foreground));
+  --color-status-warning-soft: color-mix(in srgb, var(--color-chart-warning) 9%, var(--color-card));
+  --color-status-warning-ink: color-mix(in srgb, var(--color-chart-warning) 65%, var(--color-foreground));
+  --color-status-neutral-soft: color-mix(in srgb, var(--color-chart-neutral) 9%, var(--color-card));
+  --color-status-neutral-ink: color-mix(in srgb, var(--color-chart-neutral) 65%, var(--color-foreground));
+  --color-status-contract-soft: color-mix(in srgb, var(--color-chart-contract) 9%, var(--color-card));
+  --color-status-contract-ink: color-mix(in srgb, var(--color-chart-contract) 65%, var(--color-foreground));
+  --color-status-receive-soft: color-mix(in srgb, var(--color-chart-receive) 9%, var(--color-card));
+  --color-status-receive-ink: color-mix(in srgb, var(--color-chart-receive) 65%, var(--color-foreground));
+
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
@@ -72,7 +95,7 @@
     --nav-selected: hsl(var(--primary));
     --primary-foreground: 0 0% 100%;
     
-    /* Navy Blue - #003388 */
+    /* Navy Blue - #00358a */
     --accent: 217 100% 27%;
     --accent-foreground: 0 0% 100%;
 
@@ -86,7 +109,7 @@
     --secondary-foreground: 222.2 47.4% 11.2%;
     --muted: 210 40% 96.1%;
     --muted-foreground: 215.4 16.3% 46.9%;
-    --destructive: 0 84.2% 60.2%;
+    --destructive: var(--primary);
     --destructive-foreground: 210 40% 98%;
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
@@ -94,10 +117,10 @@
     --radius: 0.5rem;
     --control-border: #b9c5d3;
     --control-hover: #eff3f7;
-    --action-positive: var(--color-status-complete-ink);
-    --action-positive-fill: var(--color-status-complete-ink);
+    --action-positive: #087a49;
+    --action-positive-fill: var(--action-positive);
     --action-info: #174c8f;
-    --action-info-fill: #00358a;
+    --action-info-fill: var(--color-chart-progress);
     --action-warning: #8a570e;
     --action-warning-fill: #8a570e;
     --action-danger: #a6322d;
@@ -134,14 +157,20 @@
     --ring: 3 78% 48%;
     --control-border: #506077;
     --control-hover: #233044;
+    --color-chart-progress: #abccf6;
+    --color-chart-complete: #50c98c;
+    --color-chart-pending: #b5a9d9;
+    --color-chart-warning: #ebbd76;
+    --color-chart-danger: #f2aba4;
+    --color-chart-contract: #56c6fb;
+    --color-chart-neutral: #94a3b8;
+    --color-chart-receive: #a4b1da;
     --color-status-pending-soft: #302a40;
     --color-status-pending-ink: #d8cdef;
-    --color-status-pending-mark: #b5a9d9;
     --color-status-progress-soft: color-mix(in oklab, var(--action-info) 10%, transparent);
     --color-status-progress-ink: var(--action-info);
     --color-status-complete-soft: #103728;
     --color-status-complete-ink: #89e5b6;
-    --color-positive-mark: #50c98c;
     --action-positive: var(--color-status-complete-ink);
     --action-positive-fill: #087a49;
     --action-info: #abccf6;

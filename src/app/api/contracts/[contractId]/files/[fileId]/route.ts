@@ -6,7 +6,7 @@ import { getSession } from "@/lib/auth";
 import { contractScopes, createdContracts } from "@/lib/contract-access";
 import { attachmentPreview } from "@/lib/contract-attachments";
 import { Prisma } from "@prisma/client";
-import { contractWordType, firstContractFileName, firstVersionTurn, getContractFilePair, readContractBytes } from "@/lib/contract-files";
+import { contractWordType, firstContractFileName, firstVersionTurn, getContractFilePair, readContractBytes, readPreviewWarning } from "@/lib/contract-files";
 import { contractFileName } from "@/lib/contract";
 import { contractVersionInfo, reviewOrigin } from "@/lib/contract-version";
 import { db } from "@/lib/db";
@@ -107,6 +107,8 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
     const source = "content" in result && result.content?.edits.length
       ? await renderContractChanges(result.content,"THUONG_THAO") : await readContractBytes(file);
     const origin = requestOrigin(request.headers, request.url);
+    const code = file.loai_mime === "application/pdf" ? await readPreviewWarning(file.khoa_luu_tru) : undefined;
+    const previewWarning = code && (await import("@/lib/contract-preview-layout")).previewWarnings[code];
     let bytes = source;
     let warning = "";
     if (versionId) {
@@ -124,6 +126,7 @@ export async function GET(request: Request, context: { params: Promise<{ contrac
     return new Response(new Uint8Array(bytes), { headers: {
       "Content-Type": file.loai_mime, "Content-Length": String(bytes.length),
       ...(warning && { "X-Contract-QR-Warning": encodeURIComponent(warning) }),
+      ...(previewWarning && { "X-Contract-Preview-Warning": encodeURIComponent(previewWarning) }),
       "Content-Disposition": `${preview ? "inline" : "attachment"}; filename*=UTF-8''${filename}`,
       "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
       "Cross-Origin-Resource-Policy": "same-origin", "Content-Security-Policy": "frame-ancestors 'self'",

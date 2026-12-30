@@ -51,7 +51,7 @@ export function AiPreferences({ initial }: { initial: z.infer<typeof AiPreferenc
       </FormItem>} />
       <p className="text-xs text-muted-foreground">Để trống và lưu để dùng mặc định. Nội dung này sẽ được gửi cùng yêu cầu đến dịch vụ AI; không nhập mật khẩu hoặc API key. Cài đặt này không tự mở quyền sử dụng AI.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <div className="flex flex-wrap gap-2"><Button type="submit" disabled={pending || !ready} className="min-h-10">{pending && <Loader2 className="size-4 animate-spin" />}Lưu cài đặt AI</Button>
+      <div className="flex flex-wrap gap-2"><Button tone="info" type="submit" disabled={pending || !ready} className="min-h-10">{pending && <Loader2 className="size-4 animate-spin" />}Lưu cài đặt AI</Button>
         <Button type="button" variant="outline" disabled={pending || !ready} className="min-h-10" onClick={() => { form.reset(saved); setError(""); }}>Bỏ thay đổi</Button>
         {error && <Button type="button" variant="ghost" disabled={pending || !ready} className="min-h-10" onClick={reload}>Đọc lại cài đặt</Button>}
       </div>

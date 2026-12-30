@@ -216,7 +216,7 @@ export function SuggestionForm({ plan, onSaved, onUseGoal, initialPreview, confi
       </div>}
       <DialogFooter>
         <DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Hủy</Button></DialogClose>
-        <Button type="submit" tone="info" disabled={busy}>{busy ? <><LoaderCircle aria-hidden="true" className="animate-spin" />Đang tạo gợi ý…</> : "Tạo gợi ý"}</Button>
+        <Button type="submit" disabled={busy}>{busy ? <><LoaderCircle aria-hidden="true" className="animate-spin" />Đang tạo gợi ý…</> : "Tạo gợi ý"}</Button>
       </DialogFooter>
     </form></Form>}
   </DialogContent>;

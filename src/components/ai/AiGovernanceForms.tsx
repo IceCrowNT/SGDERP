@@ -37,7 +37,7 @@ export function AiPolicyForm({ row, done }: { row: GovernanceData["connections"]
     <FormRequiredHint />
     <FormField control={form.control} name="limit" render={({ field }) => <FormItem><FormLabel>Ngân sách kết nối (USD/tháng)</FormLabel><FormControl><Input {...field} value={field.value ?? ""} onChange={event => field.onChange(event.target.value || null)} inputMode="decimal" placeholder="Không giới hạn" className="text-base" /></FormControl><FormMessage /><p className="text-sm text-muted-foreground">Để trống: không giới hạn. 0: chặn gọi có phí. Chỉ tính lưu lượng qua ERP, không phải trần project hoặc số dư OpenAI.</p></FormItem>} />
     <label className="flex min-h-10 items-center gap-2 text-sm"><Checkbox checked={configuredPrices !== null} onCheckedChange={checked => form.setValue("prices", checked ? emptyPrices(row.model) : null, { shouldDirty: true })} />Cấu hình đơn giá ước tính</label>
-    {configuredPrices && <Prices />}<Notice error={error} /><Button type="submit" disabled={pending} className="min-h-10">{pending ? "Đang lưu…" : "Lưu ngân sách kết nối"}</Button>
+    {configuredPrices && <Prices />}<Notice error={error} /><Button tone="info" type="submit" disabled={pending} className="min-h-10">{pending ? "Đang lưu…" : "Lưu ngân sách kết nối"}</Button>
   </form></Form>;
 }
 
@@ -49,7 +49,7 @@ export function AiJobForm({ initial, connections, done, chat }: { initial: AiJob
   }))}>
     <p className="text-sm text-muted-foreground">Người dùng chọn tác vụ trước khi gửi chat. Kết nối được giữ trong cả lượt.</p>
     <AiModelFields connections={connections} pending={pending} start={start} setError={setError} />
-    <Notice error={error} /><Button type="submit" disabled={pending} className="min-h-10">{pending ? "Đang lưu…" : "Lưu cấu hình tác vụ"}</Button>
+    <Notice error={error} /><Button tone="info" type="submit" disabled={pending} className="min-h-10">{pending ? "Đang lưu…" : "Lưu cấu hình tác vụ"}</Button>
   </form></Form>;
 }
 
@@ -130,6 +130,6 @@ export function AiLimitForm({ row, done }: { row: GovernanceData["accounts"][num
     <p>{row.name} · {row.username}</p><FormRequiredHint />
     <FormField control={form.control} name="limit" render={({ field }) => <FormItem><FormLabel>Hạn mức tài khoản (USD/tháng)</FormLabel><FormControl><Input {...field} value={field.value ?? ""} onChange={event => field.onChange(event.target.value || null)} inputMode="decimal" placeholder="Không giới hạn" className="text-base" /></FormControl><FormMessage /></FormItem>} />
     <p className="text-sm text-muted-foreground">Tháng lịch theo giờ Việt Nam. Để trống: không giới hạn. 0: chặn gọi có phí. Đổi key hoặc hạn mức không xóa mức đã dùng.</p>
-    <Notice error={error} /><Button type="submit" disabled={pending} className="min-h-10">{pending ? "Đang lưu…" : "Lưu hạn mức"}</Button>
+    <Notice error={error} /><Button tone="info" type="submit" disabled={pending} className="min-h-10">{pending ? "Đang lưu…" : "Lưu hạn mức"}</Button>
   </form></Form>;
 }

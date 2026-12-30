@@ -248,7 +248,7 @@ export function ProfileManager({ data, returnTo }: { data: Profile; returnTo?: s
                   </p>
                 </div>
               ))}
-              <Button disabled={pending}>
+              <Button tone="info" disabled={pending}>
                 {pending ? "Đang lưu…" : "Lưu thông tin cá nhân"}
               </Button>
             </form>
@@ -313,7 +313,7 @@ export function ProfileManager({ data, returnTo }: { data: Profile; returnTo?: s
                 </p>
               </div>
             ))}
-            <Button disabled={pending}>
+            <Button tone="info" disabled={pending}>
               {pending ? "Đang lưu…" : "Đổi mật khẩu"}
             </Button>
           </form>

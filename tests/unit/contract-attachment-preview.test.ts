@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import JSZip from "jszip";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import sharp from "sharp";
 import * as XLSX from "xlsx";
 import { prepareContractAttachment } from "../../src/lib/contract-attachment-preview";
@@ -15,6 +15,41 @@ function workbook() {
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Đơn giá"], [25000]]), "Báo giá");
   return XLSX.write(book, { bookType: "xlsx", type: "buffer" }) as Buffer;
 }
+
+test("Word kèm dùng cùng quy tắc khung trang đầu, giữ nguyên tệp tải lên và chữ trên cả hai trang",
+  { skip: process.env.TEST_LIBREOFFICE !== "1", timeout: 120000 }, async () => {
+    const zip = await JSZip.loadAsync(wordFixture("Trang 1"));
+    const part = "word/document.xml";
+    const xml = await zip.file(part)!.async("string");
+    zip.file(part, xml.replace("</w:body>", `
+      <w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Trang 2</w:t></w:r></w:p>
+      <w:sectPr>
+        <w:pgSz w:w="11907" w:h="16840"/>
+        <w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1418" w:header="720" w:footer="288" w:gutter="0"/>
+        <w:pgBorders w:display="firstPage">
+          <w:top w:val="thinThickSmallGap" w:sz="24" w:space="1" w:color="auto"/>
+          <w:left w:val="thinThickSmallGap" w:sz="24" w:space="4" w:color="auto"/>
+          <w:bottom w:val="thickThinSmallGap" w:sz="24" w:space="1" w:color="auto"/>
+          <w:right w:val="thickThinSmallGap" w:sz="24" w:space="4" w:color="auto"/>
+        </w:pgBorders><w:titlePg/>
+      </w:sectPr></w:body>`));
+    const bytes = await zip.generateAsync({ type: "nodebuffer" });
+    const original = Buffer.from(bytes);
+    const file = await prepareContractAttachment("Phụ lục.docx", bytes);
+    assert.deepEqual(bytes, original);
+    assert.ok(file.preview);
+    assert.equal(file.warning, undefined);
+    const pdf = await PDFDocument.load(file.preview);
+    assert.equal(pdf.getPageCount(), 2);
+    for (const [i, page] of pdf.getPages().entries()) {
+      const stream = page.node.Contents();
+      assert.ok(stream instanceof PDFRawStream);
+      const commands = Buffer.from(decodePDFRawStream(stream).decode()).toString("latin1");
+      assert.equal(commands.match(/ l S\nQ\n/g)?.length ?? 0, i === 0 ? 8 : 0);
+      const rendered = await runDocumentWorker("read_pdf_page", { page: i + 1 }, [{ bytes: file.preview }]);
+      assert.equal(rendered.pdfPage!.text.trim(), "Trang " + (i + 1));
+    }
+  });
 
 async function wordWithLink(target: string) {
   const zip = await JSZip.loadAsync(wordFixture("phapche@example.org"));

@@ -163,7 +163,7 @@ test("category presets are configurable and never retroactively change existing 
   await expect(detail(page).getByText("Đã hết kỳ khấu hao", { exact: true })).toBeVisible();
 });
 
-test("VIEW is read-only; finance stays collapsed; mobile light/dark fit with inline editing", async ({ page, context }) => {
+test("VIEW is read-only; finance stays collapsed; mobile layouts fit with inline editing", async ({ page, context }) => {
   await signAccount(context, viewer); await page.goto(link());
   await expect(detail(page).getByRole("button", { name: /^Sửa / })).toHaveCount(0);
   await expect(detail(page).getByRole("meter")).not.toBeVisible();
@@ -178,7 +178,7 @@ test("VIEW is read-only; finance stays collapsed; mobile light/dark fit with inl
     await edit(page).getByLabel("Giá mua (VND)", { exact: true }).fill("0");
     await edit(page).getByRole("button", { name: "Bỏ thay đổi", exact: true }).scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ animations: "disabled", path: `outputs/assets-panel/mobile-${theme}.png` });
+    await page.screenshot({ animations: "disabled", path: `outputs/assets-panel/mobile-saved-${theme}.png` });
     await edit(page).getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
   }
 });

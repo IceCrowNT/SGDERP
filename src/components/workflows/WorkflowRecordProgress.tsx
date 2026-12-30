@@ -19,9 +19,9 @@ type MarkState = WorkflowVisit["state"] | "unvisited";
 const marks = {
   done: { icon: Check, label: "Đã qua", style: "bg-secondary text-foreground" },
   current: { icon: Circle, label: "Đến lượt", style: cn("border-transparent", statusColors.pending) },
-  blocked: { icon: CirclePause, label: "Tạm dừng", style: "border-warning-ink text-warning-ink" },
-  rejected: { icon: CircleX, label: "Từ chối", style: "border-negative-ink text-negative-ink" },
-  cancelled: { icon: CircleX, label: "Đã hủy", style: "text-muted-foreground" },
+  blocked: { icon: CirclePause, label: "Tạm dừng", style: statusColors.warning },
+  rejected: { icon: CircleX, label: "Từ chối", style: statusColors.danger },
+  cancelled: { icon: CircleX, label: "Đã hủy", style: statusColors.neutral },
   unvisited: { icon: Circle, label: "Chưa đến", style: "border-dashed bg-background text-muted-foreground" },
 } as const;
 

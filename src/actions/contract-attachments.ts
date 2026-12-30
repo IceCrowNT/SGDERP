@@ -26,9 +26,11 @@ const missing = "Tài liệu đã thay đổi. Hãy mở lại danh sách tệp.
 const fileError = "Chọn một tệp PDF, Word, Excel, JPG hoặc PNG tối đa 10 MiB.";
 const fileSchema = z.instanceof(File).refine(f => f.size > 0 && f.size <= contractFileLimit);
 
-async function currentTurn(tx: Prisma.TransactionClient, session: SessionUser, input: z.infer<typeof common>) {
-  await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${session.userId} AND company_id=${session.companyId} FOR NO KEY UPDATE`;
-  await tx.$queryRaw`SELECT id FROM hop_dong.hop_dong WHERE id=${input.id} AND company_id=${session.companyId} FOR UPDATE`;
+async function currentTurn(tx: Prisma.TransactionClient, session: SessionUser, input: z.infer<typeof common>, lock = true) {
+  if (lock) {
+    await tx.$queryRaw`SELECT id FROM chung.tai_khoan WHERE id=${session.userId} AND company_id=${session.companyId} FOR NO KEY UPDATE`;
+    await tx.$queryRaw`SELECT id FROM hop_dong.hop_dong WHERE id=${input.id} AND company_id=${session.companyId} FOR UPDATE`;
+  }
   const actor = await currentAccountActor(tx, session);
   if (!actor.employeeId || !actor.isActiveEmployee || actor.employeeId !== session.employeeId)
     throw new ContractFileError(stale);
@@ -59,10 +61,12 @@ export async function uploadContractAttachment(
     // Chuyển đổi ngoài giao dịch. Trước khi ghi, kiểm tra lại lượt dưới khóa chuyển bước.
     await db.$transaction(tx => currentTurn(tx, session, request));
     const bytes = Buffer.from(await file.data.arrayBuffer());
-    const prepared = await prepareContractAttachment(file.data.name, bytes);
+    const prepared = await prepareContractAttachment(file.data.name, bytes, {
+      user: session, check: tx => currentTurn(tx, session, request, false),
+    });
     const result = await withStoredFiles(async store => {
       const source = await store(bytes);
-      const preview = prepared.preview && await store(prepared.preview);
+      const preview = prepared.preview && await store(prepared.preview, prepared.warning);
       return db.$transaction(async tx => {
         const { user, h, scope } = await currentTurn(tx, session, request);
         const turn = request.turnId || null;

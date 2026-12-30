@@ -42,7 +42,7 @@ async function groupPage(
   if (source === "task") {
     if (!s.isActiveEmployee || !canTask(s.taskActions)) return result([], 0);
     const actor = await taskActor(tx, s);
-    const scope = inboxScopes(s, actor, now).actionable.tasks!;
+    const scope = inboxScopes(s, actor).actionable.tasks!;
     const where = { AND: [scope], han_hoan_thanh: deskDeadline(filters.period, true, now) };
     const total = await tx.cong_viec_ho_tro.count({ where });
     const rows = await tx.cong_viec_ho_tro.findMany({
@@ -63,7 +63,7 @@ async function groupPage(
     );
   }
   if (source === "workflow") {
-    const where = inboxScopes(s, null, now).actionable.flows;
+    const where = inboxScopes(s, null).actionable.flows;
     if (!where) return result([], 0);
     if (date) return result([], 0, "Bước quy trình chưa có trường hạn xử lý.");
     const total = await tx.ho_so_quy_trinh.count({ where });

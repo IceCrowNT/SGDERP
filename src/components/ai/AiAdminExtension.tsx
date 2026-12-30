@@ -185,6 +185,7 @@ export default function AiAdminExtension({
             <p>Phiên đăng nhập đang dùng của tài khoản này sẽ hết hiệu lực.</p>
           )}
           <Button
+            tone="info"
             disabled={disabled || pending}
             onClick={() => {
               if (lock.current) return;

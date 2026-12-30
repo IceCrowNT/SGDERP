@@ -120,6 +120,7 @@ export function DirectManagerEditor({ id }: { id: number }) {
           )}
           <div className="flex flex-wrap gap-2">
             <Button
+              tone="info"
               type="button"
               disabled={pending || !dirty}
               onClick={() =>

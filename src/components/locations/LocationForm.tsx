@@ -231,7 +231,7 @@ export function LocationForm({
         )}
         <div className="flex justify-end gap-2">
         {onCancel && <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>Hủy</Button>}
-        <Button type="submit" disabled={pending}>
+        <Button tone="info" type="submit" disabled={pending}>
           {pending && <Loader2 className="size-4 animate-spin" />}Lưu vị trí
         </Button>
         </div>

@@ -94,7 +94,7 @@ export default async function AuditLogsPage({
             <option value="">Mọi thời điểm</option>
             <option value="7d">7 ngày qua</option>
           </select>
-          <Button type="submit" size="sm" className="h-10 rounded-xl px-4 text-xs font-semibold">
+          <Button tone="info" type="submit" size="sm" className="h-10 rounded-xl px-4 text-xs font-semibold">
             Áp dụng
           </Button>
         </Form>

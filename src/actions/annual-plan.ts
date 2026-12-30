@@ -444,9 +444,6 @@ function annualWorkList(
       deleted_at: null,
       AND: constraints,
     };
-    // Chỉ giới hạn 30 ngày trên Bàn làm việc. Danh sách của phân hệ vẫn xem được cả năm.
-    const recent = { hoan_thanh_luc: { gte: new Date(Date.now() - 30 * 86_400_000) } };
-    if (output !== "page" && state === "done") Object.assign(where, recent);
     const total = await tx.muc_ke_hoach.count({ where });
     const deskCounts = output === "page" ? {} : state === "done" ? {
       completedTotal: total,
@@ -454,7 +451,7 @@ function annualWorkList(
         OR: [{ trang_thai: null }, { trang_thai: { not: "HOAN_THANH" } }] } }),
     } : {
       openTotal: total,
-      completedTotal: await tx.muc_ke_hoach.count({ where: { ...personalAnnualScope(a), trang_thai: "HOAN_THANH", ...recent } }),
+      completedTotal: await tx.muc_ke_hoach.count({ where: { ...personalAnnualScope(a), trang_thai: "HOAN_THANH" } }),
     };
     const pageSize = output === "page" ? 25 : Math.max(1, total),
       page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)));

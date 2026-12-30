@@ -319,7 +319,7 @@ export function DepartmentManager({
               )} />
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setFormOpen(false)} disabled={isPending}>Hủy</Button>
-                <Button type="submit" disabled={isPending}>{isPending ? "Đang lưu..." : "Lưu phòng ban"}</Button>
+                <Button tone="info" type="submit" disabled={isPending}>{isPending ? "Đang lưu..." : "Lưu phòng ban"}</Button>
               </DialogFooter>
             </form>
           </Form>

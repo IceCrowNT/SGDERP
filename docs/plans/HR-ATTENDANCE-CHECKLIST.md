@@ -29,9 +29,11 @@ Cập nhật **30/12/2026** · **Đã nhập ngày vào làm từ bảng 2026 v�
 
 <a id="don-vi-thanh-vien"></a>
 
-#### HCNS theo dõi người ở công ty thành viên · đề xuất chờ duyệt
+#### Công ty thành viên · tạm hoãn
 
-HCNS quản lý sổ của Xây dựng Sao Đỏ và Petrol Sao Đỏ. Đề xuất một nhánh **Công ty thành viên** với hai đơn vị con để lọc và xuất từng nhóm. Đặt ngang các nhánh đang quản lý, ngoài Phòng HCNS. Khi tổng hợp, tách nhân sự thuộc Tập đoàn khỏi người của các công ty khác do HCNS theo dõi. Báo cáo gộp trình bày ba nhóm như bảng 2026.
+Giai đoạn này giữ nguyên cơ cấu nhân sự và sổ phép. Chưa tạo nhánh công ty thành viên hoặc nhập nhân sự Xây dựng Sao Đỏ và Petrol Sao Đỏ theo phương án này. Mẫu nhập từng lần nghỉ trong tháng được xem xét độc lập.
+
+Ý tưởng lưu để tham khảo khi cần mở rộng là nhóm hai công ty dưới một nhánh riêng để HCNS lọc và xuất báo cáo.
 
 - Dùng hồ sơ nhân sự không kèm tài khoản theo [quy tắc HR](../../.agents/rules/HR-RULES.md). Người được cấp quyền Quản lý nghỉ phép nhập ngày theo tháng và ghi chú ngay tại ô, ví dụ “Nghỉ sáng 12/03 theo bảng công Petrol”. Giữ ghi chú cùng người, năm và tháng. Các cột tính phép dùng chung quy tắc của sổ. Không cần tạo đơn thay hay phát thông báo cho người không có tài khoản.
 - Cây dùng để nhóm khi quản lý. Giữ riêng thông tin công ty sử dụng lao động và phòng công tác. Nếu chỉ tạo hai phòng con, [tổng quan HR](../../src/lib/hr-overview.ts) sẽ tính cả nhân sự công ty khác vào biên chế hiện tại. [Microsoft Dynamics 365](https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/fin-ops/organization-administration/organizations-organizational-hierarchies?context=%2Fdynamics365%2Fcontext%2Fcommerce) cũng phân biệt công ty với đơn vị hoạt động. Cách nhóm trên là đề xuất riêng cho Sao Đỏ.
@@ -235,7 +237,7 @@ Trước mốc này [schema](../../prisma/schema.prisma) chưa có sổ phép, l
 
 **Bản một trang** dùng `chung.phep_nam_nhan_su` với khóa duy nhất `company_id, nam, employee_id` và khóa ngoại cùng công ty. `theo_thang` lưu số ngày từng tháng do HCNS nhập hoặc đã nhập từ bảng 2026. Giữ cột cũ `khong_luong` để bảo toàn schema, ứng dụng không đọc hoặc ghi cột này. [Hàm tính chung](../../src/lib/annual-leave.ts) dùng cho [sổ](../../src/lib/annual-leave-server.ts) và [Excel](../../src/app/api/hr/leave/route.ts). [Thao tác lưu](../../src/actions/annual-leave.ts) chỉ nhận ngày vào làm hoặc ô tháng, có khóa HR, kiểm tra quyền, phiên bản và nhật ký.
 
-**Mở rộng dự kiến cho công ty thành viên.** Giữ phạm vi bảo mật theo `company_id` của phiên. Đề xuất nhận diện riêng công ty sử dụng lao động trên hồ sơ, có thể hiển thị nhánh nhóm trên bộ lọc mà không đổi phòng công tác. Dùng lại sổ theo người và năm, tách ghi chú theo tháng khỏi số ngày để phép cộng vẫn dùng dữ liệu số. Khi có nhu cầu đăng nhập, phân quyền độc lập theo công ty, cần thiết kế lại quyền HCNS liên công ty trước khi tách phạm vi. Chưa thay schema hoặc cấp quyền.
+**[Công ty thành viên](#don-vi-thanh-vien) đang tạm hoãn.** Giữ nguyên phạm vi dữ liệu theo `company_id` của phiên. Chưa thay đổi schema hoặc phân quyền.
 
 **Đề xuất cho giai đoạn có đơn.** Giữ bảng sổ hiện tại, thêm đơn xin nghỉ và lượt xử lý để truy lại từng vòng duyệt. Các trường bổ sung về căn cứ tính mức phép là đề xuất cho giai đoạn xác minh quyền lợi, độc lập với việc cộng ngày từ đơn.
 
@@ -356,7 +358,7 @@ Lịch sử chỉ ghi thêm. Bước `NGUOI_LAP` lưu bản gửi, các bước 
 - [x] Đã kiểm tra file nguồn, sao lưu và thử phục hồi vào PostgreSQL riêng. Chạy thử hai lần ghi lần lượt 59 và 0 hồ sơ. DB cục bộ đã ghi 59 ngày kèm 59 nhật ký HR trong một giao dịch có khóa. Đã đọc lại theo mã và ô nguồn, so khớp các cột ngoài ngày vào làm và thời điểm cập nhật. Bản sao trước nhập và biên nhận nằm trong `outputs/nhap-ngay-vao-lam-20261230/`, ngoài Git.
 - [x] Rà lại 14 hồ sơ trống và kiểm tra chéo 57 ngày đã nhập. Báo cáo có địa chỉ ô nguồn tại `outputs/doi-chieu-14-ngay-vao-lam-20261230/Doi-chieu-ngay-vao-lam-14-ho-so.xlsx`, chỉ lưu cục bộ.
 - [x] Đã đối chiếu các dòng Xây dựng và Petrol với danh sách ERP và tổng số ngày trong bảng 2026.
-- [ ] Chốt [cách nhóm công ty thành viên](#don-vi-thanh-vien) và xác minh trường hợp trùng tên trước khi nhập. Kiểm tra số người theo từng công ty, nhập tay và ghi chú qua đổi tháng, tổng Excel, phạm vi danh bạ và chọn người khi giao việc.
+- [x] Đã đưa [công ty thành viên](#don-vi-thanh-vien) ra khỏi phạm vi triển khai hiện tại.
 - [ ] HCNS đối chiếu tên, đơn vị và ngày còn khác nhau, bổ sung ngày chưa có nguồn. Không tự thay ngày từ hồ sơ cũ.
 - [x] Đã đối chiếu [quy định phép năm](#can-cu-phep), đề xuất ba bảng, hai cột hiển thị và báo cáo theo người. Kiểm tra trên ví dụ tính 13 ngày, 6 tháng, phần lẻ, tách 2,5 ngày qua năm, loại đơn chờ và tính phần vượt phép. Các tình huống liên quan đến đơn và duyệt vẫn là ví dụ thiết kế.
 - [ ] NP-01, NP-03 · Làm luồng duyệt nhiều bước ở giai đoạn sau. Đối chiếu [Quy trình chung](WORKFLOW-CHECKLIST.md) với hai luồng A.1 trước khi chọn cách triển khai. Kiểm tra từ chối về người lập tại mọi bước, gửi lại và duyệt cuối trước khi nối sổ.

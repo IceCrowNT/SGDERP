@@ -61,7 +61,7 @@ export function SupplierCatalog({rows, canManage}: NonNullable<Awaited<ReturnTyp
           {k==="account" ? "Số tài khoản" : "Ngân hàng"} {i+1}<Input value={b[k]} onChange={e=>setDraft({...draft,banks:draft.banks.map((pair,n)=>n===i ? {...pair,[k]:e.target.value} : pair)})}/></label>)}</div>)}</div>
         {draft.id && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/>Đang sử dụng</label>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <div className="flex justify-end"><Button type="submit">{busy ? "Đang lưu…" : "Lưu"}</Button></div>
+        <div className="flex justify-end"><Button tone="info" type="submit">{busy ? "Đang lưu…" : "Lưu"}</Button></div>
       </fieldset></form>}
     </DialogContent></Dialog>
   </section>;

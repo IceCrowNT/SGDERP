@@ -615,7 +615,7 @@ export function RoleEditor({
                 {canManage ? "Hủy" : "Đóng"}
               </Button>
               {canManage && (
-                <Button type="submit" disabled={pending || (!!role && !dirty)}>
+                <Button tone="info" type="submit" disabled={pending || (!!role && !dirty)}>
                   {pending ? "Đang lưu…" : "Lưu thay đổi"}
                 </Button>
               )}

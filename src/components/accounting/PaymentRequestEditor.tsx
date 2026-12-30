@@ -412,7 +412,7 @@ export function PaymentRequestEditor({ context, detail, returnHref, chat, embedd
           <Button type="submit" value="draft" variant="outline" className="min-h-10" disabled={Boolean(busy)}>
             {busy === "draft" ? <LoaderCircle className="animate-spin" aria-hidden/> : <Save aria-hidden/>}Lưu nháp
           </Button>
-          {!chat && !embedded && <Button type="submit" value="preview" className="min-h-10" disabled={Boolean(busy)}>
+          {!chat && !embedded && <Button tone="info" type="submit" value="preview" className="min-h-10" disabled={Boolean(busy)}>
             <Eye aria-hidden/>Xem lại phiếu
           </Button>}
         </div>

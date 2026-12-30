@@ -72,7 +72,11 @@ export async function saveOfficePlacementRow(
     },
   });
   const model = v.model ?? before?.mau_hien_thi ?? "MAC_DINH";
-  // Keep surveyed sizes unless the user explicitly chooses another visual model.
+  // Lệnh di chuyển cũ không gửi ghế. Chỉ xóa ghế khi chọn không ghế hoặc đổi sang mẫu khác.
+  const standardDesk = v.kind === "BAN" && model === "MAC_DINH";
+  if (v.chair && !standardDesk) throw new PlacementError("Chỉ chọn ghế cho bàn tiêu chuẩn.");
+  const chair = standardDesk && v.chair === undefined ? before?.mau_ghe ?? null : v.chair ?? null;
+  // Giữ kích thước đã đo khi chỉ đổi ghế.
   const changedModel = before && model !== before.mau_hien_thi;
   const [width, depth] = placementSize({
     ...v,
@@ -123,6 +127,7 @@ export async function saveOfficePlacementRow(
       })));
   const data = {
     mau_hien_thi: model,
+    mau_ghe: chair,
     loai_vat_the: v.kind,
     toa_do_x: v.x,
     toa_do_z: v.z,
@@ -156,6 +161,7 @@ export async function saveOfficePlacementRow(
               ten_vi_tri: before.vi_tri.ten_vi_tri,
               loai_vat_the: before.loai_vat_the,
               mau_hien_thi: before.mau_hien_thi,
+              mau_ghe: before.mau_ghe,
               toa_do_x: before.toa_do_x,
               toa_do_z: before.toa_do_z,
               goc_xoay: before.goc_xoay,

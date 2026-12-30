@@ -155,7 +155,7 @@ export function ContractOffice({ contractId, fileId, revision, mime, disabled, o
         onInteractOutside={e => e.preventDefault()}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <DialogTitle>{saving ? `Đang chờ bản ${format}` : `Chỉnh sửa bản nháp ${format}`}</DialogTitle>
-          {!saving && <Button type="button" className="min-h-10" onClick={close}>Đóng và cập nhật</Button>}
+          {!saving && <Button tone="info" type="button" className="min-h-10" onClick={close}>Đóng và cập nhật</Button>}
         </div>
         <DialogDescription>{saving
           ? "ERP sẽ cập nhật bản nháp khi nhận được tệp. Bạn có thể trở về hồ sơ trong lúc chờ."

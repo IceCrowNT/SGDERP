@@ -142,7 +142,7 @@ export function WorkflowTemplateDesigner({ initial, people, departments, existin
         aria-invalid={invalidField === "name"} aria-describedby={invalidField === "name" ? errorId : undefined}
         className="h-10 font-semibold" onChange={e => { setName(e.target.value); dirtyChange(true); }} />
     </label>
-    {dirty && <span title="Có thay đổi chưa lưu" className="size-2 shrink-0 rounded-full bg-amber-500"><span className="sr-only">Có thay đổi chưa lưu</span></span>}
+    {dirty && <span title="Có thay đổi chưa lưu" className="size-2 shrink-0 rounded-full bg-chart-warning"><span className="sr-only">Có thay đổi chưa lưu</span></span>}
     <Popover open={infoOpen} onOpenChange={setInfoOpen}>
       <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label="Thông tin mẫu" title="Thông tin mẫu"><Settings2 /></Button></PopoverTrigger>
       <PopoverContent className="grid w-80 max-w-[calc(100vw-2rem)] gap-3 p-4" aria-label="Thông tin mẫu">
@@ -183,7 +183,7 @@ export function WorkflowTemplateDesigner({ initial, people, departments, existin
       e.target.value = "";
       if (file) void importDiagram(file);
     }} />
-    <Button type="button" disabled={pending} onClick={save} className="h-10" aria-label={pending ? "Đang lưu…" : "Lưu mẫu nháp"}>
+    <Button tone="info" type="button" disabled={pending} onClick={save} className="h-10" aria-label={pending ? "Đang lưu…" : "Lưu mẫu nháp"}>
       <Save /><span className="sm:hidden">Lưu</span><span className="hidden sm:inline">{pending ? "Đang lưu…" : "Lưu mẫu nháp"}</span>
     </Button>
   </>;

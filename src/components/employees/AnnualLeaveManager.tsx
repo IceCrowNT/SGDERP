@@ -89,7 +89,7 @@ function LeaveEditor({ row, year, field, month, onSaved, initial, label, onClose
               form.setFocus("value");
             }}>Xóa</Button>}
           <Button type="button" variant="outline" className="h-10" disabled={isSubmitting} onClick={onClose}>Hủy</Button>
-          <Button type="submit" tone="positive" className="h-10" disabled={isSubmitting}>
+          <Button type="submit" tone="info" className="h-10" disabled={isSubmitting}>
             {isSubmitting && <LoaderCircle aria-hidden className="animate-spin" />} Lưu
           </Button>
         </div>

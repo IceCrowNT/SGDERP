@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { panel } from "./DeskList";
 import { DeskInbox } from "./DeskInbox";
 import { PersonalCalendar } from "./PersonalCalendar";
-import { allDeskItems, deskItems, type DeskProfile, type DeskView, type PersonalTab } from "./personal-desk";
+import { allDeskItems, deskItems, totalDeskItems, type DeskProfile, type DeskView, type PersonalTab } from "./personal-desk";
 
 type Props = {
   tab: PersonalTab;
@@ -23,7 +23,7 @@ type Props = {
   openInbox: (view: DeskView) => void;
 };
 
-const legacyViews = new Map<string, PersonalDesk["view"]>([["sent", "following"], ["execute", "actionable"], ["blocked", "coordination"]]);
+const legacyViews = new Map<string, PersonalDesk["view"]>([["completed", "ended"], ["sent", "following"], ["execute", "actionable"], ["blocked", "coordination"]]);
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "full" });
 
 // Chỉ gọi khi mở các thẻ mới. Đổi bộ lọc nhanh cũng không để kết quả cũ ghi đè góc nhìn hiện tại.
@@ -58,8 +58,10 @@ export default function PersonalDashboard({ tab, profile, onOpenAssistant, openI
   const followingCount = data?.filters.find(f => f.key === "following")?.count;
   // Chỉ tải thêm các nhóm có dữ liệu khi mở Tất cả. Giữ riêng hàng điều phối và nháp.
   const needFollowing = (tab === "calendar" || view === "all") && !!followingCount;
+  const needParticipated = view === "all" && !!data?.filters.find(f => f.key === "participated")?.count;
   const needEnded = view === "all" && !!data?.filters.find(f => f.key === "ended")?.count;
   const extra = useDeskView(needFollowing ? "following" : view === "actionable" || view === "all" ? null : view, version);
+  const participated = useDeskView(needParticipated ? "participated" : null, version);
   const ended = useDeskView(needEnded ? "ended" : null, version);
   const rows = useMemo(() => data ? deskItems(data, back) : [], [data, back]);
   const otherRows = useMemo(() => extra?.success ? deskItems(extra.data, back) : undefined, [extra, back]);
@@ -67,10 +69,11 @@ export default function PersonalDashboard({ tab, profile, onOpenAssistant, openI
   const current = useMemo(() => {
     if (view === "actionable") return rows;
     if (view !== "all") return otherRows;
-    if ((needFollowing && !following) || (needEnded && !ended?.success)) return undefined;
-    return allDeskItems(rows, following ?? [], ended?.success ? deskItems(ended.data, back) : []);
-  }, [view, rows, otherRows, following, needFollowing, needEnded, ended, back]);
-  const error = [extra, ended].find(result => result?.success === false);
+    if ((needFollowing && !following) || (needEnded && !ended?.success) || (needParticipated && !participated?.success)) return undefined;
+    return allDeskItems(rows, following ?? [], ended?.success ? deskItems(ended.data, back) : [],
+      participated?.success ? deskItems(participated.data, back) : []);
+  }, [view, rows, otherRows, following, needFollowing, needEnded, ended, needParticipated, participated, back]);
+  const error = [extra, ended, participated].find(result => result?.success === false);
   useEffect(() => {
     const refresh = () => setVersion(n => n + 1);
     window.addEventListener("sdg:notifications-updated", refresh);
@@ -120,7 +123,7 @@ export default function PersonalDashboard({ tab, profile, onOpenAssistant, openI
     </header>}
     {!data.available && <p className={cn(panel, "p-4 text-sm text-muted-foreground")}>{unavailable}</p>}
     {tab === "work" && data.available && <DeskInbox data={data} rows={rows} current={current}
-      view={view} query={query} openInbox={openInbox} failed={!!error} />}
+      allCount={view === "all" && current ? current.length : totalDeskItems(data)} view={view} query={query} openInbox={openInbox} failed={!!error} />}
     {tab === "calendar" && data.available && <PersonalCalendar rows={rows} now={now} following={following ?? (followingCount === 0 ? [] : undefined)}
       onFollowing={() => openInbox("following")} />}
   </div>;

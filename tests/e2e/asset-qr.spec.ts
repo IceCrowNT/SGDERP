@@ -136,7 +136,7 @@ test("create and rename preserve link; edit cancel restores detail", async ({ pa
   await expect(page.getByLabel("Liên kết tài sản", { exact: true })).toHaveValue(url);
 });
 
-test("mobile light/dark, detail network retry and clipboard fallback", async ({ page, context }) => {
+test("mobile with either saved theme, detail network retry and clipboard fallback", async ({ page, context }) => {
   await signAccount(context, manager); await page.setViewportSize({ width: 390, height: 844 });
   let fail = true;
   await page.route("**/assets?asset=*", async route => {
@@ -151,10 +151,10 @@ test("mobile light/dark, detail network retry and clipboard fallback", async ({ 
   for (const theme of ["light", "dark"]) {
     await page.evaluate(theme => localStorage.setItem("theme", theme), theme);
     await page.reload(); await expand(page);
-    await expect(page.locator("html")).toHaveClass(new RegExp(theme));
-    await expect(detail(page).locator("summary").filter({ hasText: "Tem QR" })).toHaveCSS("color", theme === "dark" ? "rgb(248, 250, 252)" : "rgb(2, 8, 23)");
+    await expect(page.locator("html")).toHaveClass(/light/);
+    await expect(detail(page).locator("summary").filter({ hasText: "Tem QR" })).toHaveCSS("color", "rgb(2, 8, 23)");
     await page.getByLabel("Liên kết tài sản", { exact: true }).scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.screenshot({ animations: "disabled", path: `outputs/assets-qr/mobile-${theme}.png` });
+    await page.screenshot({ animations: "disabled", path: `outputs/assets-qr/mobile-saved-${theme}.png` });
   }
 });

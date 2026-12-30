@@ -26,17 +26,18 @@ export const actions = {
   accept: "Nghiệm thu", supplement: "Bổ sung", other: "Xử lý hợp đồng",
 };
 
-// Nhãn, lát biểu đồ và chấm chú thích cùng lấy màu theo tác vụ, kể cả khi các dòng đổi thứ tự.
+// Nhãn dùng sắc chữ đậm cùng tông với lát biểu đồ để dễ đọc trên nền nhạt.
 export const actionTones = {
-  approve: { ink: "text-status-pending-ink", background: "bg-status-pending-soft" },
-  execute: { ink: "text-status-progress-ink", background: "bg-status-progress-soft" },
-  receive: { ink: "text-muted-foreground", background: "bg-muted" },
-  accept: { ink: "text-status-complete-ink", background: "bg-status-complete-soft" },
-  supplement: { ink: "text-warning-ink", background: "bg-warning/10" },
-  other: { ink: "text-accent dark:text-accent-foreground", background: "bg-accent/10 dark:bg-accent" },
-} satisfies Record<keyof typeof actions, { ink: string; background: string }>;
+  approve: { role: "pending", mark: "text-chart-pending" },
+  execute: { role: "progress", mark: "text-chart-progress" },
+  receive: { role: "receive", mark: "text-chart-receive" },
+  accept: { role: "complete", mark: "text-chart-complete" },
+  supplement: { role: "warning", mark: "text-chart-warning" },
+  other: { role: "contract", mark: "text-chart-contract" },
+} as const satisfies Record<keyof typeof actions, { role: string; mark: string }>;
 
 export type DeskItem = ReturnType<typeof describeRow> & {
+  participation?: string; participatedAt?: number;
   progress?: StepProgress; view: PersonalDesk["view"]; kind: DeskKind; id: number; updated: number | null; approval: boolean; action: keyof typeof actions;
 };
 
@@ -50,7 +51,7 @@ export function deskItems(data: PersonalDesk, back: string): DeskItem[] {
     // Một quy trình có thể có nhiều bước cùng lúc nhưng chỉ chiếm một dòng trong biểu đồ.
     const action = row.approval ? "approve" : row.kind === "payment" ? "supplement"
       : row.kind === "contract" ? "other" : row.taskType ?? "execute";
-    return { ...description, kind: row.kind, id: row.id, updated: row.updated, approval: !!row.approval, action };
+    return { ...description, participation: row.participation, participatedAt: row.participatedAt, kind: row.kind, id: row.id, updated: row.updated, approval: !!row.approval, action };
   });
   if (data.view === "actionable") {
     // Đưa cả hạn kế hoạch vào nhóm ưu tiên, giữ thứ tự Hộp việc đối với các mục còn lại.
@@ -61,10 +62,17 @@ export function deskItems(data: PersonalDesk, back: string): DeskItem[] {
   return items;
 }
 
+// Hai thẻ có thể cùng chứa một hồ sơ mình tạo và đang phải xử lý. Hai thẻ hạn chỉ lọc việc cần làm.
+export function totalDeskItems(data: PersonalDesk) {
+  const count = (key: PersonalDesk["view"]) => data.filters.find(f => f.key === key)?.count ?? 0;
+  const overlap = data.rows.filter(r => r.kind !== "plan" && r.alsoCreated).length;
+  return data.rows.length + count("following") - overlap + count("participated") + count("ended");
+}
+
 // Một phiếu mình gửi có thể cũng đến lượt mình nghiệm thu. Ưu tiên dòng cần xử lý.
-export function allDeskItems(actionable: DeskItem[], following: DeskItem[], ended: DeskItem[]) {
+export function allDeskItems(actionable: DeskItem[], following: DeskItem[], ended: DeskItem[], participated: DeskItem[] = []) {
   const unique = new Map<string, DeskItem>();
-  for (const group of [actionable, following, ended]) {
+  for (const group of [actionable, following, participated, ended]) {
     for (const row of group) {
       if (!unique.has(row.key)) unique.set(row.key, row.view === "ended" ? { ...row, deadline: null } : row);
     }

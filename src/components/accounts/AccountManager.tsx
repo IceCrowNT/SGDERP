@@ -345,7 +345,7 @@ function AccountForm({
             </FormItem>
           )}
         />
-        <Button type="submit" disabled={pending || !form.formState.isReady}>
+        <Button tone="info" type="submit" disabled={pending || !form.formState.isReady}>
           {pending ? "Đang lưu…" : "Lưu tài khoản"}
         </Button>
       </form>

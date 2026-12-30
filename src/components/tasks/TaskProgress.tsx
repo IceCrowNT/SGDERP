@@ -170,14 +170,15 @@ export function TaskProgress({
                 className={cn(
                   "grid size-8 place-items-center rounded-full border-2",
                   state === "done" &&
-                    "border-border bg-muted text-muted-foreground",
+                    ["border-transparent", statusColors.complete],
                   state === "next" &&
                     "border-border bg-background text-muted-foreground",
                   state === "current" &&
-                    ["border-transparent", (stage === "assignment" || stage === "receive" || stage === "review") ? statusColors.pending : statusColors.progress],
-                  state === "current" && stage === "supplement" && "bg-warning text-on-action",
+                    ["border-transparent", stage === "assignment" || stage === "receive" ? statusColors.receive :
+                      stage === "review" ? statusColors.pending : statusColors.progress],
+                  state === "current" && stage === "supplement" && statusColors.warning,
                   state === "current" && stage === "finish" && statusColors.complete,
-                  stage === "stopped" && (task.trang_thai === "TU_CHOI" ? "bg-negative text-on-action" : "bg-secondary text-secondary-foreground"),
+                  stage === "stopped" && (task.trang_thai === "TU_CHOI" ? statusColors.danger : statusColors.neutral),
                 )}
               >
                 <Icon

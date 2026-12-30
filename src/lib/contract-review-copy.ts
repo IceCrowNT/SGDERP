@@ -4,6 +4,8 @@ import type { hop_dong, Prisma } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { contractWordAnchorError, versionFileName } from "@/lib/contract";
 import { contractScopes } from "./contract-access";
+import { currentAccountActor } from "./rbac-server";
+import { contractActions } from "./role-catalog";
 import { db } from "@/lib/db";
 import {
   assertContractOfficeClosed, ContractFileError, contractWordType, editableContract, firstContractFileName,
@@ -146,9 +148,9 @@ export async function renderContractChanges(snapshot: Pick<Content, "versionId" 
 export async function withReviewCopy<T>(
   session: SessionUser, request: ReviewRequest, persist: (copy?: PreparedReview) => Promise<T>,
 ) {
-  const snapshot = await db.$transaction(async tx => {
+  const readSnapshot = async (tx: Tx, actor: SessionUser) => {
     if (request.final) {
-      const {pendingTurnIds} = await contractScopes(tx,session,request.id);
+      const {pendingTurnIds} = await contractScopes(tx,actor,request.id);
       const {turnId} = request.final;
       if (turnId && !pendingTurnIds.has(turnId)) return;
       const turn = await tx.luot_xu_ly_hop_dong.findFirst({
@@ -183,14 +185,22 @@ export async function withReviewCopy<T>(
       select:{id:true},
     }) : null;
     return reviewSource(tx, current, await reviewedContent(tx,current,turn?.id));
-  });
+  };
+  const snapshot = await db.$transaction(tx => readSnapshot(tx, session));
   if (!snapshot) return persist();
   const word = snapshot.source.loai_mime === contractWordType;
   const original = await firstContractFileName(db, session.companyId, request.id);
   const step = request.negotiate ? "THAM_DINH_LAI" : request.step === "BO_SUNG" ? "TRINH_DUYET" : "THUONG_THAO";
   const name = versionFileName(original, snapshot.sourceVersion + 1, step, snapshot.source.loai_mime);
   const bytes = await renderContractChanges(snapshot, request.step);
-  const result = await withPreparedContractFile({ name, bytes }, async (file,preview) => {
+  // Chỉ kiểm tra lại các quyền và mốc nguồn khi cần hỏi AI về định dạng.
+  const access = { user: session, check: async (tx: Tx) => {
+    const actor = await currentAccountActor(tx, session);
+    if (!actor.isActiveEmployee || actor.employeeId !== session.employeeId) throw new ContractFileError(changed);
+    const current = await readSnapshot(tx, { ...session, ...actor, contractActions: contractActions(actor.grants) });
+    if (!isDeepStrictEqual(current, snapshot)) throw new ContractFileError(changed);
+  } };
+  const result = await withPreparedContractFile({ name, bytes, access }, async (file,preview) => {
     const comparison = request.negotiate && word && preview
       ? await (await import("./contract-negotiation-comparison")).prepareWordComparison(session,request.id,bytes,preview)
       : undefined;

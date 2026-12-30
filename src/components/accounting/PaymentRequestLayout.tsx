@@ -34,7 +34,7 @@ function PaymentRequestSteps({ progress }: { progress: Progress }) {
         </span>
         <div className="min-w-0 pt-0.5 text-sm">
           <p className="font-medium">{step.title}</p>
-          {step.state && <p className={current ? (waiting ? "text-status-pending-ink" : "text-transfer-ink") : "text-muted-foreground"}>{step.state}</p>}
+          {step.state && <p className={current ? (waiting ? "text-status-pending-ink" : "text-status-progress-ink") : "text-muted-foreground"}>{step.state}</p>}
           {step.detail && <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{step.detail}</p>}
         </div>
       </li>;

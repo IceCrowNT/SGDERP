@@ -137,7 +137,7 @@ export function TaskEditForm({
           />
           {!hideActions && (
             <div className="flex flex-wrap gap-2">
-              <Button type="submit">
+              <Button tone="info" type="submit">
                 {pending ? "Đang lưu…" : "Lưu thay đổi"}
               </Button>
               <Button

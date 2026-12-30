@@ -24,13 +24,13 @@ function PlanProgress({ plan }: { plan: AnnualPlanSummary }) {
 
   const { active, notStarted, unreported } = plan.progress;
   const segments = [
-    { count: plan.done, label: "hoàn thành", color: "bg-positive-mark" },
-    { count: active, label: "đang làm", color: "bg-transfer-ink" },
-    { count: notStarted, label: "chưa bắt đầu", color: "bg-muted-foreground/50" },
-    { count: unreported, label: "chưa cập nhật", color: "bg-muted-foreground/25" },
+    { count: plan.done, label: "hoàn thành", color: "bg-chart-complete" },
+    { count: active, label: "đang làm", color: "bg-chart-progress" },
+    { count: notStarted, label: "chưa bắt đầu", color: "bg-chart-receive" },
+    { count: unreported, label: "chưa cập nhật", color: "bg-chart-neutral/40" },
   ].filter(segment => segment.count > 0);
   return <div className="max-w-72 space-y-1.5">
-    <div aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-muted">
+    <div aria-hidden="true" className="flex h-2 gap-px overflow-hidden rounded-full bg-card">
       {segments.map(segment => <span key={segment.label} className={segment.color} style={{ flexGrow: segment.count }} />)}
     </div>
     <p className="text-xs leading-5 text-muted-foreground">{unreported === plan.total

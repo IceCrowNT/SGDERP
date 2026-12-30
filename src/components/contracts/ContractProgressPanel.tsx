@@ -32,7 +32,7 @@ function ExpandedProgressHeader({ data, progress }: { data: ContractDetailData; 
       </h3>
       <ul aria-label="Chú thích sơ đồ" className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-positive-mark" />Đã xong</li>
-        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-status-progress-ink ring-2 ring-status-progress-ink/15" />Đang xử lý</li>
+        <li className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-chart-progress ring-2 ring-status-progress-ink/15" />Đang xử lý</li>
         <li className="flex items-center gap-1.5"><span className="size-2 rounded-full border border-dashed border-current" />Dự kiến</li>
       </ul>
     </div>
@@ -41,8 +41,8 @@ function ExpandedProgressHeader({ data, progress }: { data: ContractDetailData; 
         <ReviewTurns phase={data.phase4} />
       </div>
       : data.status !== "THUONG_THAO" && <div className={cn("flex gap-2 rounded-lg p-2.5 text-sm",
-      current.state === "done" ? "bg-status-complete-soft text-positive-ink" : current.state === "cancelled" ? "bg-negative/10 text-negative-ink"
-      : returned || data.status === "CHO_XAC_NHAN_LAI" ? "bg-warning/10 text-warning-ink" : "bg-status-progress-soft text-transfer-ink")}>
+      current.state === "done" ? "bg-status-complete-soft text-positive-ink" : current.state === "cancelled" ? "bg-status-neutral-soft text-status-neutral-ink"
+      : returned || data.status === "CHO_XAC_NHAN_LAI" ? "bg-status-warning-soft text-status-warning-ink" : "bg-status-progress-soft text-status-progress-ink")}>
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0 space-y-1">
         <p className="font-medium">{[current.label, current.detail].filter(Boolean).join(" · ")}</p>

@@ -79,13 +79,13 @@ Trong [ba tab của Bàn làm việc](plans/PROFILE-DASHBOARD-CHECKLIST.md#đế
 
 | Góc nhìn | Nội dung |
 | --- | --- |
-| Tất cả | Hợp nhất ba nhóm cá nhân bên dưới. Ưu tiên việc cần xử lý khi một hồ sơ xuất hiện ở nhiều nhóm. Điều phối và nháp có bộ lọc riêng. |
+| Tất cả | Hợp nhất bốn nhóm cá nhân bên dưới. Ưu tiên việc cần xử lý khi một hồ sơ xuất hiện ở nhiều nhóm. Hai thẻ hạn lọc từ Việc cần làm. Điều phối và nháp có bộ lọc riêng. |
 | Cần tôi xử lý | Ticket đến lượt nhận, thực hiện, bổ sung, nghiệm thu và bước quy trình đang giao đúng người, đủ quyền. Có cả việc kế hoạch chưa xong giao cho nhân sự có quyền cập nhật, hợp đồng và đề nghị thanh toán đến lượt. Các việc quá hạn hoặc đến hạn trong 72 giờ được ưu tiên theo hạn. |
 | Việc khởi tạo | Phiếu giao việc, quy trình, hợp đồng và ĐNTT của mình đã gửi, còn mở. Khi hồ sơ quay lại mình bổ sung, hồ sơ cũng nằm trong Việc cần làm. |
-| Đã kết thúc | Kết quả liên quan trong 30 ngày, kể cả phiếu hoặc quy trình bị hủy, từ chối. Phiếu bị từ chối có thể được quản lý phân công lại và đổi nhóm. |
-| Việc đã hoàn thành | Lọc kết quả thành công trong Đã kết thúc. ĐNTT tính đến khi duyệt xong. Việc kế hoạch chỉ tính mục giao cho mình trong kế hoạch đang có hiệu lực theo quyền cập nhật. |
+| Việc đã tham gia | Hồ sơ người khác gửi còn mở, mình có tham gia và còn quyền đọc, hiện không đến lượt mình. Hiển thị vai trò, thời điểm xử lý nếu có và bước hiện tại. |
+| Việc đã kết thúc | Toàn bộ kết quả liên quan gồm hoàn thành, hủy, từ chối kết thúc hoặc dừng. Phiếu bị từ chối có thể được phân công lại và đổi nhóm. ĐNTT tính đến khi duyệt xong. Việc kế hoạch chỉ tính mục giao cho mình trong kế hoạch đang có hiệu lực theo quyền cập nhật. |
 | Điều phối | Theo quyền quản lý, các ticket chờ nhận hoặc bị từ chối thuộc phòng mình phụ trách và hồ sơ quy trình có bước tạm dừng thuộc công ty. |
-| Bản nháp của tôi | Hồ sơ quy trình do mình soạn và chưa gửi. |
+| Bản nháp của tôi | Hồ sơ quy trình, ĐNTT và hợp đồng mình soạn chưa gửi. |
 
 Số đếm dùng toàn bộ dữ liệu được phép xem. Khi mở Tất cả, giao diện gộp theo loại nguồn và ID trước khi đếm và chia trang. Mỗi bộ lọc và danh sách khi bấm vào dùng cùng điều kiện lọc; mỗi trang giữ tối đa 10 dòng, kể cả trang có nhiều nguồn. Hai tài khoản của cùng nhân sự có thể xem cùng hồ sơ cá nhân nếu đủ quyền, nhưng không kế thừa quyền của nhau.
 

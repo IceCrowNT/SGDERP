@@ -45,7 +45,7 @@ function flattenEmailFields(doc: Document) {
 // Word tự tạo liên kết khi nhập email. Chỉ gỡ liên kết trùng khớp với
 // địa chỉ nhìn thấy, trên bản sao trong bộ nhớ. Tệp lưu và tải giữ nguyên.
 // Bản sao vẫn phải qua validateEditableOffice trước khi dùng hoặc xuất PDF.
-export async function contractWordPreview(bytes: Buffer) {
+export async function contractWordPreview(bytes: Buffer, inspect?: (doc: Document, zip: JSZip) => Promise<void>) {
   await validateOfficeZip(bytes, "docx");
   const zip = await JSZip.loadAsync(bytes);
   const links = zip.file(relationships) ? await readWordPart(zip, relationships) : undefined;
@@ -53,6 +53,7 @@ export async function contractWordPreview(bytes: Buffer) {
     link.getAttribute("TargetMode") === "External" && link.getAttribute("Type") === rel + "/hyperlink" &&
     /^mailto:[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(link.getAttribute("Target") ?? "")) : [];
   const doc = await readWordPart(zip, main);
+  await inspect?.(doc, zip);
   const fields = flattenEmailFields(doc);
   if (!fields && !emails.length) return bytes;
   const hyperlinks = Array.from(doc.getElementsByTagNameNS(word, "hyperlink"));

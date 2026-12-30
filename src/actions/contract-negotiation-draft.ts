@@ -133,7 +133,9 @@ export async function saveNegotiationDraft(input: unknown): Promise<Result> {
       }, "THUONG_THAO", paragraphs);
       const original = await firstContractFileName(db, row.company_id, row.id);
       const name = contractFileName(original, v.version, "Nhap-sau-thuong-thao", extension);
-      await withPreparedContractFile({ name, bytes },
+      await withPreparedContractFile({ name, bytes, access: { user, check: async tx => {
+        if ((await state(tx, user, v, requestHash, false)).duplicate) throw new ContractFileError(stale);
+      } } },
         async (prepared, pdf) => {
           // Dàn lại một mục có thể làm dịch chuyển mọi mục phía sau. Xác minh lại cả nhóm ngoài giao dịch.
           let located: NegotiationEdit[];

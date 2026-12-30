@@ -8,7 +8,7 @@ import {
   type BuildingData,
 } from "@/lib/office-3d/building-mapping";
 import { isDirectWorkPoint } from "@/lib/office-3d/building-layout";
-import { objectKey, type PlacementModel } from "@/lib/office-3d/placement";
+import { objectKey, type PlacementInput, type PlacementModel } from "@/lib/office-3d/placement";
 import { equipmentForAssets } from "@/lib/office-3d/hcns-layout";
 
 export async function getOfficeBuilding() {
@@ -78,7 +78,7 @@ export async function getOfficeBuilding() {
       !["CHO_NGOI","DIEM_DAT_THIET_BI"].includes(o.vi_tri.loai_vi_tri)) return [];
     const pointAssets = assets.filter(a => a.vi_tri_id === o.vi_tri_id).map(a => ({id:a.id,name:a.ten_tai_san,code:a.ma_tai_san,
       category:a.loai_tai_san.ten_loai,categoryCode:a.loai_tai_san.ma_loai,condition:a.tinh_trang,locationId:a.vi_tri_id,version:a.updated_at.toISOString()}));
-    return [{id:o.id,roomKey:r.key,roomId:r.row!.id,model:o.mau_hien_thi as PlacementModel,kind:o.loai_vat_the as "BAN"|"DIEM",x:o.toa_do_x,z:o.toa_do_z,angle:o.goc_xoay as 0|90|180|270,
+    return [{id:o.id,roomKey:r.key,roomId:r.row!.id,model:o.mau_hien_thi as PlacementModel,chair:o.mau_ghe as PlacementInput["chair"],kind:o.loai_vat_the as "BAN"|"DIEM",x:o.toa_do_x,z:o.toa_do_z,angle:o.goc_xoay as 0|90|180|270,
       width:o.chieu_rong,depth:o.chieu_sau,version:o.updated_at.toISOString(),locationVersion:o.vi_tri.updated_at.toISOString(),
       point:{key:o.khoa_cu ?? objectKey(o.id),number:0,locationId:o.vi_tri_id,name:o.vi_tri.ten_vi_tri,description:o.vi_tri.mo_ta,state:"active" as const,
         equipment:equipmentForAssets(pointAssets),...(canViewAssets ? {assets:pointAssets} : {}),

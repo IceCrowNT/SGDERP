@@ -18,7 +18,7 @@ import { paymentStatusLabels, type PaymentRequestStatus } from "./payment-reques
 const DAY = 86_400_000;
 const PAGE_SIZE = 10;
 const titles = {
-  actionable: "Cần tôi xử lý", approve: "Chờ tôi duyệt", following: "Việc khởi tạo", completed: "Việc đã hoàn thành", ended: "Đã kết thúc",
+  actionable: "Cần tôi xử lý", approve: "Chờ tôi duyệt", following: "Việc khởi tạo", participated: "Việc đã tham gia", completed: "Việc đã hoàn thành", ended: "Đã kết thúc",
   coordination: "Điều phối", draft: "Bản nháp của tôi",
 };
 type View = keyof typeof titles;
@@ -43,18 +43,27 @@ export const flowSelect = {
 type Ticket = Prisma.cong_viec_ho_troGetPayload<{ select: typeof taskSelect }>;
 type Flow = Prisma.ho_so_quy_trinhGetPayload<{ select: typeof flowSelect }>;
 type Row = { kind: "task" | "workflow" | "payment" | "contract"; id: number; title: string; code?: string;
+  alsoCreated?: boolean; participation?: string; participatedAt?: number;
   progress?: StepProgress; steps: string[]; updated: number; deadline: number | null; approval?: boolean;
   taskType?: "receive" | "accept" | "supplement" | "execute" };
 
-export function inboxScopes(session: SessionUser, actor: TaskActor | null, cutoff: Date) {
-  const scopes: Record<View, Scope> = { actionable: {}, approve: {}, following: {}, completed: {}, ended: {}, coordination: {}, draft: {} };
+export function inboxScopes(session: SessionUser, actor: TaskActor | null) {
+  const scopes: Record<View, Scope> = { actionable: {}, approve: {}, following: {}, participated: {}, completed: {}, ended: {}, coordination: {}, draft: {} };
   const personId = session.employeeId;
   if (personId) {
     const review = pendingPaymentReview(session);
     scopes.following.payments = { company_id: session.companyId, AND: [paymentSopScope],
       tai_khoan_lap_id: session.userId, trang_thai: { notIn: ["NHAP", "DA_DUYET"] } };
     scopes.completed.payments = scopes.ended.payments = { ...personalPaymentRequest(session),
-      trang_thai: "DA_DUYET", updated_at: { gte: cutoff } };
+      trang_thai: "DA_DUYET" };
+    scopes.draft.payments = { company_id: session.companyId, AND: [paymentSopScope],
+      tai_khoan_lap_id: session.userId, trang_thai: "NHAP" };
+    // Đã duyệt ở bước trước vẫn theo dõi được nếu còn quyền xem. Phiếu trả về tuân theo quyền đọc của Kế toán.
+    scopes.participated.payments = {
+      AND: [personalPaymentRequest(session), { NOT: review }],
+      tai_khoan_lap_id: { not: session.userId }, trang_thai: { notIn: ["NHAP", "DA_DUYET"] },
+      lich_su_duyet: { some: { tai_khoan_id: session.userId, quyet_dinh: { in: ["APPROVE", "RETURN"] } } },
+    };
     scopes.approve.payments = { AND: [paymentSopScope, review] };
     scopes.actionable.payments = { company_id: session.companyId, AND: [paymentSopScope],
       OR: [review, { tai_khoan_lap_id: session.userId, trang_thai: "BO_SUNG" }] };
@@ -64,9 +73,13 @@ export function inboxScopes(session: SessionUser, actor: TaskActor | null, cutof
     const scope = taskScope(actor);
     scopes.actionable.tasks = { AND: [scope, actionableTasks(actor)] };
     scopes.following.tasks = { company_id: session.companyId, nguoi_yeu_cau_id: id, trang_thai: { notIn: taskResults } };
-    scopes.ended.tasks = { company_id: session.companyId, OR: personalTaskRoles(id),
-      trang_thai: { in: taskResults },
-      AND: [{ OR: [{ dong_luc: { gte: cutoff } }, { dong_luc: null, updated_at: { gte: cutoff } }] }] };
+    // Chỉ tính việc có vai trò cá nhân hoặc đã thao tác và vẫn còn quyền đọc, không lấy cả hàng đợi của phòng.
+    const related = { AND: [scope, { OR: [...personalTaskRoles(id),
+      { danh_sach_lich_su_cong_viec_viec: { some: { nhan_su_thao_tac_id: id } } },
+    ] }] };
+    scopes.participated.tasks = { ...related, trang_thai: { notIn: taskResults },
+      nguoi_yeu_cau_id: { not: id }, NOT: actionableTasks(actor) };
+    scopes.ended.tasks = { ...related, trang_thai: { in: taskResults } };
     scopes.completed.tasks = { ...scopes.ended.tasks, trang_thai: "HOAN_THANH" };
     if (actor.managed.length) scopes.coordination.tasks = { company_id: session.companyId,
       phong_ho_tro_id: { in: actor.managed }, trang_thai: { in: ["CHO_NHAN", "TU_CHOI"] } };
@@ -76,7 +89,7 @@ export function inboxScopes(session: SessionUser, actor: TaskActor | null, cutof
     scopes.following.flows = { ...own, trang_thai: "IN_PROGRESS" };
     scopes.draft.flows = { ...own, trang_thai: "DRAFT" };
     scopes.ended.flows = { company_id: session.companyId, ...workflowParticipantScope(personId),
-      trang_thai: { in: ["COMPLETED", "REJECTED", "CANCELLED"] }, thoi_diem_ket_thuc: { gte: cutoff } };
+      trang_thai: { in: ["COMPLETED", "REJECTED", "CANCELLED"] } };
     scopes.completed.flows = { ...scopes.ended.flows, trang_thai: "COMPLETED" };
     const mine = { nguoi_duoc_giao_id: personId, trang_thai: "PENDING" } as const;
     const actions: Prisma.ho_so_quy_trinhWhereInput[] = [];
@@ -88,6 +101,10 @@ export function inboxScopes(session: SessionUser, actor: TaskActor | null, cutof
     if (session.isActiveEmployee && canWorkflow(session.workflowActions, "EXECUTE")) {
       actions.push({ danh_sach_buoc: { some: { ...mine, buoc_mau: { loai_buoc: "TASK" } } } });
     }
+    // Sau khi xử lý một nhánh, nếu nhánh khác còn đến lượt mình thì vẫn ưu tiên Việc cần làm.
+    scopes.participated.flows = { company_id: session.companyId, trang_thai: "IN_PROGRESS",
+      nguoi_gui_id: { not: personId }, ...workflowParticipantScope(personId),
+      ...(actions.length && { NOT: { OR: actions } }) };
     if (actions.length) scopes.actionable.flows = { company_id: session.companyId, trang_thai: "IN_PROGRESS", OR: actions };
   }
   if (canWorkflow(session.workflowActions, "MANAGE")) scopes.coordination.flows = {
@@ -140,31 +157,41 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
   const now = Date.now();
   const soon = now + 3 * DAY;
   const actor = session.isActiveEmployee && canTask(session.taskActions) ? await taskActor(db, session) : null;
-  const cutoff = new Date(now - 30 * DAY);
-  const scopes = inboxScopes(session, actor, cutoff);
+  const scopes = inboxScopes(session, actor);
   // Chỉ lấy chi tiết lượt hợp đồng cho danh sách đang mở. Các thẻ khác chỉ cần số lượng.
   const contracts = session.isActiveEmployee && session.employeeId ? await db.$transaction(async tx => {
     const access = await contractScopes(tx, session);
     const following = { ...access.mine, trang_thai: { notIn: ["NHAP", "DA_CAT", "DA_HUY", "DA_DUNG", "HOAN_THANH"] } };
-    const completed = { ...participatedContracts(session), trang_thai: "HOAN_THANH", hoan_thanh_luc: { gte: cutoff } };
+    const related = participatedContracts(session);
+    const completed = { ...related, trang_thai: "HOAN_THANH" };
+    const ended = { ...related, trang_thai: { in: ["HOAN_THANH", "DA_DUNG", "DA_HUY"] } };
+    const participated = { ...related, trang_thai: following.trang_thai, NOT: [access.mine, access.pending] };
+    const draft = { ...access.mine, trang_thai: { in: ["NHAP", "DA_CAT"] } };
     const approving = { ...access.pending, trang_thai: { in: [
       "CHO_DUYET_KHDT", "CHO_DUYET_BQLDA", "CHO_TRUONG_BO_PHAN", "CHO_TRUONG_PHONG",
       "KE_TOAN_TRUONG", "TRUONG_PHONG_KE_TOAN", "DUYET_DONG_THOI",
     ] } };
     const pending = access.pendingIds.size;
-    const closed = await tx.hop_dong.count({ where: completed });
+
     const counts = {
       actionable: pending, approve: pending ? await tx.hop_dong.count({ where: approving }) : 0,
-      following: await tx.hop_dong.count({ where: following }), completed: closed, ended: closed, coordination: 0, draft: 0,
+      following: await tx.hop_dong.count({ where: following }),
+      participated: await tx.hop_dong.count({ where: participated }),
+      completed: await tx.hop_dong.count({ where: completed }),
+      ended: await tx.hop_dong.count({ where: ended }), coordination: 0, draft: await tx.hop_dong.count({ where: draft }),
     };
     const where = requested === "following" || requested === "sent" ? following
-      : requested === "completed" || requested === "ended" ? completed
+      : requested === "completed" ? completed : requested === "ended" ? ended
+      : requested === "participated" ? participated : requested === "draft" ? draft
       : requested === "approve" && counts.approve ? approving : access.pending;
     const rows = where === access.pending && !pending ? [] : await tx.hop_dong.findMany({ where,
-      select: { id: true, ma: true, ten: true, trang_thai: true, updated_at: true, hoan_thanh_luc: true,
+      select: { id: true, ma: true, ten: true, tai_khoan_lap_id: true, nhan_su_lap_id: true, trang_thai: true, updated_at: true, hoan_thanh_luc: true,
         luong_duyet_noi_bo: true, dot_xu_ly: true, so_phien_ban_hien_tai: true,
-        danh_sach_luot_xu_ly: { where: { buoc: { in: ["CHO_TRUONG_BO_PHAN", "DUYET_DONG_THOI", "THAM_DINH_LAI"] } },
-          select: { buoc: true, vai_tro: true, dot_xu_ly: true, quyet_dinh: true, pham_vi_tham_dinh_lai: true,
+        danh_sach_luot_xu_ly: { where: { OR: [
+          { buoc: { in: ["CHO_TRUONG_BO_PHAN", "DUYET_DONG_THOI", "THAM_DINH_LAI"] } },
+          ...(requested === "participated" ? [{ tai_khoan_thuc_hien_id: session.userId, nhan_su_thuc_hien_id: session.employeeId }] : []),
+        ] }, orderBy: { id: "desc" },
+          select: { tai_khoan_thuc_hien_id: true, nhan_su_thuc_hien_id: true, ket_thuc_luc: true, buoc: true, vai_tro: true, dot_xu_ly: true, quyet_dinh: true, pham_vi_tham_dinh_lai: true,
             phien_ban: { select: { so_phien_ban: true } } } },
       } });
     return { counts, rows: rows.map(h => ({ ...h, deadline: access.deadlines.get(h.id) ?? null,
@@ -217,40 +244,80 @@ export async function getDashboardInbox(session: SessionUser, requested?: string
   // Khi phân trang, tách phiếu sắp đến hạn để không đẩy hồ sơ chưa có hạn xuống cuối.
   const split = !all && priority && !!scope.tasks;
   const ticketWindow = split ? { take: offset + PAGE_SIZE } : window;
+  // Chỉ đọc thao tác cá nhân khi người dùng mở danh sách đã tham gia.
+  const ticketFields = { ...taskSelect, danh_sach_lich_su_cong_viec_viec: view === "participated" && {
+    where: { nhan_su_thao_tac_id: session.employeeId ?? -1 }, orderBy: { id: "desc" }, take: 1,
+    select: { hanh_dong: true, created_at: true },
+  } } satisfies Prisma.cong_viec_ho_troSelect;
   const [due, tickets, flows, payments] = await Promise.all([
-    scope.tasks && split ? db.cong_viec_ho_tro.findMany({ where: { AND: [scope.tasks, urgent] }, select: taskSelect,
+    scope.tasks && split ? db.cong_viec_ho_tro.findMany({ where: { AND: [scope.tasks, urgent] }, select: ticketFields,
       orderBy: [{ han_hoan_thanh: "asc" }, ...recent], ...ticketWindow }) : [],
     scope.tasks ? db.cong_viec_ho_tro.findMany({ where: split ? { AND: [scope.tasks, { OR: [
       { han_hoan_thanh: null }, { han_hoan_thanh: { gt: new Date(soon) } },
-    ] }] } : scope.tasks, select: taskSelect, orderBy: [...recent], ...ticketWindow }) : [],
+    ] }] } : scope.tasks, select: ticketFields, orderBy: [...recent], ...ticketWindow }) : [],
     scope.flows ? db.ho_so_quy_trinh.findMany({ where: scope.flows, select: {
-      ...flowSelect, thoi_diem_ket_thuc: true, mau_quy_trinh_id: true, mau: { select: { so_do: true } },
+      ...flowSelect, nguoi_gui_id: true, thoi_diem_ket_thuc: true, mau_quy_trinh_id: true, mau: { select: { so_do: true } },
       danh_sach_buoc: { orderBy: flowSelect.danh_sach_buoc.orderBy, select: {
-        ...flowSelect.danh_sach_buoc.select, buoc_mau: { select: { ten: true, loai_buoc: true, thu_tu: true } },
+        ...flowSelect.danh_sach_buoc.select, thoi_diem_ket_thuc: true, buoc_mau: { select: { ten: true, loai_buoc: true, thu_tu: true } },
       } },
     }, orderBy: [...recent], ...window }) : [],
     scope.payments ? db.de_nghi_ke_toan.findMany({ where: scope.payments, orderBy: [...recent], ...window,
-      select: { id: true, ma: true, noi_dung: true, ten_nguoi_lap: true, trang_thai: true, updated_at: true,
-        lan_trinh: true, lich_su_duyet: { where: { buoc: "GIAM_DOC_TAI_CHINH", quyet_dinh: "APPROVE" }, select: { lan_trinh: true } } } }) : [],
+      select: { id: true, ma: true, tai_khoan_lap_id: true, noi_dung: true, ten_nguoi_lap: true, trang_thai: true, updated_at: true,
+        lan_trinh: true, lich_su_duyet: { where: { OR: [
+          { buoc: "GIAM_DOC_TAI_CHINH", quyet_dinh: "APPROVE" },
+          ...(view === "participated" ? [{ tai_khoan_id: session.userId }] : []),
+        ] }, orderBy: { id: "desc" }, select: { lan_trinh: true, buoc: true, tai_khoan_id: true, quyet_dinh: true, created_at: true } } } }) : [],
   ]);
   const flowProgress = workflowProgressCache();
   const contractRows = contractCount(view) ? contracts!.rows : [];
+  // Mỗi hồ sơ chỉ có một dòng dù đã xử lý nhiều lần. Không lấy ngày người khác cập nhật làm ngày mình xử lý.
+  function role(label: string, at?: Date | null) {
+    return view === "participated" ? { participation: label, participatedAt: at?.getTime() } : {};
+  }
   const rows: Row[] = [
-    ...contractRows.map((h): Row => ({ kind: "contract", id: h.id, code: h.ma, title: h.ten,
-      ...(all && { approval: h.approval, progress: contractDeskProgress(h) }),
-      steps: [CONTRACT_STATUS[h.trang_thai as ContractStatus]], deadline: h.deadline, updated: +(h.hoan_thanh_luc ?? h.updated_at) })),
-    ...[...due, ...tickets].map((t): Row => ({ kind: "task", id: t.id, title: t.tieu_de,
-      ...(all && { approval: false, progress: taskProgress(t.trang_thai, t.che_do_nghiem_thu), taskType: ticketType(t.trang_thai) }),
-      steps: [ticketStep(t, actor!, view)], deadline: t.han_hoan_thanh?.getTime() ?? null, updated: +(t.dong_luc ?? t.updated_at) })),
-    ...payments.map((p): Row => ({ kind: "payment", id: p.id, code: p.ma,
-      ...(all && { approval: (view === "approve" || view === "actionable") && p.trang_thai !== "BO_SUNG",
-        progress: paymentProgress(p.trang_thai as PaymentRequestStatus, p.lan_trinh, p.lich_su_duyet) }),
-      title: p.noi_dung.trim() || `Đề nghị thanh toán của ${p.ten_nguoi_lap}`,
-      steps: [paymentStatusLabels[p.trang_thai as PaymentRequestStatus]], deadline: null, updated: +p.updated_at })),
-    ...flows.map((f): Row => ({ kind: "workflow", id: f.id, title: f.tieu_de, code: f.ma,
-      // Một hồ sơ có thể có nhiều nhánh song song. Chỉ cần một nhánh đến lượt mình duyệt.
-      ...(all && { progress: flowProgress(f), approval: f.trang_thai === "IN_PROGRESS" && flowSteps(f, session, "approve").length > 0 }),
-      steps: flowSteps(f, session, view), deadline: null, updated: +(f.thoi_diem_ket_thuc ?? f.updated_at) })),
+    ...contractRows.map((h): Row => {
+      const turn = h.danh_sach_luot_xu_ly.find(t => t.tai_khoan_thuc_hien_id === session.userId && t.nhan_su_thuc_hien_id === session.employeeId);
+      return {
+        ...role(turn?.quyet_dinh === "DONG_Y" ? "Đã duyệt" : turn ? "Đã xử lý" : "Đã tham gia", turn?.ket_thuc_luc),
+        alsoCreated: h.tai_khoan_lap_id === session.userId && h.nhan_su_lap_id === session.employeeId,
+        kind: "contract", id: h.id, code: h.ma, title: h.ten,
+        ...(all && { approval: h.approval, progress: contractDeskProgress(h) }),
+        steps: [CONTRACT_STATUS[h.trang_thai as ContractStatus]], deadline: h.deadline, updated: +(h.hoan_thanh_luc ?? h.updated_at),
+      };
+    }),
+    ...[...due, ...tickets].map((t): Row => {
+      const last = t.danh_sach_lich_su_cong_viec_viec?.[0];
+      return {
+        ...role(last?.hanh_dong === "CHUYEN_DICH" ? "Đã điều phối" : last?.hanh_dong === "BAO_XONG" ? "Đã báo xong"
+          : last ? "Đã xử lý" : "Có liên quan", last?.created_at), alsoCreated: t.nguoi_yeu_cau_id === session.employeeId,
+        kind: "task", id: t.id, title: t.tieu_de,
+        ...(all && { approval: false, progress: taskProgress(t.trang_thai, t.che_do_nghiem_thu), taskType: ticketType(t.trang_thai) }),
+        steps: [ticketStep(t, actor!, view)], deadline: t.han_hoan_thanh?.getTime() ?? null, updated: +(t.dong_luc ?? t.updated_at),
+      };
+    }),
+    ...payments.map((p): Row => {
+      const decision = p.lich_su_duyet.find(d => d.tai_khoan_id === session.userId);
+      return {
+        ...role(decision?.quyet_dinh === "RETURN" ? "Đã trả bổ sung" : "Đã duyệt", decision?.created_at),
+        alsoCreated: p.tai_khoan_lap_id === session.userId, kind: "payment", id: p.id, code: p.ma,
+        ...(all && { approval: (view === "approve" || view === "actionable") && p.trang_thai !== "BO_SUNG",
+          progress: paymentProgress(p.trang_thai as PaymentRequestStatus, p.lan_trinh, p.lich_su_duyet.filter(d => d.buoc === "GIAM_DOC_TAI_CHINH" && d.quyet_dinh === "APPROVE")) }),
+        title: p.noi_dung.trim() || `Đề nghị thanh toán của ${p.ten_nguoi_lap}`,
+        steps: [paymentStatusLabels[p.trang_thai as PaymentRequestStatus]], deadline: null, updated: +p.updated_at,
+      };
+    }),
+    ...flows.map((f): Row => {
+      const step = view === "participated" ? f.danh_sach_buoc
+        .filter(b => b.nguoi_duoc_giao_id === session.employeeId && ["APPROVED", "COMPLETED"].includes(b.trang_thai))
+        .sort((a, b) => (b.thoi_diem_ket_thuc?.getTime() ?? 0) - (a.thoi_diem_ket_thuc?.getTime() ?? 0))[0] : undefined;
+      return {
+        ...role(step?.trang_thai === "APPROVED" ? "Đã duyệt" : step ? "Đã thực hiện" : "Đã tham gia", step?.thoi_diem_ket_thuc),
+        alsoCreated: f.nguoi_gui_id === session.employeeId, kind: "workflow", id: f.id, title: f.tieu_de, code: f.ma,
+        // Một hồ sơ có thể có nhiều nhánh song song. Chỉ cần một nhánh đến lượt mình duyệt.
+        ...(all && { progress: flowProgress(f), approval: f.trang_thai === "IN_PROGRESS" && flowSteps(f, session, "approve").length > 0 }),
+        steps: flowSteps(f, session, view), deadline: null, updated: +(f.thoi_diem_ket_thuc ?? f.updated_at),
+      };
+    }),
   ];
   const rank = (row: Row) => priority && row.deadline !== null && row.deadline <= soon ? row.deadline : Infinity;
   rows.sort((a, b) => rank(a) - rank(b) || b.updated - a.updated || a.kind.localeCompare(b.kind) || b.id - a.id);

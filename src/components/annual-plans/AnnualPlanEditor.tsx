@@ -254,7 +254,7 @@ export function AnnualPlanEditor({ initial, plan, departments = [], onClose, onS
         </fieldset>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         <DialogFooter><Button type="button" variant="outline" onClick={allowClose} disabled={busy}>Hủy</Button>
-          <Button type="submit" disabled={busy} tone={initial.kind === "returnPlan" ? "warning" : initial.kind === "archive" ? "danger" : initial.kind === "approvePlan" ? "positive" : "info"}>{busy ? "Đang lưu…" : label}</Button></DialogFooter>
+          <Button type="submit" disabled={busy} tone={initial.kind === "createPlan" ? undefined : initial.kind === "returnPlan" ? "warning" : initial.kind === "archive" ? "danger" : initial.kind === "approvePlan" ? "positive" : "info"}>{busy ? "Đang lưu…" : label}</Button></DialogFooter>
       </form></Form>
     </DialogContent>
   </Dialog>;

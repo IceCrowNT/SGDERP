@@ -210,10 +210,8 @@ test("dashboard request, department assignment, evidence and acceptance across a
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url);
-  await page
-    .getByRole("button", { name: "Đổi giao diện", exact: true })
-    .click();
-  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.getByRole("button", { name: "Đổi giao diện", exact: true })).toHaveCount(0);
+  await expect(page.locator("html")).toHaveClass(/light/);
   await expect(
     page.getByRole("heading", { name: title, exact: true }),
   ).toBeVisible();

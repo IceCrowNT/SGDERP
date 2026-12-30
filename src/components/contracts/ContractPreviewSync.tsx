@@ -10,6 +10,26 @@ type Status = "pending" | "ready" | "error" | "stale";
 type Command = "retry" | "now" | "resume";
 type Preview = {key:string; status:Status; command?:Command; error?:string};
 
+// Đọc cùng phản hồi với tệp đang mở để cảnh báo theo đúng bản Word/PDF đã chọn.
+export function readContractPdfWarning(headers: Headers) {
+  const messages = [];
+  for (const key of ["X-Contract-Preview-Warning", "X-Contract-QR-Warning"]) {
+    const encoded = headers.get(key);
+    if (!encoded) continue;
+    try { messages.push(decodeURIComponent(encoded)); }
+    catch { /* Lỗi mã hóa cảnh báo không được cản việc mở PDF. */ }
+  }
+  return messages.join(" ");
+}
+
+export function ContractPdfWarning({message}: {message?: string}) {
+  if (!message) return null;
+  return <p role="status" className="flex shrink-0 items-start gap-2 border-b bg-warning/5 px-3 py-2 text-sm text-warning-ink sm:px-4">
+    <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+    <span className="min-w-0 wrap-anywhere">{message}</span>
+  </p>;
+}
+
 export function useContractPreview({id, workingFile, canEdit: editable, canNegotiate}: ContractDetailData) {
   const canEdit = editable || canNegotiate;
   const fileId = workingFile?.id;

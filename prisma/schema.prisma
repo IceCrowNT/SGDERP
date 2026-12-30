@@ -958,6 +958,7 @@ model vat_the_3d {
   phong_id Int
   phong vi_tri @relation("PhongVatThe3D", fields: [phong_id, company_id], references: [id, company_id], onDelete: Restrict, onUpdate: Restrict)
   mau_hien_thi String @default("MAC_DINH") @db.VarChar(20)
+  mau_ghe String? @db.VarChar(10)
   loai_vat_the String @db.VarChar(10)
   toa_do_x Float
   toa_do_z Float

@@ -1,8 +1,13 @@
 # Mô hình không gian 3D — tòa nhà và các phòng
 
-Cập nhật: **25/11/2026**. Đã triển khai và kiểm chứng mặt bằng ba tầng theo PDF, chuyển cảnh HCNS, gán người/tài sản, khung điều khiển mở rộng, bảng phòng rút gọn và thêm/sửa thông tin vị trí trực tiếp trên mô hình; vẫn là bản thử nghiệm. Rule: [OFFICE-3D-RULES](../../.agents/rules/OFFICE-3D-RULES.md).
+Cập nhật: **30/12/2026**. Đã triển khai và kiểm chứng mặt bằng ba tầng theo PDF, chuyển cảnh HCNS, gán người/tài sản, khung điều khiển mở rộng, bảng phòng rút gọn và thêm/sửa thông tin vị trí trực tiếp trên mô hình; vẫn là bản thử nghiệm. Rule: [OFFICE-3D-RULES](../../.agents/rules/OFFICE-3D-RULES.md).
 
-## A. Tổng quan
+<a id="a-tổng-quan"></a>
+## A. Đặc tả yêu cầu
+
+**Đổi mẫu bàn và ghế.** Người quản lý vị trí chọn bàn trên bản đồ rồi mở **Chỉnh sửa bàn** từ bảng thông tin hoặc menu chuột phải. Chọn hình bàn tiêu chuẩn, quầy lễ tân hoặc bàn Tổng giám đốc để xem thử ngay tại chỗ. Bàn tiêu chuẩn có ba lựa chọn gồm không ghế, ghế xám và ghế hồng. Bàn hiện có giữ nguyên cho đến khi người quản lý lưu.
+
+Mở **Vị trí và hướng bàn** để dịch hoặc xoay bàn. **Lưu thay đổi** giữ đúng hồ sơ, nhân sự và tài sản đã gắn. **Hủy** hoặc dấu × bỏ bản xem thử. Ghế chỉ minh họa chỗ ngồi, không phát sinh tài sản hay thông báo.
 
 **Chọn tài sản trong phòng 3D.** Tên bàn hoặc điểm đặt thiết bị nằm trong bảng thông tin bên cạnh mô hình. Bấm vào hình thiết bị hoặc tên máy trong danh sách tại vị trí để mở đúng hồ sơ ngay trên bản đồ. Người có quyền xem được đọc hồ sơ, người có quyền quản lý tài sản được sửa tại chỗ. Nhấp đúp hình thiết bị để phóng gần.
 
@@ -41,17 +46,25 @@ Mô hình người biểu thị phân công chỗ làm việc, không phải ch�
 
 **Mặt bằng hiện hành:** ba PDF tầng 1–3 làm nền tỷ lệ; bản tầng 2 được người phụ trách điền thêm đã xác nhận tên 6 phòng và điều chỉnh nội thất HCNS. Kinh doanh ở ô 97 m² tầng 1. Giữ 10 vị trí HCNS và dữ liệu đang gán; Quầy Lễ tân đã đặt ở sảnh Tầng 1, lưng người ngồi hướng về Phòng Khánh Tiết; dùng lại vị trí có sẵn. Toàn bộ bàn/điểm HCNS lưu bố trí DB, có thể thêm hoặc chỉnh qua bộ thao tác chung bên dưới; tài sản thật gán qua panel theo quyền ASSETS. Chi tiết và kiểm chứng ở mục [Khảo sát mặt bằng kiến trúc](#khảo-sát-mặt-bằng-kiến-trúc).
 
-Đọc chi tiết: [B. Triển khai](#b-chi-tiết-triển-khai), [Gán tài sản](#gán-tài-sản-tại-vị-trí-3d), [DB cần giữ](#thiết-kế-db-cần-giữ), [Nghiệm thu](#nghiệm-thu).
+Đọc chi tiết: [B. Thiết kế kỹ thuật](#b-thiết-kế-kỹ-thuật), [Gán tài sản](#gán-tài-sản-tại-vị-trí-3d), [DB cần giữ](#thiết-kế-db-cần-giữ), [Nghiệm thu](#nghiệm-thu).
 
 **Giao diện 12/11 — đã triển khai và kiểm chứng:** điều khiển nằm trong vùng mô hình, có Mở rộng/Thu gọn và bảng thông tin đóng/mở. Các thao tác cục bộ không cần tìm ngoài khung; xem [thiết kế và nghiệm thu bên dưới](#đề-xuất-khung-điều-khiển-và-mở-rộng).
 
-## B. Chi tiết triển khai
+<a id="b-chi-tiết-triển-khai"></a>
+## B. Thiết kế kỹ thuật
+
+### Chỉnh sửa bàn và ghế trong phòng
+
+- [x] Dùng lại bảng bên, quyền quản lý vị trí, bản nháp bố trí và Canvas hiện tại. Ảnh chọn mẫu dùng nhóm [radio theo hướng dẫn WAI-ARIA](https://www.w3.org/WAI/ARIA/apg/patterns/radio/). Phối cảnh cho phép xoay xem. Chỉ nhận điểm đặt khi mở phần di chuyển và đang ở mặt bằng.
+- [x] Đọc, kiểm tra và ghi mẫu ghế cùng vật thể trong giao dịch hiện có, kiểm tra phiên bản và lưu nhật ký trước/sau. Đổi sang mẫu chuyên biệt bỏ ghế. Thao tác cũ, kể cả di chuyển từ trợ lý, giữ ghế khi không gửi trường này và vẫn là bàn tiêu chuẩn. Chọn màu trực tiếp đã đủ cho bản thử.
+- [x] Thử trên bản sao rồi áp dụng migration cục bộ. Đối chiếu đủ 29 vật thể cũ, mặc định không ghế. Kích thước và kiểm tra va chạm tính theo bàn. Khi có ghế, một người ngồi, người khác đứng bên cạnh theo lớp nhân sự được phép xem.
+- [x] Kiểm tra trên DB tách riêng và Chrome ở 1440 × 960 và 390 × 844. Đã thử chuyển mẫu, lưu hai màu, tải lại, hủy xoay, dịch bàn và đối chiếu liên kết người, tài sản. Tài khoản chỉ xem không có lệnh chỉnh bàn. TypeScript, ESLint các tệp thay đổi, 17 kiểm thử đơn vị và kiểm thử tích hợp lưu mẫu đều đạt. Đã mở bản cục bộ, xem thử ghế rồi hủy.
 
 - [x] Trong chat, người quản lý có thể kiểm tra phòng, liên kết vị trí còn trống, xem trước mặt bằng và xác nhận việc đặt hoặc di chuyển bàn, điểm đặt thiết bị. [Công cụ nghiệp vụ trong chat](AI-ASSISTANT-CHECKLIST.md#công-cụ-nghiệp-vụ-trong-chat).
 
 ### Mẫu bàn Tổng giám đốc
 
-- [x] Thêm `BAN_TONG_GIAM_DOC` vào **Mẫu hiển thị** khi thêm/chỉnh bàn: kích thước mặc định 2,4 × 1,2 m, mặt gỗ dày, yếm và chân dạng tấm, mặt phụ bên hông cùng cao độ. Đây là mẫu minh họa, chưa phải số đo bàn thực tế; không tự đổi các bàn đã có.
+- [x] Thêm `BAN_TONG_GIAM_DOC` vào **Mẫu bàn** khi thêm/chỉnh bàn: kích thước mặc định 2,4 × 1,2 m, mặt gỗ dày, yếm và chân dạng tấm, mặt phụ bên hông cùng cao độ. Đây là mẫu minh họa, chưa phải số đo bàn thực tế; không tự đổi các bàn đã có.
 - [x] Dùng chung `vat_the_3d`, thao tác xoay/di chuyển, gán nhân sự/tài sản và thuật toán bố trí thiết bị. Mẫu chỉ dành cho `BAN`; không tạo loại vị trí, bảng hay quyền mới. Hình học đơn giản, không thêm texture/thư viện.
 - [x] Migration `20261120160000_mau_ban_tong_giam_doc` mở rộng CHECK hiện có; đã sao lưu và thử trên DB phục hồi, đối chiếu toàn bộ 34 bảng không đổi dữ liệu. Unit kiểm tra kích thước/va chạm/xoay và integration lưu/đổi mẫu, đọc lại, ràng buộc DB đạt.
 - [x] Chrome đã kiểm tra chọn mẫu, lưu và tải lại đúng mẫu, không lỗi JS; đã xem ảnh phối cảnh. TypeScript, lint, 6 unit placement và integration đạt. Migration đã áp dụng DB local sau backup; đối chiếu 34 bảng giữ nguyên dữ liệu. Ảnh và bằng chứng tại `outputs/executive-desk/` (không đưa Git).
@@ -293,6 +306,7 @@ Không thêm thư viện, schema hoặc quyền; wrapper ContextMenu dùng Radix
 | `vi_tri_id` | FK cùng công ty, duy nhất; xóa vị trí hợp lệ thì xóa hình phụ thuộc |
 | `phong_id` | FK tới cha chứa hình (phòng/khu vực; hoặc tầng đối với chỗ làm việc trực tiếp như Lễ tân). Giữ tên cột hiện có; đổi cha làm hình mất hiệu lực, không tự di chuyển hình |
 | `mau_hien_thi` | `MAC_DINH`, `QUAY_LE_TAN` hoặc `BAN_TONG_GIAM_DOC`; hai mẫu chuyên biệt chỉ dùng với `BAN`, có CHECK tại DB. Kiểu hình không đổi loại vị trí nghiệp vụ |
+| `mau_ghe` | Để trống khi không ghế. CHECK chỉ cho phép `XAM`, `HONG` trên `BAN` có mẫu `MAC_DINH` |
 | `loai_vat_the` | Hình `BAN` hoặc `DIEM`; khi tạo mới cấp loại vị trí tương ứng. Khi đọc/chỉnh, không suy lại loại nghiệp vụ từ hình (máy in có thể đặt trên bàn) |
 | `toa_do_x`, `toa_do_z`, `goc_xoay` | Bố trí phẳng trong phòng, số hữu hạn; góc 0/90/180/270° |
 | `chieu_rong`, `chieu_sau` | Kích thước hình (m), CHECK 0,1–10; chỉnh bố trí giữ kích thước đã lưu; đổi mẫu hình dùng kích thước mặc định của mẫu mới |
@@ -329,7 +343,7 @@ Chỉ tổng hợp dữ liệu được phép xem, không dùng số mesh hoặc
 - [x] Đã xem ảnh bản thật cổng 4000: hai tab phòng, đi tới người/thiết bị, điện thoại và chế độ tối. Không gửi thay đổi dữ liệu vận hành. Dừng server thử 4113, xóa DB thử và đối chiếu fingerprint 17 bảng vận hành không đổi. Ảnh/bằng chứng ở `outputs/room-panel/`, ngoài Git; 59 liên kết cục bộ/anchor trong rule 3D, plan 3D và mục lục đã kiểm tra.
 - [x] Đồng bộ rule 3D, kiến trúc và mục lục kế hoạch. Không thêm dependency hoặc sửa ba rule kỹ thuật chung.
 
-## Đề xuất khung điều khiển và mở rộng
+### Đề xuất khung điều khiển và mở rộng
 
 **Trạng thái:** đã triển khai. Trước đó chọn tầng/góc nhìn chiếm hai hàng riêng, cập nhật và quay lại tầng nằm ngoài vùng mô hình; hiện đã gom vào khung và mở rộng được vùng làm việc. Tác vụ chính: tìm phòng/vị trí, xem và gán người/tài sản ngay tại đó, giữ ngữ cảnh khi thay kích thước khung.
 
@@ -356,7 +370,7 @@ Chỉ tổng hợp dữ liệu được phép xem, không dùng số mesh hoặc
 - [x] Đã dừng server thử cổng 4112 và xóa đúng DB thử riêng; đối chiếu fingerprint 17 bảng vận hành không đổi. 92 liên kết tài liệu cục bộ/anchor và `git diff --check` đạt. Bằng chứng/backup lưu tại `outputs/ux-3d/`, ngoài Git.
 - [x] Đồng bộ rule 3D và kiến trúc; checklist/README dẫn đến nội dung này. Không đổi ba rule kỹ thuật chung, dependency, quyền, schema hoặc dữ liệu vận hành.
 
-## Gán tài sản tại vị trí 3D
+### Gán tài sản tại vị trí 3D
 
 Yêu cầu 12/11: tài sản đã có hồ sơ ở `/assets`; chọn bàn/vị trí HCNS để gán ngay, tương tự nhân sự. Không tự gán chiếc PC người dùng vừa tạo khi chưa chọn vị trí đích.
 
@@ -377,7 +391,7 @@ Chi tiết lưu/khóa/nhật ký thuộc [plan tài sản](ASSET-MANAGEMENT-CHEC
 - [x] Mở bản vận hành cổng 4000 bằng Chrome chỉ đọc: nhân sự và tài sản hiển thị cùng panel; PC01 có trong danh sách chọn, hồ sơ giữ nguyên. Không tự gán PC vận hành hoặc cấp quyền. Ảnh/backup/bằng chứng tại `outputs/assets-3d/`; DB thử đã dọn, fingerprint 17 bảng vận hành giữ nguyên.
 
 
-## Khảo sát mặt bằng kiến trúc
+### Khảo sát mặt bằng kiến trúc
 
 **Trạng thái:** đã triển khai và kiểm chứng mặt bằng giản lược. Giữ bố cục gốc theo bản phác từng phòng; vật thể bổ sung theo bản thử tạo vị trí ở mục trên. Gán tài sản được bổ sung tại mục trên, độc lập với đợt chỉnh hình học.
 
@@ -460,7 +474,7 @@ Lý do chọn bố cục cố định là ít thay đổi nội thất và giả
 
 Tiêu chí khi triển khai: nhận biết đúng tầng/phòng/khu vực theo hiện trạng xác nhận, tỷ lệ tương đối hợp lý, các vùng chọn không chồng sai; giữ dữ liệu phân công HCNS và thao tác mượt; không thêm chữ/số đo hoặc vật thể không giúp quản lý. Kiểm chứng lại quyền, chọn bàn/người, chuyển cảnh và mobile; không lấy độ chi tiết kiến trúc làm tiêu chí hoàn thành.
 
-## Đã triển khai: tòa nhà → tầng → phòng → vị trí dùng chung khung 3D
+### Đã triển khai: tòa nhà → tầng → phòng → vị trí dùng chung khung 3D
 
 - [x] Chuyển toàn nhà ↔ tầng: giữ model gắn trong cùng Canvas; giữ độ cao từng tầng cố định, chỉ camera di chuyển/phóng đến tầng được chọn. Tầng khác mờ ngay tại chỗ trong khoảng 0,2 giây rồi ẩn; bỏ hiệu ứng gom ba tầng về mặt đất gây chồng hình. Nội thất, bản nháp bố trí, điểm chọn và nhãn dùng chung độ cao tầng; tầng đang mờ không nhận chọn. Giữ hướng nhìn khi vào tầng lần đầu, khôi phục góc đã lưu khi quay lại; tôn trọng giảm chuyển động và dừng vẽ sau chuyển cảnh. Không thay DB, ánh xạ vị trí hoặc thư viện.
 - [x] Kiểm chứng: 11 ca hồi quy và ca chuyển tầng đạt (12 ca E2E); 7 unit, TypeScript/lint/diff check đạt. Đo ma trận vật thể khi camera chuyển cảnh xác nhận độ cao thế giới không đổi, có nhiều mức zoom trung gian và giữ hướng; đổi nhanh 1 → 3 → 2, quay lại toàn nhà giữ Canvas/1 document, không cập nhật WebGL khi nghỉ 1 giây. Đã xem ảnh giữa/cuối chuyển cảnh; chọn bàn/tài sản HCNS, bàn KHĐT, bản nháp bố trí, Escape, Back/Forward, mobile giả lập và WebGL fallback đạt. Một lượt kiểm tra Canvas bị mất execution context khi dev Fast Refresh đang cập nhật; chạy lại riêng đạt. Bằng chứng tại `outputs/equipment-models/floor-transition-*`; chưa đo độ mượt trên điện thoại thật.
@@ -477,7 +491,7 @@ Tiêu chí khi triển khai: nhận biết đúng tầng/phòng/khu vực theo h
 Viewer cập nhật điểm chọn trực tiếp từ URL bằng `useSyncExternalStore`, không chờ Next Router hoàn tất Server Action; tránh mở bảng gán của điểm trước khi chọn nhanh. Camera lưu góc thực tế sau kéo chuột; lệnh đổi góc mới được ưu tiên hơn góc đã lưu. Nhãn trên điện thoại được thu gọn để không che nhau. Không thay ba rule kỹ thuật chung.
 
 
-## Nhấp đúp và phóng liên tục — đã triển khai
+### Nhấp đúp và phóng liên tục — đã triển khai
 
 - [x] Nhấp đúp hình học hoặc nhãn HCNS trong tầng để vào phòng; nhấp đơn chọn thông tin. Ở toàn tòa nhà, thao tác chọn đưa về tầng trước; trì hoãn nhấp đơn tại mức này để hình không đổi chỗ giữa hai lần click. Phòng chưa có nội thất không mở chế độ trống.
 - [x] Camera dịch chuyển/phóng từ hướng đang nhìn; không đổi sang góc HCNS đặt sẵn khi vào phòng. Vật liệu các phòng/sàn xung quanh mờ dần; trở lại khôi phục góc tầng. Giữ nút vào/quay lại, Esc bỏ qua form/hộp thoại và cài đặt giảm chuyển động.
@@ -485,7 +499,7 @@ Viewer cập nhật điểm chọn trực tiếp từ URL bằng `useSyncExterna
 - [x] Chrome trên cổng 4000: nhấp đúp nhãn vào được HCNS, cùng Canvas/1 WebGL context, không điều hướng document hoặc lỗi JS. Chuỗi đo chuyển động bình thường có 76 mức zoom, từ khoảng 14,30 tăng dần đến 69,29; bản trước bước đầu đã nhảy lên 50,80/đích 54,68. Không dùng số liệu này làm cam kết FPS cho mọi máy.
 - [x] E2E bấm trực tiếp hình học phòng sau khoảng nghỉ: giữ hướng camera, có nhiều bước zoom, Escape về góc trước; cùng Canvas, 1 document ban đầu, 1 context và không vẽ thêm khi đứng yên. Ảnh theo thời gian/số liệu tại `outputs/direct-3d/`; bằng chứng trước sửa tại `outputs/camera-transition-review/` (ngoài Git).
 
-## Bàn và nhân sự — đã triển khai và kiểm chứng
+### Bàn và nhân sự — đã triển khai và kiểm chứng
 
 Mô hình và bảng chi tiết dùng dữ liệu hiện có; không tự tạo hồ sơ hoặc suy chỗ ngồi từ phòng ban.
 
@@ -508,7 +522,7 @@ Mô hình và bảng chi tiết dùng dữ liệu hiện có; không tự tạo 
 
 Không cần bảng nhân vật, tọa độ trong DB hoặc thư viện mới cho thiết kế này. Tái sử dụng liên kết HR → vị trí; điểm đặt hình người thuộc cấu hình hình học. Tìm kiếm đưa camera đến người/phòng đã triển khai theo mục Tìm kiếm và lọc đối tượng; kéo thả nhân sự chưa thuộc phạm vi.
 
-## Thay khung tòa nhà — đã triển khai
+### Thay khung tòa nhà — đã triển khai
 
 Mục này ghi phạm vi thay viewer ban đầu. Bố cục 22 khu vực và phép thu/xoay HCNS bên dưới đã được thay bằng mặt bằng PDF tại mục [Khảo sát mặt bằng kiến trúc](#khảo-sát-mặt-bằng-kiến-trúc).
 
@@ -519,7 +533,7 @@ Mục này ghi phạm vi thay viewer ban đầu. Bố cục 22 khu vực và ph�
 - [x] 10 unit đạt; 6 E2E HR/HCNS và 4 E2E tòa nhà đạt. Lượt đầu một ca tòa nhà hết thời gian chờ route HCNS biên dịch dev; đã điều chỉnh thời gian chờ, chạy lại đủ 4 ca đạt. TypeScript/lint đạt. Kiểm tra quyền, khác công ty/thu hồi quyền, không suy người từ phòng ban, đổi tên/chuyển nhánh, chọn tầng/phòng/HCNS, bàn phím, mobile/sáng/tối và WebGL fallback. Đã xem ảnh thật cả 3 tầng, HCNS nhúng, mặt bằng và điện thoại; không tràn ngang/lỗi JS. Đo Chrome khi nghỉ 1,5 giây: 0 lệnh vẽ WebGL mới, chưa phải benchmark máy người dùng.
 - [x] Fixture chạy trên DB khôi phục riêng đã dọn; fingerprint cả 15 bảng vận hành giữ nguyên. Backup, ảnh và kết quả tại `outputs/building-3d/`; ánh xạ riêng đã lưu ngoài Git. Đã đồng bộ kiến trúc, router, plan HR và mục lục; không sửa ba rule kỹ thuật chung, schema hoặc quyền vận hành.
 
-## Phạm vi đã được yêu cầu
+### Phạm vi đã được yêu cầu
 
 - [x] Gán/chuyển/bỏ gán hồ sơ nhân sự ngay trong bảng chi tiết HCNS, tái sử dụng `LocationPeople` và `assignEmployeeLocation`. Chỉ HR MANAGE được nạp danh sách người ACTIVE để chọn; HR VIEW giữ chế độ đọc. Điểm mất liên kết/ngừng dùng hoặc điểm thiết bị không có nút gán mới. Đổi điểm chọn đặt lại hộp thoại; lưu làm mới dữ liệu nhưng giữ vị trí/góc nhìn, xác nhận chuyển và chống ghi đè theo luồng vị trí chung.
 - [x] 4 E2E gán tại 3D và 8 E2E hồi quy HCNS/vị trí đạt; 5 unit ánh xạ, TypeScript/lint đạt. Đã kiểm tra gán/chuyển/hủy/bỏ gán, giữ điểm và góc nhìn, không gán trùng, đồng bộ trang Vị trí, phiên bản cũ, quyền xem/khác công ty/thu hồi quyền khi hộp thoại mở, điểm thiết bị/ngừng dùng/mất liên kết và audit. Đã xem ảnh Chrome desktop/mobile; không lỗi JS hoặc tràn ngang trong ca thao tác. Các ca mới chạy lại sau chỉnh selector cảnh báo và fixture điểm trống. DB thử đã dọn; fingerprint 15 bảng vận hành giữ nguyên. Ảnh/backup/bằng chứng: `outputs/hcns-assignment/`. Không đổi schema hoặc ba rule kỹ thuật chung.
@@ -530,16 +544,16 @@ Mục này ghi phạm vi thay viewer ban đầu. Bố cục 22 khu vực và ph�
 - Dựng bố cục và cửa theo bản in đã điền hiện trạng; đường ngăn hai khu có cửa bên trái. Tỷ lệ, kiểu nội thất và bề rộng chính xác của cửa vẫn ước lượng. Khối kho từ bản phác đầu đã bỏ khỏi hình theo ảnh mới. Không suy số người thực tế, tài sản đang sử dụng hay tình trạng còn trống.
 - Chế độ HCNS trong `/office-3d` (link cũ `/office-3d/hcns` được chuyển tiếp): chọn vị trí trên mô hình hoặc danh sách, đọc mô tả từ DB, góc tổng thể/mặt bằng/tập trung, hỗ trợ mobile và fallback khi WebGL lỗi. Lối vào từ danh mục vị trí và bản đồ tòa nhà, theo quyền.
 
-## Phong cách hình ảnh
+### Phong cách hình ảnh
 
 - **3D cách điệu dạng mô hình thu nhỏ (dollhouse/diorama)**, camera trực giao với góc xiên gần isometric; có góc mặt bằng từ trên xuống để đối chiếu bố trí.
 - Mở mái, hạ thấp các vách che tầm nhìn; hình khối đơn giản, bo nhẹ, chi tiết vừa đủ nhận biết bàn và thiết bị.
 - Vật liệu ít bóng, ánh sáng dịu; nền và tường màu trung tính sáng, bàn gỗ sáng. Màu nhấn đánh dấu vị trí đang chọn. Không phủ nhãn số mặc định; làm nổi vùng tương tác và hiện hình người đơn giản theo phân công vị trí. Tên có chống chồng nhãn, thu gọn khi nhìn xa.
-- **Không dựng ghế trong bản HCNS theo yêu cầu hiện tại.** Bàn, thiết bị, hình người đã gán và cửa là các thành phần hiển thị. Loại vị trí “Chỗ ngồi” trong DB vẫn biểu thị vị trí làm việc, không yêu cầu có hình ghế.
+- Bàn tiêu chuẩn tại HCNS dùng lựa chọn ghế chung của các phòng. Chỗ ngồi mặc định không có hình ghế.
 - Ưu tiên đọc bố cục và chọn vị trí; tỷ lệ phòng theo mặt bằng giản lược, kiểu/bố trí nội thất theo bản phác, chưa phải bản đo hiện trạng.
 - Góc bàn cấu hình bằng **độ** ở `facingDegrees`, đổi sang radian khi dựng hình. Theo mặt bằng PDF đã sửa hướng cửa: bàn 1 = 0° (lưng hướng tường dưới), bàn 9/10 = 270° (lưng hướng vách trái). Quan hệ lưng dựa tường giữ theo bản phác dù hướng trục toàn tòa nhà khác bản phòng cũ. Không nhập số độ trực tiếp vào `rotation` của Three.js.
 
-## Thiết kế DB cần giữ
+### Thiết kế DB cần giữ
 
 - **Trạng thái:** đã triển khai. 3D sở hữu `vat_the_3d` và `lien_ket_phong_3d`; dùng lại danh mục vị trí, nhân sự, tài sản và phân quyền. Các trường bố trí được đặc tả tại [Thử nghiệm thêm vị trí](#thử-nghiệm-thêm-vị-trí-trên-mô-hình), không duy trì bảng cột thứ hai ở đây.
 
@@ -575,13 +589,13 @@ Các FK vị trí/người/tài sản/bố trí nêu trên dùng kèm `company_i
 - Import một lần có backup, transaction cùng audit `LOCATIONS`, khóa công ty và kiểm tra phòng/tổ tiên hoạt động. Chạy lại chỉ kiểm chứng ánh xạ, không ghi đè ghi chú hoặc tạo trùng.
 - Quyền xem bản thử: LOCATIONS VIEW/MANAGE. Server kiểm tra công ty, phòng và từng liên kết. Ghi chú là mô tả vị trí đã được cung cấp. Chỉ khi có thêm HR VIEW/MANAGE mới truy vấn và trả tên/chức vụ/phòng của người ACTIVE đang gắn vị trí; không có quyền HR thì không trả danh sách/số người. HR MANAGE dùng bảng chi tiết để gán/chuyển/bỏ gán cùng action của trang Vị trí; server vẫn kiểm tra quyền hiện hành, công ty, tình trạng, phiên bản và ghi audit. Tài sản đọc/gán riêng theo ASSETS VIEW/MANAGE tại mục tích hợp 3D ở trên. Vị trí bị xóa/chuyển/ngừng dùng hiển thị chưa liên kết hoặc ngừng dùng, không gán thay bằng tên.
 
-## Nghiệm thu
+### Nghiệm thu
 
 - [x] Góc bàn nhận độ và được chuyển sang radian trong viewer. Đã xem trực tiếp ảnh Chrome mặt bằng/phối cảnh: bàn 1 thẳng theo tường trên, 9/10 theo tường phải; giữ thiết kế không ghế. 3D đọc người ACTIVE đã gán qua HR theo quyền riêng. 8 E2E HR/danh bạ/HCNS trên DB tạm, 5 unit, TypeScript/lint đạt; form chọn vị trí desktop/mobile không lỗi JS/tràn ngang. Ảnh góc bàn tại `outputs/hcns-3d/`, ảnh form và bằng chứng migration tại `outputs/hr-locations/`.
 
 - [x] Nhập 10 vị trí và ghi chú vào phòng có sẵn, cùng 10 nhật ký LOCATIONS; backup/biên bản kiểm chứng tại `outputs/hcns-3d/`. 7 vị trí cũ giữ nguyên, chạy lại chỉ xác nhận đủ 10 điểm và không tạo trùng.
 - [x] Cài Fiber 9.8.2/Drei 10.7.9 tương thích React hiện tại; cập nhật kiến trúc/dependencies. Không nâng framework hoặc tự chạy audit fix.
-- [x] Bản 3D một phòng với bàn, thiết bị theo ghi chú, kho, cửa ngoài và cửa thông hai khu vực. Đã bỏ toàn bộ hình ghế và mã dựng ghế theo yêu cầu; giữ đủ 10 điểm và dữ liệu vị trí. Kiểm tra lại TypeScript/lint và Chrome sau khi bỏ ghế đạt, đã xem ảnh mô hình. Chọn điểm, mô tả DB, phối cảnh/mặt bằng/tập trung, danh sách dùng bàn phím và fallback WebGL. Liên kết từ `/locations` và bản đồ tòa nhà; lưu/xóa vị trí làm mới dữ liệu trang 3D.
+- [x] Bản 3D một phòng giữ đủ 10 điểm và dữ liệu vị trí. Chọn điểm, mô tả DB, phối cảnh/mặt bằng/tập trung, danh sách dùng bàn phím và fallback WebGL. Liên kết từ `/locations` và bản đồ tòa nhà; lưu/xóa vị trí làm mới dữ liệu trang 3D.
 - [x] 5 kiểm thử logic đạt: ánh xạ đủ/duy nhất, tên/ghi chú cập nhật, mất/chuyển/khác công ty không lộ dữ liệu, vị trí ngừng dùng và ghi chú trống. Không hiển thị ID/mã kỹ thuật.
 - [x] 3 kiểm thử Chrome đạt: đối chiếu 10 ghi chú DB, chọn/góc nhìn/làm mới/bàn phím/responsive; chặn phiên không đủ điều kiện và sai công ty; giữ danh sách khi WebGL lỗi. Tài khoản không có LOCATIONS hiện đồng thời cần đổi mật khẩu, nên ca này xác nhận chặn truy cập nhưng chưa cô lập riêng điều kiện thiếu quyền; không thay tài khoản vận hành để thử.
 - [x] TypeScript và lint các file thay đổi đạt. Đã xem ảnh Chrome desktop, viewport điện thoại, sáng/tối, mặt bằng và tập trung: không tràn ngang trang, không lỗi JavaScript/console trong thao tác bình thường. Vẽ theo yêu cầu, DPR tối đa 1,5; đo Chrome khi đứng yên 1,5 giây không phát sinh lệnh vẽ WebGL, chưa phải benchmark thiết bị thật. Nhãn chọn nằm cùng cây DOM ứng dụng để tránh lỗi unmount khi dùng nhiều React root.

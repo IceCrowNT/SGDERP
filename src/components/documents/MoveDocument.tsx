@@ -43,7 +43,7 @@ export function MoveDocument({ id, area, rootLabel, folder, title, version }: {
     <DialogContent><DialogHeader><DialogTitle>Chuyển thư mục</DialogTitle><DialogDescription>{title}</DialogDescription></DialogHeader>
       {list && <FolderChoices list={list} rootLabel={rootLabel} pending={pending} browse={browse} />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <DialogFooter><Button disabled={pending || !list || (list.current?.id ?? null) === folder} onClick={() => start(async () => {
+      <DialogFooter><Button tone="info" disabled={pending || !list || (list.current?.id ?? null) === folder} onClick={() => start(async () => {
         const data = new FormData(); data.set("area", area); if (list?.current) data.set("folder", String(list.current.id));
         try { const result = await moveLibraryDocument(id, version, data);
           if (!result.success) { setError(result.message); return; }

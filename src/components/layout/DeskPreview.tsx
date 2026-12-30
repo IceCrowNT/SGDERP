@@ -9,16 +9,11 @@ import { DeskProgress } from "@/components/ui/desk-progress";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { panel } from "./DeskList";
-import { actions, actionTones, type DeskItem, type DeskView } from "./personal-desk";
+import { ActionTag, panel } from "./DeskList";
+import type { DeskItem, DeskView } from "./personal-desk";
 import { NavigationIcon, workIcons } from "./NavigationIcon";
 
 const Attachments = lazy(() => import("@/components/contracts/ContractAttachments").then(m => ({ default: m.AttachmentList })));
-
-export function ActionTag({ row }: { row: DeskItem }) {
-  const tone = actionTones[row.action];
-  return <span className={cn("inline-flex w-fit rounded-md px-2 py-1 text-xs font-medium", tone.background, tone.ink)}>{actions[row.action]}</span>;
-}
 
 function ContractInfo({ id }: { id: number }) {
   const [result, setResult] = useState<Awaited<ReturnType<typeof getContractPreview>>>();
@@ -60,12 +55,13 @@ export function DeskPreview({ row, view, wide, close }: {
   </span>;
   const content = <>
     <div className="flex flex-wrap gap-2">
-      {mine && <ActionTag row={row} />}
-      {row.late && <span className="flex items-center gap-1 rounded-md bg-negative/10 px-2 py-1 text-xs text-negative-ink">
+      {mine && <ActionTag action={row.action} />}
+      {row.late && <span className="flex items-center gap-1 rounded-md bg-status-danger-soft px-2 py-1 text-xs text-status-danger-ink">
         <CircleAlert className="size-3.5" />Quá hạn
       </span>}
     </div>
     <dl className="grid grid-cols-[minmax(5rem,32%)_1fr] gap-3 rounded-lg bg-muted/50 p-4 text-sm">
+      {row.participation && <><dt className="text-muted-foreground">Vai trò của tôi</dt><dd>{row.participation}</dd></>}
       <dt className="text-muted-foreground">{finished ? "Kết quả" : "Bước xử lý"}</dt>
       <dd className="min-w-0 space-y-1">
         {row.steps.length ? row.steps.map((text, i) => <p key={i}>{text}</p>) : "Chờ xác định"}

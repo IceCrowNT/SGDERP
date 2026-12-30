@@ -101,6 +101,6 @@ function ReceiptEditor({ work, onSaved, onCancel }: { work: InventoryReceiptWork
         <TextField form={form} name={`rows.${i}.notes`} label="Ghi chú" />
       </div></div>)}</fieldset>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || !options || uncertain}>{busy && <Loader2 className="size-4 animate-spin" />}Cập nhật bảng</Button><Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Đóng chỉnh sửa</Button></div>
+    <div className="flex flex-wrap gap-2"><Button tone="info" type="submit" disabled={busy || !options || uncertain}>{busy && <Loader2 className="size-4 animate-spin" />}Cập nhật bảng</Button><Button type="button" variant="outline" disabled={busy} onClick={onCancel}>Đóng chỉnh sửa</Button></div>
   </form></Form>;
 }

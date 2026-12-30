@@ -96,7 +96,7 @@ export function LoginForm({ returnTo }: { returnTo?: string | null }) {
           />
         </div>
         <div>
-          <CardTitle className="text-2xl font-bold tracking-tight bg-gradient-to-r from-primary via-blue-900 to-primary bg-clip-text text-transparent">
+          <CardTitle className="text-2xl font-bold tracking-tight bg-gradient-to-r from-primary via-transfer to-primary bg-clip-text text-transparent">
             SAO ĐỎ GROUP ERP
           </CardTitle>
           <CardDescription className="text-xs sm:text-sm text-muted-foreground mt-1">

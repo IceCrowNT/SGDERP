@@ -1,4 +1,6 @@
 import JSZip from "jszip";
+import type { PreviewAccess } from "./contract-preview-advice";
+import type { PreviewWarning } from "./contract-preview-layout";
 import { ContractFileError, contractFileLimit, renderWordPdf, validateNewContractFile } from "./contract-files";
 import { AttachmentError, safeAttachmentName } from "./shared/attachment";
 import { convertOfficeToPdf } from "./shared/document-runtime";
@@ -30,8 +32,8 @@ async function officePreviewInput(bytes: Buffer, ext: "docx" | "xlsx", mime: str
   return bytes;
 }
 
-export async function prepareContractAttachment(name: string, bytes: Buffer): Promise<{
-  name: string; mime: string; preview?: Buffer;
+export async function prepareContractAttachment(name: string, bytes: Buffer, access?: PreviewAccess): Promise<{
+  name: string; mime: string; preview?: Buffer; warning?: PreviewWarning;
 }> {
   const safe = safeAttachmentName(name.trim());
   const ext = /\.(pdf|docx|xlsx|png|jpe?g)$/i.exec(safe)?.[1].toLowerCase();
@@ -54,9 +56,12 @@ export async function prepareContractAttachment(name: string, bytes: Buffer): Pr
   }
 
   try {
-    const preview = ext === "docx" ? await renderWordPdf(input)
-      : await convertOfficeToPdf(input, "xlsx", { allowExcelPrintSettings: true });
-    if (ext === "xlsx") await validateNewContractFile("preview.pdf", preview);
+    if (ext === "docx") {
+      const result = await renderWordPdf(input, access);
+      return { name: safe, mime, preview: result.bytes, warning: result.warning };
+    }
+    const preview = await convertOfficeToPdf(input, "xlsx", { allowExcelPrintSettings: true });
+    await validateNewContractFile("preview.pdf", preview);
     return { name: safe, mime, preview };
   } catch {
     // Khi trình chuyển đổi không hỗ trợ tài liệu, chỉ cho tải bản gốc.

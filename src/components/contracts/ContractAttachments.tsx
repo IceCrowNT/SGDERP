@@ -16,6 +16,7 @@ import { createRequestId } from "@/lib/request-id";
 import { DOCUMENT_LIMITS } from "@/lib/shared/document-limits";
 import { cn } from "@/lib/utils";
 import { contractSourceForm } from "./ContractFilePicker";
+import { ContractPdfWarning, readContractPdfWarning } from "./ContractPreviewSync";
 import { formatContractDate } from "./contract-view";
 
 type Props = {
@@ -210,7 +211,7 @@ function AttachmentRow({id, file, actions, older}:{id:number; file:ContractAttac
 }
 
 function Preview({file, url}:{file:ContractAttachment; url:string}) {
-  const [src, setSrc] = useState<string>();
+  const [loaded, setLoaded] = useState<{src:string; warning:string}>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!file.preview) return;
@@ -226,7 +227,7 @@ function Preview({file, url}:{file:ContractAttachment; url:string}) {
         if (controller.signal.aborted) return;
         if (!blob.size) throw new Error();
         objectUrl = URL.createObjectURL(blob);
-        setSrc(objectUrl);
+        setLoaded({src:objectUrl, warning:readContractPdfWarning(response.headers)});
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       }
@@ -239,8 +240,11 @@ function Preview({file, url}:{file:ContractAttachment; url:string}) {
   }, [file.preview, url]);
 
   if (!file.preview || failed) return <p role="status" className="self-center p-6 text-center text-sm">Chưa có bản xem trước. Bạn có thể tải tệp xuống để xem.</p>;
-  if (!src) return <Skeleton className="m-3" role="status" aria-label="Đang mở tài liệu" />;
+  if (!loaded) return <Skeleton className="m-3" role="status" aria-label="Đang mở tài liệu" />;
   return file.preview === "image"
-    ? <div className="relative min-h-0 bg-muted"><Image unoptimized src={src} alt={file.name} fill className="object-contain" onError={() => setFailed(true)} /></div>
-    : <iframe title={file.name} className="size-full min-w-0" src={src} />;
+    ? <div className="relative min-h-0 bg-muted"><Image unoptimized src={loaded.src} alt={file.name} fill className="object-contain" onError={() => setFailed(true)} /></div>
+    : <div className="flex min-h-0 min-w-0 flex-col">
+      <ContractPdfWarning message={loaded.warning} />
+      <iframe title={file.name} className="min-h-0 w-full min-w-0 flex-1" src={loaded.src} />
+    </div>;
 }

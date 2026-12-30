@@ -111,7 +111,9 @@ export async function saveContractDraft(input: ContractDraftInput, attachment?: 
       }});
       return { id: record.id, duplicate: false };
     });
-    id = (source ? await withPreparedContractFile(source, persist) : await persist()).id;
+    id = (source ? await withPreparedContractFile({
+      ...source, access: { user, check: tx => contractCreator(tx, user) },
+    }, persist) : await persist()).id;
   } catch (error) {
     if (error instanceof DraftConflict || error instanceof ContractFileError) return {success:false, error:error.message};
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025")

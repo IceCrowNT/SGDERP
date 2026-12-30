@@ -285,7 +285,7 @@ export function TaskBoard({
               />
               Quá hạn
             </label>
-            <Button type="submit" disabled={pending}>
+            <Button tone="info" type="submit" disabled={pending}>
               {pending ? "Đang tải…" : "Áp dụng"}
             </Button>
           </div>

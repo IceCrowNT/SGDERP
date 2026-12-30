@@ -714,6 +714,7 @@ export function EmployeeManager({
                 </section>
                 {canManage && (
                   <Button
+                    tone="info"
                     className="min-h-10 w-full"
                     onClick={() => {
                       setEditing(selected);
@@ -1250,7 +1251,7 @@ export function EmployeeForm({
         </div>
         {onEditingChange && <Button type="button" variant="outline" disabled={pending} onClick={done} className="mr-2 min-h-10">Hủy</Button>}
         {employee && <DirectManagerEditor id={employee.id} />}
-        <Button type="submit" disabled={pending || !form.formState.isReady}>
+        <Button tone="info" type="submit" disabled={pending || !form.formState.isReady}>
           {pending ? "Đang lưu…" : "Lưu hồ sơ"}
         </Button>
       </form>

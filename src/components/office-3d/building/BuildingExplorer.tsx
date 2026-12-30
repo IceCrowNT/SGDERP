@@ -104,6 +104,8 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
   const { floor, room: selected } = navigation;
   const detail = navigation.detail && canEnterRoom(building, selected);
   const [draft,setDraft] = useState<PlacementDraft|null>(null);
+  const [moving, setMoving] = useState(false);
+  const editingDesk = Boolean(draft?.id && draft.kind === "BAN");
   const [placementBusy,setPlacementBusy] = useState(false);
   const objects = building.objects ?? [];
   const selectedObject = objects.find(o=>o.point.key===navigation.point && o.roomKey===selected);
@@ -141,7 +143,9 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
     };
   }, []);
   // On very short screens retain a usable canvas and allow normal page scroll.
-  const minimumHeight = Math.ceil((toolbarHeight + 24 + 128 + 180) / (showPanel && !desktop ? .65 : 1));
+  const minimumHeight = editingDesk && !desktop
+    ? Math.ceil((toolbarHeight + 24 + 80 + 150) / .5)
+    : Math.ceil((toolbarHeight + 24 + 128 + 180) / (showPanel && !desktop ? .65 : 1));
   useEffect(() => {
     const toolbar = toolbarRef.current;
     if (!toolbar) return;
@@ -182,6 +186,7 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
       : null;
   const [commands, setCommands] = useState<Record<string, BuildingCamera>>({});
   const command = commands[scope] ?? DEFAULT_CAMERA;
+  const perspective = command.view === "overview" || Boolean(command.deskPreview);
   function setCommand(update: (c: BuildingCamera) => BuildingCamera) {
     setCommands((old) => ({
       ...old,
@@ -304,7 +309,7 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
   }
   useEffect(() => {
     panelScrollRef.current?.scrollTo({ top: 0 });
-  }, [selected, detail, navigation.point, selectedAsset?.id, personId]);
+  }, [selected, detail, navigation.point, selectedAsset?.id, personId, editingDesk]);
   function backOne() {
     if (draft) return;
     const next = parentBuildingNavigation(navigation);
@@ -382,15 +387,33 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
     navigate({...navigation,asset:id});
     setEditingObject({ kind: "asset", ids: [id], detail: true });
   }
+  function previewDesk(roomKey: string, point: {x:number; z:number}, angle: number) {
+    setCommand(c => ({view:"focus", key:roomKey, deskPreview:{...point,angle}, zoom:1, sequence:c.sequence+1}));
+  }
+  function changeMoving(open: boolean) {
+    if (!draft || !editingDesk) return;
+    setMoving(open);
+    view(open ? "top" : "overview");
+  }
+  function cancelPlacement() {
+    if (placementBusy) return;
+    setDraft(null);
+    if (editingDesk && draft) {
+      const saved = objects.find(o => o.id === draft.id);
+      if (saved) previewDesk(saved.roomKey, { x:saved.x, z:saved.z }, saved.angle);
+    }
+  }
   function beginPlacement(edit=false) {
     if(!room?.locationId || room.state!=="active" || !isManageableSpace(shape) || !building.canManage || modelUnavailable || pending) return;
     const object=edit ? selectedObject : room.directPoint ? objects.find(o=>o.point.locationId===room.directPoint!.id) : undefined;
-    setDraft({roomKey:room.key,roomId:room.locationId,name:object?.point.name ?? room.directPoint?.name ?? "",kind:object?.kind ?? room.directPoint?.kind ?? "BAN",
+    setMoving(false);
+    setDraft({chair:object?.chair ?? null,roomKey:room.key,roomId:room.locationId,name:object?.point.name ?? room.directPoint?.name ?? "",kind:object?.kind ?? room.directPoint?.kind ?? "BAN",
       model:object?.model ?? (shape?.kind === "reception" ? "QUAY_LE_TAN" : "MAC_DINH"),
       ...(room.directPoint ? {locationId:room.directPoint.id,locationVersion:room.directPoint.version} : {}),
       width:object?.width,depth:object?.depth,angle:object?.angle ?? (shape?.kind === "reception" ? 180 : 0),point:object ? {x:object.x,z:object.z}:null,
       ...(object ? {id:object.id,version:object.version,locationVersion:object.locationVersion}:{}),});
     setPanelOpen(true);
+    if (object?.kind === "BAN") return previewDesk(room.key,{x:object.x,z:object.z},object.angle);
     setCommand(c=>({view:"top",key:room.key,zoom:1,sequence:c.sequence+1}));
   }
   function changeFloor(next: FloorSelection) {
@@ -410,7 +433,12 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
     navigate({ floor: shape.floor, room: key, detail: false, point: null });
   }
   function view(next: BuildingCamera["view"]) {
-    if(draft) return;
+    if (draft) {
+      if (!editingDesk || !draft.point) return;
+      if (next === "top") setCommand(c=>({view:"top",key:draft.roomKey,sequence:c.sequence+1,zoom:1}));
+      else previewDesk(draft.roomKey,draft.point,draft.angle);
+      return;
+    }
     if(next === "focus" && navigation.point) {focusPoint(navigation.point,activeEquipment,navigation.asset);return;}
     const targetScope = next === "top" && floor === "all" ? "floor:2" : scope;
     if (targetScope !== scope)
@@ -450,17 +478,20 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
   const editLabel = assetContext ? "Sửa tài sản" : personId ? "Sửa nhân sự" : "Sửa thông tin vị trí";
   // One set of commands for mouse, touch and keyboard; authorization remains
   // in the existing server actions and the same editor/assignment components.
+  function placementLabel(kind: "BAN" | "DIEM") {
+    return kind === "BAN" ? "Chỉnh sửa bàn" : "Chỉnh bố trí";
+  }
   function spaceActions(background = false) {
     const editableRoom = Boolean(building.canManage && room?.state === "active" && isManageableSpace(shape));
     return [
       { id: "focus", label: "Tập trung vào đối tượng", icon: Focus, show: !background && Boolean(room && shape?.placed), disabled: modelUnavailable, run: () => view("focus") },
+      { id: "edit", label: placementLabel(selectedObject?.kind ?? "DIEM"), icon: Pencil, show: !background && editableRoom && Boolean(selectedObject), disabled: modelUnavailable || pending, run: () => beginPlacement(true) },
       { id: "edit-record", label: editLabel, icon: Pencil, show: !background && Boolean(editTarget), run: () => { if (editTarget) setEditingObject(editTarget); } },
       { id: "information", label: "Xem thông tin", icon: PanelRight, show: !background && Boolean(room), run: () => setPanelOpen(true) },
       { id: "overview", label: "Tổng quan phòng", icon: Box, show: Boolean(room), run: roomOverview },
       { id: "enter", label: `Vào phòng ${roomLabel}`, icon: ArrowUpRight, show: !detail && canEnterRoom(building, selected), run: () => enterRoom() },
       { id: "floor", label: `Trở lại tầng ${floor}`, icon: ArrowLeft, show: Boolean(room), run: () => navigate({ floor, room: null, detail: false, point: null }) },
       { id: "add", label: "Thêm vị trí", icon: Plus, show: editableRoom, disabled: modelUnavailable || pending, run: () => beginPlacement() },
-      { id: "edit", label: "Chỉnh bố trí", icon: Pencil, show: !background && editableRoom && Boolean(selectedObject), disabled: modelUnavailable || pending, run: () => beginPlacement(true) },
       { id: "reset", label: "Đặt lại góc nhìn", icon: RotateCcw, show: true, disabled: modelUnavailable, run: () => view("overview") },
       { id: "refresh", label: "Cập nhật dữ liệu", icon: RefreshCw, show: true, disabled: pending, run: () => start(() => router.refresh()) },
       { id: "locations", label: "Quản lý vị trí", icon: MapPin, show: building.canManage, run: () => router.push("/locations") },
@@ -501,7 +532,7 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
         >
           <section aria-label="Mô hình tòa nhà" className="@container relative min-w-0 flex-1 bg-muted/25">
             <div ref={toolbarRef} data-testid="scene-toolbar" className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
-              <div role="group" aria-label="Chọn tầng" inert={Boolean(draft)} className="pointer-events-auto order-1 flex max-w-full shrink-0 items-center gap-1 rounded-lg border border-border/60 bg-card/95 p-0.5">
+              {editingDesk ? <span role="status" className="rounded-lg border bg-card px-3 py-3 text-sm font-medium">Xem trước · Chưa lưu</span> : <div role="group" aria-label="Chọn tầng" inert={Boolean(draft)} className="pointer-events-auto order-1 flex max-w-full shrink-0 items-center gap-1 rounded-lg border border-border/60 bg-card/95 p-0.5">
                 {detail ? <>
                   <Button variant="ghost" className="min-h-10" aria-label={`Trở lại tầng ${floor}`} onClick={leaveRoom}>
                     <ArrowLeft className="size-4" />
@@ -520,7 +551,7 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
                     variant="ghost" className="min-h-10 px-2 shadow-none aria-pressed:bg-primary/10 aria-pressed:text-primary hover:bg-muted hover:text-foreground sm:px-3"
                     aria-pressed={floor === f.floor} onClick={() => changeFloor(f.floor)}>{f.name}</Button>)}
                 </>}
-              </div>
+              </div>}
               <div className="pointer-events-auto order-2 ml-auto flex shrink-0 items-center rounded-lg border border-border/60 bg-card/95 p-0.5 @[56rem]:order-3">
                 <Button ref={panelButtonRef} variant="ghost" size="icon" className="size-10"
                   aria-label={showPanel ? "Ẩn bảng thông tin" : "Hiện bảng thông tin"}
@@ -543,7 +574,7 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <div className="pointer-events-auto order-3 min-w-0 basis-full @[56rem]:order-2 @[56rem]:flex-1 @[56rem]:basis-64" inert={Boolean(draft)}>
+              <div hidden={editingDesk} className="pointer-events-auto order-3 min-w-0 basis-full @[56rem]:order-2 @[56rem]:flex-1 @[56rem]:basis-64" inert={Boolean(draft)}>
                 <div className="relative flex flex-col items-start gap-2 @[20rem]:flex-row">
                   <div className="w-full min-w-0 flex-1"><SceneSearch key={`${buildingUrl(navigation)}:${personId ?? ""}:${selectedAsset?.point === navigation.point ? selectedAsset.id : ""}`} building={building} disabled={Boolean(draft)}
                     onSelect={item => item.kind === "person" ? findPerson(item.id) : findAsset(item.id)} /></div>
@@ -558,7 +589,8 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
             <ContextMenuTrigger asChild disabled={Boolean(draft)}>
             <div onContextMenuCapture={() => setContextBackground(true)} style={{top: toolbarHeight + 24}} className={cn("absolute inset-x-2",
               showPanel && !desktop
-                ? "bottom-[calc(35%+8rem)] min-[380px]:bottom-[calc(35%+5rem)]"
+                ? editingDesk ? "bottom-[calc(50%+8rem)] min-[380px]:bottom-[calc(50%+5rem)]"
+                  : "bottom-[calc(35%+8rem)] min-[380px]:bottom-[calc(35%+5rem)]"
                 : "bottom-32 min-[380px]:bottom-20")} data-testid="building-canvas-container">
               <Model building={building} scene={scene} showRoomLabels={showRoomLabels} floor={floor} selected={selected} command={command}
                 onSelect={choose} onFloor={changeFloor} detail={detail}
@@ -567,7 +599,7 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
                 selectionKey={selectionCameraKey(navigation)}
                 key={modelAttempt} person={personId} onPerson={choosePerson} onUnavailable={revealPanel} onRetry={retryModel} onOverview={roomOverview}
                 onContextTarget={contextTarget}
-                draft={draft} onPlace={(x,z)=>{if(!placementBusy)setDraft(d=>d ? {...d,point:{x,z}}:null);}} />
+                draft={draft} moving={Boolean(draft && command.view==="top" && (!editingDesk || moving))} onPlace={(x,z)=>{if(!placementBusy)setDraft(d=>d ? {...d,point:{x,z}}:null);}} />
             </div>
             </ContextMenuTrigger>
             <ContextMenuContent aria-label="Thao tác trên mô hình">
@@ -578,11 +610,11 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
             </ContextMenuContent>
             </ContextMenu>
             <div className={cn("pointer-events-none absolute inset-x-3 z-10 flex flex-wrap items-end justify-between gap-2",
-              showPanel && !desktop ? "bottom-[calc(35%+0.75rem)]" : "bottom-3")}>
-              <div inert={Boolean(draft)} className="pointer-events-auto flex rounded-lg border border-border/60 bg-card/95 p-0.5" role="group" aria-label="Góc nhìn">
-                <Button size="sm" variant={command.view === "overview" ? "secondary" : "ghost"}
+              showPanel && !desktop ? editingDesk ? "bottom-[calc(50%+0.75rem)]" : "bottom-[calc(35%+0.75rem)]" : "bottom-3")}>
+              <div inert={Boolean(draft) && !editingDesk} className="pointer-events-auto flex rounded-lg border border-border/60 bg-card/95 p-0.5" role="group" aria-label="Góc nhìn">
+                <Button size="sm" variant={perspective ? "secondary" : "ghost"}
                   className="min-h-10 min-w-10 px-2" onClick={() => view("overview")}
-                  aria-label="Phối cảnh" title="Phối cảnh" aria-pressed={command.view === "overview"}>
+                  aria-label="Phối cảnh" title="Phối cảnh" aria-pressed={perspective}>
                   <Box className="size-4" /><span className="hidden sm:inline">Phối cảnh</span>
                 </Button>
                 <Button size="sm" variant={command.view === "top" ? "secondary" : "ghost"}
@@ -611,26 +643,28 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
                 <Button size="icon" variant="ghost" className="size-10" aria-label="Phóng to mô hình" title="Phóng to mô hình"
                   disabled={command.zoom >= 3} onClick={() => setCommand(c => ({ ...c, zoom: Math.min(3, c.zoom * 1.25) }))}><Plus className="size-4" /></Button>
                 <Button size="icon" variant="ghost" className="size-10" aria-label="Đặt lại góc nhìn" title="Đặt lại góc nhìn"
-                  disabled={Boolean(draft)} onClick={() => view("overview")}><RotateCcw className="size-4" /></Button>
+                  disabled={Boolean(draft) && !editingDesk} onClick={() => view("overview")}><RotateCcw className="size-4" /></Button>
               </div>
             </div>
             <span role="status" className="sr-only">{pending ? "Đang cập nhật dữ liệu" : ""}</span>
           </section>
           <aside id="building-information" aria-label="Phòng và thông tin không gian"
             className={cn("z-20 min-w-0 flex-col bg-background",
-              desktop ? "h-full w-80 shrink-0 border-l" : "absolute inset-x-0 bottom-0 h-[35%] rounded-t-2xl border-t shadow-lg",
+              desktop ? "h-full shrink-0 border-l" : "absolute inset-x-0 bottom-0 rounded-t-2xl border-t shadow-lg",
+              desktop ? editingDesk ? "w-[clamp(368px,30vw,420px)]" : "w-80" : editingDesk ? "h-1/2" : "h-[35%]",
               showPanel ? "flex" : "hidden")}>
             <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
-              <div className="min-w-0"><h2 className="break-words font-semibold">{activeCategory ? "Kết quả lọc" : detailsData ? "Vị trí và hồ sơ" : room?.name ?? (floor === "all" ? "Danh sách không gian" : building.floors.find(f => f.floor === floor)?.name ?? "Không gian")}</h2>{!detailsData && room && shape && <p className="mt-1 text-xs text-muted-foreground">Tầng {shape.floor}</p>}</div>
-              <Button disabled={Boolean(draft)} variant="ghost" size="icon" className="size-10" aria-label="Đóng bảng thông tin" onClick={closePanel}><X className="size-4" /></Button>
+              <div className="min-w-0"><h2 className="break-words font-semibold">{editingDesk ? "Chỉnh sửa bàn" : activeCategory ? "Kết quả lọc" : detailsData ? "Vị trí và hồ sơ" : room?.name ?? (floor === "all" ? "Danh sách không gian" : building.floors.find(f => f.floor === floor)?.name ?? "Không gian")}</h2>{!editingDesk && !detailsData && room && shape && <p className="mt-1 text-xs text-muted-foreground">Tầng {shape.floor}</p>}</div>
+              <Button disabled={editingDesk ? placementBusy : Boolean(draft)} variant="ghost" size="icon" className="size-10" aria-label={editingDesk ? "Hủy chỉnh sửa bàn" : "Đóng bảng thông tin"} onClick={editingDesk ? cancelPlacement : closePanel}><X className="size-4" /></Button>
             </div>
-            <div ref={panelScrollRef} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-3">
-          {searchNotice && <div role="status" className="rounded-xl border bg-muted/50 p-3 text-sm leading-6">{searchNotice}<Button variant="ghost" size="sm" className="mt-2" onClick={() => setSearchNotice(null)}>Đóng thông báo</Button></div>}
+            <div ref={panelScrollRef} className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain",editingDesk ? "scroll-pb-20" : "space-y-4 p-3")}>
+          {!draft && searchNotice && <div role="status" className="rounded-xl border bg-muted/50 p-3 text-sm leading-6">{searchNotice}<Button variant="ghost" size="sm" className="mt-2" onClick={() => setSearchNotice(null)}>Đóng thông báo</Button></div>}
           {activeCategory && !draft ? <SceneFilterResults building={building} category={activeCategory} floor={floor} room={selected}
-            onClear={() => filterCategory(null)} onRecord={focusRoomRecord} onRoom={choose} /> : draft ? <PlacementEditor draft={draft} roomName={building.rooms.find(r=>r.key===draft.roomKey)?.name ?? ""} objects={objects}
+            onClear={() => filterCategory(null)} onRecord={focusRoomRecord} onRoom={choose} /> : draft ? <PlacementEditor moving={moving} onMovingChange={changeMoving} draft={draft} roomName={building.rooms.find(r=>r.key===draft.roomKey)?.name ?? ""} objects={objects}
             availablePoints={building.rooms.find(r=>r.key===draft.roomKey)?.availablePoints ?? []}
             directPoint={Boolean(building.rooms.find(r=>r.key===draft.roomKey)?.directPoint)}
-            onChange={setDraft} onBusy={setPlacementBusy} onCancel={()=>setDraft(null)} onSaved={point=>start(()=>{
+            onChange={setDraft} onBusy={setPlacementBusy} onCancel={cancelPlacement} onSaved={point=>start(()=>{
+              if (editingDesk && draft.point) previewDesk(draft.roomKey,draft.point,draft.angle);
               setDraft(null);setSelectedPerson(null);
               navigate({...navigation,room:draft.roomKey,floor:BUILDING_ROOMS.find(r=>r.key===draft.roomKey)!.floor,point});
               router.refresh();
@@ -641,8 +675,8 @@ export function BuildingExplorer({ building }: { building: BuildingData }) {
           {!detailsData && building.canManage && room?.locationId !== undefined && room.state !== "unlinked" &&
             <LocationEditDialog key={room.locationId} locationId={room.locationId} />}
           {building.canManage && room?.state === "active" && isManageableSpace(shape) && !modelUnavailable && <div className="flex flex-wrap gap-2">
-            {!detailsData && <Button disabled={pending} variant="outline" className="min-h-10" onClick={()=>beginPlacement()}><Plus className="size-4"/>{room.directPoint ? (roomObjects.length ? "Chỉnh bố trí" : "Đặt model") : "Thêm vị trí"}</Button>}
-            {selectedObject && <Button variant="outline" className="min-h-10" onClick={()=>beginPlacement(true)}>Chỉnh bố trí</Button>}
+            {!detailsData && <Button disabled={pending} variant="outline" className="min-h-10" onClick={()=>beginPlacement()}><Plus className="size-4"/>{room.directPoint ? (roomObjects.length ? placementLabel(roomObjects[0].kind) : "Đặt model") : "Thêm vị trí"}</Button>}
+            {selectedObject && <Button variant="outline" className="min-h-10" onClick={()=>beginPlacement(true)}><Pencil className="size-4"/>{placementLabel(selectedObject.kind)}</Button>}
           </div>}
           {detailsData ? (
             <RoomPointPanel

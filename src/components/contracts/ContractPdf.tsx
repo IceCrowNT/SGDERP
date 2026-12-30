@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import type { ContractAnchor, ContractComment, NegotiationEdit } from "@/lib/contract";
 import { InlineNegotiationChange } from "./ContractNegotiationChanges";
+import { ContractPdfWarning, readContractPdfWarning } from "./ContractPreviewSync";
 import { RequiredChange, ContractInlineSuggestion, type SuggestionActions } from "./ContractInlineSuggestion";
 import { overlapsSelection, pageQuotes, type QuoteHit } from "./contract-quote-matches";
 import { changeMarksByPage, commentTone, reselectedEdit, reselectedSuggestion, type ChangeMark } from "./contract-view";
@@ -181,7 +182,7 @@ async function relatedQuotes(pdf: PDFDocumentProxy, anchor: ContractAnchor, sign
   return {hits, more:false};
 }
 
-type LoadedPdf = { pdf: PDFDocumentProxy; ratios: number[]; qrWarning?: string };
+type LoadedPdf = { pdf: PDFDocumentProxy; ratios: number[]; warning: string };
 
 // Phần chèn không thuộc hệ tọa độ PDF. Trừ tất cả phần chèn phía trên điểm
 // đọc khi lưu, cộng lại theo chiều cao thực khi mở lại hoặc phóng to.
@@ -383,7 +384,7 @@ export function ContractPdf(props: Props) {
     let task: ReturnType<typeof import("pdfjs-dist").getDocument> | undefined;
     Promise.all([import("pdfjs-dist"), fetch(url, { signal: controller.signal, cache: "no-store" })]).then(async ([lib, response]) => {
       if (!response.ok) throw new Error();
-      const warning = response.headers.get("X-Contract-QR-Warning");
+      const warning = readContractPdfWarning(response.headers);
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (!active) return;
       task = openPdfDocument(lib, bytes);
@@ -399,7 +400,7 @@ export function ContractPdf(props: Props) {
           return 1 / Math.SQRT2;
         }
       }));
-      if (active) setDoc({pdf, ratios, qrWarning: warning ? decodeURIComponent(warning) : undefined});
+      if (active) setDoc({pdf, ratios, warning});
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; controller.abort(); void task?.destroy(); };
   }, [url, attempt, paused]);
@@ -557,7 +558,7 @@ export function ContractPdf(props: Props) {
     </div>
     <div className="min-w-0 rounded-b-xl border-x border-b">
       {children}
-      {doc?.qrWarning && <p role="status" className="border-b px-4 py-2 text-sm text-warning-ink">{doc.qrWarning}</p>}
+      <ContractPdfWarning message={doc?.warning} />
       {paused ? props.placeholder : failed ? <p role="alert" className="p-5 text-sm">
         Chưa mở được bản xem trước. Bạn có thể tải tệp gốc hoặc
         <Button variant="link" tone="info" className="min-h-10" onClick={() => {setFailed(false); setAttempt(v => v+1);}}>Thử lại</Button>

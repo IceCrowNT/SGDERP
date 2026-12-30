@@ -117,6 +117,7 @@ export function PaymentReview({ detail: r, returnHref, embedded }: { detail: Pay
               </Link>
             </Button>}
             <Button
+              tone="info"
               disabled={Boolean(issue) || busy || embedded?.disabled}
               onClick={() => decide("SUBMIT")}
             >
@@ -128,12 +129,13 @@ export function PaymentReview({ detail: r, returnHref, embedded }: { detail: Pay
           <>
             <Button
               variant="outline"
+              tone="warning"
               disabled={busy || !reason.trim()}
               onClick={() => decide("RETURN")}
             >
               Trả bổ sung
             </Button>
-            <Button disabled={busy} onClick={() => decide("APPROVE")}>
+            <Button tone="positive" variant="outline" disabled={busy} onClick={() => decide("APPROVE")}>
               Duyệt phiếu
             </Button>
           </>

@@ -11,10 +11,10 @@ import type { ContractProgress, ProgressNode, ProgressState } from "./contract-p
 
 const marks = {
   done: { label: "Đã xong", icon: Check, tone: "bg-status-complete-soft text-status-complete-ink", box: "border-positive-mark/50 shadow-xs" },
-  active: { label: "Đang xử lý", icon: Clock3, tone: "bg-status-progress-soft text-transfer-ink", box: "border-status-progress-ink bg-status-progress-soft/65 text-transfer-ink ring-3 ring-status-progress-ink/10" },
+  active: { label: "Đang xử lý", icon: Clock3, tone: "bg-status-progress-soft text-status-progress-ink", box: "border-status-progress-ink bg-status-progress-soft/65 text-status-progress-ink ring-3 ring-status-progress-ink/10" },
   pending: { label: "Dự kiến", icon: Circle, tone: "text-current", box: "border-dashed border-muted-foreground/60 text-muted-foreground" },
-  returned: { label: "Trả bổ sung", icon: Undo2, tone: "bg-warning/10 text-warning-ink", box: "border-warning-ink/65 bg-warning/5 text-warning-ink" },
-  cancelled: { label: "Đã hủy", icon: Ban, tone: "text-negative-ink", box: "border-negative/50 bg-negative/5 text-negative-ink" },
+  returned: { label: "Trả bổ sung", icon: Undo2, tone: "bg-status-warning-soft text-status-warning-ink", box: "border-warning-ink/65 bg-warning/5 text-warning-ink" },
+  cancelled: { label: "Đã hủy", icon: Ban, tone: "bg-status-neutral-soft text-status-neutral-ink", box: "border-chart-neutral/50 bg-status-neutral-soft text-status-neutral-ink" },
 } as const;
 const nodeClass = "flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border bg-card px-1 py-2.5 text-center font-semibold text-balance [overflow-wrap:anywhere]";
 const labelClass = "w-fit self-center justify-self-center px-1 py-0.5 text-center text-xs font-medium text-muted-foreground";
@@ -67,7 +67,7 @@ function ReviewSummary({ progress, open, toggle }: {
     <ol id={id} data-step="list" aria-label="Chi tiết thẩm định" hidden={!open}
       className={cn("col-span-full space-y-2.5 rounded-xl border bg-card p-3", marks[assessment.state].box)}>
       {reviews.map(item => <li key={item.label} aria-current={open && item.state === "active" ? "step" : undefined}
-        className={cn("flex min-w-0 items-start gap-2", item.state === "active" ? "text-transfer-ink" : "text-foreground")}>
+        className={cn("flex min-w-0 items-start gap-2", item.state === "active" ? "text-status-progress-ink" : "text-foreground")}>
         <Mark state={item.state} />
         <div className="flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5 [overflow-wrap:anywhere] @min-[24rem]:flex-row @min-[24rem]:justify-between">
           <span className="shrink-0 font-semibold">{item.label}</span>

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PersonalDesk } from "../../src/actions/personal-desk";
-import { allDeskItems, deskItems, greetingAt, groupBySource, groupedDeskRows, urgentItems } from "../../src/components/layout/personal-desk";
+import { allDeskItems, deskItems, greetingAt, groupBySource, groupedDeskRows, totalDeskItems, urgentItems } from "../../src/components/layout/personal-desk";
 
 const now = Date.parse("2026-12-23T09:00:00+07:00");
 const back = "/?desk=inbox&inboxView=actionable&aiChat=8";
@@ -90,6 +90,31 @@ test("Tất cả tính một lần phiếu tự gửi chờ nghiệm thu, giữ 
   assert.equal(groupedDeskRows(rows, "deadline", now, null).at(-1)?.title, "Đã kết thúc");
   for (const row of rows) assert.equal(new URL(row.href, "https://erp.invalid").searchParams.get("returnTo"), href);
   assert.equal(allDeskItems([], [], []).length, 0);
+});
+
+test("Tổng trên nút Tất cả khớp danh sách khi hai quy trình tự gửi cũng đến lượt mình", () => {
+  const own = [1, 2].map(id => ({ ...record, kind: "workflow" as const, id, alsoCreated: true }));
+  const data: PersonalDesk = { ...initial, rows: [...own, { ...record, kind: "payment" }], filters: [
+    { key: "following", title: "Việc khởi tạo", count: 3 },
+    { key: "participated", title: "Việc đã tham gia", count: 1 },
+    { key: "ended", title: "Việc đã kết thúc", count: 1 },
+    { key: "draft", title: "Nháp", count: 2 },
+    { key: "coordination", title: "Điều phối", count: 1 },
+  ] };
+  const sent = deskItems({ ...initial, view: "following", rows: [...own, { ...record, kind: "task" }] }, back);
+  const history = deskItems({ ...initial, view: "participated", rows: [
+    { ...record, kind: "payment", id: 4, participation: "Đã duyệt", participatedAt: now - 1 },
+  ] }, back);
+  const ended = deskItems({ ...initial, view: "ended", rows: [
+    { ...record, kind: "workflow", steps: ["Đã hủy"], updated: now - 60 * 86400000 },
+  ] }, back);
+  const rows = allDeskItems(deskItems(data, back), sent, ended, history);
+  assert.equal(totalDeskItems(data), 6);
+  assert.equal(rows.length, totalDeskItems(data));
+  assert.equal(rows[4].participation, "Đã duyệt");
+  assert.equal(rows[4].participatedAt, now - 1);
+  assert.equal(rows[5].steps[0], "Đã hủy");
+  assert.equal(rows[5].progress, undefined);
 });
 
 test("Thẻ đã hoàn thành giữ tỷ lệ, mốc hoàn tất và không gắn cờ quá hạn", () => {
