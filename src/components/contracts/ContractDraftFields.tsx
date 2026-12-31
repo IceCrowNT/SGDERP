@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage, FormRequiredHint } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ContractApprovalRoute, ContractDraftInput } from "@/lib/contract";
 import type { ContractAiField, ContractEvidence, ContractReference } from "@/lib/contract-ai-extract";
 import { cn } from "@/lib/utils";
@@ -41,6 +43,23 @@ const approvalRoutes: { value: ContractApprovalRoute; label: string }[] = [
 ];
 
 type Props = { creating: boolean; appendix: boolean; reader: ReturnType<typeof useContractReading> };
+
+// Hai ô chờ chưa đăng ký với biểu mẫu, nên không tham gia đọc AI hoặc lưu nháp.
+function PendingLink({ label, placeholder, wide }: { label: string; placeholder: string; wide?: boolean }) {
+  const id = useId();
+  return <div className={cn("grid min-w-0 content-start gap-1.5", wide && "md:col-span-2")}>
+    <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1">
+      <Label htmlFor={id}>{label}</Label>
+      <span id={id + "-hint"} className="text-xs text-muted-foreground">Sắp có</span>
+    </div>
+    <Select disabled>
+      <SelectTrigger id={id} aria-describedby={id + "-hint"}
+        className="w-full min-w-0 bg-muted/50 data-[size=default]:h-10 disabled:opacity-100">
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+    </Select>
+  </div>;
+}
 
 function revealSource(element: HTMLDivElement | null) {
   element?.scrollIntoView({ block: "nearest" });
@@ -219,6 +238,10 @@ export function ContractDraftFields({ creating, appendix, reader }: Props) {
           </FormItem>
         )} />;
       })}
+      {creating && !appendix && <div className={cn("col-span-full grid min-w-0 gap-x-4 gap-y-3", entering && "md:grid-cols-3")}>
+        <PendingLink label="Đề xuất" placeholder="Chọn đề xuất đã lập" />
+        <PendingLink label="Hạng mục công việc – dự án" placeholder="Chọn hạng mục từ kế hoạch năm" wide={entering} />
+      </div>}
       <div className="col-span-full"><FormRequiredHint /></div>
     </div>
     {comparing && <aside className="min-w-0 space-y-4 self-start lg:border-l lg:pl-5">

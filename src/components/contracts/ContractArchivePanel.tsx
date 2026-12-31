@@ -4,7 +4,7 @@ import { Archive, Ban, Clock3, FileUp, Files, GitCompareArrows, Printer, Refresh
 import { Button } from "@/components/ui/button";
 import { archiveHasWarnings, contractVersionName, type ContractArchive, type ContractDetailData } from "@/lib/contract";
 import { cn } from "@/lib/utils";
-import { ContractArchiveDialog, type ArchiveAction } from "./ContractArchiveDialog";
+import { ContractArchiveDialog, paperReceiptLabel, type ArchiveAction } from "./ContractArchiveDialog";
 import { detailHref, formatContractDate } from "./contract-view";
 import type { useScanComparison } from "./useScanComparison";
 
@@ -100,7 +100,7 @@ export function ContractArchivePanel({comparison, data, archive, printId, fromQr
                 <Clock3 aria-hidden />Có thay đổi, cần kiểm tra
               </Button>}
               <Button tone="positive" className="min-h-10" disabled={report.blocked} onClick={() => setAction("archive")}>
-                <Archive aria-hidden />Xác nhận lưu trữ
+                <Archive aria-hidden />{paperReceiptLabel}
               </Button>
             </>}
           </>}

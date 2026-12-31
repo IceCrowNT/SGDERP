@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { differs } from "./contract-draft-suggestions";
 import { archiveDefaults, ContractRegisterFields, RegisterLocation, RegisterScan, registerFieldError } from "./ContractRegisterFields";
 
+export const paperReceiptLabel = "Đã nhận đủ bản giấy";
 export type ArchiveAction = "upload" | "assign" | "hold" | "archive" | "cancel";
 type Props = {
   data: ContractDetailData;
@@ -45,18 +46,18 @@ export function ContractArchiveDialog({data, archive, versionId, action, onClose
   const title = {
     upload: archive.scan ? "Thay bản quét" : "Nhập bản quét",
     assign: "Giao Kế toán nhập bản quét",
-    archive: "Xác nhận lưu trữ",
+    archive: "Lưu trữ hợp đồng",
     hold: "Hợp đồng có thay đổi, cần kiểm tra",
     cancel: "Hủy bộ hợp đồng?",
   }[action];
   const submitLabel = {
-    upload: "Tải lên và đối chiếu", assign: "Xác nhận giao", archive: "Xác nhận lưu trữ",
+    upload: "Tải lên và đối chiếu", assign: "Xác nhận giao", archive: paperReceiptLabel,
     hold: "Chờ xác nhận lại", cancel: "Xác nhận hủy bộ hợp đồng",
   }[action];
   const schema = z.object({
     file: contractScanSchema.shape.file.optional().refine(file => !uploading || !!file, "Chọn bản quét PDF."),
     recipient: z.string().min(assigning ? 1 : 0, "Chọn người nhập bản quét."),
-    received: z.boolean().refine(value => !saving || value, "Xác nhận đã nhận và kiểm tra bộ giấy đã ký."),
+    received: z.boolean().refine(value => !saving || value, "Vui lòng xác nhận đã nhận đủ bản giấy."),
     fields: contractRegisterFieldsSchema.optional(),
     locationId: z.string(),
     location: z.string().trim().max(255, "Nơi lưu tối đa 255 ký tự."),
@@ -167,7 +168,7 @@ export function ContractArchiveDialog({data, archive, versionId, action, onClose
                   <div className="flex items-center gap-2">
                     <FormControl><Checkbox aria-required disabled={isSubmitting} ref={field.ref} checked={field.value}
                       onBlur={field.onBlur} onCheckedChange={field.onChange} /></FormControl>
-                    <FormLabel required className="min-h-10 cursor-pointer leading-snug">Tôi đã nhận bản giấy có chữ ký Tổng Giám đốc và đối chiếu đủ bộ.</FormLabel>
+                    <FormLabel required className="min-h-10 cursor-pointer leading-snug">{paperReceiptLabel}</FormLabel>
                   </div>
                   <FormMessage />
                 </FormItem>} />
